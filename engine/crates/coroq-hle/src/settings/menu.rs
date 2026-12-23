@@ -157,6 +157,7 @@ pub(super) struct Menu {
     swallow_at: Option<Instant>,
     capture: Option<Capture>,
     key_context: bindings::Context,
+    pad_context: bindings::Context,
     pad_capture: Option<padmap::Capture>,
     pad_down: u32,
     hotkey: Option<PanelKey>,
@@ -223,6 +224,7 @@ impl Menu {
             swallow_at: None,
             capture: None,
             key_context: bindings::Context::default(),
+            pad_context: bindings::Context::default(),
             pad_capture: None,
             pad_down: 0,
             hotkey: None,
@@ -513,17 +515,19 @@ fn pad_capture(s: &mut State, pressed: u32) {
     let Some(cap) = s.menu.pad_capture else {
         return;
     };
-    let mut map = profile::current().pad;
+    let context = s.menu.pad_context;
+    let mut map = *profile::current().pad_layout(context);
     match cap.press(pressed, &mut map) {
         None => return,
         Some(padmap::Outcome::Kept | padmap::Outcome::Cancelled) => s.menu.note = None,
         Some(padmap::Outcome::Swapped { physical, with }) => {
-            if pick::edit_profile(s, |p| p.pad = map) {
+            if pick::edit_profile(s, |p| p.set_pad_layout(context, map)) {
                 tracing::info!(
-                    "settings: the controller's {} plays {} now, and what played it plays {} ([pad])",
+                    "settings: the controller's {} plays {} now, and what played it plays {} ({})",
                     physical.name(),
                     cap.console.name(),
-                    with.name()
+                    with.name(),
+                    context.word()
                 );
                 s.menu.note = Some(tell("menu.pad.swapped", &[&model::pad_label(with)]));
             }

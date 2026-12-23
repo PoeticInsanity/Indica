@@ -104,7 +104,7 @@ fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
         }
         Item::PadButton(button) => {
             let waiting = s.menu.pad_capture.as_ref().is_some_and(|capture| capture.console == button);
-            let sources: Vec<String> = model::pad_map(&p).sources(button).map(model::pad_label).collect();
+            let sources: Vec<String> = model::pad_map(s, &p).sources(button).map(model::pad_label).collect();
             let name = if waiting {
                 tr("menu.capture.button")
             } else if sources.is_empty() {

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +23,28 @@ internal sealed partial class Shell {
             return;
         }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithContextKeys(before,keys,context,yaw)); } finally { KeyWritten(); }
+    }
+    int padContext;
+    int[] demoPad;
+    int[][] demoContextPads;
+    int PadContextNow { get { return GameMenu.PadContextsOn ? padContext : 0; } }
+    int[] PadMap(int context) {
+        if (demo) return ((context > 0 && demoContextPads != null ? demoContextPads[context] : null) ?? demoPad ?? GameMenu.OwnPad()).ToArray();
+        string text = null;
+        try { text = File.ReadAllText(OverlayKey.PathIn(SettingsHome)); }
+        catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; }
+        return GameMenu.ReadPad(text,context);
+    }
+    int[] FirstPadMap(int context) { return context == 0 ? GameMenu.OwnPad() : PadMap(0); }
+    void SavePadMap(int[] map) {
+        int context = PadContextNow;
+        if (demo) {
+            if (context == 0) { demoPad = map; return; }
+            if (demoContextPads == null) demoContextPads = new int[GameMenu.PadContexts][];
+            demoContextPads[context] = map.SequenceEqual(PadMap(0)) ? null : map;
+            return;
+        }
+        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPad(before,map,context)); } finally { KeyWritten(); }
     }
     void ResetContextKeys() { SaveContextKeys(GameMenu.ContextDefaults(KeyContextNow),GameMenu.YawDefaults()); }
     void PadKeyPressed(int vk) {

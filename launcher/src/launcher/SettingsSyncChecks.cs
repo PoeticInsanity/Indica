@@ -38,6 +38,7 @@ internal sealed partial class Shell {
             new KeyValuePair<string,Action>("the native keyboard",() => shell.SaveNativeEnabled(!GameMenu.NativeKbmDefault)),
             new KeyValuePair<string,Action>("the keys on foot",() => { shell.keyContext = 0; var keys = shell.ContextKeys(); keys[x][0] = 0x47; shell.SaveContextKeys(keys); }),
             new KeyValuePair<string,Action>("the keys in a vehicle",() => { shell.keyContext = 1; var keys = shell.ContextKeys(); keys[x][0] = 0x47; shell.SaveContextKeys(keys); }),
+            new KeyValuePair<string,Action>("the buttons in a boat",() => { shell.padContext = 2; var map = GameMenu.OwnPad(); map[2] = 3; map[3] = 2; shell.SavePadMap(map); }),
             new KeyValuePair<string,Action>("a panel setting",() => OverlayKey.SetField(home,"corner","\"top-right\"")),
             new KeyValuePair<string,Action>("a mouse setting",() => shell.SetOverlayField("mouse","invert_y","true")),
         };

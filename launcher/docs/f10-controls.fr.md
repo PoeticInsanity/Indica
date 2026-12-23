@@ -120,10 +120,12 @@ En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 
 ## Boutons de la manette
 
-Une ligne par bouton : validez, puis appuyez sur le bouton à utiliser à sa place. Un bouton déjà pris est échangé avec lui. Les noms suivent la dernière manette utilisée, et les sticks ne se réassignent pas.
+Une ligne par bouton : validez, puis appuyez sur le bouton à utiliser à sa place. Un bouton déjà pris est échangé avec lui. Les noms suivent la dernière manette utilisée, et les sticks ne se réassignent pas. Les icônes de boutons affichées par le jeu ne changent pas.
 
-**Lacet sur LB et RB**, au-dessus d'eux, sert en avion et en hélicoptère : LB et RB tournent l'appareil, X maintenu ouvre la roue des armes et A tire. Désactivé par défaut, il s'applique tout de suite.
+**Boutons pour**, au-dessus d'eux, choisit la situation à régler : à pied, véhicule, bateau ou aérien. En véhicule, en bateau et en avion, les boutons sont les mêmes qu'à pied tant que vous n'en changez aucun ; le jeu change ensuite de disposition tout seul quand vous montez ou descendez. En passager et dans les menus, ce sont toujours les boutons à pied.
 
-**Rétablir tous les boutons de la manette** remet chaque bouton à sa place.
+**Lacet sur LB et RB**, tout en haut, sert en avion et en hélicoptère : LB et RB tournent l'appareil, X maintenu ouvre la roue des armes et A tire. Désactivé par défaut, il s'applique tout de suite.
+
+**Rétablir tous les boutons de la manette** n'agit que sur la situation choisie dans **Boutons pour**. À pied, chaque bouton reprend sa place ; en véhicule, en bateau et en avion, les boutons redeviennent les mêmes qu'à pied.
 
 Quand un des trois volets de la manette est choisi (**Sticks**, **DualSense et voyants**, **Boutons de la manette**), le texte de droite donne la manette branchée, sa liaison et sa batterie, ou « Aucune manette branchée ».

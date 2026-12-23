@@ -49,7 +49,7 @@
         {"group": "steering_aircraft", "label": "menu.keys.context.aircraft", "within": "steering", "rows": ["steering.aircraft", "steering.aircraft_speed", "steering.aircraft_yaw", "steering.aircraft_invert", "mouse.plane_camera", "mouse.helicopter_camera"]},
         {"group": "sticks", "label": "menu.part.sticks", "fold": true, "rows": ["sticks.left_sensitivity", "sticks.left_curve", "sticks.right_sensitivity", "sticks.right_curve"]},
         {"group": "dualsense", "label": "menu.part.dualsense", "fold": true, "rows": ["dualsense.adaptive_triggers", "dualsense.trigger_intensity", "dualsense.haptics", "ps5_feel", "dualsense.touchpad", "dualsense.light_bar", "xbox_light", "rumble_glow", "player_light"]},
-        {"group": "pad_buttons", "label": "menu.part.pad_buttons", "fold": true, "rows": ["pad.bumper_yaw", "pad.*", "pad.reset"]}
+        {"group": "pad_buttons", "label": "menu.part.pad_buttons", "fold": true, "rows": ["pad.bumper_yaw", "pad.context", "pad.*", "pad.reset"]}
       ]},
       {"page": "sound", "label": "menu.page.sound", "icon": "volume-2", "groups": [
         {"group": "sound", "rows": ["audio.device", "audio.volume", "audio.mute_unfocused", "audio.channels", "audio.latency"], "launcher": ["audio_cores", "audio_realtime"]}

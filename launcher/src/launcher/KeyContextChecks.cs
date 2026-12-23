@@ -27,8 +27,10 @@ internal static class KeyContextChecks {
         PanelKeys(home);
         Switch();
         Texts();
+        PadSections();
         Shell.KeyContextWindowChecks(home);
-        Console.WriteLine("keyContexts: six contexts, their defaults, one section each, read and written as the engine does, the controls page's row");
+        Shell.PadContextWindowChecks(home);
+        Console.WriteLine("keyContexts: six contexts, their defaults, one section each, read and written as the engine does, the controls page's row; the same for the controller's buttons of the three vehicles");
     }
 
     static void KeyTexts() {
@@ -131,6 +133,39 @@ internal static class KeyContextChecks {
         int gas = swap[At("RT")][0];
         GameMenu.Bind(swap,At("RT"),0,0x01);
         Need(Pair(swap[At("RT")],0x01,0) && Pair(swap[At("RB")],gas,0x06),"vehicle: a key another action has, swapped");
+    }
+
+    internal static string Plays(int[] map) { return String.Join(" ",map.Take(4).Select(i => GameMenu.PadButtons[i])); }
+
+    static void PadSections() {
+        string nl = ((char)10).ToString();
+        Need(GameMenu.PadContextOfSection("pad") == 0 && GameMenu.PadContextOfSection(" pad.vehicle ") == 1 && GameMenu.PadContextOfSection("pad. boat") == 2 && GameMenu.PadContextOfSection("pad.aircraft") == 3
+            && new[]{"pad.passenger","pad.menu","pad.on_foot","pad.submarine","pad.","Pad.Vehicle","keys.vehicle","mouse",null}.All(name => GameMenu.PadContextOfSection(name) < 0),
+            "the sections of the controller's buttons, as the engine finds them");
+        string rest = "[pad.submarine]" + nl + "A = \"Y\"" + nl + nl + "[mouse]" + nl + "invert_y = true" + nl;
+        string file = "[pad]" + nl + "A = \"B\"" + nl + "B = \"A\"" + nl + "menu_open = \"view_menu\"" + nl + nl + "[pad.vehicle]" + nl + "X = \"Y\"" + nl + "Square = \"Y\"" + nl + "Y = \"X\"" + nl + nl
+            + "[pad.aircraft]" + nl + nl + rest;
+        Func<string,string> all = text => String.Join(", ",Enumerable.Range(0,GameMenu.PadContexts).Select(c => Plays(GameMenu.ReadPad(text,c))));
+        Need(all(file) == "B A X Y, A B Y X, B A X Y, A B X Y","a vehicle's section alone, on foot's without one, each its own in an empty one (" + all(file) + ")");
+        Need(all(null) == "A B X Y, A B X Y, A B X Y, A B X Y" && all("[pad.boat]" + nl + "A = \"X\"" + nl) == "A B X Y, A B X Y, X B X Y, A B X Y","no file, and no section on foot");
+        var boat = GameMenu.ReadPad(file,2); boat[2] = 3; boat[3] = 2;
+        string written = GameMenu.WithPad(file,boat,2);
+        string section = "[pad.boat]" + nl + GameMenu.PadContextComment + nl + "A = \"B\"" + nl + "B = \"A\"" + nl + "X = \"Y\"" + nl + "Y = \"X\"" + nl;
+        Need(all(written) == "B A X Y, A B Y X, B A Y X, A B X Y" && written == file + nl + section && GameMenu.WithPad(written,boat,2) == written,"the boat's written once, the rest of the file as it was");
+        Need(GameMenu.WithPad(written,GameMenu.ReadPad(written),2) == file,"the boat's as on foot again: its section gone");
+        string plain = GameMenu.WithPad(file,GameMenu.OwnPad(),1);
+        Need(all(plain) == "B A X Y, A B X Y, B A X Y, A B X Y" && plain.Contains(rest) && plain.Split((char)10).Count(l => l == "[pad.vehicle]") == 1,"each its own in a vehicle, although two are swapped on foot");
+        var others = new[]{GameMenu.WithPad(written,GameMenu.OwnPad()),GameMenu.WithPad(written,GameMenu.OwnPad(),0),GameMenu.WithPadMenuOpen(written,1),GameMenu.WithKeys(written,GameMenu.DefaultKeys())};
+        Need(others.All(text => Plays(GameMenu.ReadPad(text,1)) == "A B Y X" && Plays(GameMenu.ReadPad(text,2)) == "B A Y X" && text.Contains(rest.TrimEnd())) && others[0] == others[1]
+            && Plays(GameMenu.ReadPad(others[0])) == "A B X Y" && GameMenu.ReadPadMenuOpen(others[0]) == 2,"another section written: the vehicles' kept");
+        Need(GameMenu.WithPad(null,GameMenu.OwnPad(),1) == "" && GameMenu.WithPad("",boat,2) == section,"no file: nothing, or the section alone");
+        string shared = GameMenu.ExportKeys(written,"1");
+        Need(all(GameMenu.WithSharedKeys("[pad.aircraft]" + nl + "A = \"X\"" + nl + nl + "[window]" + nl + "x = 1" + nl,shared)) == all(written) && !shared.Contains("submarine"),"the vehicles' buttons go with the shared keys");
+        var keys = new[]{"menu.pad.context","menu.pad.context.help","menu.pad.reset.done","menu.pad.reset.help","search.menu.pad.context"};
+        foreach (string code in Locale.Codes) foreach (string key in keys) {
+            string said;
+            Need(GameMenu.Texts(code).TryGetValue(key,out said) && !String.IsNullOrWhiteSpace(said) && (code == "en" || said != GameMenu.Text("en",key)),code + ": " + key);
+        }
     }
 
     static void PanelKeys(string home) {
@@ -268,5 +303,64 @@ internal sealed partial class Shell {
         }
     }
     static bool Pair(int[] keys,int first,int second) { return keys[0] == first && keys[1] == second; }
+
+    internal static void PadContextWindowChecks(string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("keyContexts: " + what); };
+        const string id = "pad.context", variable = "COROQ_PAD_CONTEXTS";
+        bool still = Motion.Still;
+        string was = Environment.GetEnvironmentVariable(variable), held = Environment.GetEnvironmentVariable("COROQ_PAD_MAP");
+        try {
+            Motion.Still = true;
+            Environment.SetEnvironmentVariable(variable,null);
+            Environment.SetEnvironmentVariable("COROQ_PAD_MAP",null);
+            foreach (string code in Locale.Codes) {
+                var shell = SettingsWindow(home,code);
+                var row = shell.RowDrawn(id);
+                need(row != null && row.Now.Label == GameMenu.Tr(code,"menu.pad.context") && row.Now.At == 0
+                    && row.Now.Labels.SequenceEqual(new[]{"on_foot","vehicle","boat","aircraft"}.Select(c => GameMenu.Tr(code,"menu.keys.context." + c))),code + ": on foot and the three vehicles, for the buttons");
+                var rows = shell.RowsShown("controls");
+                need(rows.IndexOf("pad.A") == rows.IndexOf(id) + 1,code + ": right before the buttons");
+                need(shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.pad.context.help")) && shell.RowSaid("pad.reset").Contains(GameMenu.Tr(code,"menu.pad.reset.help"))
+                    && shell.SearchFor("remap").Contains(id),code + ": the buttons' help and keywords");
+            }
+            var fr = SettingsWindow(home,"fr");
+            Func<string> shown = () => String.Join(" ",new[]{"A","B","X","Y"}.Select(b => GameMenu.PadButtons[fr.RowNow("pad." + b).At]));
+            Func<string,int> first = b => fr.RowNow("pad." + b).Rest;
+            fr.RowChoose("pad.A",1);
+            need(shown() == "B A X Y" && first("A") == 0,"on foot: two swapped");
+            fr.RowChoose(id,1);
+            need(fr.padContext == 1 && fr.demoContextPads == null && shown() == "B A X Y" && first("A") == 1 && first("X") == 2,"in a vehicle: those used on foot at first, and their default (" + shown() + ")");
+            fr.RowChoose("pad.X",3);
+            need(shown() == "B A Y X" && KeyContextChecks.Plays(fr.demoPad) == "B A X Y","in a vehicle: two more swapped, on foot unchanged (" + shown() + ")");
+            fr.RowChoose(id,2);
+            need(shown() == "B A X Y","in a boat: those used on foot");
+            fr.RowChoose(id,1);
+            LogicalAll<Button>(fr.RowDrawn("pad.reset").Control).First().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            need(shown() == "B A X Y" && fr.demoContextPads[1] == null && KeyContextChecks.Plays(fr.demoPad) == "B A X Y","in a vehicle: reset to those used on foot");
+            Environment.SetEnvironmentVariable(variable,"0");
+            need(fr.RowNow(id) == null && fr.PadContextNow == 0 && String.IsNullOrEmpty(fr.RowNow("pad.reset").Help),variable + "=0: no row, and nothing about it");
+            Environment.SetEnvironmentVariable(variable,null);
+            Environment.SetEnvironmentVariable("COROQ_PAD_MAP","0");
+            need(fr.RowNow(id).Lock == GameMenu.Format(GameMenu.Tr("fr","menu.status.forced"),"COROQ_PAD_MAP"),"locked by COROQ_PAD_MAP=0");
+            Environment.SetEnvironmentVariable("COROQ_PAD_MAP",null);
+
+            string nl = ((char)10).ToString(), path = OverlayKey.PathIn(home);
+            File.WriteAllText(path,"[pad]" + nl + "A = \"B\"" + nl + "B = \"A\"" + nl + "[mouse]" + nl + "enabled = false" + nl);
+            var real = ShellIn(home,new Preferences { onboarded = true, language = "en" });
+            real.padContext = 3;
+            real.SavePadMap(GameMenu.OwnPad());
+            string text = File.ReadAllText(path);
+            need(text.Contains("[pad.aircraft]") && KeyContextChecks.Plays(real.PadMap(3)) == "A B X Y" && KeyContextChecks.Plays(real.PadMap(1)) == "B A X Y" && GameMenu.SectionField(text,"mouse","enabled") == "false",
+                "the file: the aircraft's section written, the rest kept");
+            real.SavePadMap(real.FirstPadMap(3));
+            need(!File.ReadAllText(path).Contains("[pad.aircraft]") && KeyContextChecks.Plays(real.PadMap(0)) == "B A X Y","the file: the aircraft's section gone");
+            File.Delete(path);
+        } finally {
+            Motion.Still = still;
+            Environment.SetEnvironmentVariable(variable,was);
+            Environment.SetEnvironmentVariable("COROQ_PAD_MAP",held);
+        }
+    }
 }
 }

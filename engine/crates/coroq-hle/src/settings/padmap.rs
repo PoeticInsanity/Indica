@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::bindings::Context;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Button {
     A,
@@ -153,11 +155,13 @@ pub struct PadMap {
 
 impl Default for PadMap {
     fn default() -> Self {
-        PadMap { to: Button::ALL }
+        PadMap::OWN
     }
 }
 
 impl PadMap {
+    pub const OWN: PadMap = PadMap { to: Button::ALL };
+
     pub fn target(&self, physical: Button) -> Button {
         self.to[physical.index()]
     }
@@ -184,12 +188,13 @@ impl PadMap {
         Some(before)
     }
 
-    pub fn reset_one(&mut self, console: Button) {
-        self.assign(console, console);
+    pub fn reset_one(&mut self, console: Button, like: &PadMap) {
+        let source = like.sources(console).next().unwrap_or(console);
+        self.assign(console, source);
     }
 
-    pub fn reset(&mut self) {
-        *self = PadMap::default();
+    pub fn play(&mut self, physical: Button, console: Button) {
+        self.to[physical.index()] = console;
     }
 
     pub fn read_line(&mut self, physical: &str, console: &str) -> Result<(), String> {
@@ -212,14 +217,73 @@ impl PadMap {
              # Names: A B X Y LB RB LT RT LS RS View Menu DPadUp DPadDown DPadLeft DPadRight (or Cross Circle Square Triangle\n\
              # L1 R1 L2 R2 L3 R3 Create Options). A button not listed plays its own; no line at all: the defaults.\n",
         );
-        for p in Button::ALL {
-            let to = self.target(p);
-            if to != p {
-                t += &format!("{} = \"{}\"\n", p.name(), to.name());
-            }
-        }
+        t += &self.lines();
         t
     }
+
+    fn lines(&self) -> String {
+        Button::ALL
+            .into_iter()
+            .filter(|&p| self.target(p) != p)
+            .map(|p| format!("{} = \"{}\"\n", p.name(), self.target(p).name()))
+            .collect()
+    }
+}
+
+pub const PAD_CONTEXTS: [Context; 4] = [Context::OnFoot, Context::Vehicle, Context::Boat, Context::Aircraft];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PadLayouts {
+    own: [Option<PadMap>; PadLayouts::CONTEXTS.len()],
+}
+
+impl PadLayouts {
+    pub const CONTEXTS: [Context; 3] = [Context::Vehicle, Context::Boat, Context::Aircraft];
+
+    pub fn of_section(name: &str) -> Option<Context> {
+        let word = name.trim().strip_prefix("pad.")?;
+        PadLayouts::CONTEXTS.into_iter().find(|c| c.word() == word.trim())
+    }
+
+    fn at(context: Context) -> Option<usize> {
+        PadLayouts::CONTEXTS.iter().position(|&c| c == context)
+    }
+
+    pub fn get(&self, context: Context) -> Option<&PadMap> {
+        PadLayouts::at(context).and_then(|at| self.own[at].as_ref())
+    }
+
+    pub fn own(&mut self, context: Context) -> Option<&mut PadMap> {
+        PadLayouts::at(context).map(|at| self.own[at].get_or_insert(PadMap::OWN))
+    }
+
+    pub fn set(&mut self, context: Context, map: Option<PadMap>) {
+        if let Some(at) = PadLayouts::at(context) {
+            self.own[at] = map;
+        }
+    }
+
+    pub fn any(&self) -> bool {
+        self.own.iter().any(Option::is_some)
+    }
+
+    pub fn text(&self) -> String {
+        let section = |context: Context| {
+            let map = self.get(context)?;
+            Some(format!(
+                "[pad.{}]\n\
+                 # The controller's buttons in this context, written as in [pad]. Without this section they are those used on foot.\n{}",
+                context.word(),
+                map.lines()
+            ))
+        };
+        PadLayouts::CONTEXTS.into_iter().filter_map(section).collect::<Vec<_>>().join("\n")
+    }
+}
+
+pub fn contexts_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| super::bindings::contexts_switch(std::env::var("COROQ_PAD_CONTEXTS").ok().as_deref()))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -18,6 +18,7 @@ use crate::modules::system::{
     placement::{self as cores, PlacementMode},
     priority,
 };
+use crate::settings::padmap::PAD_CONTEXTS;
 use crate::settings::profile_text::{BENCH_PLACES, MenuOpen, MouseSettings, PadEffectSettings, PromptStyle, VehicleCamera, alert_mode};
 use crate::settings::switches::{self, SWITCHES};
 use crate::settings::{Opt, State, bindings, editor, frame_rate_20_offered, lang, profile, withdrawn};
@@ -726,6 +727,10 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::KeyContext => {
             let names = bindings::Context::ALL.iter().map(|c| tr(&format!("menu.keys.context.{}", c.word()))).collect();
             Choices::new(names, Some(s.menu.key_context as usize), Look::List)
+        }
+        Item::PadContext => {
+            let names = PAD_CONTEXTS.iter().map(|c| tr(&format!("menu.keys.context.{}", c.word()))).collect();
+            Choices::new(names, PAD_CONTEXTS.iter().position(|&c| c == s.menu.pad_context), Look::List)
         }
         Item::NativeKbm => switch(p.native.enabled),
         Item::IgnoreKbm => {

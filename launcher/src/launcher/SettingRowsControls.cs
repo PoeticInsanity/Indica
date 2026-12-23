@@ -187,24 +187,32 @@ internal sealed partial class Shell {
             return PanelKeyed(n,"pad.bumper_yaw","menu.pad.bumper_yaw").Locked(off == null ? null : ForcedBy(off))
                 .Turn(M("off"),M("on"),off == null && GameMenu.ReadBumperYaw(n.Text),on => PickOverlay("pad","bumper_yaw",on ? "true" : "false"),false);
         };
-        all["pad.reset"] = n => PanelLine(n,"pad.reset",M("menu.pad.reset"),GameMenu.Text(locale.Code,"menu.pad.reset.help")).Locked(PadHeld).Acts(M("menu.action.reset"),delegate {
-            SavePadMap(Enumerable.Range(0,GameMenu.PadButtons.Length).ToArray()); RefreshSection();
+        all["pad.context"] = n => {
+            if (!GameMenu.PadContextsOn) return null;
+            var row = PanelKeyed(n,"pad.context","menu.pad.context").Locked(PadHeld)
+                .Drops(GameMenu.Contexts.Take(GameMenu.PadContexts).Select(c => M("menu.keys.context." + c)).ToArray(),PadContextNow,i => { padContext = i; RefreshSection(); });
+            row.When = null;
+            return row;
+        };
+        all["pad.reset"] = n => PanelLine(n,"pad.reset",M("menu.pad.reset"),GameMenu.PadContextsOn ? M("menu.pad.reset.help") : null).Locked(PadHeld).Acts(M("menu.action.reset"),delegate {
+            SavePadMap(FirstPadMap(PadContextNow)); RefreshSection();
         });
     }
     string PadHeld { get { return Environment.GetEnvironmentVariable("COROQ_PAD_MAP") == "0" ? ForcedBy("COROQ_PAD_MAP") : null; } }
     SettingRow ButtonLine(RowsNow n,string button) {
         int console = Array.IndexOf(GameMenu.PadButtons,button);
         if (console < 0) throw new ArgumentException("no button " + button);
-        var map = PadMap(); bool playstation = PadNamesPlayStation();
-        int at = Array.IndexOf(map,console); if (at < 0) at = console;
+        int context = PadContextNow; bool playstation = PadNamesPlayStation();
+        Func<int[],int> played = map => { int from = Array.IndexOf(map,console); return from < 0 ? console : from; };
+        int at = played(PadMap(context));
         return PanelLine(n,MenuMap.PadRows + button,M("bind." + GameMenu.Actions[console]),M("menu.pad.help")).Locked(PadHeld)
             .Drops(Enumerable.Range(0,GameMenu.PadButtons.Length).Select(i => PadName(i,playstation)).ToArray(),at,q => {
                 if (q == at) return;
-                var m = PadMap();
-                int was = Array.IndexOf(m,console); if (was < 0) was = console;
-                int other = m[q]; m[q] = console; m[was] = other;
+                var m = PadMap(context);
+                int was = played(m), other = m[q];
+                m[q] = console; m[was] = other;
                 SavePadMap(m); RefreshSection();
-            },console);
+            },played(FirstPadMap(context)));
     }
 }
 }

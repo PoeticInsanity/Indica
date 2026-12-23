@@ -3,7 +3,7 @@
 
 pub use super::addons::DlcSettings;
 use super::bindings::{self, Action, Bindings, Context, Layouts};
-use super::padmap::PadMap;
+use super::padmap::{Button, PadLayouts, PadMap};
 use std::time::{Duration, Instant, SystemTime};
 
 pub const INSERT: u8 = 0x2d;
@@ -29,6 +29,7 @@ pub struct Profile {
     pub keys: Bindings,
     pub layouts: Layouts,
     pub pad: PadMap,
+    pub pads: PadLayouts,
     pub advanced: bool,
     pub simple_close: bool,
     pub hidden: u8,
@@ -930,6 +931,7 @@ impl Default for Profile {
             keys: Bindings::default(),
             layouts: Layouts::default(),
             pad: PadMap::default(),
+            pads: PadLayouts::default(),
             hotkey: INSERT,
             cycle_key: F9,
             scale: 100,
@@ -965,6 +967,32 @@ pub const SECTIONS: [&str; 7] = ["pacing", "graph", "cpu", "gpu", "memory", "con
 impl Profile {
     pub fn layout(&self, context: Context) -> &Bindings {
         self.layouts.get(context).unwrap_or(&self.keys)
+    }
+
+    pub fn pad_layout(&self, context: Context) -> &PadMap {
+        self.pads.get(context).unwrap_or(&self.pad)
+    }
+
+    pub fn set_pad_layout(&mut self, context: Context, map: PadMap) {
+        if PadLayouts::CONTEXTS.contains(&context) {
+            self.pads.set(context, (map != self.pad).then_some(map));
+        } else {
+            self.pad = map;
+        }
+    }
+
+    fn first_pad_layout(&self, context: Context) -> PadMap {
+        if PadLayouts::CONTEXTS.contains(&context) { self.pad } else { PadMap::OWN }
+    }
+
+    pub fn reset_pad(&mut self, context: Context) {
+        self.set_pad_layout(context, self.first_pad_layout(context));
+    }
+
+    pub fn reset_pad_button(&mut self, context: Context, console: Button) {
+        let mut map = *self.pad_layout(context);
+        map.reset_one(console, &self.first_pad_layout(context));
+        self.set_pad_layout(context, map);
     }
 
     pub fn layout_mut(&mut self, context: Context) -> &mut Bindings {
@@ -1035,6 +1063,9 @@ pub(crate) fn parse_for(
         let line = line.split('#').next().unwrap_or("").trim();
         if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
             section = name.trim();
+            if let Some(context) = PadLayouts::of_section(section) {
+                profile.pads.own(context);
+            }
         } else if let Some((key, value)) = line.split_once('=') {
             let raw = value.trim();
             let value = raw.trim_matches('"');
@@ -1076,6 +1107,13 @@ pub(crate) fn parse_for(
                 }
                 ("pad", button) => {
                     if let Err(why) = profile.pad.read_line(button, value) {
+                        skipped(button, value, why);
+                    }
+                }
+                (name, button) if name.starts_with("pad.") => {
+                    if let Some(map) = PadLayouts::of_section(name).and_then(|context| profile.pads.own(context))
+                        && let Err(why) = map.read_line(button, value)
+                    {
                         skipped(button, value, why);
                     }
                 }
@@ -1241,6 +1279,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
             }
         }
         if section == NativeKeys::SECTION
+            || PadLayouts::of_section(section).is_some()
             || (section != "keys" && Context::of_section(section).is_some())
         {
             continue;
@@ -1297,13 +1336,12 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
             }
         }
         lines.push(text);
-        if name == "keys" {
-            for more in [p.layouts.text(), p.native.text()] {
-                if !more.is_empty() {
-                    lines.push(more);
-                }
-            }
-        }
+        let more = match name {
+            "keys" => vec![p.layouts.text(), p.native.text()],
+            "pad" => vec![p.pads.text()],
+            _ => Vec::new(),
+        };
+        lines.extend(more.into_iter().filter(|more| !more.is_empty()));
     }
     lines.join("\n")
 }
@@ -1492,6 +1530,75 @@ impl Watch {
         if let Some((at, _)) = &mut self.seen {
             *at = at.checked_sub(Self::EVERY).unwrap_or(*at);
         }
+    }
+}
+
+#[cfg(test)]
+mod pad_layout_tests {
+    use super::Button::{A, B, X, Y};
+    use super::*;
+
+    const FILE: &str = "[pad]\nA = \"B\"\nB = \"A\"\nmine = 1\n\n[pad.vehicle]\nX = \"Y\"\nY = \"X\"\n\n[pad.aircraft]\n\n\
+                        [pad.submarine]\nA = \"Y\"\n\n[mouse]\ninvert_y = true\n";
+
+    fn plays(p: &Profile, context: Context) -> [Button; 4] {
+        [A, B, X, Y].map(|button| p.pad_layout(context).target(button))
+    }
+
+    fn swapped(mut map: PadMap, console: Button, physical: Button) -> PadMap {
+        map.assign(console, physical);
+        map
+    }
+
+    #[test]
+    fn a_context_without_a_section_has_the_buttons_used_on_foot() {
+        let p = parse(FILE);
+        assert_eq!(plays(&p, Context::OnFoot), [B, A, X, Y]);
+        assert_eq!(plays(&p, Context::Vehicle), [A, B, Y, X], "its section alone");
+        assert_eq!(plays(&p, Context::Aircraft), [A, B, X, Y], "an empty section: each plays its own");
+        for context in [Context::Boat, Context::Passenger, Context::Menu] {
+            assert_eq!(plays(&p, context), [B, A, X, Y], "{context:?}");
+        }
+        assert!(!parse("[pad]\nA = \"B\"\n").pads.any());
+    }
+
+    #[test]
+    fn the_sections_are_written_once_and_read_back_the_same() {
+        let p = parse(FILE);
+        let text = write(&write(FILE, &p), &p);
+        assert_eq!(parse(&text), p, "{text}");
+        let once = ["\n[pad]\n", "\n[pad.vehicle]\n", "\n[pad.aircraft]\n", "[pad.submarine]\nA = \"Y\"\n", "\nmine = 1\n", "\ninvert_y = true\n"];
+        for words in once {
+            assert_eq!(text.matches(words).count(), 1, "{words}: {text}");
+        }
+        assert!(!text.contains("[pad.boat]"), "{text}");
+        assert!(!write("", &Profile::default()).contains("[pad."));
+    }
+
+    #[test]
+    fn a_change_is_made_in_its_context_alone_and_a_reset_goes_back_to_on_foot() {
+        let mut p = parse("[pad]\nA = \"B\"\nB = \"A\"\n");
+        let foot = p.pad;
+        p.set_pad_layout(Context::Boat, swapped(foot, X, Y));
+        assert_eq!(plays(&p, Context::Boat), [B, A, Y, X]);
+        assert_eq!((p.pad, p.pads.get(Context::Vehicle)), (foot, None));
+        assert_eq!(parse(&write("", &p)), p);
+
+        p.reset_pad_button(Context::Boat, X);
+        assert_eq!((p.pads.get(Context::Boat), p.pad), (None, foot), "the same as on foot again: no section left");
+        p.set_pad_layout(Context::Boat, PadMap::OWN);
+        assert_eq!(plays(&p, Context::Boat), [A, B, X, Y], "each its own, although two are swapped on foot");
+        assert_eq!(plays(&parse(&write("", &p)), Context::Boat), [A, B, X, Y]);
+        p.reset_pad_button(Context::Boat, A);
+        assert_eq!(p.pads.get(Context::Boat), None, "A is played by B, as on foot");
+        p.set_pad_layout(Context::Boat, PadMap::OWN);
+        p.reset_pad(Context::Boat);
+        assert_eq!((p.pads.any(), p.pad), (false, foot));
+
+        p.set_pad_layout(Context::Vehicle, swapped(foot, X, Y));
+        p.reset_pad(Context::OnFoot);
+        assert!(p.pad.is_identity());
+        assert_eq!(plays(&p, Context::Vehicle), [B, A, Y, X], "the vehicle keeps its own");
     }
 }
 

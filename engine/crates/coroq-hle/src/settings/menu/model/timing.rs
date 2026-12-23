@@ -53,7 +53,7 @@ pub(in crate::settings::menu) fn latest(all: impl Iterator<Item = Timing>) -> Ti
 
 pub(in crate::settings::menu) fn timing(s: &State, item: Item) -> Timing {
     match item {
-        Item::Title(_) | Item::Fold(_) | Item::Picker | Item::Limiter | Item::KeyContext | Item::Restart | Item::About(_) => {
+        Item::Title(_) | Item::Fold(_) | Item::Picker | Item::Limiter | Item::KeyContext | Item::PadContext | Item::Restart | Item::About(_) => {
             Timing::None
         }
         Item::Setting(i) => setting(s, i),

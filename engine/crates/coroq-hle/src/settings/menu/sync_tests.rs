@@ -467,7 +467,7 @@ fn described(s: &State, id: &str, item: Item) -> Value {
 
 fn row(bench: &mut Bench, id: &str, item: Item, mut row: Value) -> Value {
     let Some(names) = names(&bench.s, item) else { return row };
-    let fixed = matches!(item, Item::Perf | Item::Measure | Item::KeyContext | Item::Display);
+    let fixed = matches!(item, Item::Perf | Item::Measure | Item::KeyContext | Item::PadContext | Item::Display);
     if fixed || model::reason(&bench.s, item).is_some() {
         return row;
     }

@@ -399,8 +399,9 @@ fn confirm(s: &mut State, slot: Slot) {
             }
         }
         Item::ResetPad => {
-            if pick::edit_profile(s, |p| p.pad.reset()) {
-                s.menu.note = Some(tr("menu.keys.reset.done"));
+            let context = s.menu.pad_context;
+            if pick::edit_profile(s, |p| p.reset_pad(context)) {
+                s.menu.note = Some(tr("menu.pad.reset.done"));
             }
         }
         Item::Restart => ask(s, Question::Restart),

@@ -543,12 +543,11 @@ fn menu_input(
         held |= menu::TOGGLE;
         tracing::info!(slot, "settings menu: {} on the pad in slot {slot}: the menu opens or closes", way.name());
     }
-    let map = if *menu::profile::PAD_FIXED { menu::padmap::PadMap::default() } else { profile.pad };
     for (slot, pad) in pads.iter().enumerate() {
         let Some(pad) = pad else {
             continue;
         };
-        let buttons = remap::navigation(slot, pad.buttons) & !remap::played_by(&map, kept[slot]);
+        let buttons = remap::navigation(slot, pad.buttons) & !remap::played_by(&remap::in_force(slot), kept[slot]);
         held |= MENU_BUTTONS
             .iter()
             .filter(|(bit, _)| buttons & bit != 0)

@@ -120,10 +120,12 @@ While playing only: the menus and the wheel keep the full push.
 
 ## Controller buttons
 
-One row for each button: select it, then press the button to use instead. A button already in use swaps with it. The names follow the last controller used, and the sticks can't be remapped.
+One row for each button: select it, then press the button to use instead. A button already in use swaps with it. The names follow the last controller used, and the sticks can't be remapped. The button icons shown by the game stay the same.
 
-**Yaw on LB and RB**, above them, is for planes and helicopters: LB and RB turn the aircraft, X held opens the weapon wheel and A fires. It is off by default and applies at once.
+**Buttons for**, above them, sets which situation you are changing: on foot, vehicle, boat or aircraft. Vehicles, boats and aircraft use the on-foot buttons until you change one; the game then switches layouts on its own when you get in or out. As a passenger and in menus, the on-foot buttons always apply.
 
-**Reset all controller buttons** gives every button its own place back.
+**Yaw on LB and RB**, at the top, is for planes and helicopters: LB and RB turn the aircraft, X held opens the weapon wheel and A fires. It is off by default and applies at once.
+
+**Reset all controller buttons** only affects the situation chosen in **Buttons for**. On foot, every button goes back to its default; vehicles, boats and aircraft go back to the on-foot buttons.
 
 With one of the three controller folds selected (**Sticks**, **DualSense and lights**, **Controller buttons**), the text at the right gives the connected controller, its link and its battery, or "No controller connected".

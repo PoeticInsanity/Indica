@@ -14,7 +14,7 @@ internal static partial class GameMenu {
 
     internal static bool SharedSection(string name) {
         string n = (name ?? "").Trim();
-        return ShareSections.Contains(n) || n.StartsWith("keys.",StringComparison.Ordinal);
+        return ShareSections.Contains(n) || n.StartsWith("keys.",StringComparison.Ordinal) || PadContextOfSection(n) > 0;
     }
 
     static string SectionOf(string clean) {

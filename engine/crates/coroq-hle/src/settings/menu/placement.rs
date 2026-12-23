@@ -213,6 +213,7 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "pad.ignore_kbm" => Item::IgnoreKbm,
         "pad.bumper_yaw" => Item::Input(InputRow::BumperYaw),
         "pad.reset" => Item::ResetPad,
+        "pad.context" => Item::PadContext,
         "pad.*" => {
             out.extend(padmap::Button::ALL.map(Item::PadButton));
             return;

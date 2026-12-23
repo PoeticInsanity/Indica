@@ -520,3 +520,58 @@ fn the_keys_of_a_whole_group() {
 fn a_whole_group_of_keys_goes_back_to_its_defaults() {
     child("the_keys_of_a_whole_group");
 }
+
+#[test]
+#[ignore = "alone in its process"]
+fn the_buttons_of_each_vehicle() {
+    use padmap::Button::{A, B, X, Y};
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, "[pad]\nA = \"B\"\nB = \"A\"\n");
+    let plays = |bench: &Bench| {
+        let map = model::pad_map(&bench.s, &profile::current());
+        [A, B, X, Y].map(|button| map.target(button))
+    };
+    let sections = || {
+        let text = fs::read_to_string(profile::path()).unwrap();
+        ["[pad]", "[pad.vehicle]", "[pad.boat]", "[pad.aircraft]"].map(|section| text.lines().filter(|line| *line == section).count())
+    };
+    let taken = |bench: &mut Bench, console: padmap::Button, physical: padmap::Button| {
+        bench.s.menu.pad_capture = Some(padmap::Capture { console });
+        super::pad_capture(&mut bench.s, 1 << physical.index());
+        assert!(bench.s.menu.pad_capture.is_none());
+    };
+    let context = |bench: &mut Bench, k| assert!(pick::choose(&mut bench.s, Item::PadContext, k), "{:?}", bench.s.menu.note);
+    let names = model::choices(&bench.s, Item::PadContext).unwrap();
+    let words = ["on_foot", "vehicle", "boat", "aircraft"].map(|word| model::tr(&format!("menu.keys.context.{word}")));
+    assert_eq!((names.names.as_slice(), names.now), (words.as_slice(), Some(0)));
+
+    context(&mut bench, 1);
+    assert_eq!((plays(&bench), sections()), ([B, A, X, Y], [1, 0, 0, 0]), "nothing written before a change");
+    taken(&mut bench, X, Y);
+    assert_eq!((plays(&bench), sections()), ([B, A, Y, X], [1, 1, 0, 0]));
+    for k in [0, 2, 3] {
+        context(&mut bench, k);
+        assert_eq!(plays(&bench), [B, A, X, Y], "{k}");
+    }
+    taken(&mut bench, A, A);
+    assert_eq!((plays(&bench), sections()), ([A, B, X, Y], [1, 1, 0, 1]));
+
+    assert!(pick::reset(&mut bench.s, &[Item::PadButton(A)]));
+    assert_eq!((plays(&bench), sections()), ([B, A, X, Y], [1, 1, 0, 0]), "the same as on foot again");
+    context(&mut bench, 1);
+    let all = placement::inside(&bench.s, group_of("pad.context"));
+    assert!(all.contains(&Item::PadContext));
+    assert!(pick::reset(&mut bench.s, &all));
+    assert_eq!((plays(&bench), sections()), ([B, A, X, Y], [1, 0, 0, 0]), "the vehicle's alone");
+    context(&mut bench, 0);
+    assert!(pick::reset(&mut bench.s, &all));
+    assert_eq!((plays(&bench), sections()), ([A, B, X, Y], [1, 0, 0, 0]));
+}
+
+#[test]
+fn each_vehicle_has_buttons_of_its_own_in_the_menu() {
+    child("the_buttons_of_each_vehicle");
+}

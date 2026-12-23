@@ -87,7 +87,7 @@ internal sealed partial class Shell {
                 g.Upscaler = upscaler; g.FrameGeneration = generation; g.DlssMode = "custom"; g.RenderScale = 70;
                 if (generation == "off" && upscaler == "off") g.RayTracingMode = "off";
                 if (generation != "off") { g.SetDisplay("hdr","on"); g.FrameWarp = true; g.SetSwitch("dlss_nr",SwitchKeys.Find("dlss_nr").Words.First(w => w != "off")); g.SetDisplay("shape","21:9"); g.FirstPerson = true; }
-                shell.demoGraphics = g; shell.keyContext = (shell.keyContext + 1) % GameMenu.Contexts.Length;
+                shell.demoGraphics = g; shell.keyContext = (shell.keyContext + 1) % GameMenu.Contexts.Length; shell.padContext = shell.keyContext % GameMenu.PadContexts;
                 string where = card.Key + ", " + upscaler + ", " + generation + ", " + GameMenu.Contexts[shell.keyContext];
                 var n = shell.RowsFor(shell.current);
                 foreach (string id in everywhere) {

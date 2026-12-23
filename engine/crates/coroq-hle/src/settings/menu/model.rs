@@ -134,6 +134,7 @@ pub(super) enum Item {
     Limiter,
     KeyLayout,
     KeyContext,
+    PadContext,
     Bind(Action),
     NativeKbm,
     ResetKeys,
@@ -262,8 +263,8 @@ pub(super) fn pad_label(b: padmap::Button) -> String {
     bind_label(b.action_name())
 }
 
-pub(super) fn pad_map(p: &profile::Profile) -> padmap::PadMap {
-    if *profile::PAD_FIXED { padmap::PadMap::default() } else { p.pad }
+pub(super) fn pad_map(s: &State, p: &profile::Profile) -> padmap::PadMap {
+    if *profile::PAD_FIXED { padmap::PadMap::OWN } else { *p.pad_layout(s.menu.pad_context) }
 }
 
 pub(super) fn key_names(s: &State, p: &profile::Profile, action: Action) -> [String; 2] {

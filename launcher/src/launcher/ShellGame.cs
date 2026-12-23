@@ -215,7 +215,6 @@ internal sealed partial class Shell {
         return TriggerSteps.OrderBy(s => Math.Abs(s - v)).First();
     }
 
-    int[] demoPad;
     static readonly bool EnginePrompts = true;
     internal static readonly string[] PromptStyles = {"auto","xbox","playstation","keyboard"};
     internal static bool EnginePromptsForChecks { get { return EnginePrompts; } }
@@ -223,17 +222,6 @@ internal sealed partial class Shell {
     void SavePadMenuOpen(int way) {
         if (demo) { demoMouse = GameMenu.WithPadMenuOpen(demoMouse,way); return; }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPadMenuOpen(before,way)); } finally { KeyWritten(); }
-    }
-    int[] PadMap() {
-        if (demo) return (demoPad ?? Enumerable.Range(0,GameMenu.PadButtons.Length).ToArray()).ToArray();
-        string text = null;
-        try { text = File.ReadAllText(OverlayKey.PathIn(SettingsHome)); }
-        catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; }
-        return GameMenu.ReadPad(text);
-    }
-    void SavePadMap(int[] map) {
-        if (demo) { demoPad = map; return; }
-        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPad(before,map)); } finally { KeyWritten(); }
     }
     string PadName(int i,bool playstation) { return playstation && i < GameMenu.PadPlayStation.Length ? GameMenu.PadPlayStation[i] : M("bind." + GameMenu.Actions[i]); }
     bool PadNamesPlayStation() { return EnginePrompts && GameMenu.SectionField(OverlayText(),"prompts","style") == "playstation"; }

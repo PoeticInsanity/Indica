@@ -496,6 +496,7 @@ internal sealed partial class Shell {
                 demoCycle = OverlayKey.F9;
                 demoKeys = null;
                 keyContext = 0; demoContextKeys = null;
+                padContext = 0; demoContextPads = null;
                 demoPressure = GameMenu.PressureDefault;
                 demoNativeEnabled = GameMenu.NativeKbmDefault;
                 view = scale == 1 ? at : new Size(Math.Floor(at.Width / scale),Math.Floor(at.Height / scale));

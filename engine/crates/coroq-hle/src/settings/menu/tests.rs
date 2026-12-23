@@ -831,7 +831,7 @@ fn choices_between_names_open_as_a_list_and_no_figures_do() {
     let switches = ["rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
     let inputs = [InputRow::SprintMode, InputRow::Touchpad].into_iter().chain(VehicleKind::ALL.map(InputRow::Camera)).map(Item::Input);
     let system = [Item::DlssModel, Item::Cores, Item::Ecores, Item::Corner, Item::BenchPlace, Item::SoundDevice, Item::Language];
-    let pads = [Item::KeyContext, Item::IgnoreKbm, Item::VehicleCamera, Item::PadMenu, Item::Prompts];
+    let pads = [Item::KeyContext, Item::PadContext, Item::IgnoreKbm, Item::VehicleCamera, Item::PadMenu, Item::Prompts];
     let wanted: Vec<Item> = keys.into_iter().chain(switches).chain(inputs).chain(system).chain(pads).collect();
     let figures = |name: &String| name.chars().any(|c| c.is_ascii_digit());
     for item in items {

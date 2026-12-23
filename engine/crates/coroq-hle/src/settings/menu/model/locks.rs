@@ -111,7 +111,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         Item::Bind(_) | Item::ResetKeys | Item::KeyLayout | Item::KeyContext => {
             profile::KEYS_FIXED.then(|| set_by("COROQ_KEY_BINDINGS"))
         }
-        Item::PadButton(_) | Item::ResetPad => profile::PAD_FIXED.then(|| set_by("COROQ_PAD_MAP")),
+        Item::PadButton(_) | Item::ResetPad | Item::PadContext => profile::PAD_FIXED.then(|| set_by("COROQ_PAD_MAP")),
         Item::IgnoreKbm => kbm_ignore::forced().map(|_| set_by("COROQ_KBM_IGNORE")),
         Item::MouseEnabled => mouse::forced_by_switch().then(|| set_by("COROQ_MOUSE")),
         Item::WheelZoom => mouse::zoom::forced_by_switch().then(|| set_by("COROQ_WHEEL_ZOOM")),

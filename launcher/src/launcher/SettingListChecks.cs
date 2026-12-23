@@ -16,7 +16,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","rr_model","rt_tuning","cpu_placement","efficient_cores","overlay.corner","overlay.bench_position","on_foot.sprint_mode",
         "mouse.vehicle_camera","mouse.car_camera","mouse.bike_camera","mouse.boat_camera","mouse.plane_camera","mouse.helicopter_camera","pad.ignore_kbm","pad.menu_open","prompts.style","dualsense.touchpad"};
-    static readonly string[] OtherLists = {"resolution","display.monitor","audio.device","keys.context","language"};
+    static readonly string[] OtherLists = {"resolution","display.monitor","audio.device","keys.context","pad.context","language"};
 
     static List<ComboBoxItem> Entries(ComboBox box) { return box.Items.Cast<ComboBoxItem>().ToList(); }
     static UIElement Focused { get { return Keyboard.FocusedElement as UIElement; } }

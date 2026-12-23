@@ -3,7 +3,7 @@
 
 use super::choices::choices;
 use super::{ABOUT, Item, action_label, binding_help, card, input_rows, pad_label, placement, tell, tr};
-use crate::settings::{Opt, State, addons, bindings, editor, lang, locale, profile, switches::SWITCHES};
+use crate::settings::{Opt, State, addons, bindings, editor, lang, locale, padmap, profile, switches::SWITCHES};
 use coroq_gpu::overlay::menu::Flag;
 use coroq_gpu::presentation::{
     display::{Shape, WideUi},
@@ -183,6 +183,7 @@ fn name(s: &State, item: Item) -> String {
         Item::Limiter => "panel.limiter",
         Item::KeyLayout => "menu.keys.layout",
         Item::KeyContext => "menu.keys.context",
+        Item::PadContext => "menu.pad.context",
         Item::NativeKbm => "menu.keys.native.enabled",
         Item::ResetKeys => "menu.keys.reset",
         Item::ResetPad => "menu.pad.reset",
@@ -293,8 +294,10 @@ pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
         Item::Limiter => "panel.help.limiter",
         Item::KeyLayout => "menu.keys.layout.help",
         Item::KeyContext => "menu.keys.context.help",
+        Item::PadContext => "menu.pad.context.help",
         Item::NativeKbm => "menu.keys.native.help",
         Item::ResetKeys => "menu.keys.reset.help",
+        Item::ResetPad if !padmap::contexts_on() => return String::new(),
         Item::ResetPad => "menu.pad.reset.help",
         Item::IgnoreKbm => "menu.kbm.help",
         Item::MouseEnabled => "menu.mouse.help",

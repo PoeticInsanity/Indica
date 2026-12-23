@@ -72,13 +72,26 @@ fn parsed(text: &str) -> Profile {
     let profile = profile_text::parse_with(text, |button, value, why| {
         tracing::warn!(line = format_args!("{button} = {value}"), "settings: [pad] line skipped: {why}");
     });
-    if !profile.pad.is_identity() {
+    let moved = |map: &padmap::PadMap| -> String {
         let moved: Vec<String> = padmap::Button::ALL
             .into_iter()
-            .filter(|&b| profile.pad.target(b) != b)
-            .map(|b| format!("{} plays {}", b.name(), profile.pad.target(b).name()))
+            .filter(|&b| map.target(b) != b)
+            .map(|b| format!("{} plays {}", b.name(), map.target(b).name()))
             .collect();
-        tracing::info!("settings: the controller's buttons rearranged ([pad]): {}", moved.join(", "));
+        if moved.is_empty() { "each plays its own".to_owned() } else { moved.join(", ") }
+    };
+    if !profile.pad.is_identity() {
+        tracing::info!("settings: the controller's buttons rearranged ([pad]): {}", moved(&profile.pad));
+    }
+    for context in padmap::PadLayouts::CONTEXTS {
+        if let Some(map) = profile.pads.get(context) {
+            tracing::info!(
+                on = padmap::contexts_on(),
+                "settings: the controller has buttons of its own there ([pad.{}], COROQ_PAD_CONTEXTS=0: those of [pad]): {}",
+                context.word(),
+                moved(map)
+            );
+        }
     }
     profile
 }

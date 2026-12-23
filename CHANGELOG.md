@@ -135,6 +135,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   trigger. It closes three times as fast when you let go, and at once when you brake. Instant, the default, goes
   straight to full throttle as before, and so does a mouse button. In `overlay.toml`, `gas_ramp` sets another time, from
   100 to 3000 milliseconds.
+- **Launcher and in-game menu:** You can now set different controller buttons on foot, in vehicles, in boats and in
+  aircraft. Under Controller buttons, the new "Buttons for" list sets which ones you are changing. The game switches
+  layouts on its own when you get in or out, and a button held at that moment keeps its role until you release it.
+  Vehicles, boats and aircraft use the on-foot buttons until you change one; as a passenger and in menus, the on-foot
+  buttons always apply. The button icons shown by the game stay the same. In `overlay.toml`, the sections are
+  `[pad.vehicle]`, `[pad.boat]` and `[pad.aircraft]`, in the same format as `[pad]` (`COROQ_PAD_CONTEXTS=0`: the same
+  buttons everywhere, as before).
 - **Launcher:** When the game stops without a report of its own, the launcher looks for the calls of that run in
   `crashes.log`, which the engine writes even when its memory is damaged, and names the module that found the damage.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).

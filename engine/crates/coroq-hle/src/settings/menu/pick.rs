@@ -9,6 +9,7 @@ use coroq_game::settings::Target;
 use serde_json::{Map, Value, json};
 
 use super::super::bindings::{Bindings, Context};
+use super::super::padmap::PAD_CONTEXTS;
 use super::super::profile_text::{MenuOpen, MouseSettings, PadEffectSettings, Profile, PromptStyle, VehicleCamera};
 use super::super::quality_change::{self, Stage};
 use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, profile, switches};
@@ -377,6 +378,7 @@ fn put(s: &mut State, item: Item, k: usize) -> bool {
             s.menu.key_context = Context::ALL[k.min(Context::ALL.len() - 1)];
             s.menu.slot = 0;
         }
+        Item::PadContext => s.menu.pad_context = PAD_CONTEXTS[k.min(PAD_CONTEXTS.len() - 1)],
         Item::Display => {
             if overlay::fullscreen() != (k == 1) {
                 tracing::info!(fullscreen = k == 1, "display: the mode switched by the settings menu (its Display mode row)");
@@ -587,7 +589,7 @@ fn default_in(s: &State, item: Item, p: &mut Profile) -> bool {
             let context = placement::steering_context(s.menu.key_context, action);
             p.layout_mut(context).reset_action_in(action, context);
         }
-        Item::PadButton(button) => p.pad.reset_one(button),
+        Item::PadButton(button) => p.reset_pad_button(s.menu.pad_context, button),
         Item::CycleKey => p.cycle_key = Profile::default().cycle_key,
         Item::Hotkey => p.hotkey = Profile::default().hotkey,
         Item::Input(InputRow::Camera(kind)) => p.mouse.cameras[kind.index()] = None,
@@ -613,8 +615,8 @@ pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
         match (item, default_of(s, item)) {
             (_, Some(one)) => change.join(one),
             (Item::Display, _) => return choose(s, item, 1),
-            (Item::KeyContext, _) if items.len() > 1 => {}
-            (Item::Measure | Item::KeyContext, _) => return choose(s, item, 0),
+            (Item::KeyContext | Item::PadContext, _) if items.len() > 1 => {}
+            (Item::Measure | Item::KeyContext | Item::PadContext, _) => return choose(s, item, 0),
             _ => others.push(item),
         }
     }

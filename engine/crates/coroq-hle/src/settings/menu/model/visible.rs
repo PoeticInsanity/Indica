@@ -6,7 +6,7 @@ use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks,
 use crate::framewarp;
 use crate::settings::bindings::{self, Context};
 use crate::settings::switches::{self, Card, SWITCHES};
-use crate::settings::{State, profile, profile_text};
+use crate::settings::{State, padmap, profile, profile_text};
 use coroq_gpu::overlay::adapter;
 use coroq_gpu::presentation::{
     antilag,
@@ -107,6 +107,7 @@ fn offered(s: &State, item: Item) -> bool {
         Item::Limiter => coroq_gpu::overlay::limiter::enabled(),
         Item::NativeKbm => crate::modules::input::gameinput::native::wanted(),
         Item::KeyContext => bindings::contexts_on(),
+        Item::PadContext => padmap::contexts_on(),
         Item::Input(InputRow::SprintMode | InputRow::WalkScale | InputRow::AimMode) => {
             s.menu.key_context == Context::OnFoot || !bindings::contexts_on()
         }

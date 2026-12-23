@@ -343,19 +343,27 @@ internal static partial class GameMenu {
         foreach (var a in PadAliases) if (String.Equals(a.Key,n,StringComparison.OrdinalIgnoreCase)) return a.Value;
         return -1;
     }
-    internal static int[] ReadPad(string text) {
-        var map = Enumerable.Range(0,PadButtons.Length).ToArray();
-        string section = "";
+    internal static int[] OwnPad() { return Enumerable.Range(0,PadButtons.Length).ToArray(); }
+    static int[] PadSaid(string text,int context) {
+        int[] map = null;
+        int at = -1;
         foreach (string raw in (text ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();
-            if (line.StartsWith("[") && line.EndsWith("]")) { section = line.Substring(1,line.Length - 2).Trim(); continue; }
-            if (section != "pad") continue;
+            if (line.StartsWith("[") && line.EndsWith("]")) {
+                at = PadContextOfSection(line.Substring(1,line.Length - 2));
+                if (at == context && map == null) map = OwnPad();
+                continue;
+            }
             int eq = line.IndexOf('=');
-            if (eq < 0) continue;
+            if (at != context || eq < 0) continue;
             int from = PadIndex(line.Substring(0,eq)), to = PadIndex(line.Substring(eq + 1));
             if (from >= 0 && to >= 0) map[from] = to;
         }
         return map;
+    }
+    internal static int[] ReadPad(string text,int context = 0) { return PadSaid(text,context) ?? PadSaid(text,0) ?? OwnPad(); }
+    static IEnumerable<string> PadLines(int[] map) {
+        return Enumerable.Range(0,map.Length).Where(i => map[i] != i).Select(i => PadButtons[i] + " = \"" + PadButtons[map[i]] + "\"");
     }
     const string PadHead = "# The real pad's buttons: <button pressed> = \"<console button the game gets>\"; absent: its own.";
     static readonly string[] PadHeads = { PadHead,
@@ -393,7 +401,7 @@ internal static partial class GameMenu {
         if (lines.Count > 0) lines.Add("");
         lines.Add("[pad]");
         lines.Add(PadHead);
-        for (int i = 0; i < map.Length; i++) if (map[i] != i) lines.Add(PadButtons[i] + " = \"" + PadButtons[map[i]] + "\"");
+        lines.AddRange(PadLines(map));
         lines.AddRange(kept);
         return String.Join(nl,lines) + nl;
     }

@@ -47,6 +47,36 @@ internal static partial class GameMenu {
     internal static char QwertyLetter(int scan) { char c; return Qwerty.TryGetValue(scan,out c) ? c : '\0'; }
     internal static int KeyAtPlace(int scan) { return Place(0x100 + scan); }
 
+    internal const int PadContexts = 4;
+    internal const string PadContextComment = "# The controller's buttons in this context, written as in [pad]. Without this section they are those used on foot.";
+    internal static bool PadContextsOn { get { return ContextsSwitch(Environment.GetEnvironmentVariable("COROQ_PAD_CONTEXTS")); } }
+    internal static int PadContextOfSection(string name) {
+        string n = (name ?? "").Trim();
+        if (n == "pad") return 0;
+        if (!n.StartsWith("pad.",StringComparison.Ordinal)) return -1;
+        int context = Array.IndexOf(Contexts,n.Substring(4).Trim());
+        return context > 0 && context < PadContexts ? context : -1;
+    }
+    internal static string WithPad(string before,int[] map,int context) {
+        if (context == 0) return WithPad(before,map);
+        var nl = ((char)10).ToString();
+        var lines = new List<string>();
+        int at = -1;
+        foreach (string raw in (before ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {
+            string clean = raw.Split('#')[0].Trim();
+            if (clean.StartsWith("[") && clean.EndsWith("]")) at = PadContextOfSection(clean.Substring(1,clean.Length - 2));
+            if (at != context) lines.Add(raw);
+        }
+        while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        if (!map.SequenceEqual(ReadPad(before))) {
+            if (lines.Count > 0) lines.Add("");
+            lines.Add("[pad." + Contexts[context] + "]");
+            lines.Add(PadContextComment);
+            lines.AddRange(PadLines(map));
+        }
+        return lines.Count == 0 ? "" : String.Join(nl,lines) + nl;
+    }
+
     internal static string ContextSection(int context) { return context == 0 ? "keys" : "keys." + Contexts[context]; }
     internal static int ContextOfSection(string name) {
         string n = (name ?? "").Trim();
