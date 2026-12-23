@@ -12,6 +12,8 @@ use std::cell::{Cell, UnsafeCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use coroq_hle::diag::turns::Turns;
+
 use super::schedule::{self, CallSite, MOST_SLOTS, Queued};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -646,13 +648,14 @@ fn inject_p11(list: usize, base: usize) -> u8 {
 }
 
 pub(super) fn before_phases(list: usize) {
+    static TURNS: Turns = Turns::of("COROQ_LIGHTING_SPLIT");
     let base = base();
     if !placed() || base == 0 || list == 0 {
         return;
     }
     let mut frame = 0;
     let parts = proof::frame() && !left::second_context(base);
-    if LIGHT_PLACED.load(Ordering::Acquire) && !order::LIGHTING_WHOLE.holds() && parts {
+    if LIGHT_PLACED.load(Ordering::Acquire) && TURNS.on() && !order::LIGHTING_WHOLE.holds() && parts {
         frame |= inject_lighting(list, base);
     }
     if P11_PLACED.load(Ordering::Acquire) {

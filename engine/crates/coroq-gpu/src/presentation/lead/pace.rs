@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::diag::turns::Turns;
 use crate::host::frame_time::{Pace, recent};
 use crate::presentation::reflex;
 
@@ -102,6 +103,7 @@ pub(super) fn on() -> bool {
 }
 
 pub(super) fn wait() {
+    static TURNS: Turns = Turns::of("COROQ_TICK_PACE");
     if !on() {
         return;
     }
@@ -112,7 +114,7 @@ pub(super) fn wait() {
     }
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (law, last) = &mut *ticks;
-    if reflex::requested() == reflex::Mode::Off {
+    if reflex::requested() == reflex::Mode::Off || !TURNS.on() {
         (*law, *last) = (Law::new(idle_us()), None);
         return;
     }
