@@ -59,6 +59,10 @@ impl ListReads {
         ListReads { words: words.into_boxed_slice() }
     }
 
+    pub(in crate::submission::draw) fn words(&self) -> &[u64] {
+        &self.words
+    }
+
     fn tables(&self) -> impl Iterator<Item = (u8, &[u64])> {
         let mut left = &self.words[..];
         std::iter::from_fn(move || {

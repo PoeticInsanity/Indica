@@ -67,6 +67,7 @@ impl State {
 
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
         let _zone = coroq_telemetry::zone_fine!("draw: bind (pipeline, roots, tables)");
+        super::program_memory::bound(self.pipeline, p);
         let bound = self.bind_all(list, p, compute);
         self.sent.record_held(list, compute);
         bound

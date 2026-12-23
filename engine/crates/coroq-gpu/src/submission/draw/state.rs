@@ -294,6 +294,7 @@ impl State {
 
     pub(crate) fn set_pipeline(&mut self, pipeline: This) {
         self.pipeline = self.form_of(pipeline);
+        super::program_memory::set(self.pipeline);
         #[cfg(feature = "diagnostics")]
         if std::mem::take(&mut self.quad_unused) {
             quad_count(QuadN::ResetUnused, 1);

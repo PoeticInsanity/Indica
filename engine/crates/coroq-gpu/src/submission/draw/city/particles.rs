@@ -933,7 +933,7 @@ fn what_an_effect_costs() {
 #[test]
 fn every_effect_reaches_the_card() {
     let own = module_path!().split_once("::").expect("a module").1;
-    for by_place in ["0", "1"] {
+    for (by_place, memory_ahead) in [("0", "0"), ("1", "0"), ("1", "1")] {
         let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
             .args([
                 "--exact",
@@ -944,13 +944,15 @@ fn every_effect_reaches_the_card() {
             ])
             .envs([("COROQ_TEST_CITY_WARM", "4"), ("COROQ_TEST_CITY_FRAMES", "4"), ("COROQ_CARD_TIMES", "1")])
             .env("COROQ_VIEWS_BY_PLACE", by_place)
+            .env("COROQ_PROGRAM_MEMORY_AHEAD", memory_ahead)
             .output()
             .expect("the bench");
         let said = String::from_utf8_lossy(&run.stdout);
         let asked: Vec<&str> =
             said.lines().filter_map(|line| line.split_once("indirect draws ")?.1.split(',').next()).collect();
         let whole = run.status.success() && asked == ["100", "100", "100", "400", "100"];
-        assert!(whole, "views by place {by_place}: {said}{}", String::from_utf8_lossy(&run.stderr));
-        assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "views by place {by_place}: {said}");
+        let with = format!("views by place {by_place}, program memory ahead {memory_ahead}");
+        assert!(whole, "{with}: {said}{}", String::from_utf8_lossy(&run.stderr));
+        assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "{with}: {said}");
     }
 }

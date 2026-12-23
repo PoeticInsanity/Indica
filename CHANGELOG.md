@@ -83,6 +83,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   once for all the programs of a list. In our tests, a calculation that puts the traced light together takes 8.2
   microseconds of the processor instead of 9.8, and the card is asked the same things.
   `COROQ_TURNS=COROQ_VIEWS_BY_PLACE:2f` compares both in one run.
+- **Engine and performance:** `COROQ_PROGRAM_MEMORY_AHEAD=1`, off by default and still being measured. The lighting goes
+  through hundreds of programs in an image, and what the engine knows of each one is read from the memory anew every
+  time: the processor waits for it. The same programs follow each other from image to image. With the switch, the engine
+  asks the memory for what it will read of the next program while it still works on the one before. The card is asked the
+  same things. `COROQ_TURNS=COROQ_PROGRAM_MEMORY_AHEAD:8f` compares both in one run.
 - **Diagnostics:** Twice a minute, the log says how many textures the game brought or gave back in its texture jobs, how
   long that took on the thread that makes the picture, and what the longest of these jobs held.
 - **Engine and performance:** `COROQ_CARD_ROOM_BY_COUNTERS=1`, off by default and still being measured, reads what the
