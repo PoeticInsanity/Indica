@@ -766,10 +766,12 @@ impl State {
                 return Take::NoRoom;
             }
             if had < needed {
+                let began = std::time::Instant::now();
                 if let Err(at_limit) = self.commit(page + had, needed - had, own_first) {
                     self.pending.push(warm::Pending { page, order: Some(order), committed: had });
                     return refused_commit(at_limit, own_first, true);
                 }
+                warm::grown(needed - had, began.elapsed());
             } else if had > needed && !holds {
                 self.pending.push(warm::Pending { page: page + needed, order: None, committed: had - needed });
             }

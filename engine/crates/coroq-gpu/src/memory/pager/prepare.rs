@@ -255,7 +255,8 @@ fn trim(cap: u64) {
         let mut g = state();
         let Some(st) = g.as_mut() else { return };
         if warm::keeps() {
-            TRIMMED.fetch_add(st.trim_tails(warm::tails_most(cap), TAILS_AT_ONCE), Relaxed);
+            let most = warm::tails_most(cap, crate::memory::commit::compact::tails_back());
+            TRIMMED.fetch_add(st.trim_tails(most, TAILS_AT_ONCE), Relaxed);
         }
         let before = st.warm.bytes();
         if before <= limit {

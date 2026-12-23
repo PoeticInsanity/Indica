@@ -112,8 +112,16 @@ fn cap_for(keeps: bool, small_pc: bool, most: u64, room: Room) -> u64 {
     (cap + spare / KEPT_SHARE).min(most) & !(PAGE as u64 - 1)
 }
 
-pub(super) fn tails_most(cap: u64) -> u64 {
-    if cap <= CAP_LOW { cap / TAIL_SHARE } else { u64::MAX }
+pub(super) fn tails_most(cap: u64, back: bool) -> u64 {
+    if back || cap <= CAP_LOW { cap / TAIL_SHARE } else { u64::MAX }
+}
+
+static GROWN: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+pub(super) fn grown(pages: u32, took: Duration) {
+    GROWN[0].fetch_add(1, Relaxed);
+    GROWN[1].fetch_add(u64::from(pages) * PAGE as u64, Relaxed);
+    GROWN[2].fetch_add(took.as_nanos() as u64, Relaxed);
 }
 
 fn cap_for_headroom(headroom: Option<u64>) -> u64 {
@@ -613,13 +621,17 @@ pub(super) fn said() -> String {
     let mb = |b: &AtomicU64| b.load(Relaxed) as f64 / (1 << 20) as f64;
     format!(
         "; warm blocks {:.1} MB of a pool of {:.1} MB, pages kept past their chunk {:.1} MB (hits {}, misses {}, \
-         evicted {} since the start)",
+         evicted {} since the start); warm blocks the thread that took them had to commit further {} ({:.1} MB, \
+         {:.1} ms since the start)",
         mb(&BYTES),
         mb(&LAST_CAP),
         mb(&TAIL_BYTES),
         HITS.load(Relaxed),
         MISSES.load(Relaxed),
-        EVICTED.load(Relaxed)
+        EVICTED.load(Relaxed),
+        GROWN[0].load(Relaxed),
+        mb(&GROWN[1]),
+        GROWN[2].load(Relaxed) as f64 / 1e6,
     )
 }
 
@@ -735,11 +747,19 @@ mod warm_tests {
 
     #[test]
     fn kept_pages_are_bounded_only_while_the_margin_is_short() {
-        assert_eq!(tails_most(CAP_NORMAL), u64::MAX);
-        assert_eq!(tails_most(CAP_SMALL_PC), u64::MAX);
-        assert_eq!(tails_most(CAP_KEPT_MOST), u64::MAX);
-        assert_eq!(tails_most(CAP_LOW), 32 << 20);
-        assert_eq!(tails_most(CAP_CRITICAL), 0);
+        assert_eq!(tails_most(CAP_NORMAL, false), u64::MAX);
+        assert_eq!(tails_most(CAP_SMALL_PC, false), u64::MAX);
+        assert_eq!(tails_most(CAP_KEPT_MOST, false), u64::MAX);
+        for back in [false, true] {
+            assert_eq!(tails_most(CAP_LOW, back), 32 << 20);
+            assert_eq!(tails_most(CAP_CRITICAL, back), 0);
+        }
+    }
+
+    #[test]
+    fn given_back_they_are_a_quarter_of_the_pool() {
+        assert_eq!(tails_most(CAP_SMALL_PC, true), 48 << 20);
+        assert_eq!(tails_most(CAP_NORMAL, true), 128 << 20);
     }
 
     #[test]

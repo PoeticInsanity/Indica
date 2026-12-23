@@ -31,6 +31,11 @@ pub(crate) fn small_result_heaps() -> bool {
     *ON.get_or_init(|| read("COROQ_READBACK_HEAPS_SMALL"))
 }
 
+pub(crate) fn tails_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_PAGER_TAILS_BACK"))
+}
+
 pub(crate) fn geometry_aside() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_GEOMETRY_ASIDE"))
