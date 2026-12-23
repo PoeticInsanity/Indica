@@ -329,9 +329,9 @@ shown differently in the other one.
   each. The list of components opens in its row, and each license text has its button.
 - **Launcher:** What's new opens with the state of the update. Below it, what this version brings stands beside its
   known issues and the other versions, and all the notes of a version open in place.
-- **Launcher:** Everything answers at the click. Pages, tabs, lists, menus and windows start to move in the next picture
-  and are at rest within a fifth of a second. They let the page before leave first, then took up to six tenths. A click
-  during a movement goes on from where it is, and nothing moves when Windows' animations are off
+- **Launcher:** The movements are shorter. A page, a tab, a list, a menu or a window moves as soon as it is drawn,
+  without letting the page before leave first, and the movement is over within a fifth of a second instead of up to six
+  tenths. A click during a movement goes on from where it is, and nothing moves when Windows' animations are off
   (`COROQ_LAUNCHER_PACE=0`: the former pace).
 - **Launcher:** The window and the pages opened for the first time come up sooner. The code they need is noted in the
   `early` folder, beside the settings, and made ready at the next start while the window opens
