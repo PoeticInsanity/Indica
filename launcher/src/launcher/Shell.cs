@@ -782,7 +782,10 @@ internal sealed partial class Shell : Window {
         var icon = Glyph(glyph,18,null); icon.Margin = new Thickness(0,0,12,0); icon.VerticalAlignment = VerticalAlignment.Center;
         icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding { Path = new PropertyPath(Kit.IconBrushProperty), Source = item });
         DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        if (!String.IsNullOrEmpty(tag)) { var said = Words(tag,12.5,16,P("AccentLine"),500); said.Margin = new Thickness(8,0,0,0); DockPanel.SetDock(said,Dock.Right); row.Children.Add(said); }
+        if (!String.IsNullOrEmpty(tag)) {
+            var said = new Border { CornerRadius = Theme.Round("tag"), Background = pal.AccentFill, Padding = new Thickness(7,2,7,2), Margin = new Thickness(8,0,0,0), VerticalAlignment = VerticalAlignment.Center, Child = Words(tag,12,16,P("AccentInk"),600) };
+            DockPanel.SetDock(said,Dock.Right); row.Children.Add(said);
+        }
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Kit.SetCenterText(text,true);
         row.Children.Add(text);
@@ -851,7 +854,7 @@ internal sealed partial class Shell : Window {
     void Go(string next,GameEntry game = null) {
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
-        if (next != page) { settingsQuery = ""; searchGroups = null; }
+        if (next != page) { settingsQuery = ""; searchGroups = null; newsShown = null; }
         double? before = RailAt(RailHere);
         if (game != null) current = game;
         if (next == page && game == null) return;

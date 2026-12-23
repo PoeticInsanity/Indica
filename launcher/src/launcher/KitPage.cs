@@ -30,6 +30,8 @@ internal sealed class ContentColumn : Decorator {
 
 internal sealed class PaneRow : Panel {
     internal double Gap = 16, Least = 340;
+    internal double[] Shares;
+    double Wide(int at,int n,double width) { return Math.Max(0,(width - Gap * (n - 1)) * (Shares == null || n == 1 || Shares.Length != n ? 1.0 / n : Shares[at])); }
     int Count(double width) {
         int n = InternalChildren.Count;
         if (n == 0 || Double.IsInfinity(width)) return Math.Max(1,n);
@@ -40,22 +42,23 @@ internal sealed class PaneRow : Panel {
     }
     protected override Size MeasureOverride(Size available) {
         int n = Count(available.Width);
-        double width = Double.IsInfinity(available.Width) ? Least : Math.Max(0,(available.Width - Gap * (n - 1)) / n), high = 0, line = 0;
+        double high = 0, line = 0;
         for (int i = 0; i < InternalChildren.Count; i++) {
-            InternalChildren[i].Measure(new Size(width,Double.PositiveInfinity));
+            InternalChildren[i].Measure(new Size(Double.IsInfinity(available.Width) ? Least : Wide(i % n,n,available.Width),Double.PositiveInfinity));
             line = Math.Max(line,InternalChildren[i].DesiredSize.Height);
             if (i % n == n - 1 || i == InternalChildren.Count - 1) { high += (high > 0 ? Gap : 0) + line; line = 0; }
         }
-        return new Size(Double.IsInfinity(available.Width) ? n * width + Gap * (n - 1) : available.Width,high);
+        return new Size(Double.IsInfinity(available.Width) ? n * Least + Gap * (n - 1) : available.Width,high);
     }
     protected override Size ArrangeOverride(Size final) {
         int n = Count(final.Width);
-        double width = Math.Max(0,(final.Width - Gap * (n - 1)) / n), top = 0;
+        double top = 0;
         for (int first = 0; first < InternalChildren.Count; first += n) {
             int last = Math.Min(first + n,InternalChildren.Count);
             double line = 0;
             for (int i = first; i < last; i++) line = Math.Max(line,InternalChildren[i].DesiredSize.Height);
-            for (int i = first; i < last; i++) InternalChildren[i].Arrange(new Rect((i - first) * (width + Gap),top,width,line));
+            double left = 0;
+            for (int i = first; i < last; i++) { double width = Wide(i - first,n,final.Width); InternalChildren[i].Arrange(new Rect(left,top,width,line)); left += width + Gap; }
             top += line + Gap;
         }
         return final;
