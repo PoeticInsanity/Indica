@@ -1290,6 +1290,7 @@ impl Host {
             let copy = self.new_list()?;
             copy.close();
             crate::diag::present_intervals::watch(&swap_chain);
+            crate::presentation::reflex::flip_times::watch(hwnd);
             pacing.publish();
             tracing::info!(
                 target: "coroq_gpu::host",

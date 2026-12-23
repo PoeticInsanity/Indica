@@ -48,6 +48,11 @@ fn monitor_device(hwnd: HWND) -> Option<[u16; 32]> {
     known.as_bool().then_some(info.szDevice)
 }
 
+pub(crate) fn screen_name(hwnd: HWND) -> Option<String> {
+    let name = monitor_device(hwnd)?;
+    Some(String::from_utf16_lossy(name.split(|&c| c == 0).next()?))
+}
+
 fn same_device(a: &[u16; 32], b: &[u16; 32]) -> bool {
     let end = |n: &[u16; 32]| n.iter().position(|&c| c == 0).unwrap_or(n.len());
     let (a, b) = (&a[..end(a)], &b[..end(b)]);

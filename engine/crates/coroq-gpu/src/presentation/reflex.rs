@@ -17,6 +17,7 @@ mod choice;
 mod cpu_bound;
 #[cfg(test)]
 mod driver_tests;
+pub(crate) mod flip_times;
 #[cfg(test)]
 mod left_to_ours_tests;
 mod frames;

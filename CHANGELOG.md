@@ -141,6 +141,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
   it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
   own.
+- **Diagnostics:** `COROQ_FLIP_TIMES=<file>` writes when the screen took each picture, as NVIDIA's driver tells it, whoever
+  presented it: Coroq's own queue, Streamline or the driver itself. Each line holds the number of the change, its time on
+  the counter `COROQ_PRESENT_TIMES` uses, and for how many refreshes the picture before stayed. It asks for no right of
+  administrator. In a window that Windows composes, the changes are those of the whole desktop: measure in full screen.
 - **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
   The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
   cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
