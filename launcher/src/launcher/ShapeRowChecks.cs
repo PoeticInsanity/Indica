@@ -84,6 +84,11 @@ internal sealed partial class Shell {
             layout("back on the wide monitor");
             string why = GameMenu.Format(shell.M("resolution.untested"),shell.ConsoleName("series-s"));
             need(shell.RowSaid("display.shape").Any(t => t.Contains(why)),"untested 32:9 names the console in the shape's help (" + String.Join(" | ",shell.RowSaid("display.shape")) + ")");
+            g.SetDisplay("shape",null); g.SetDisplay("aspect",null);
+            shell.RowChoose("display.monitor",1);
+            shell.RowChoose("display.monitor",0);
+            need(shell.GameMonitor(g).Wide && g.DisplayValue("shape") == null,"another monitor chosen: no shape written");
+            rests("screen",false);
         } finally {
             if (verified) OutputShapes.Verified.Add(untested);
             Environment.SetEnvironmentVariable(lines,savedLines);

@@ -371,6 +371,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** A preset counts the same changed settings in both, goes back to the same values and
   says the same line. One of yours leaves the brightness and the HDR of this screen as they are, and keeps upscaling
   off when it was saved so.
+- **Launcher:** Choosing a wide monitor in the list no longer sets the aspect ratio to 16:9: without a choice the
+  picture takes the shape of the screen, as at a first start.
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but

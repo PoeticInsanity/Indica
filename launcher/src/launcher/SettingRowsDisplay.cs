@@ -101,7 +101,6 @@ internal sealed partial class Shell {
         row.Drops(monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToArray(),monitors.IndexOf(n.Screen),i => {
             g.SetDisplay("monitor",monitors[i].Primary ? null : monitors[i].Device);
             g.SetDisplay("width",null); g.SetDisplay("height",null); g.SetDisplay("refresh",null);
-            if (monitors[i].Wide && g.DisplayValue("aspect") == null && g.DisplayValue("shape") == null) OutputShapes.SetShape(g,"16:9");
             SaveGraphics(g);
         },monitors.FindIndex(m => m.Primary));
         foreach (var m in monitors) row.Fact(m.Name,m.Width + " × " + m.Height,m == n.Screen);
