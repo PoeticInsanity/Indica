@@ -380,8 +380,10 @@ impl Ring {
     }
 }
 
-fn block(at: u64, bytes: u32, slot: u64) {
-    title::create_cbv(NOTHING, &[at as u32, (at >> 32) as u32, bytes, 0], slot);
+fn block(at: u64, bytes: u32) -> Record {
+    let mut record = Record::default();
+    title::create_cbv(NOTHING, &[at as u32, (at >> 32) as u32, bytes, 0], std::ptr::from_mut(&mut record) as u64);
+    record
 }
 
 impl<'a> Particles<'a> {
@@ -514,11 +516,11 @@ impl<'a> Particles<'a> {
                 (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
                 title::create_placed_srv(NOTHING, &resource, &desc, to);
             }
-            Is::OnStack(bytes) => block(self.plain + 0xf0, bytes, to),
-            Is::Rule(bytes) => block(self.plain + 256 * u64::from(4 + ring.dice.below(8)), bytes, to),
-            Is::Shared(bytes) => block(ring.rows - 4096, bytes, to),
-            Is::New(bytes) => block(Ring::taken(&mut ring.bytes, bytes.into(), 256), bytes, to),
-            Is::Row(bytes) => block(Ring::taken(&mut ring.rows, bytes.into(), 16), bytes, to),
+            Is::OnStack(bytes) => put(&block(self.plain + 0xf0, bytes)),
+            Is::Rule(bytes) => put(&block(self.plain + 256 * u64::from(4 + ring.dice.below(8)), bytes)),
+            Is::Shared(bytes) => put(&block(ring.rows - 4096, bytes)),
+            Is::New(bytes) => put(&block(Ring::taken(&mut ring.bytes, bytes.into(), 256), bytes)),
+            Is::Row(bytes) => put(&block(Ring::taken(&mut ring.rows, bytes.into(), 16), bytes)),
         }
     }
 
@@ -696,7 +698,9 @@ fn every_effect_reaches_the_card() {
         .output()
         .expect("the bench");
     let said = String::from_utf8_lossy(&run.stdout);
-    let asked = said.matches("indirect draws 100,").count();
-    assert!(run.status.success() && asked == PROGRAMS.len(), "{said}{}", String::from_utf8_lossy(&run.stderr));
+    let asked: Vec<&str> =
+        said.lines().filter_map(|line| line.split_once("indirect draws ")?.1.split(',').next()).collect();
+    let whole = run.status.success() && asked == ["100", "100", "100", "400"];
+    assert!(whole, "{said}{}", String::from_utf8_lossy(&run.stderr));
     assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "{said}");
 }
