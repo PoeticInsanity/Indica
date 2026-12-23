@@ -328,6 +328,19 @@ fn a_search_finds_rows_in_closed_folds_and_goes_to_them() {
 }
 
 #[test]
+fn a_search_knows_each_maker_s_upscaler_and_generator() {
+    let s = menu();
+    let every = ["dlss", "fsr", "xess", "nvidia", "amd", "intel"];
+    for (key, words) in [("upscaler", &every[..]), ("frame_generation", &every[..3]), ("frame_generator", &every[..3])] {
+        let row = |item: &Item| matches!(*item, Item::Setting(i) if s.opts[i].def.key == key);
+        let (labels, others) = search::texts(&s, all_items(&s).into_iter().find(row).expect(key));
+        for word in words {
+            assert!(search::matches(word, &others) || search::matches(word, &labels), "{key}: {word}");
+        }
+    }
+}
+
+#[test]
 fn every_list_of_search_words_belongs_to_a_row() {
     let s = menu();
     let carried: Vec<String> = all_items(&s).into_iter().flat_map(|item| search::texts(&s, item).1).collect();
