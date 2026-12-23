@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Barrier, Mutex, MutexGuard, Once, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::room::{self, Room};
@@ -211,21 +211,16 @@ fn ask(mb: u64, aside_mb: u64) -> Result<(), i32> {
     if aside_mb == 0 {
         return section(mb).map(close);
     }
-    let about_to_ask = Barrier::new(2);
     std::thread::scope(|threads| {
-        let asking = std::thread::Builder::new().name("coroq-page-file-ask".to_owned()).spawn_scoped(threads, || {
-            about_to_ask.wait();
-            section(mb - aside_mb).map(close)
-        });
-        if asking.is_ok() {
-            about_to_ask.wait();
+        let giving = std::thread::Builder::new().name("coroq-page-file-give".to_owned()).spawn_scoped(threads, || {
             std::thread::sleep(ASIDE_FOR);
+            give(aside_mb);
+        });
+        if giving.is_err() {
+            give(aside_mb);
+            return section(mb).map(close);
         }
-        give(aside_mb);
-        match asking {
-            Ok(asking) => asking.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
-            Err(_) => section(mb).map(close),
-        }
+        section(mb - aside_mb).map(close)
     })
 }
 
@@ -401,11 +396,12 @@ fn ask_windows(pace: &mut Pace, room: &Room, mb: u64, hold_mb: u64) {
     let began = Instant::now();
     let aside_mb = aside_mb_for(aside_on(), margin_mb);
     let mut refused = ask(mb, aside_mb).err();
-    if aside_mb != 0 && refused.is_none() && now().limit_mb <= limit_mb {
+    let mut after = now();
+    if aside_mb != 0 && refused.is_none() && after.limit_mb <= limit_mb {
         refused = ask(mb, 0).err();
+        after = now();
     }
     let ms = began.elapsed().as_millis() as u64;
-    let mut after = now();
     if refused.is_some() && after.limit_mb <= limit_mb {
         std::thread::sleep(LOOK_EVERY);
         after = now();
