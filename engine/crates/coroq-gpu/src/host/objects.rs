@@ -238,11 +238,14 @@ pub(crate) fn shown_after_let_go(texture: &ID3D12Resource, slot: u32, by: &str) 
     }
 }
 
+fn let_go_of_a_lost_card<T>(object: T) {
+    DROP_COUNTS[0].fetch_add(1, Ordering::Relaxed);
+    if super::fence_state::declared() { std::mem::forget(object) } else { drop(object) }
+}
+
 pub(crate) fn retire<T: 'static>(object: T) {
     if super::fence_state::lost() {
-        DROP_COUNTS[0].fetch_add(1, Ordering::Relaxed);
-        drop(object);
-        return;
+        return let_go_of_a_lost_card(object);
     }
     let object = match super::list_fence::take(object) {
         Ok(()) => {
@@ -255,8 +258,11 @@ pub(crate) fn retire<T: 'static>(object: T) {
 }
 
 pub(crate) fn retire_sent<T: 'static>(object: T) {
+    if super::fence_state::lost() {
+        return let_go_of_a_lost_card(object);
+    }
     let started = STARTED.load(Ordering::Acquire);
-    if super::fence_state::lost() || may_go(started, FINISHED.load(Ordering::Acquire)) {
+    if may_go(started, FINISHED.load(Ordering::Acquire)) {
         DROP_COUNTS[0].fetch_add(1, Ordering::Relaxed);
         drop(object);
         return;

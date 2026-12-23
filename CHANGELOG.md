@@ -254,6 +254,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** In about one game in six the log warned that a buffer of the graphics card was made where a copy of the
   game's memory already stood. Nothing was wrong: that copy leaves such a buffer out. The log now warns only when a copy
   does not.
+- **Diagnostics:** The two switches that try what a lost graphics card does, `COROQ_CRASH_TEST=device-removed` and
+  `COROQ_D3D12_REMOVE_AFTER_S`, no longer remove the device of a real card. The engine waits for the work the card was
+  given, then declares the card lost to itself alone: the game ends as it would, with the same report, and the driver
+  is asked nothing. Only Windows' software card is still removed for real.
 - **Performance panel:** Its texts use the words of PC players too: shaders are compiled, memory is cached. It spoke of
   shaders that are made and of memory that is kept. Each language has one name for video memory.
 - **Launcher:** The first start, the check of the PC, the shader preparation, the updates, the error messages and the

@@ -139,7 +139,9 @@ pub(crate) fn log_removal_context() {
     if SAID.swap(true, Ordering::Relaxed) {
         return;
     }
-    leave_dred_mark();
+    if !super::fence_state::declared() {
+        leave_dred_mark();
+    }
     super::batch_lifetime::report(super::batch_lifetime::Event::Loss);
     super::removal_watch::at_removal();
     tracing::error!(target: "coroq_gpu::host", "device removal: {}", removal_context());

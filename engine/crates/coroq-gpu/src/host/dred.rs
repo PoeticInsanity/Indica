@@ -110,19 +110,17 @@ fn removal_delay(value: Option<&str>) -> Option<u64> {
     (1..=3600).contains(&s).then_some(s)
 }
 
-pub(super) fn remove_after(device: &ID3D12Device) {
+pub(super) fn remove_after() {
     let Some(s) = removal_delay(std::env::var("COROQ_D3D12_REMOVE_AFTER_S").ok().as_deref()) else {
         return;
     };
-    let Ok(device) = device.cast::<ID3D12Device5>() else {
-        tracing::warn!(target: "coroq_gpu::host", "device removal asked (COROQ_D3D12_REMOVE_AFTER_S): no ID3D12Device5, not made");
-        return;
-    };
-    tracing::warn!(target: "coroq_gpu::host", s, "device removal asked: the runtime removes the device in {s} s (COROQ_D3D12_REMOVE_AFTER_S, a test's switch)");
+    tracing::warn!(target: "coroq_gpu::host", s, "device removal asked: in {s} s the runtime removes the software card, and any other card is declared lost by this process alone (COROQ_D3D12_REMOVE_AFTER_S, a test's switch)");
     let spawned = std::thread::Builder::new().name("coroq-remove-device".into()).spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(s));
-        tracing::warn!(target: "coroq_gpu::host", "device removal asked: the device is removed now (COROQ_D3D12_REMOVE_AFTER_S)");
-        unsafe { device.RemoveDevice() };
+        tracing::warn!(target: "coroq_gpu::host", "device removal asked: now (COROQ_D3D12_REMOVE_AFTER_S)");
+        if !super::remove_device_for_test() {
+            tracing::warn!(target: "coroq_gpu::host", "device removal asked: not made, there is no device to lose");
+        }
     });
     if let Err(e) = spawned {
         tracing::warn!(target: "coroq_gpu::host", error = %e, "device removal asked: no thread, not made");

@@ -34,6 +34,12 @@ pub(super) enum Reach {
 
 static LOST: AtomicBool = AtomicBool::new(false);
 
+static DECLARED: AtomicBool = AtomicBool::new(false);
+
+const DECLARED_AS: windows::core::HRESULT = windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED;
+
+const DECLARED_BY: &str = "declared lost by this process alone, for a test: the card works and was asked nothing";
+
 static FIRST: OnceLock<(u32, String)> = OnceLock::new();
 
 static REPORTER: AtomicU32 = AtomicU32::new(0);
@@ -72,6 +78,10 @@ pub(super) fn lost() -> bool {
     LOST.load(Ordering::Acquire)
 }
 
+pub(super) fn declared() -> bool {
+    DECLARED.load(Ordering::Acquire)
+}
+
 fn standing(done: Option<u64>, value: u64) -> Reach {
     match done {
         None => Reach::Lost,
@@ -81,6 +91,9 @@ fn standing(done: Option<u64>, value: u64) -> Reach {
 }
 
 pub(super) fn completed(device: &ID3D12Device, fence: &ID3D12Fence) -> Option<u64> {
+    if declared() {
+        return None;
+    }
     let done = unsafe { fence.GetCompletedValue() };
     (done != u64::MAX || !removed(device)).then_some(done)
 }
@@ -102,11 +115,56 @@ fn removed(device: &ID3D12Device) -> bool {
     }
 }
 
+pub(super) fn removed_reason(device: &ID3D12Device) -> Option<windows::core::Error> {
+    unsafe { device.GetDeviceRemovedReason() }
+        .err()
+        .or_else(|| declared().then(|| windows::core::Error::new(DECLARED_AS, DECLARED_BY)))
+}
+
 pub(super) fn lost_at(code: u32, message: &str) {
     if !on() || FIRST.set((code, message.to_owned())).is_err() {
         return;
     }
     claim_report();
+    tell();
+}
+
+pub(super) fn lose_for_test(host: &Host, software: bool) -> bool {
+    if !software {
+        return declare(host);
+    }
+    match host.device.cast::<ID3D12Device5>() {
+        Ok(device) => {
+            unsafe { device.RemoveDevice() };
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn declare(host: &Host) -> bool {
+    if !on() {
+        return false;
+    }
+    let began = Instant::now();
+    let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
+    let rests = host.drained(&mut submitted) && super::present_queue::drained() && super::own_queue::drained();
+    let took = began.elapsed();
+    if FIRST.set((DECLARED_AS.0 as u32, DECLARED_BY.to_owned())).is_err() {
+        return false;
+    }
+    DECLARED.store(true, Ordering::Release);
+    tracing::warn!(
+        target: "coroq_gpu::host",
+        rests,
+        ms = took.as_secs_f64() * 1e3,
+        "the card is {DECLARED_BY}; what the title had sent it was waited for first, nothing more of the title's is sent and nothing let go"
+    );
+    tell();
+    true
+}
+
+fn tell() {
     LOST.store(true, Ordering::Release);
     let spawned = std::thread::Builder::new()
         .name("coroq-card-lost".into())
@@ -128,7 +186,9 @@ pub(super) fn first_reason() -> Option<(u32, String)> {
 fn after_loss() {
     drop(line_within(Duration::from_millis(100)));
     notify();
-    super::objects::bury(u64::MAX);
+    if !declared() {
+        super::objects::bury(u64::MAX);
+    }
 }
 
 fn notify() {
@@ -200,8 +260,7 @@ pub(super) fn stop(what: &str) -> ! {
     let Some(host) = made() else {
         fail(format_args!("host GPU device removed, found at a fence read ({what})"));
     };
-    let reason = unsafe { host.device.GetDeviceRemovedReason() }.err();
-    report(host, format_args!("host GPU device removed, found at a fence read ({what})"), reason)
+    report(host, format_args!("host GPU device removed, found at a fence read ({what})"), removed_reason(&host.device))
 }
 
 pub(super) fn reporting(reason: &windows::core::Error) -> Turn {
@@ -263,3 +322,6 @@ impl Host {
         completed(&self.device, fence)
     }
 }
+
+#[cfg(test)]
+mod tests;
