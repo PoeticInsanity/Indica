@@ -745,6 +745,18 @@ pub fn show_card(name: &str) -> bool {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub fn show_own(capabilities: &str) -> bool {
+    let said: serde_json::Value = serde_json::from_str(capabilities).unwrap_or_default();
+    let mut guard = state();
+    let (Some(values), Some(s)) = (said["title_own"]["values"].as_object(), guard.as_mut()) else { return false };
+    for o in &mut s.opts {
+        let Some(word) = values.get(o.def.key).and_then(|value| value.as_str()) else { continue };
+        o.title = o.def.choices.iter().find(|choice| choice.text == word).map(|choice| choice.value).or_else(|| word.parse().ok());
+    }
+    true
+}
+
+#[cfg(feature = "overlay-shot")]
 pub fn show_pad(family: &str) -> bool {
     let known = crate::modules::input::gameinput::show_family(family);
     if let Some(s) = state().as_mut() {

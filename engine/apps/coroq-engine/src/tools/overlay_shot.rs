@@ -8,11 +8,11 @@ use coroq_hle::overlay_shot::{self, Film, Output, Panel, Shot, Sign, Stage, Stat
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] \
+[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] \
 [--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--place <name>] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
-       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--sound [<output that plays>][;<output that refuses>]] [--language <code>]
+       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--own <capabilities.json>] [--sound [<output that plays>][;<output that refuses>]] [--language <code>]
        coroq-engine overlay-shot --background <picture> --film wait,f9,f9,f10,next,down,right,see,f10,... [--frames <n>] [--without-panel] [--late <frames>@<from frame>,...] [--keep <frame>,...] [--out <folder>] [--size 1920x1080] [--corner 0-3] [--dpi <n>] [--overlay <line;line>] [--warp]
        coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
@@ -33,6 +33,7 @@ struct Asked {
     pad: Option<String>,
     card: Option<String>,
     settings: Option<PathBuf>,
+    own: Option<PathBuf>,
     panel: Option<View>,
     state: State,
     corner: Option<usize>,
@@ -106,6 +107,7 @@ fn parse() -> Result<Asked, String> {
         pad: None,
         card: None,
         settings: None,
+        own: None,
         panel: None,
         state: State::Generation,
         corner: None,
@@ -150,6 +152,7 @@ fn parse() -> Result<Asked, String> {
             "--row" => asked.row = Some(value()?),
             "--card" => asked.card = Some(value()?),
             "--settings" => asked.settings = Some(PathBuf::from(value()?)),
+            "--own" => asked.own = Some(PathBuf::from(value()?)),
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
             "--film" => asked.film = value()?.split(',').map(key).collect::<Result<_, _>>()?,
             "--frames" => asked.frames = value()?.parse().ok().filter(|&n| n > 0).ok_or("--frames takes a count")?,
@@ -342,6 +345,10 @@ pub(crate) fn main() -> ExitCode {
     settings::load(profile.join("settings.toml"));
     if let Some(card) = asked.card.as_deref().filter(|&card| !settings::show_card(card)) {
         eprintln!("Error: no card family `{card}`");
+        return ExitCode::from(1);
+    }
+    if let Some(own) = asked.own.as_deref().filter(|own| !std::fs::read_to_string(own).is_ok_and(|text| settings::show_own(&text))) {
+        eprintln!("Error: {} holds no value of the title", own.display());
         return ExitCode::from(1);
     }
     if let Some(pad) = asked.pad.as_deref().filter(|&pad| !settings::show_pad(pad)) {

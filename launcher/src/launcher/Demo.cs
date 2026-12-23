@@ -332,7 +332,8 @@ internal sealed partial class Shell {
     Dictionary<string,Dictionary<string,string>> DemoConsoleValues() {
         var values = new Dictionary<string,Dictionary<string,string>> {
             {"series-x",new Dictionary<string,string> { {"resolution","3840x2160"}, {"frame_rate","30"}, {"directional_shadow_quality","high"},
-                {"local_shadow_quality","high"}, {"volumetrics_quality","high"}, {"reflection_quality","high"}, {"rt_local_shadows","medium"}, {"taa","1"} }},
+                {"local_shadow_quality","high"}, {"volumetrics_quality","4"}, {"water_quality","4"}, {"reflection_quality","low"}, {"bvh_quality","high"},
+                {"rt_directional_shadows","low"}, {"rt_local_shadows","low"}, {"rt_lod_light_shadows","off"}, {"rt_dynamic_shadows","on"}, {"taa","1"} }},
             {"series-s",new Dictionary<string,string> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"},
                 {"local_shadow_quality","low"}, {"volumetrics_quality","medium"}, {"reflection_quality","medium"}, {"taa","1"} }},
         };
