@@ -10,6 +10,7 @@ use crate::host::{HostList, host};
 
 pub(crate) mod group;
 pub(crate) mod guard;
+pub(crate) mod unwritten;
 
 const CLAMP_HLSL: &str = r#"
 cbuffer Record : register(b0) {
@@ -205,6 +206,14 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         InterlockedAdd(budget[6], 1u, noted);
         if (changed) {
             InterlockedAdd(budget[5], 1u, noted);
+        }
+        uint watched = has_count >> 16;
+        if (watched != 0) {
+            uint3 given = uint3(src_args[src_at], src_args[src_at + 1u], rkind <= 1 ? 1u : src_args[src_at + 2u]);
+            uint3 kept = rkind <= 1 ? uint3(draw_counts, 1u) : groups;
+            if (all(given != 0u) && (over || any(kept == 0u))) {
+                InterlockedAdd(budget[watched], 1u, noted);
+            }
         }
     }
     if (rkind <= 1) {
@@ -484,9 +493,11 @@ pub(crate) fn clamp_into_parts(
     src: (&ID3D12Resource, u64),
     parts: u32,
     flags: u32,
+    watched: Option<u32>,
     read_by: &dyn Fn(&HostList),
 ) -> Option<(ID3D12Resource, u64)> {
     let spec = (2, 12, 1);
+    let flags = flags | watched.unwrap_or(0) << WATCHED_BIT;
     check_record_layout(spec, src.1, None)?;
     let c = clamp_for(parts)?;
     let bytes = u64::from(parts) * PART_STRIDE;
@@ -495,7 +506,8 @@ pub(crate) fn clamp_into_parts(
         && let Some((dst, at)) = list.indirect_slot(bytes)
     {
         read_by(before);
-        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, flags);
+        let unwatched = flags & ((1 << WATCHED_BIT) - 1);
+        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, unwatched);
         if recorded {
             group::clamped(list);
         }
@@ -538,6 +550,7 @@ const FLAG_SPLIT_2D: u32 = 256;
 const FLAG_GUARDED: u32 = 16;
 const FLAG_ONE_D: u32 = 32;
 const FLAG_AS_MADE: u32 = 64;
+const WATCHED_BIT: u32 = 16;
 #[cfg(feature = "diagnostics")]
 const FLAG_RANGE_CHECK: u32 = 8;
 

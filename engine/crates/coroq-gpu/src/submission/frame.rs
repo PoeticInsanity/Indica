@@ -480,6 +480,11 @@ pub fn current() -> u64 {
     FRAMES_BEGUN.load(Ordering::Relaxed)
 }
 
+#[cfg(test)]
+pub(crate) fn pass_for_test(frames: u64) {
+    FRAMES_BEGUN.fetch_add(frames, Ordering::Relaxed);
+}
+
 static LAST_TICK: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
 fn index_of(kind: u32) -> usize {

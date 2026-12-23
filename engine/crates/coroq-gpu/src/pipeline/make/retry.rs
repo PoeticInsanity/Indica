@@ -670,7 +670,9 @@ fn remake(key: &str) -> Attempt {
     let for_memory = refused_for_memory();
     match made {
         Some(made) => {
-            let _ = p.retried.set(Box::new(made));
+            if p.retried.set(Box::new(made)).is_ok() && p.feeds_calls() {
+                crate::submission::indirect::unwritten::made_again();
+            }
             Attempt::Made
         }
         None if for_memory => Attempt::ForMemory,

@@ -445,6 +445,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Ray tracing:** Where the engine cuts a long list of the game into parts, as it does on Intel Arc B cards, rays asked for
   in one part could see the moving objects where they were one picture before, although they had been placed anew earlier
   in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
+- **Engine and performance:** When a compute shader is missing, because the PC is short of memory or the graphics card
+  refused it, its call is left out, and the numbers it should have written keep older bytes. A later call could take its
+  size from them, up to four billion groups, and hang the graphics card. While a compute shader is waited for, held back
+  or refused, and for 60 frames after the last call left out, the card now checks those numbers first: a senseless one
+  runs nothing, the others stay as they are, and the log says how many ran empty, with their shader and the phase. When
+  no shader is missing, nothing changes (`COROQ_INDIRECT_MISSING_GUARD=0`: as before).
 - **Intel:** On Arc B cards and the Arc 140V, the engine cuts the game's long lists into short ones, several hundred for a
   frame, and each of them counted towards the 256 it sends ahead of the card. The game stood still in the middle of a full
   frame until the card had drawn part of it. These cards now have room for 1,024 (`COROQ_ARC_LISTS_AHEAD=0`: 256, as

@@ -322,12 +322,11 @@ impl State {
         if named.is(Named::HAIR_RESOLVE) {
             self.note_hair_tables(p);
         }
-        if !hair.bind(|| self.bind(list, p, true)) {
+        if !hair.bind(|| self.bind(list, p, true))
+            || (self.kept_for_reconstruction(list, p) && !self.bind(list, p, true))
+        {
             DROPPED.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
-        if self.kept_for_reconstruction(list, p) && !self.bind(list, p, true) {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            super::indirect::left_unbound(p);
             return;
         }
         if let Some(stage) = p.stages.first() {

@@ -22,7 +22,7 @@ pub(super) mod calls;
 pub(super) mod ledger;
 pub(super) mod rooms;
 
-pub(super) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
+pub(crate) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
 
 pub(super) fn on_warp() {
     crate::host::install_warp();

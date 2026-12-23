@@ -15,4 +15,10 @@ impl Pending {
         assert!(pending.made.set(Some(made)).is_ok());
         Some(Arc::new(pending))
     }
+
+    pub(in crate::pipeline) fn refused_for_test(shaders: Vec<Arc<Shader>>) -> Arc<Pending> {
+        let pending = Pending { live: true, ..Pending::new(shaders, None) };
+        assert!(pending.made.set(None).is_ok());
+        Arc::new(pending)
+    }
 }

@@ -14,6 +14,8 @@ use crate::textures::resource::PAGEABLE_IIDS;
 
 #[cfg(test)]
 mod compute_tests;
+#[cfg(test)]
+pub(crate) mod missing_tests;
 mod readback_order;
 pub(crate) mod rooms;
 

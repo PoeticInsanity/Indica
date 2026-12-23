@@ -14,10 +14,19 @@ use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::pipeline::host::Named;
-use crate::submission::indirect::Bound;
+use crate::submission::indirect::{Bound, unwritten};
 
 use super::memo::{Asker, ReadCopy};
 use super::{RECTANGLES, State};
+
+pub(super) fn left_unbound(p: &crate::pipeline::host::HostPipeline) {
+    let walks = |stage: &crate::pipeline::host::Stage| {
+        stage.plan.memory || stage.plan.structures || stage.heap_structures
+    };
+    if !p.stages.iter().any(walks) {
+        unwritten::left_out(|| p.name.clone());
+    }
+}
 
 #[inline]
 pub(super) fn window_cull_before(named: Named) -> Option<crate::submission::barriers::GlobalBarrier> {
@@ -86,8 +95,9 @@ impl State {
         if kind != DISPATCH || max != 1 || counted || crate::pipeline::is_skipped(self.pipeline as This) {
             return false;
         }
+        let doubted = unwritten::doubted();
         crate::pipeline::host_pipeline(self.pipeline as This)
-            .is_some_and(|p| p.dispatch.group_base.is_some() && !p.dispatch.bound.is_some_and(Bound::holds))
+            .is_some_and(|p| p.dispatch.group_base.is_some() && (doubted || !p.dispatch.bound.is_some_and(Bound::holds)))
     }
 
     pub(crate) fn execute_indirect(
@@ -190,9 +200,14 @@ impl State {
         } else {
             None
         };
+        let watched = unwritten::doubted().then(|| {
+            unwritten::bounded();
+            let phase = crate::diag::card_time::guest_phase().unwrap_or("no phase");
+            list.watched_place(&p.name, phase).unwrap_or(0)
+        });
         let exempt = based
             .and(p.dispatch.bound)
-            .filter(|bound| bound.holds())
+            .filter(|bound| watched.is_none() && bound.holds())
             .filter(|_| !water.as_ref().is_some_and(|r| r.needs_split));
         let parts = based
             .filter(|_| exempt.is_none())
@@ -214,7 +229,7 @@ impl State {
                 list.list7.global_barrier(barrier);
             }
             let one_d = crate::submission::indirect::guard::one_d(p, kind, max, counter.is_some());
-            let guarded = if crate::submission::indirect::guard::skipped(kind, one_d) {
+            let guarded = if crate::submission::indirect::guard::skipped(kind, one_d, watched) {
                 None
             } else {
                 #[allow(clippy::manual_map)]
@@ -230,13 +245,25 @@ impl State {
                     parts.is_some(),
                     ordered.is_some(),
                     one_d,
+                    watched,
                 )
             };
             let unclamped = parts.is_none() && guarded.is_none();
+            if unclamped
+                && watched.is_some()
+                && !unwritten::may_run_unbounded()
+                && crate::submission::indirect::warm_clamp()
+            {
+                why("not bounded after a dispatch that went without its program");
+                if kind == DISPATCH {
+                    left_unbound(p);
+                }
+                return false;
+            }
             let bounded = if parts.is_some() {
                 let flags = p.dispatch.split_flags;
                 let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, &read_by)
+                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, watched, &read_by)
                     .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))
@@ -245,6 +272,7 @@ impl State {
             };
             let Some((bounded, at)) = bounded else {
                 why("not bounded (no clamp, or arguments not 4-byte aligned)");
+                left_unbound(p);
                 return false;
             };
             #[cfg(feature = "diagnostics")]
@@ -276,6 +304,9 @@ impl State {
         };
         if !ran {
             why("prepare failed");
+            if kind == DISPATCH {
+                left_unbound(p);
+            }
             return false;
         }
         if kind == DISPATCH
@@ -347,6 +378,10 @@ impl State {
         {
             use crate::submission::barriers::stages::{DISPATCHED, DRAWN, INDIRECT};
             list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
+        }
+        #[cfg(test)]
+        if crate::submission::list::missing_tests::read_instead(list, &bounded, at) {
+            return true;
         }
         let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
         let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);

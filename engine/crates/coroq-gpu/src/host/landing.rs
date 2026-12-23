@@ -232,6 +232,7 @@ pub(super) fn read_backs(list: &HostList) {
     for rows in &list.deferred().backs {
         rows.deliver();
     }
+    list.watched_landed();
 }
 
 pub(super) fn hand_back(back: &[Declared]) {

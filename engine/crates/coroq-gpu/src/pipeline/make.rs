@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::{Shader, pressure};
 use super::host::{GraphicsState, HostPipeline};
+use crate::submission::indirect::unwritten;
 use admission::{Admission, Change, Rule};
 
 pub(super) mod slow;
@@ -176,6 +177,12 @@ impl Pending {
         self.catch_make(|| self.make_inner())
     }
 
+    fn note_refused(&self) {
+        if self.feeds_calls() {
+            unwritten::refused(&self.named());
+        }
+    }
+
     fn catch_make(&self, make: impl FnOnce() -> bool) -> bool {
         if let Ok(done) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)) {
             return done;
@@ -184,7 +191,10 @@ impl Pending {
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let unavailable = match self.made.get() {
             Some(made) => made.is_none(),
-            None => self.made.set(None).is_ok(),
+            None => {
+                self.note_refused();
+                self.made.set(None).is_ok()
+            }
         };
         done.notify_all();
         tracing::error!(pipeline = %self.key, unavailable, "pipeline: making panicked, it is left out");
@@ -262,6 +272,9 @@ impl Pending {
             warm_skip::note(&self.key, blob.as_deref());
         }
         let refused = made.is_none();
+        if refused {
+            self.note_refused();
+        }
         let for_memory = retry::refused_for_memory();
         let injected = injection.on();
         drop(injection);
@@ -327,6 +340,10 @@ impl Pending {
         matches!(self.shaders.as_slice(), [only] if only.stage == "compute")
     }
 
+    fn feeds_calls(&self) -> bool {
+        self.computes() && !self.shaders.iter().any(|s| unwritten::writes_none(&s.hash))
+    }
+
     fn lasting(&self) -> bool {
         self.computes() || self.bakes() || (self.base.is_none() && shadow_wait() && self.draws_shadows())
     }
@@ -375,7 +392,6 @@ impl Pending {
         })
     }
 
-    #[cfg(feature = "diagnostics")]
     fn named(&self) -> String {
         let named: Vec<String> = self
             .shaders
@@ -520,6 +536,12 @@ pub(crate) fn waiting() -> u64 {
     WAITING.load(Ordering::Relaxed)
 }
 
+fn goes_without(p: &Pending) {
+    if p.feeds_calls() {
+        unwritten::left_out(|| p.named());
+    }
+}
+
 pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     let frame = crate::submission::frame::current();
     if !p.noted_recent.load(Ordering::Relaxed)
@@ -547,12 +569,14 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         }
         placement::lift(p);
     }
+    let _waited = (!p.finished() && p.feeds_calls()).then(unwritten::Hold::begun);
     if !p.finished() {
         if super::prepare::recording_only() && !p.computes() {
             return None;
         }
         start(p, REQUESTED);
         if pressure::expired() && !p.finished() {
+            goes_without(p);
             return None;
         }
         if waits_for_all() {
@@ -574,10 +598,11 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             }
         }
     }
-    match p.made.get()? {
-        Some(made) => Some(made),
-        None => retry::made_again(p),
+    let made = p.made.get().and_then(|made| made.as_ref().or_else(|| retry::made_again(p)));
+    if made.is_none() {
+        goes_without(p);
     }
+    made
 }
 
 fn waits_for_all() -> bool {

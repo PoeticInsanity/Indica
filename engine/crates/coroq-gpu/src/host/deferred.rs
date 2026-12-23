@@ -78,6 +78,7 @@ pub(super) struct Deferred {
     readbacks: Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, crate::memory::copy_back::readbacks::Ranges)>,
     pub(super) readback_backs: Vec<crate::memory::copy_back::readbacks::Back>,
     pub(super) budget_zeroed: bool,
+    pub(super) watched: Option<super::budget::Watched>,
     pub(super) indirect_used: u64,
     pub(super) indirect_inputs: Vec<indirect::Inputs>,
     pub(super) open_uses: Vec<std::sync::Arc<crate::memory::buffer_objects::Object>>,
@@ -149,6 +150,7 @@ impl Deferred {
             readbacks,
             readback_backs,
             budget_zeroed,
+            watched,
             indirect_used,
             indirect_inputs,
             open_uses,
@@ -185,6 +187,7 @@ impl Deferred {
         readbacks.reuse();
         readback_backs.reuse();
         *budget_zeroed = false;
+        *watched = None;
         *indirect_used = 0;
         indirect_inputs.reuse();
         open_uses.reuse();

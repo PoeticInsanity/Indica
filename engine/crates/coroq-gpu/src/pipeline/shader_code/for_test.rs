@@ -51,6 +51,15 @@ impl Shader {
 
     pub(crate) fn pipeline_for_test(shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Option<This> {
         let host = make::Pending::made_for_test(shaders.clone(), graphics)?;
+        Some(Self::handed_out_for_test(shaders, host))
+    }
+
+    pub(crate) fn refused_pipeline_for_test(shaders: Vec<Arc<Shader>>) -> This {
+        let host = make::Pending::refused_for_test(shaders.clone());
+        Self::handed_out_for_test(shaders, host)
+    }
+
+    fn handed_out_for_test(shaders: Vec<Arc<Shader>>, host: Arc<make::Pending>) -> This {
         let pipeline = Box::new(Pipeline {
             object: Object::new(&FUNCTIONS),
             packet: [0; 8],
@@ -63,6 +72,6 @@ impl Shader {
         });
         let mut out = std::ptr::null();
         assert_eq!(object::hand_out(PIPELINE, pipeline, &PIPELINE_INTERFACES[0], &PIPELINE_INTERFACES, &mut out), 0);
-        Some(out)
+        out
     }
 }
