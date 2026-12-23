@@ -113,6 +113,7 @@ fn a_card_refuses_the_pipelines_that_ask_for_what_it_lacks_and_makes_the_others(
         }
         return;
     }
+    unsafe { std::env::set_var("COROQ_COMPILE_COMMIT_GUARD", "0") };
     crate::host::install_warp_or_say_why();
     let Some(host) = crate::host::made() else { return };
     let mut options = (D3D12_FEATURE_DATA_D3D12_OPTIONS::default(), D3D12_FEATURE_DATA_D3D12_OPTIONS3::default());
