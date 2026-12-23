@@ -204,6 +204,10 @@ fn observe(
             };
             match shader {
                 Ok(shader) => {
+                    if let Some(folder) = std::env::var_os("COROQ_EMIT_DUMP") {
+                        let name = format!("{}-{}.dxil", &hex(full)[..16], form.name());
+                        let _ = std::fs::write(Path::new(&folder).join(name), &shader.dxil);
+                    }
                     row.dxil = Some(*blake3::hash(&shader.dxil).as_bytes());
                     row.abi = Some(shader_cache::abi_digest(&shader));
                     row.body = Some(shader_cache::body_digest(&shader));
