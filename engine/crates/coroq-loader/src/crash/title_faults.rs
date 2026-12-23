@@ -13,7 +13,7 @@ use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, PAGE_GUARD, PAGE_READWRITE, VirtualQuery,
 };
 
-use super::script_vm;
+use super::script_vm::{self, End};
 use super::unwind::diagnostic_read;
 
 const KNOWN_IMAGE: &str = "coroq-image-b99f876b74d4a77f.dll";
@@ -204,7 +204,7 @@ fn known_image_at(address: usize) -> Option<usize> {
     same_name(file, KNOWN_IMAGE).then_some(module as usize)
 }
 
-fn writable(address: usize) -> bool {
+pub(super) fn writable(address: usize) -> bool {
     let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
     let n = unsafe { VirtualQuery(address as *const _, &mut info, size_of_val(&info)) };
     n != 0
@@ -321,9 +321,23 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     if !writable(state) {
         return false;
     }
-    unsafe { (state as *mut u8).write_volatile(SCRIPT_VM.returned) };
-    context.Rip = end.resume as u64;
-    if let Some((count, script)) = script_vm::ended(end.thread, context) {
+    let told = script_vm::ended(end.thread, context);
+    match script_vm::end(base, end.thread, context) {
+        End::GivenBack => {}
+        End::Left => {
+            unsafe { (state as *mut u8).write_volatile(SCRIPT_VM.returned) };
+            context.Rip = end.resume as u64;
+        }
+        End::Endless => {
+            tracing::error!(
+                "title fault: calls of the title's scripts end at once, again and again, at title+{:#x}: the run ends \
+                 there, with its report",
+                rip - base
+            );
+            return false;
+        }
+    }
+    if let Some((count, script)) = told {
         tracing::warn!(
             count,
             "title fault: a script of the title's, program {script}, {} through an empty pointer (address {address:#x}) \

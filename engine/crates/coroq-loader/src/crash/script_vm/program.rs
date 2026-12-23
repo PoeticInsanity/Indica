@@ -12,10 +12,10 @@ const MODULE_SLOT: usize = 0x50;
 const MODULE_PROGRAM: usize = 0x10;
 const MODULE_CODE: usize = 0xe8;
 const BLOCK_THREAD: usize = 0x1478;
-const THREAD_FRAMES: usize = 0x40;
-const THREAD_FRAME: usize = 0x48;
+pub(super) const THREAD_FRAMES: usize = 0x40;
+pub(super) const THREAD_FRAME: usize = 0x48;
 const THREAD_CALLS: usize = 0x60;
-const FRAME_BYTES: usize = 0x38;
+pub(super) const FRAME_BYTES: usize = 0x38;
 const FRAME_MODULE: usize = 0x8;
 const MOST_CODE: usize = 0x100_0000;
 const MOST_FRAMES: usize = 0x1_0000;
@@ -65,7 +65,7 @@ impl fmt::Display for Named {
     }
 }
 
-fn half(at: usize, read: &impl Fn(usize, &mut [u8]) -> bool) -> Option<u32> {
+pub(super) fn half(at: usize, read: &impl Fn(usize, &mut [u8]) -> bool) -> Option<u32> {
     let mut bytes = [0u8; 4];
     read(at, &mut bytes).then(|| u32::from_le_bytes(bytes))
 }

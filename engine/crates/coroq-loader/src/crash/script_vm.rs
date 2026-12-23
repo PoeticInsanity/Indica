@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod ending;
 mod program;
 mod turns;
 
@@ -13,6 +14,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
 use super::title_faults::{SCRIPT_VM, code_holds, running_thread, word};
 use super::unwind::diagnostic_read;
+use ending::Ending;
 use program::{Calls, Named, Position};
 use turns::{Turn, Turns, Where};
 
@@ -157,6 +159,23 @@ pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
         }
         Turn::End => false,
     }
+}
+
+pub(super) enum End {
+    GivenBack,
+    Left,
+    Endless,
+}
+
+pub(super) fn end(base: usize, thread: usize, context: &mut CONTEXT) -> End {
+    if !SKIPS.load(Ordering::Relaxed) {
+        return End::Left;
+    }
+    if turns(|turns, now| turns.ends_without_a_pause(now)) {
+        return End::Endless;
+    }
+    let ending = Ending::of(base, thread, context.Rsp as usize, &diagnostic_read);
+    if ending.is_some_and(|ending| ending.give_back(base, context)) { End::GivenBack } else { End::Left }
 }
 
 pub(super) fn ended(thread: usize, context: &CONTEXT) -> Option<(u64, String)> {

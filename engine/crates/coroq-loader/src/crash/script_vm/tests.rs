@@ -10,9 +10,11 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
     IMAGE_RUNTIME_FUNCTION_ENTRY, IMAGE_RUNTIME_FUNCTION_ENTRY_0, RtlAddFunctionTable,
 };
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, VirtualAlloc};
+use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 
 use super::super::child::{Told, end, end_without_a_window, told_by_this_test};
 use super::super::title_faults::tests::Memory;
+use super::ending::RETURN;
 use super::*;
 
 const CHILD: &str = "COROQ_TEST_SCRIPT_READS";
@@ -23,6 +25,8 @@ const RUNS_ON: usize = 0x3de264b;
 const CALL_LEAVES: usize = 0x671b00;
 const LEAVE_CALL: usize = 0x3de7d69;
 const ELSEWHERE: usize = 0x51900;
+const READS_A_FIELD: usize = 0x3de5ce0;
+const AFTER_THE_RETURN: usize = 0x3de7af1;
 const UNWINDS: usize = 0x51a00;
 const UNWIND: [u8; 24] = [
     0x01, 0x00, 0x0a, 0x00, 0x00, 0x01, 0xc1, 0x00, 0x00, 0xf0, 0x00, 0xe0, 0x00, 0xd0, 0x00, 0xc0, 0x00, 0x70, 0x00,
@@ -203,9 +207,12 @@ impl Image {
             assert!(!unsafe { VirtualAlloc(at, page.len(), MEM_COMMIT, PAGE_EXECUTE_READWRITE) }.is_null());
         }
         let image = Image { base };
-        for (rva, code) in SCRIPT_VM.code.iter().chain(&LOADS).chain(&STORES) {
+        for (rva, code) in SCRIPT_VM.code.iter().chain(&LOADS).chain(&STORES).chain(&RETURN) {
             image.write(*rva, code);
         }
+        image.write(READS_A_FIELD, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x8b, 0x12, 0x41, 0xff, 0xe6]);
+        image.write(AFTER_THE_RETURN, &[0xe9]);
+        image.write(AFTER_THE_RETURN + 1, &(LEAVE_CALL as i32 - 7 - (AFTER_THE_RETURN as i32 + 5)).to_le_bytes());
         image.write(RUNS_ON, &[0x41, 0xff, 0xe6]);
         image.write(CALL_LEAVES, &[0x41, 0xff, 0xe4]);
         let distance = CALL_LEAVES as i32 - (LEAVE_CALL as i32 + 5);
@@ -234,7 +241,14 @@ impl Image {
         (script.module[0x10 / 8], script.module[0xe8 / 8]) = (PROGRAM as usize, code);
         (script.frames[0], script.frames[1]) = (code + CALLED_FROM, module);
         (script.thread[0x40 / 8], script.thread[0x48 / 8], script.thread[0x60 / 8]) = (frames, frames + 0x38, 1);
+        (script.thread[0x50 / 8], script.thread[0x58 / 8]) = (frames, frames + 0x70);
+        let [locals, stack] = [&script.locals, &script.stack].map(|slots| slots.as_ptr() as usize);
+        (script.thread[0x68 / 8], script.thread[0x70 / 8]) = (locals, locals + 24);
+        (script.thread[0x78 / 8], script.thread[0x80 / 8]) = (locals + 32, stack);
+        script.thread[0x88 / 8] = stack + 32;
+        (script.frames[0x10 / 8], script.frames[0x20 / 8]) = (stack, locals + 8);
         let mut frame = [0usize; 0xc0];
+        (frame[0x5b0 / 8], frame[0x5b8 / 8]) = (stack, 1);
         frame[0x50 / 8] = module;
         frame[SCRIPT_VM.thread_slot / 8] = thread;
         frame[SCRIPT_VM.stack_slot / 8] = thread + SCRIPT_VM.stack_field;
@@ -253,6 +267,7 @@ impl Image {
 struct Script {
     thread: [usize; 0x20],
     stack: [usize; 4],
+    locals: [usize; 4],
     module: [usize; 0x20],
     frames: [usize; 14],
     code: [u8; 32],
@@ -264,6 +279,7 @@ impl Script {
         Script {
             thread: [guard; 0x20],
             stack: [guard, pointer, guard, guard],
+            locals: [guard; 4],
             module: [guard; 0x20],
             frames: [guard; 14],
             code: [0; 32],
@@ -272,6 +288,11 @@ impl Script {
 
     fn state(&self) -> usize {
         self.thread[0x10 / 8]
+    }
+
+    fn at(&self) -> [isize; 3] {
+        let far = |field: usize, from: *const usize| self.thread[field / 8].wrapping_sub(from as usize) as isize / 8;
+        [far(0x48, self.frames.as_ptr()), far(0x70, self.locals.as_ptr()), far(0x90, self.stack.as_ptr())]
     }
 }
 
@@ -357,6 +378,41 @@ fn a_script_that_reads_it_for_ever_is_ended_and_the_others_go_on() {
 }
 
 #[test]
+fn a_call_that_ends_gives_back_its_frames_and_answers_zero() {
+    with_an_image(|image| {
+        for _ in 0..100 {
+            let mut script = Script::reading(OBJECT_FIELD);
+            assert_eq!(image.run(&mut script, READS_A_FIELD, 0), Out::Ended);
+            assert_eq!((script.state() & 0xff) as u8, SCRIPT_VM.returned);
+            assert_eq!(script.at(), [-7, 1, 1]);
+            assert_eq!((script.stack[0], script.stack[1]), (0, OBJECT_FIELD));
+        }
+    });
+    let told = told_by_a_child(&[]);
+    ended_well(&told);
+    let line = format!("{NAMED}, read through an empty pointer (address 0x2c) at title+0x3de5ce8, in a script call");
+    assert!(told.log.contains(&line) && told.log.contains(CALL_ENDED), "{}", told.log);
+}
+
+#[test]
+fn calls_that_end_for_ever_end_the_run_with_a_report() {
+    with_an_image(|image| {
+        let base = image.base;
+        let _ = std::thread::spawn(move || {
+            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
+            for _ in 0..1_000_000 {
+                Image { base }.run(&mut Script::reading(OBJECT_FIELD), READS_A_FIELD, 0);
+            }
+        })
+        .join();
+    });
+    let told = told_by_a_child(&[]);
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    assert!(told.reports[0].contains(&format!("\nscript: {NAMED}")), "{}", told.reports[0]);
+    assert!(told.log.contains("again and again, at title+0x3de5ce8: the run ends there"), "{}", told.log);
+}
+
+#[test]
 fn a_slow_round_is_ended_after_a_second_without_a_new_picture() {
     with_an_image(|image| {
         let turn = Duration::from_millis(5);
@@ -386,6 +442,7 @@ fn the_switch_ends_the_script_call_at_its_first_read_as_before() {
             let mut script = Script::reading(OBJECT_FIELD);
             assert_eq!(image.run(&mut script, load, 0), Out::Ended);
             assert_eq!(script.stack[1], OBJECT_FIELD);
+            assert_eq!(script.at(), [7, 3, 2]);
         }
     });
     let told = told_by_a_child(&[(SWITCH, "0")]);

@@ -4,6 +4,7 @@
 const PLACES: usize = 64;
 const PAUSE_US: u64 = 2_000;
 const LONGEST_US: u64 = 250_000;
+const LONGEST_ENDS_US: u64 = 2_000_000;
 const MOST: u64 = 4_096;
 const ROOM_FOR_ALL: u64 = 8;
 const BEAT_US: u64 = 100_000;
@@ -83,13 +84,15 @@ impl Place {
 
 pub(super) struct Turns {
     all: Series,
+    ends: Series,
     still: Still,
     places: [Place; PLACES],
 }
 
 impl Turns {
     pub(super) const fn new() -> Turns {
-        Turns { all: Series::NONE, still: Still { pictures: 0, last: 0, beats: 0 }, places: [Place::FREE; PLACES] }
+        let still = Still { pictures: 0, last: 0, beats: 0 };
+        Turns { all: Series::NONE, ends: Series::NONE, still, places: [Place::FREE; PLACES] }
     }
 
     fn place(&mut self, at: Where) -> usize {
@@ -120,6 +123,11 @@ impl Turns {
         }
         place.times += 1;
         Turn::Skip { times: place.times }
+    }
+
+    pub(super) fn ends_without_a_pause(&mut self, now: u64) -> bool {
+        self.ends.step(now);
+        self.ends.busy >= LONGEST_ENDS_US
     }
 
     pub(super) fn ended(&mut self, at: Where, now: u64) -> u64 {
@@ -232,6 +240,20 @@ mod tests {
         assert_eq!([A, other, A, A].map(|at| turns.ended(at, 50)), [1, 1, 2, 3]);
         assert_eq!(turns.take(A, None, 100), Turn::Skip { times: 1 });
         assert_eq!(turns.ended(A, 200), 4);
+    }
+
+    #[test]
+    fn calls_that_end_without_a_pause_are_endless_after_two_seconds() {
+        let after = |every_us: u64| {
+            let mut turns = Turns::new();
+            (0..200_000).map(|i| i * every_us).find(|&now| turns.ends_without_a_pause(now))
+        };
+        assert_eq!(after(20), Some(LONGEST_ENDS_US));
+        assert_eq!(after(1_000), Some(LONGEST_ENDS_US));
+        assert_eq!(after(PAUSE_US), None);
+        let mut turns = Turns::new();
+        let found = found_when_held_up(20_000, 5_000, |now| turns.ends_without_a_pause(now));
+        assert!(found.is_some_and(|us| (3_300_000..3_400_000).contains(&us)), "{found:?}");
     }
 
     #[test]

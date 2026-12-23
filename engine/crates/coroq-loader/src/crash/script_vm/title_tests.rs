@@ -4,16 +4,16 @@
 use std::ops::Range;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
-use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, LoadLibraryExW};
+use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, GetModuleHandleW, LoadLibraryExW};
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc, VirtualProtect,
 };
 
-use super::super::child::Told;
+use super::super::child::{Told, end};
 use super::running;
 use super::tests::{CALL_ENDED, CRASHED, GOES_ON, ROUND_AND_ROUND, ended_well, in_a_child, told_by_a_child};
 use crate::report::assertions::BUILD;
@@ -41,6 +41,7 @@ const LOCAL: u16 = 13;
 const KEEP: u16 = 24;
 const NUMBER: u16 = 33;
 const FIELD: u16 = 65;
+const READ_A_FIELD: u16 = 60;
 const ARGUMENTS_AND_LOCALS: u16 = 131;
 const CALL: u16 = 134;
 const ASK_THE_GAME: u16 = 139;
@@ -113,6 +114,67 @@ impl Encoding {
     }
 }
 
+struct Program {
+    encoding: Encoding,
+    code: Vec<u8>,
+    methods: Vec<u32>,
+}
+
+impl Program {
+    fn add(&mut self, body: &[(u16, &[u8])]) -> u16 {
+        let at = self.code.len();
+        self.methods.push(at as u32);
+        self.code.extend(self.encoding.code(&[(ARGUMENTS_AND_LOCALS, &[0x10])]));
+        self.code.extend(self.encoding.code(body));
+        at as u16
+    }
+
+    fn add_with_a_local_of_six(&mut self, middle: &[(u16, &[u8])]) -> u16 {
+        let mut body: Vec<(u16, &[u8])> = vec![(NUMBER + 6, &[]), (KEEP + 1, &[])];
+        body.extend(middle);
+        body.extend([(LOCAL + 1, &[][..]), (GIVE_ONE, &[])]);
+        self.add(&body)
+    }
+
+    fn add_a_call_of(&mut self, method: u16) -> u16 {
+        let [low, high] = method.to_le_bytes();
+        self.add_with_a_local_of_six(&[(ARGUMENT, &[]), (CALL, &[0, low, high]), (KEEP, &[])])
+    }
+
+    fn of_the_tests(base: usize) -> Program {
+        let mut program = Program { encoding: Encoding::of(base), code: Vec::new(), methods: Vec::new() };
+        let gives_the_field = program.add(&[
+            (ARGUMENT, &[]),
+            (FIELD, &[0x24]),
+            (READ, &[]),
+            (KEEP, &[]),
+            (LOCAL, &[]),
+            (IF_ZERO, &[5]),
+            (LOCAL, &[]),
+            (GIVE_ONE, &[]),
+            (NUMBER + NOTHING as u16, &[]),
+            (GIVE_ONE, &[]),
+        ]);
+        let goes_round = program.add(&[
+            (ARGUMENT, &[]),
+            (FIELD, &[0x24]),
+            (READ, &[]),
+            (IF_ZERO, &[(-9i8) as u8]),
+            (NUMBER + 1, &[]),
+            (GIVE_ONE, &[]),
+        ]);
+        let asks_the_game = program.add_with_a_local_of_six(&[(ASK_THE_GAME, &action(asked))]);
+        program.add_a_call_of(gives_the_field);
+        program.add_a_call_of(asks_the_game);
+        program.add_a_call_of(goes_round);
+        let faults = program.add(&[(ARGUMENT, &[]), (READ_A_FIELD, &[0x24]), (GIVE_ONE, &[])]);
+        program.add_a_call_of(faults);
+        program.add_with_a_local_of_six(&[(ASK_THE_GAME, &action(asked_for_a_call))]);
+        program.code.extend([0; 16]);
+        program
+    }
+}
+
 #[repr(C)]
 struct Method {
     offset: u32,
@@ -126,7 +188,7 @@ struct Machine {
     block: usize,
     thread: Vec<usize>,
     module: Vec<usize>,
-    methods: [u32; 5],
+    methods: Vec<u32>,
     _kept: [Vec<usize>; 6],
     _code: Vec<u8>,
 }
@@ -136,15 +198,48 @@ const GOES_ROUND: usize = 1;
 const ASKS_THE_GAME: usize = 2;
 const CALLS_THE_FIRST: usize = 3;
 const CALLS_THE_ASKING: usize = 4;
+const CALLS_THE_ROUND: usize = 5;
+const FAULTS: usize = 6;
+const CALLS_THE_FAULTY: usize = 7;
+const ASKS_FOR_A_CALL: usize = 8;
 const READ_IN_THE_FIRST: u32 = 8;
-const ASKED_AT: u32 = 3;
+const READS_A_FIELD: usize = 0x3de6d94;
+const ASKED_AT: u32 = 7;
 const CALL_RETURNS_AT: u32 = 14;
+const ENOUGH: usize = 50;
 
 static BLOCK: AtomicUsize = AtomicUsize::new(0);
+static MACHINE: AtomicPtr<Machine> = AtomicPtr::new(null_mut());
 static ASKED_BY: Mutex<Option<String>> = Mutex::new(None);
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+static STACK_AT_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 extern "system" fn asked(_: *const usize) {
     *ASKED_BY.lock().unwrap() = running(None, Some(BLOCK.load(Ordering::Relaxed)));
+}
+
+extern "system" fn asked_for_a_call(_: *const usize) {
+    let machine = unsafe { &mut *MACHINE.load(Ordering::Relaxed) };
+    let stack = machine.thread[0x90 / 8];
+    match ASKED.fetch_add(1, Ordering::Relaxed) {
+        0 => STACK_AT_FIRST.store(stack, Ordering::Relaxed),
+        ENOUGH => {
+            eprintln!("asked again {ENOUGH} times");
+            assert!(stack >= STACK_AT_FIRST.load(Ordering::Relaxed) + 8 * ENOUGH);
+            end(0);
+        }
+        _ => {}
+    }
+    machine.call(CALLS_THE_FAULTY, &[EMPTY]);
+}
+
+fn this_program() -> usize {
+    unsafe { GetModuleHandleW(null()) as usize }
+}
+
+fn action(function: extern "system" fn(*const usize)) -> [u8; 6] {
+    let [a, b, c, d] = ((function as usize - this_program()) as u32).to_le_bytes();
+    [a, b, c, d, 0, 0]
 }
 
 impl Machine {
@@ -162,57 +257,10 @@ impl Machine {
             ((block + 0x1470) as *mut usize).write(slots + 0x8000);
         }
         BLOCK.store(block, Ordering::Relaxed);
-        write(base + ACTIONS, &(asked as *const () as usize).to_le_bytes());
+        write(base + ACTIONS, &this_program().to_le_bytes());
         give_it_a_thread_block(base, slots);
 
-        let encoding = Encoding::of(base);
-        let start = (ARGUMENTS_AND_LOCALS, &[0x10][..]);
-        let gives_the_field = encoding.code(&[
-            start,
-            (ARGUMENT, &[]),
-            (FIELD, &[0x24]),
-            (READ, &[]),
-            (KEEP, &[]),
-            (LOCAL, &[]),
-            (IF_ZERO, &[5]),
-            (LOCAL, &[]),
-            (GIVE_ONE, &[]),
-            (NUMBER + NOTHING as u16, &[]),
-            (GIVE_ONE, &[]),
-        ]);
-        let goes_round = encoding.code(&[
-            start,
-            (ARGUMENT, &[]),
-            (FIELD, &[0x24]),
-            (READ, &[]),
-            (IF_ZERO, &[(-9i8) as u8]),
-            (NUMBER + 1, &[]),
-            (GIVE_ONE, &[]),
-        ]);
-        let asks_the_game = encoding.code(&[start, (ASK_THE_GAME, &[0; 6]), (NUMBER + 1, &[]), (GIVE_ONE, &[])]);
-        let caller = |at: usize| {
-            encoding.code(&[
-                start,
-                (NUMBER + 6, &[]),
-                (KEEP + 1, &[]),
-                (ARGUMENT, &[]),
-                (CALL, &[0, at as u8, 0]),
-                (KEEP, &[]),
-                (LOCAL + 1, &[]),
-                (GIVE_ONE, &[]),
-            ])
-        };
-        let calls_the_first = caller(0);
-        let calls_the_asking = caller(gives_the_field.len() + goes_round.len());
-        let parts = [gives_the_field, goes_round, asks_the_game, calls_the_first, calls_the_asking];
-        let mut at = 0;
-        let methods = parts.each_ref().map(|part| {
-            at += part.len();
-            (at - part.len()) as u32
-        });
-        let mut code = parts.concat();
-        code.extend([0; 16]);
-
+        let Program { code, methods, .. } = Program::of_the_tests(base);
         let [mut table, mut module, mut modules, process] = [0x20, 0x40, 4, 0x80].map(|words| vec![0usize; words]);
         let [frames, locals, stack] = [FRAMES * 7, 0x500, 0x80].map(|words| vec![0usize; words]);
         table[0x88 / 8] = base + RUN_A_METHOD;
@@ -306,6 +354,71 @@ fn the_title_s_interpreter_leaves_a_script_that_goes_round_for_ever() {
     assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 1, "{}", told.log);
 }
 
+fn ends_calls(machine: &mut Machine) {
+    MACHINE.store(machine, Ordering::Relaxed);
+    let some = object(1234);
+    let some = some.as_ptr() as usize;
+    let before = machine.at_rest();
+    assert_eq!(machine.call(CALLS_THE_FAULTY, &[some]), 6);
+    for _ in 0..10 * FRAMES {
+        assert_eq!(machine.call(FAULTS, &[EMPTY]), 0);
+        assert_eq!(machine.at_rest(), before);
+    }
+    for _ in 0..10 * FRAMES {
+        assert_eq!(machine.call(CALLS_THE_FAULTY, &[EMPTY]), 0);
+        assert_eq!(machine.at_rest().0, before.0);
+    }
+    for _ in 0..10 * FRAMES {
+        ASKED.store(0, Ordering::Relaxed);
+        assert_eq!(machine.call(ASKS_FOR_A_CALL, &[EMPTY]), 6);
+        assert_eq!((machine.at_rest().0, ASKED.load(Ordering::Relaxed)), (before.0, 1));
+    }
+    assert_eq!(machine.call(CALLS_THE_ROUND, &[EMPTY]), 0);
+    assert_eq!(machine.at_rest().0, before.0);
+    assert_eq!(machine.call(CALLS_THE_FIRST, &[some]), 6);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_call_that_ends_gives_back_all_it_took_from_the_title_s_interpreter() {
+    let Some(told) = told_by_the_title(&[], ends_calls) else { return };
+    ended_well(&told);
+    let line = format!("read through an empty pointer (address 0x2c) at title+{READS_A_FIELD:#x}, in a script call");
+    assert!(told.log.contains(&line), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_the_calls_that_end_use_up_the_title_s_frames() {
+    let told = told_by_the_title(&[("COROQ_SCRIPT_SKIP", "0")], |machine| {
+        for ended in 0..FRAMES {
+            eprintln!("ended so far: {ended}");
+            machine.call(FAULTS, &[EMPTY]);
+        }
+        machine.call(FAULTS, &[EMPTY]);
+        eprintln!("one call more than there are frames");
+    });
+    let Some(told) = told else { return };
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    let last = format!("ended so far: {}", FRAMES - 1);
+    assert!(told.child.stderr.contains(&last), "{}", told.child.stderr);
+    assert!(!told.child.stderr.contains("one call more"), "{}", told.child.stderr);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_a_script_whose_action_ran_a_call_that_ends_asks_for_ever_and_fills_its_stack() {
+    let told = told_by_the_title(&[("COROQ_SCRIPT_SKIP", "0")], |machine| {
+        MACHINE.store(machine, Ordering::Relaxed);
+        machine.call(ASKS_FOR_A_CALL, &[EMPTY]);
+        eprintln!("the call came back");
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    assert!(told.child.stderr.contains(&format!("asked again {ENOUGH} times")), "{}", told.child.stderr);
+    assert!(!told.child.stderr.contains("the call came back"), "{}", told.child.stderr);
+}
+
 #[test]
 #[ignore = "runs the title's own script interpreter, from the cached image"]
 fn the_scripts_that_run_are_told_from_the_title_s_own_frames() {
@@ -313,7 +426,7 @@ fn the_scripts_that_run_are_told_from_the_title_s_own_frames() {
         assert_eq!(running(None, Some(machine.block)), None);
         let asked_at = machine.program_at(ASKS_THE_GAME, ASKED_AT);
         let asked_by = |machine: &mut Machine, method: usize| {
-            assert_eq!(machine.call(method, &[EMPTY]) & 0xff, if method == ASKS_THE_GAME { 1 } else { 6 });
+            assert_eq!(machine.call(method, &[EMPTY]), 6);
             ASKED_BY.lock().unwrap().take().unwrap()
         };
         assert_eq!(asked_by(machine, ASKS_THE_GAME), format!("program {asked_at}"));
