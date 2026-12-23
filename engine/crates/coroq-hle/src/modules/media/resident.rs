@@ -177,13 +177,22 @@ static TIMER_ASKED: AtomicU64 = AtomicU64::new(0);
 static FAULTS_BEFORE: AtomicU64 = AtomicU64::new(u64::MAX);
 static PHYSICAL: AtomicUsize = AtomicUsize::new(0);
 
-fn cap() -> usize {
+fn physical() -> usize {
     let mut physical = PHYSICAL.load(Relaxed);
     if physical == 0 {
         physical = host::physical_bytes().unwrap_or(16 << 30);
         PHYSICAL.store(physical, Relaxed);
     }
-    cap_for(physical as u64)
+    physical
+}
+
+fn cap() -> usize {
+    cap_for(physical() as u64)
+}
+
+fn maximum_for(min: usize, max: usize, held_to_it: bool, physical: usize) -> usize {
+    let least = max.max(min.saturating_add(16 * PAGE));
+    if held_to_it { least } else { least.max(physical) }
 }
 
 pub fn track(at: *const u8, len: usize, kind: Kind) {
@@ -231,7 +240,7 @@ pub fn track(at: *const u8, len: usize, kind: Kind) {
 fn lock_timed(start: usize, bytes: usize, raise: usize) -> bool {
     let begun = Instant::now();
     if raise > 0 {
-        host::raise_minimum(raise);
+        host::raise_minimum(raise, physical());
     }
     let locked = host::lock(start, bytes);
     let nanos = begun.elapsed().as_nanos() as u64;
@@ -471,9 +480,9 @@ pub fn words() -> String {
 }
 
 mod host {
-    use super::PAGE;
     use windows_sys::Win32::System::Memory::{
-        GetProcessWorkingSetSizeEx, SetProcessWorkingSetSizeEx, VirtualLock, VirtualUnlock,
+        GetProcessWorkingSetSizeEx, QUOTA_LIMITS_HARDWS_MAX_ENABLE, SetProcessWorkingSetSizeEx, VirtualLock,
+        VirtualUnlock,
     };
     use windows_sys::Win32::System::ProcessStatus::{
         K32GetPerformanceInfo, K32GetProcessMemoryInfo, K32QueryWorkingSetEx,
@@ -490,7 +499,7 @@ mod host {
             .then(|| p.PhysicalTotal.saturating_mul(p.PageSize))
     }
 
-    pub fn raise_minimum(bytes: usize) {
+    pub fn raise_minimum(bytes: usize, physical: usize) {
         let (mut min, mut max, mut flags) = (0usize, 0usize, 0u32);
         if unsafe {
             GetProcessWorkingSetSizeEx(GetCurrentProcess(), &mut min, &mut max, &mut flags)
@@ -499,7 +508,8 @@ mod host {
             return;
         }
         let min = min.saturating_add(bytes);
-        let max = max.max(min.saturating_add(16 * PAGE));
+        let held_to_it = flags & QUOTA_LIMITS_HARDWS_MAX_ENABLE != 0;
+        let max = super::maximum_for(min, max, held_to_it, physical);
         if unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), min, max, flags) } == 0 {
             static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -587,6 +597,32 @@ mod tests {
             runs([3, 4, 5, 9, 11, 12].into_iter()),
             [3..6, 9..10, 11..13]
         );
+    }
+
+    #[test]
+    fn the_maximum_is_the_whole_pc_unless_the_game_is_held_to_less() {
+        const MB: usize = 1 << 20;
+        let (own, pc) = (1_413_120, 16_384 * MB);
+        assert_eq!(maximum_for(64 * MB, own, false, pc), pc);
+        assert_eq!(maximum_for(64 * MB, 2 * pc, false, pc), 2 * pc);
+        assert_eq!(maximum_for(64 * MB, 8_192 * MB, true, pc), 8_192 * MB);
+        assert_eq!(maximum_for(64 * MB, own, true, pc), 64 * MB + 16 * PAGE);
+    }
+
+    #[test]
+    fn a_larger_minimum_takes_nothing_out_of_the_pc_s_memory() {
+        const PAGES: usize = 16_384;
+        let mut held = vec![0u8; PAGES * PAGE];
+        held.chunks_mut(PAGE).for_each(|page| page.fill(1));
+        let (start, bytes) = whole_pages(held.as_ptr() as usize, held.len()).unwrap();
+        let pages: Vec<usize> = (0..bytes / PAGE).map(|i| start + i * PAGE).collect();
+        let there = || host::present(&pages).into_iter().filter(|&there| there).count();
+        let before = there();
+        assert!(before > pages.len() / 2, "{before} of {}", pages.len());
+        host::raise_minimum(1 << 20, physical());
+        let after = there();
+        assert!(after + pages.len() / 16 >= before, "{before} pages before, {after} after");
+        assert!(held.iter().all(|&byte| byte == 1));
     }
 
     #[test]

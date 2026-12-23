@@ -844,6 +844,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** `coroq-cli recommend` no longer advises 30 or 60 images per second to a player without a limit, or with
   a limit of 120. Its `--apply` changed nothing there, and an agent that wrote the advice in the settings itself held the
   game at that rate. It is given where it acts: with a limit of 60 or 40, or with the game's own.
+- **Memory and streaming:** Keeping the game's sound at hand no longer pushes the rest of the game out of the PC's
+  memory. For the sound, the engine raises the least memory that Windows leaves to the game. The most it gave with it
+  was far under what the game already held. Windows then took out all that was above it, in a call of up to 2.3 seconds
+  on our PC, and each page came back only when the game next touched it. The most is now the PC's whole memory, and
+  nothing is taken out.
 
 ## [1.4.2] - 2026-12-23
 
