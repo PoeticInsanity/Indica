@@ -157,7 +157,7 @@ impl Card<'_> {
         static TURNS: Turns = Turns::of(WAIT_SWITCH);
         let read_at = pictures.uses.read_at.load(Relaxed);
         let by_pictures = waits_by_pictures() && !turned_late && TURNS.on();
-        self.queue.graphics_after(&self.queue.fence, if by_pictures { read_at } else { self.shown_at })
+        self.queue.graphics_after_pictures(if by_pictures { read_at } else { self.shown_at }, read_at)
     }
 }
 

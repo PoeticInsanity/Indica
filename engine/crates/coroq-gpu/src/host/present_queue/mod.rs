@@ -246,6 +246,11 @@ impl PresentQueue {
         Ok(())
     }
 
+    pub(crate) fn graphics_after_pictures(&self, value: u64, read_at: u64) -> windows::core::Result<()> {
+        super::card_held::writes_over_pictures(value, read_at);
+        self.graphics_after(&self.fence, value)
+    }
+
     pub(crate) fn idle(&self) {
         let value = {
             let mut sent = self.sent();

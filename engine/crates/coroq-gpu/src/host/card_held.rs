@@ -52,9 +52,17 @@ impl Told {
 struct Given {
     sent: u64,
     waits: VecDeque<Told>,
+    pictures: Option<Pictures>,
 }
 
-static GIVEN: Mutex<[Given; QUEUES]> = Mutex::new([const { Given { sent: 0, waits: VecDeque::new() } }; QUEUES]);
+#[derive(Clone, Copy)]
+struct Pictures {
+    waited: u64,
+    read_at: u64,
+}
+
+static GIVEN: Mutex<[Given; QUEUES]> =
+    Mutex::new([const { Given { sent: 0, waits: VecDeque::new(), pictures: None } }; QUEUES]);
 
 fn given() -> MutexGuard<'static, [Given; QUEUES]> {
     GIVEN.lock().unwrap_or_else(|e| e.into_inner())
@@ -77,12 +85,19 @@ pub(super) fn told_to_wait(queue: Queue, name: Fence, fence: &ID3D12Fence, value
     }
 }
 
+pub(super) fn writes_over_pictures(waited: u64, read_at: u64) {
+    if on() {
+        given()[Queue::Graphics as usize].pictures = Some(Pictures { waited, read_at });
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Unmet {
     name: Fence,
     value: u64,
     reached: u64,
     ago_us: u64,
+    pictures_read_at: Option<u64>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -98,7 +113,8 @@ fn look(host: &Host, now: u64) -> Vec<Seen> {
     Queue::ALL
         .into_iter()
         .filter_map(|queue| {
-            let Given { sent, waits } = &given[queue as usize];
+            let Given { sent, waits, pictures } = &given[queue as usize];
+            let read_at = |told: &Told| pictures.filter(|p| told.name == Fence::Present && told.value == p.waited).map(|p| p.read_at);
             let done = queue.done(host)?;
             let unmet = waits
                 .iter()
@@ -107,6 +123,7 @@ fn look(host: &Host, now: u64) -> Vec<Seen> {
                     value: told.value,
                     reached: told.reached(),
                     ago_us: now.saturating_sub(told.at),
+                    pictures_read_at: read_at(told),
                 })
                 .filter(|unmet| unmet.reached < unmet.value)
                 .collect();
@@ -190,6 +207,9 @@ fn state(seen: &[Seen]) -> String {
                 unmet.reached,
                 ms(unmet.ago_us)
             );
+            if let Some(at) = unmet.pictures_read_at {
+                let _ = write!(text, ", to write over pictures last read at {at}");
+            }
         }
         if s.unmet.len() > MOST_SAID {
             let _ = write!(text, " and {} more", s.unmet.len() - MOST_SAID);
@@ -257,7 +277,7 @@ mod tests {
 
     #[test]
     fn the_line_says_what_each_queue_waits_for() {
-        let unmet = |name, value, reached, ago_us| Unmet { name, value, reached, ago_us };
+        let unmet = |name, value, reached, ago_us| Unmet { name, value, reached, ago_us, pictures_read_at: None };
         let seen = [
             Seen {
                 queue: Queue::Graphics,
@@ -272,6 +292,12 @@ mod tests {
             state(&seen),
             "the graphics queue: at 34 of 41, waits for the present queue's fence at 9, now at 7 (told 38.2 ms ago) and another fence at 3, \
              now at 2 (told 1.0 ms ago); the copy queue: nothing left to do; the present queue: at 7 of 10, waits for no fence"
+        );
+        let over = Unmet { pictures_read_at: Some(6), ..unmet(Fence::Present, 9, 7, 38_200) };
+        assert_eq!(
+            state(&[Seen { queue: Queue::Graphics, sent: 41, done: 34, unmet: vec![over] }]),
+            "the graphics queue: at 34 of 41, waits for the present queue's fence at 9, now at 7 (told 38.2 ms ago), to write over \
+             pictures last read at 6"
         );
         let many = [Seen { queue: Queue::Graphics, sent: 2, done: 1, unmet: vec![unmet(Fence::Copy, 5, 4, 0); 6] }];
         assert!(state(&many).ends_with(" and 2 more"), "{}", state(&many));

@@ -89,6 +89,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** `COROQ_FG_WAIT_BY_PICTURES=1`, for trials with generated pictures: the game's next
   image waits only until the screen has taken the two pictures it writes over, and no longer until it has taken the last
   one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.
+- **Diagnostics:** When the card is held behind the screen, the line of `COROQ_CARD_HELD=<milliseconds>` also says which
+  list last read the pictures the game's next image writes over.
 
 ### Changed
 
