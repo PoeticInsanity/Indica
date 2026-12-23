@@ -566,8 +566,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game could place the same object one bit apart. The game has some 690 pipelines that only draw where the depth is
   equal to that of an earlier pass: windows, glasses, broken glass, the mirror. No fault seen in the game is known to
   come from it. In the 39 programs that place the trees and the grass, more than a third of the free operations become
-  exact, and the compilers of AMD and NVIDIA make as many instructions out of them as before. The shaders are prepared
-  again once. `COROQ_FASTFP_WHOLE_POSITIONS=0` gives the programs of before, to the byte.
+  exact. The compilers make next to nothing more out of them: no instruction on NVIDIA cards, 18 out of 56,295 on AMD
+  cards. The shaders are prepared again once. `COROQ_FASTFP_WHOLE_POSITIONS=0` gives the programs of before, to the
+  byte.
 
 ## [1.4.2] - 2026-12-23
 
