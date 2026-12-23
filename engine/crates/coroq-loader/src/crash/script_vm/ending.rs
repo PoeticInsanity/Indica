@@ -66,7 +66,7 @@ impl Ending {
             && field(THREAD_LOCALS)? <= locals_before
             && locals_before <= field(THREAD_LOCALS_END)?
             && count <= MOST_RESULTS
-            && field(THREAD_STACK)? <= results
+            && results.checked_sub(field(THREAD_STACK)?)? % 8 == 0
             && results <= field(SCRIPT_VM.stack_field)?
             && results.checked_add(8 * count)? <= field(THREAD_STACK_END)?;
         holds.then_some(Ending { thread, first, results, count })
@@ -159,6 +159,7 @@ mod tests {
             (THREAD + THREAD_STACK_END, ARGUMENTS + 8),
             (RSP + RESULT_COUNT_SLOT, MOST_RESULTS + 1),
             (FIRST + FRAME_ARGUMENTS, 0),
+            (FIRST + FRAME_ARGUMENTS, ARGUMENTS + 4),
         ] {
             let mut memory = of_a_nested_call();
             memory.set(at, &value.to_le_bytes());
