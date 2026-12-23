@@ -1839,6 +1839,10 @@ pub(crate) fn set_menu_fg_pause(open: bool) {
     rearm::set_menu_open(open);
 }
 
+pub(crate) fn title_menu_paused() -> bool {
+    rearm::menu_pause_active()
+}
+
 pub(crate) fn settings_paused() -> bool {
     rearm::settings_pause_active()
 }

@@ -1210,7 +1210,7 @@
   "menu.sw.render_grid": "Dimensione di rendering su griglia di 16 pixel",
   "menu.sw.render_grid.help": "Arrotonda le dimensioni di rendering scalate a riquadri interi di 16 pixel. Disattivato mantiene la dimensione esatta.",
   "menu.sw.menu_fg_pause": "Pausa nei menu del gioco",
-  "menu.sw.menu_fg_pause.help": "La generazione di fotogrammi tramite Streamline si ferma finché un menu del gioco è aperto.",
+  "menu.sw.menu_fg_pause.help": "La generazione di fotogrammi si ferma finché un menu del gioco è aperto.",
   "menu.sw.rt_hold_frames": "Attesa dopo il caricamento",
   "menu.sw.rt_hold_frames.help": "Auto: sulle schede AMD il ray tracing attende circa un secondo dopo una schermata di caricamento.",
   "menu.sw.rt_compact_prebuilt": "Compatta le strutture precostruite",

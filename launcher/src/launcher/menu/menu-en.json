@@ -1024,7 +1024,7 @@
   "menu.sw.render_grid": "Render size on a 16-pixel grid",
   "menu.sw.render_grid.help": "Rounds scaled render sizes to whole 16-pixel tiles. Off keeps the exact size.",
   "menu.sw.menu_fg_pause": "Pause in game menus",
-  "menu.sw.menu_fg_pause.help": "Frame generation through Streamline stops while a game menu is open.",
+  "menu.sw.menu_fg_pause.help": "Frame generation stops while a game menu is open.",
   "menu.sw.rt_hold_frames": "Hold after loading",
   "menu.sw.rt_hold_frames.help": "Auto: on AMD cards, ray tracing waits about a second after a loading screen.",
   "menu.sw.rt_compact_prebuilt": "Compact prebuilt structures",

@@ -1024,7 +1024,7 @@
   "menu.sw.render_grid": "Taille de rendu sur une grille de 16 pixels",
   "menu.sw.render_grid.help": "Arrondit les tailles de rendu mises à l’échelle à des tuiles entières de 16 pixels. Désactivé : la taille exacte.",
   "menu.sw.menu_fg_pause": "Pause dans les menus du jeu",
-  "menu.sw.menu_fg_pause.help": "La génération d’images par Streamline s’arrête tant qu’un menu du jeu est ouvert.",
+  "menu.sw.menu_fg_pause.help": "La génération d’images s’arrête tant qu’un menu du jeu est ouvert.",
   "menu.sw.rt_hold_frames": "Attente après un chargement",
   "menu.sw.rt_hold_frames.help": "Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement.",
   "menu.sw.rt_compact_prebuilt": "Compacter les structures préconstruites",

@@ -1024,7 +1024,7 @@
   "menu.sw.render_grid": "Tamaño de render en una cuadrícula de 16 píxeles",
   "menu.sw.render_grid.help": "Redondea los tamaños de render escalados a mosaicos enteros de 16 píxeles. Desactivado mantiene el tamaño exacto.",
   "menu.sw.menu_fg_pause": "Pausar en los menús del juego",
-  "menu.sw.menu_fg_pause.help": "La generación de fotogramas por Streamline se detiene mientras haya un menú del juego abierto.",
+  "menu.sw.menu_fg_pause.help": "La generación de fotogramas se detiene mientras haya un menú del juego abierto.",
   "menu.sw.rt_hold_frames": "Espera tras la carga",
   "menu.sw.rt_hold_frames.help": "Auto: en tarjetas AMD, el trazado de rayos espera cerca de un segundo tras una pantalla de carga.",
   "menu.sw.rt_compact_prebuilt": "Compactar estructuras precompiladas",

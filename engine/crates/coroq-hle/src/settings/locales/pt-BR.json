@@ -1210,7 +1210,7 @@
   "menu.sw.render_grid": "Tamanho de renderização em grade de 16 pixels",
   "menu.sw.render_grid.help": "Arredonda os tamanhos de renderização escalados para blocos inteiros de 16 pixels. Desligado mantém o tamanho exato.",
   "menu.sw.menu_fg_pause": "Pausar nos menus do jogo",
-  "menu.sw.menu_fg_pause.help": "A geração de quadros pelo Streamline para enquanto um menu do jogo estiver aberto.",
+  "menu.sw.menu_fg_pause.help": "A geração de quadros para enquanto um menu do jogo estiver aberto.",
   "menu.sw.rt_hold_frames": "Espera após o carregamento",
   "menu.sw.rt_hold_frames.help": "Auto: em placas AMD, o ray tracing espera cerca de um segundo após uma tela de carregamento.",
   "menu.sw.rt_compact_prebuilt": "Compactar estruturas pré-construídas",

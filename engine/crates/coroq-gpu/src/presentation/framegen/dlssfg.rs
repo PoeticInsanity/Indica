@@ -2590,6 +2590,18 @@ fn switch(
     wanted
 }
 
+fn left_as_it_is(generator: Generator, read_now: bool, title_menu: bool, settings: bool) -> Option<&'static str> {
+    if read_now {
+        Some("readback")
+    } else if title_menu {
+        Some("paused_menu")
+    } else if settings && generator == Generator::Dlss {
+        Some("paused_settings")
+    } else {
+        None
+    }
+}
+
 pub(crate) fn present(
     host: &Host,
     swap_chain: &SwapChain,
@@ -2654,12 +2666,9 @@ pub(crate) fn present(
         crate::presentation::framewarp::presenter_aside();
         false
     };
-    if trace.read_now {
-        trace.note(|d| d.decision = "readback");
-        return aside(p, &STEPPED_ASIDE);
-    }
-    if generator == Generator::Dlss && crate::presentation::framegen::streamline::settings_paused() {
-        trace.note(|d| d.decision = "paused_settings");
+    let settings = crate::presentation::framegen::streamline::settings_paused();
+    if let Some(why) = left_as_it_is(generator, trace.read_now, super::title_menu_paused(), settings) {
+        trace.note(|d| d.decision = why);
         return aside(p, &STEPPED_ASIDE);
     }
     let recover = crate::presentation::upscale::recovery::enabled();
@@ -3278,6 +3287,23 @@ mod motion_scale_tests {
         assert_eq!([scale[0] * 640.0, scale[1] * 360.0], [0.25, -0.25]);
         assert_eq!(normalized_mv_scale([3840.0, -2160.0], display), [1.0, -1.0]);
         assert_eq!(normalized_mv_scale([0.0; 2], display), [1.0 / 3840.0, 1.0 / 2160.0]);
+    }
+}
+
+#[cfg(test)]
+mod aside_tests {
+    use super::{Generator, left_as_it_is};
+
+    #[test]
+    fn a_menu_of_the_title_sets_every_generator_aside() {
+        for generator in [Generator::Dlss, Generator::Fsr] {
+            assert_eq!(left_as_it_is(generator, false, false, false), None);
+            assert_eq!(left_as_it_is(generator, false, true, false), Some("paused_menu"));
+            assert_eq!(left_as_it_is(generator, false, true, true), Some("paused_menu"));
+            assert_eq!(left_as_it_is(generator, true, true, true), Some("readback"));
+        }
+        assert_eq!(left_as_it_is(Generator::Dlss, false, false, true), Some("paused_settings"));
+        assert_eq!(left_as_it_is(Generator::Fsr, false, false, true), None);
     }
 }
 

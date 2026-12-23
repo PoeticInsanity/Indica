@@ -87,10 +87,12 @@ enum Pause {
     Tagging,
     Generating,
     Off,
+    Menu,
 }
 
 impl Pause {
-    const ALL: [Pause; 6] = [Pause::None, Pause::NoInputs, Pause::Mismatch, Pause::Tagging, Pause::Generating, Pause::Off];
+    const ALL: [Pause; 7] =
+        [Pause::None, Pause::NoInputs, Pause::Mismatch, Pause::Tagging, Pause::Generating, Pause::Off, Pause::Menu];
 
     fn of(v: u8) -> Pause {
         Pause::ALL.get(usize::from(v)).copied().unwrap_or(Pause::None)
@@ -355,6 +357,7 @@ fn status_of(f: &Facts<'_>) -> String {
             format!("XeSS generates {} to each frame ({}x).{held}", f.count, f.count + 1)
         }
         Pause::Off => "XeSS: paused (frame generation off).".to_owned(),
+        Pause::Menu => "XeSS: paused while a menu of the title is open.".to_owned(),
         Pause::Mismatch => {
             "XeSS: paused, the frame's depth or motion vectors are of another kind than its swap chain takes.".to_owned()
         }
@@ -645,7 +648,8 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     g.frames += 1;
     let frame_ms = g.frame_time.tick(std::time::Instant::now());
     g.requested = dlssfg::asked_for_streamline().1;
-    let count = within_most(g.requested, MOST.load(Relaxed));
+    let title_menu = super::title_menu_paused();
+    let count = if title_menu { 0 } else { within_most(g.requested, MOST.load(Relaxed)) };
     if g.on && count != 0 && count != g.count {
         turn(rt, &mut g, 0);
         forget_confirmed(&mut g);
@@ -663,8 +667,13 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
         g.seen.no_id += 1;
     }
     if id == 0 || count == 0 || crate::presentation::reflex::xell_held_the_ticks() {
-        trace.note(|d| d.decision = if count == 0 { "bypass" } else { "no_frame_id" });
-        pause(if count == 0 { Pause::Off } else { Pause::NoInputs });
+        let (why, said) = match count {
+            0 if title_menu => ("paused_menu", Pause::Menu),
+            0 => ("bypass", Pause::Off),
+            _ => ("no_frame_id", Pause::NoInputs),
+        };
+        trace.note(|d| d.decision = why);
+        pause(said);
         switch(rt, &mut g, 0);
         return;
     }
@@ -1123,6 +1132,7 @@ mod tests {
         let waiting = status_of(&running(0, Pause::NoInputs));
         assert!(waiting.contains("waiting for frames") && !waiting.contains("generates 1"), "{waiting}");
         assert!(status_of(&Facts { on: false, ..running(0, Pause::Off) }).contains("paused"));
+        assert!(status_of(&Facts { on: false, ..running(0, Pause::Menu) }).contains("a menu of the title is open"));
         assert!(status_of(&running(1, Pause::Mismatch)).contains("motion vectors"));
         assert!(status_of(&running(1, Pause::Tagging)).contains("refused"));
         assert!(status_of(&running(1, Pause::Generating)).contains("asked again"));

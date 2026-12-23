@@ -27,6 +27,10 @@ pub fn title_menu_pause_asked() -> bool {
     streamline::menu_fg_pause_asked()
 }
 
+pub(crate) fn title_menu_paused() -> bool {
+    streamline::title_menu_paused()
+}
+
 pub fn report_line() -> String {
     report_words(dlssfg::requested(), dlssfg::running().map(dlssfg::Generator::name), dlssfg::generated_each())
 }
@@ -41,7 +45,21 @@ fn report_words(asked: bool, running: Option<&str>, each: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::report_words;
+    use super::{report_words, title_menu_open, title_menu_paused};
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn generation_pauses_while_a_menu_of_the_title_is_open() {
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), "generation_pauses_while_a_menu_of_the_title_is_open", false);
+            return;
+        }
+        assert!(!title_menu_paused());
+        title_menu_open(true);
+        assert!(title_menu_paused());
+        title_menu_open(false);
+        assert!(!title_menu_paused());
+    }
 
     #[test]
     fn a_report_says_off_only_when_nothing_was_asked_and_nothing_generates() {

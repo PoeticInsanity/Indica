@@ -1024,7 +1024,7 @@
   "menu.sw.render_grid": "Rendergröße im 16-Pixel-Raster",
   "menu.sw.render_grid.help": "Rundet skalierte Rendergrößen auf ganze 16-Pixel-Kacheln. Aus: die genaue Größe.",
   "menu.sw.menu_fg_pause": "In Spielmenüs pausieren",
-  "menu.sw.menu_fg_pause.help": "Die Bildgenerierung über Streamline hält an, solange ein Spielmenü offen ist.",
+  "menu.sw.menu_fg_pause.help": "Die Bildgenerierung hält an, solange ein Spielmenü offen ist.",
   "menu.sw.rt_hold_frames": "Pause nach dem Laden",
   "menu.sw.rt_hold_frames.help": "Auto: auf AMD-Karten wartet Raytracing nach einem Ladebildschirm etwa eine Sekunde.",
   "menu.sw.rt_compact_prebuilt": "Vorgebaute Strukturen verdichten",

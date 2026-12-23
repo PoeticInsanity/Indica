@@ -1024,7 +1024,7 @@
   "menu.sw.render_grid": "Rozmiar renderowania w siatce 16 pikseli",
   "menu.sw.render_grid.help": "Zaokrągla skalowane rozmiary renderowania do pełnych kafelków 16 pikseli. Wyłączone zachowuje dokładny rozmiar.",
   "menu.sw.menu_fg_pause": "Wstrzymaj w menu gry",
-  "menu.sw.menu_fg_pause.help": "Generowanie klatek przez Streamline zatrzymuje się, gdy otwarte jest menu gry.",
+  "menu.sw.menu_fg_pause.help": "Generowanie klatek zatrzymuje się, gdy otwarte jest menu gry.",
   "menu.sw.rt_hold_frames": "Wstrzymanie po wczytaniu",
   "menu.sw.rt_hold_frames.help": "Auto: na kartach AMD śledzenie promieni czeka około sekundy po ekranie wczytywania.",
   "menu.sw.rt_compact_prebuilt": "Kompaktuj gotowe struktury",

@@ -1210,7 +1210,7 @@
   "menu.sw.render_grid": "渲染尺寸对齐 16 像素网格",
   "menu.sw.render_grid.help": "将缩放后的渲染尺寸取整到 16 像素的整块。关闭则保留精确尺寸。",
   "menu.sw.menu_fg_pause": "游戏菜单中暂停",
-  "menu.sw.menu_fg_pause.help": "游戏菜单打开时，通过 Streamline 的帧生成会暂停。",
+  "menu.sw.menu_fg_pause.help": "游戏菜单打开时，帧生成会暂停。",
   "menu.sw.rt_hold_frames": "加载后暂缓",
   "menu.sw.rt_hold_frames.help": "自动：在 AMD 显卡上，加载画面后光线追踪等待约一秒。",
   "menu.sw.rt_compact_prebuilt": "压缩预建结构",
