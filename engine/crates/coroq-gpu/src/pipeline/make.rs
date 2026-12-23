@@ -299,22 +299,7 @@ impl Pending {
             && self.world.load(Ordering::Relaxed)
             && self.asked.load(Ordering::Relaxed) == 0
             && world_load::commit_low();
-        let keep = made.is_none() || (compute && !may_go) || {
-            let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-            if over_ceiling && self.asked.compare_exchange(0, u64::MAX, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
-                self.kept_drawn.store(false, Ordering::Relaxed);
-            }
-            if world_dropped && self.asked.compare_exchange(0, u64::MAX, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
-                self.world.store(false, Ordering::Relaxed);
-            }
-            let asked =
-                self.asked.load(Ordering::Relaxed) != u64::MAX || (self.ahead.load(Ordering::Relaxed) && !may_go);
-            if !asked {
-                self.warmed.store(true, Ordering::Relaxed);
-                self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
-            }
-            asked
-        };
+        let keep = made.is_none() || (compute && !may_go) || self.kept_once_made(may_go, over_ceiling, world_dropped);
         if keep {
             if made.is_some() && self.world.load(Ordering::Relaxed) {
                 world_load::kept();
@@ -349,6 +334,44 @@ impl Pending {
         true
     }
 
+    fn kept_once_made(&self, may_go: bool, over_ceiling: bool, world_dropped: bool) -> bool {
+        let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+        if over_ceiling {
+            self.no_longer_ahead(&self.kept_drawn);
+        }
+        if world_dropped {
+            self.no_longer_ahead(&self.world);
+        }
+        let asked = self.asked.load(Ordering::SeqCst) != u64::MAX || (self.ahead.load(Ordering::Relaxed) && !may_go);
+        if !asked {
+            self.warmed.store(true, Ordering::Relaxed);
+            self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+        }
+        asked
+    }
+
+    fn met_by_a_draw(&self, frame: u64) -> [bool; 2] {
+        let first = !self.noted_recent.load(Ordering::Relaxed) && !self.noted_recent.swap(true, Ordering::SeqCst);
+        let asked = self.asked.load(Ordering::SeqCst) == u64::MAX
+            && self.asked.compare_exchange(u64::MAX, frame, Ordering::SeqCst, Ordering::SeqCst).is_ok();
+        [first, asked]
+    }
+
+    fn no_longer_ahead(&self, mark: &AtomicBool) {
+        if self.wanted_now() || self.asked.compare_exchange(0, u64::MAX, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return;
+        }
+        if self.wanted_now() {
+            let _ = self.asked.compare_exchange(u64::MAX, 0, Ordering::SeqCst, Ordering::SeqCst);
+        } else {
+            mark.store(false, Ordering::Relaxed);
+        }
+    }
+
+    fn wanted_now(&self) -> bool {
+        self.noted_recent.load(Ordering::SeqCst) || self.waiters.load(Ordering::SeqCst) != 0
+    }
+
     fn computes(&self) -> bool {
         matches!(self.shaders.as_slice(), [only] if only.stage == "compute")
     }
@@ -365,8 +388,7 @@ impl Pending {
     fn kept_unseen(&self) -> bool {
         self.asked.load(Ordering::SeqCst) == 0
             && !self.slow.load(Ordering::Relaxed)
-            && !self.noted_recent.load(Ordering::SeqCst)
-            && self.waiters.load(Ordering::SeqCst) == 0
+            && !self.wanted_now()
     }
 
     fn feeds_calls(&self) -> bool {
@@ -574,10 +596,8 @@ fn goes_without(p: &Pending) {
 
 pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     let frame = crate::submission::frame::current();
-    if !p.noted_recent.load(Ordering::Relaxed)
-        && !p.noted_recent.swap(true, Ordering::SeqCst)
-        && !p.live
-    {
+    let [first_met, first_asked] = p.met_by_a_draw(frame);
+    if first_met && !p.live {
         recent::noted(p);
         if p.world.load(Ordering::Relaxed) {
             drawn::note(p);
@@ -590,9 +610,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             super::created::note_quad(&base.key);
         }
     }
-    if p.asked.load(Ordering::Relaxed) == u64::MAX
-        && p.asked.compare_exchange(u64::MAX, frame, Ordering::Relaxed, Ordering::Relaxed).is_ok()
-    {
+    if first_asked {
         if !p.live {
             drawn::note(p);
             dispatched::note(p);
@@ -4016,6 +4034,76 @@ mod world_drawn_tests {
             assert!(!drawn::noted_now(key));
             assert!(ready(&p).is_none());
             assert_eq!(drawn::noted_now(key), noted, "{key}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod kept_once_made_tests {
+    use super::*;
+
+    const EACH: [(bool, bool); 2] = [(true, false), (false, true)];
+
+    fn ahead(name: &str, earlier_runs: bool) -> Arc<Pending> {
+        let p = Pending { key: name.to_owned(), ..Pending::new(Vec::new(), None) };
+        p.asked.store(0, Ordering::Relaxed);
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        if earlier_runs { &p.kept_drawn } else { &p.world }.store(true, Ordering::Relaxed);
+        Arc::new(p)
+    }
+
+    fn marked(p: &Pending) -> bool {
+        p.kept_drawn.load(Ordering::Relaxed) || p.world.load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn short_of_memory_only_one_that_no_draw_waits_for_is_let_go() {
+        for (over_ceiling, world_dropped) in EACH {
+            let p = ahead("nobody drew it", over_ceiling);
+            assert!(!p.kept_once_made(false, over_ceiling, world_dropped));
+            assert_eq!((p.asked.load(Ordering::Relaxed), p.queue_state.load(Ordering::Relaxed)), (u64::MAX, NOT_QUEUED));
+            assert!(!marked(&p));
+
+            let p = ahead("memory is not short", over_ceiling);
+            assert!(p.kept_once_made(false, false, false) && marked(&p));
+
+            let p = ahead("a draw met it", over_ceiling);
+            p.noted_recent.store(true, Ordering::SeqCst);
+            assert!(p.kept_once_made(false, over_ceiling, world_dropped), "the draw goes without it");
+            assert_eq!((p.asked.load(Ordering::Relaxed), p.queue_state.load(Ordering::Relaxed)), (0, MAKING));
+            assert!(marked(&p));
+
+            let p = ahead("a thread waits for it", over_ceiling);
+            let waiting = boost::Waiting::begin(&p);
+            assert!(p.kept_once_made(false, over_ceiling, world_dropped), "the thread that waits gets nothing");
+            drop(waiting);
+        }
+    }
+
+    #[test]
+    fn a_draw_that_comes_as_it_is_let_go_asks_for_it_again() {
+        const TURNS: usize = 4_000;
+        for (over_ceiling, world_dropped) in EACH {
+            let all: Vec<_> = (0..TURNS).map(|n| ahead(&format!("turn {n}"), over_ceiling)).collect();
+            let together = std::sync::Barrier::new(2);
+            let kept: Vec<bool> = std::thread::scope(|s| {
+                s.spawn(|| {
+                    for p in &all {
+                        together.wait();
+                        p.met_by_a_draw(7);
+                    }
+                });
+                all.iter()
+                    .map(|p| {
+                        together.wait();
+                        p.kept_once_made(false, over_ceiling, world_dropped)
+                    })
+                    .collect()
+            });
+            for (p, kept) in all.iter().zip(&kept) {
+                let asked = p.asked.load(Ordering::Relaxed);
+                assert_ne!(asked, u64::MAX, "{}: kept {kept}, and the next making would let it go again", p.key);
+            }
         }
     }
 }
