@@ -5508,6 +5508,9 @@ internal static class Checks {
             case "updateNotice":
                 Shell.UpdateNoticeChecks(root);
                 break;
+            case "programIcons":
+                ProgramIconsChecks.Run(root);
+                break;
             case "duringGame":
                 Shell.DuringGameChecks(root);
                 break;

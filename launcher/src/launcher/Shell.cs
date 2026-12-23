@@ -77,6 +77,7 @@ internal sealed partial class Shell : Window {
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
             updated = previous != null && !KelvaroqImport.Imported;
+            if (previous != null) Guard(delegate { ProgramIcons.DrawAgain(Product.Base); });
         }
         if (!demo && CliRun == null) Loaded += delegate { Guard(ImportSaid); };
         if (!demo) {

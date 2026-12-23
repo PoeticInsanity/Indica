@@ -32,7 +32,8 @@ shown differently in the other one.
   effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
 - **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
 - **Launcher:** The icons of Coroq's programs, of its shortcuts and of its installer show the logo alone, on a
-  transparent ground. The copper square behind it is gone.
+  transparent ground. The copper square behind it is gone. At the first start after an update, Windows is asked to draw
+  them again instead of keeping the former ones.
 - **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
   scale, in a window and maximized.
 - **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
