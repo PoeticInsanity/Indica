@@ -11,6 +11,7 @@ use smallvec::SmallVec;
 use super::sleep_cost::SleepCost;
 use super::worth::{Rate, WORTH_US};
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
+use crate::diag::turns::Turns;
 
 pub(super) const REPORTS: usize = 64;
 
@@ -35,7 +36,8 @@ pub(super) fn parse_cpu_sleep(value: &str) -> CpuSleep {
 
 pub(super) fn cpu_sleep_policy() -> CpuSleep {
     static POLICY: OnceLock<CpuSleep> = OnceLock::new();
-    *POLICY.get_or_init(|| {
+    static TURNS: Turns = Turns::of("COROQ_REFLEX_CPU_SLEEP");
+    let policy = *POLICY.get_or_init(|| {
         let policy = parse_cpu_sleep(&std::env::var("COROQ_REFLEX_CPU_SLEEP").unwrap_or_default());
         tracing::info!(
             ?policy,
@@ -43,7 +45,8 @@ pub(super) fn cpu_sleep_policy() -> CpuSleep {
              the low latency mode through NVAPI while the card has idle time, always keeps it, never pauses it)"
         );
         policy
-    })
+    });
+    if policy == CpuSleep::Auto || TURNS.on() { policy } else { CpuSleep::Auto }
 }
 
 pub(super) const fn should_sleep(policy: CpuSleep, cpu_bound: bool, held: bool) -> bool {

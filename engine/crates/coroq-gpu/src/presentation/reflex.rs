@@ -25,7 +25,7 @@ mod sleep_guard;
 mod worth;
 
 use choice::{Paths, Plan, Role, driving, intel};
-use cpu_bound::{Change, Course, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
+use cpu_bound::{Change, Course, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
 use frames::frames;
 use refusals::{Call, Refusals};
 
@@ -540,9 +540,6 @@ pub(crate) fn frame_presented(frame_us: u32) {
 }
 
 fn frame_load(load: Load) {
-    if cpu_sleep_policy() != CpuSleep::Auto {
-        return;
-    }
     let mut watch = WATCH.lock().unwrap_or_else(PoisonError::into_inner);
     let api = if follows_cpu_bound_now() { nvapi() } else { None };
     let Some(api) = api else {

@@ -21,8 +21,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
   a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
   Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
-  `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` by seconds only. The file of
-  `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
+  `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` and `COROQ_REFLEX_CPU_SLEEP` (back to
+  `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which
+  the turns follow.
 - **Diagnostics:** With `COROQ_SUBMIT_STAGES=1`, the line of a frame spike also says what the game's submissions did in
   that frame, stage by stage, how long they waited for the card, for a lock or for the heap pass, and how long the
   thread that presents really ran.
