@@ -102,7 +102,7 @@ AGILITY = {
 FSR = {
     "amd_fidelityfx_denoiser_dx12.dll": "4ca5182d5c8a855441e0c82673716e4776f9afcfadfdb4225d2fc6113b0f853c",
     "LICENSE-FidelityFX.txt": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb",
-    "SOURCE.txt": "e869c4b820b817ac363243bad0cd8d1de10157401977ea7bb28d567c3a5b9e5d",
+    "SOURCE.txt": "495576c4a4efcfa6d211b7bd4687839619fe5af7c76cde217399887408e4f61c",
     "amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
     "amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
     "amd_fidelityfx_upscaler_dx12.dll": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
