@@ -157,6 +157,18 @@ pub fn passed(from: i64, kind: Kind) {
 }
 
 #[inline]
+pub(crate) fn behind_a_lock(lock: u64, ns: u64) {
+    if on() {
+        lock_over(lock, ns);
+    }
+}
+
+fn lock_over(lock: u64, ns: u64) {
+    let ticks = (ns as i64).saturating_mul(frequency()) / 1_000_000_000;
+    wait_over(Role::Other, counter() - ticks, lock, Name::of(Kind::Lock));
+}
+
+#[inline]
 pub fn wakes(key: u64) {
     if on() {
         let at = counter();

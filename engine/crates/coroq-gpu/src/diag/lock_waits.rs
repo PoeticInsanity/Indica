@@ -33,34 +33,27 @@ static TOTALS: [[AtomicU64; 3]; LOCKS] = [const { [const { AtomicU64::new(0) }; 
 
 #[inline]
 pub fn waited(lock: Lock, since: Instant) {
-    add(&TOTALS[lock as usize], since);
+    let ns = since.elapsed().as_nanos() as u64;
+    let [waits, total, longest] = &TOTALS[lock as usize];
+    waits.fetch_add(1, Ordering::Relaxed);
+    total.fetch_add(ns, Ordering::Relaxed);
+    longest.fetch_max(ns, Ordering::Relaxed);
+    super::frame_chain::behind_a_lock(lock as u64, ns);
 }
 
 pub(crate) fn waited_ns(lock: Lock) -> u64 {
     TOTALS[lock as usize][1].load(Ordering::Relaxed)
 }
 
-fn add([waits, total, longest]: &[AtomicU64; 3], since: Instant) {
-    let ns = since.elapsed().as_nanos() as u64;
-    waits.fetch_add(1, Ordering::Relaxed);
-    total.fetch_add(ns, Ordering::Relaxed);
-    longest.fetch_max(ns, Ordering::Relaxed);
-}
-
 #[inline]
 pub fn lock<T>(lock: Lock, mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    take(&TOTALS[lock as usize], mutex)
-}
-
-#[inline]
-fn take<'a, T>(totals: &[AtomicU64; 3], mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
     match mutex.try_lock() {
         Ok(guard) => guard,
         Err(TryLockError::Poisoned(e)) => e.into_inner(),
         Err(TryLockError::WouldBlock) => {
             let since = Instant::now();
             let guard = mutex.lock().unwrap_or_else(PoisonError::into_inner);
-            add(totals, since);
+            waited(lock, since);
             guard
         }
     }
@@ -68,27 +61,27 @@ fn take<'a, T>(totals: &[AtomicU64; 3], mutex: &'a Mutex<T>) -> MutexGuard<'a, T
 
 #[inline]
 pub fn read<T>(lock: Lock, rwlock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
-    taken(&TOTALS[lock as usize], rwlock.try_read(), || {
+    taken(lock, rwlock.try_read(), || {
         rwlock.read().unwrap_or_else(PoisonError::into_inner)
     })
 }
 
 #[inline]
 pub fn write<T>(lock: Lock, rwlock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
-    taken(&TOTALS[lock as usize], rwlock.try_write(), || {
+    taken(lock, rwlock.try_write(), || {
         rwlock.write().unwrap_or_else(PoisonError::into_inner)
     })
 }
 
 #[inline]
-fn taken<G>(totals: &[AtomicU64; 3], tried: TryLockResult<G>, wait: impl FnOnce() -> G) -> G {
+fn taken<G>(lock: Lock, tried: TryLockResult<G>, wait: impl FnOnce() -> G) -> G {
     match tried {
         Ok(guard) => guard,
         Err(TryLockError::Poisoned(e)) => e.into_inner(),
         Err(TryLockError::WouldBlock) => {
             let since = Instant::now();
             let guard = wait();
-            add(totals, since);
+            waited(lock, since);
             guard
         }
     }

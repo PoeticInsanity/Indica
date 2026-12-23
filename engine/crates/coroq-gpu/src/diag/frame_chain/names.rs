@@ -74,6 +74,7 @@ pub enum Kind {
     NoCause,
     Full,
     Turn,
+    Lock,
 }
 
 impl Kind {
@@ -147,6 +148,7 @@ impl Name {
             Kind::NoCause => format!("{role} waiting, cause not seen"),
             Kind::Full => "a send with too many lists in the air".to_owned(),
             Kind::Turn => "a send behind another thread's".to_owned(),
+            Kind::Lock => format!("{role} waiting for a lock"),
         }
     }
 }

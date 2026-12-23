@@ -307,6 +307,7 @@ impl Walk<'_> {
         }
         let waking = Name::by(Kind::WakeUp, *role);
         match wait.key {
+            _ if wait.name.kind == Kind::Lock => self.piece(wait.from, Name::by(Kind::Lock, *role)),
             key::CLOCK => self.piece(wait.from, Name { id: *role as u16, ..wait.name }),
             key::CARD => match self.record.card_ended(wait.to + self.record.reach.clocks) {
                 Some((end, queue)) if end > wait.from => {

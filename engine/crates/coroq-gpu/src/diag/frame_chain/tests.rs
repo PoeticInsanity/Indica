@@ -204,6 +204,28 @@ fn a_wait_for_the_clock_stays_on_its_thread() {
 }
 
 #[test]
+fn a_wait_for_a_lock_stays_on_its_thread_and_is_told_apart() {
+    let mut film = Film::default();
+    let (n, m, submitting) = (film.thread(Role::Job), film.thread(Role::Job), film.thread(Role::Submitting));
+    film.sent(submitting, 10, [20, 640]);
+    film.woke(m, 640, key::CARD);
+    film.put(n, What::Waited, of(Kind::Lock), [200, 650], key::CARD);
+    film.woke(m, 100, WAKE);
+    film.waited(n, [0, 120], WAKE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [
+            (by(Kind::Rest, Role::Job), 350),
+            (by(Kind::Lock, Role::Job), 450),
+            (by(Kind::Rest, Role::Job), 80),
+            (by(Kind::WakeUp, Role::Job), 20),
+            (by(Kind::Rest, Role::Job), 100),
+        ]
+    );
+    assert_eq!(by(Kind::Lock, Role::Job).said(&[]), "a job thread waiting for a lock");
+}
+
+#[test]
 fn a_card_behind_its_sends_is_followed_from_batch_to_batch() {
     let mut film = Film::default();
     let n = film.thread(Role::Submitting);
@@ -478,6 +500,7 @@ fn nothing_is_recorded_while_the_switch_is_off() {
     assert_eq!(mark(), 0);
     waited(mark(), WAKE);
     wakes(WAKE);
+    behind_a_lock(1, 1_000_000);
     phases_begin();
     wave_opens(true, [(1, 0)]);
     wave_waited();
@@ -502,6 +525,8 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
         std::thread::sleep(Duration::from_millis(1));
         waited(from, WAKE);
         waited(counter() + frequency(), WAKE);
+        lock_over(4, 3_000_000);
+        lock_over(4, 100);
     })
     .join()
     .unwrap();
@@ -517,8 +542,11 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
             (What::Ran, of(Kind::Wave)),
             (What::Ran, of(Kind::AfterWave)),
             (What::Waited, Name::default()),
+            (What::Waited, of(Kind::Lock)),
         ]
     );
+    let behind = seen[6].to - seen[6].from;
+    assert!(behind >= frequency() / 1000 * 3 && behind < frequency() / 100 && seen[6].key == 4, "{behind} ticks behind a lock of 3 ms");
     assert_eq!((seen[0].to, seen[3].to), (seen[3].from, seen[4].from));
     assert_eq!([seen[0].key, seen[3].key, seen[4].key], [1, 0, 0], "the file says how the wave was handed out");
     assert!(seen[5].to - seen[5].from >= frequency() / 1000);
@@ -532,14 +560,18 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     let mut rows = Rows::create(&path).unwrap();
     rows.event(1, &Event { what: What::Queued, name: Name::phase(1, 3), from: 5 * ms, to: 5 * ms, key: 4 });
     rows.event(0, &Event { what: What::Ran, name: Name::phase(1, 3), from: 6 * ms, to: 9 * ms, key: 12 });
+    rows.event(1, &Event { what: What::Waited, name: of(Kind::Lock), from: 6 * ms, to: 7 * ms, key: 1 });
     rows.threads([Role::Recording, Role::Render].into_iter());
     drop(rows);
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
-    assert_eq!(lines[1..5], ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "thread,0,Recording", "thread,1,Render"]);
-    let clock: Vec<&str> = lines[5].split(',').collect();
+    assert_eq!(
+        lines[1..6],
+        ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "waited,1,Lock,1000.0,2000.0,1", "thread,0,Recording", "thread,1,Render"]
+    );
+    let clock: Vec<&str> = lines[6].split(',').collect();
     let unix: u64 = clock[2].parse().unwrap();
     assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000, "{text}");
 }

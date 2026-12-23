@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
   The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of four,
   and the log then gives the lengths with and without it every second.
+- **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
+  waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the card or
+  the pace, with its time and the share of the pictures it held. With a path instead of 1, every event goes to that file
+  too.
 
 ## [1.4.0] - 2026-12-23
 
