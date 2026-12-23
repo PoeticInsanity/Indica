@@ -4,12 +4,13 @@ How the Coroq project is run: who decides, how a change gets in, and how branche
 
 ## Roles
 
-| Role | Who | What they do |
-| --- | --- | --- |
-| **Project lead** | The owner of this repository on the forge | Decides the direction of the product, the brand, the license and the releases, has the final word, and chooses the maintainers. |
-| **Maintainers** | The accounts with write access to this repository | Answer issues, review pull requests and take accepted changes into the next version. |
-| **Moderators** | The moderators of the [Coroq Fluxer server](https://fluxer.gg/ofsm2vQL) | Enforce the [Code of Conduct](CODE_OF_CONDUCT.md) in every community space. |
-| **Contributors** | Anyone who opens an issue or a pull request | Follow [CONTRIBUTING.md](CONTRIBUTING.md). |
+- **Project lead:** the owner of this repository on the forge. Decides the direction of the product, the brand, the
+  license and the releases, has the final word, and chooses the maintainers.
+- **Maintainers:** the accounts with write access to this repository. They answer issues, review pull requests and take
+  accepted changes into the next version.
+- **Moderators:** those of the [Coroq Fluxer server](https://fluxer.gg/ofsm2vQL). They enforce the
+  [Code of Conduct](CODE_OF_CONDUCT.md) in every community space.
+- **Contributors:** anyone who opens an issue or a pull request. They follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 A contributor with a sustained record of good changes may be invited to become a maintainer.
 
@@ -24,10 +25,10 @@ A contributor with a sustained record of good changes may be invited to become a
 
 ## Branches
 
-| Branch | What it holds |
-| --- | --- |
-| `main` | The source of the published version. Protected: a pull request targets it, and the maintainers take accepted changes into the next version ([what happens next](CONTRIBUTING.md#what-happens-next)). |
-| `downloads` | The files of the releases, read by the launcher to update itself. Protected: no commit by hand, no pull request. |
+- **`main`** holds the source of the published version. Protected: a pull request targets it, and the maintainers take
+  accepted changes into the next version ([what happens next](CONTRIBUTING.md#what-happens-next)).
+- **`downloads`** holds the files of the releases, read by the launcher to update itself. Protected: no commit by hand,
+  no pull request.
 
 Work on a change happens in a branch of your own fork.
 

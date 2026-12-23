@@ -80,13 +80,12 @@ nothing from a release on trust but its tag: it never follows asset links or rel
 update comes from the branch alone.
 
 The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
-window comes back (at most once a minute). Each channel reads these releases:
+window comes back (at most once a minute). What it takes depends on its channel:
 
-| Launcher channel | Forge request | Releases taken |
-| --- | --- | --- |
-| Stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` |
-| Beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` |
-| Testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` |
+- **Stable** asks for `releases/latest` and takes a release tagged `vX.Y.Z` that is not marked as a pre-release.
+- **Beta**, or a stable build whose player chose the preview channel, asks for `releases?limit=20` and also takes the
+  pre-releases tagged `vX.Y.Z`.
+- **Testers** ask for `releases?limit=20` and also take the pre-releases tagged with a suffix, such as `vX.Y.Z-test.N`.
 
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
 ignored. From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the
