@@ -38,7 +38,7 @@ Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le
 2. Choisissez **Enregistrer ces paramètres sous…** pour garder ceux du moment, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
 3. Copiez le fichier `.json` sur l'autre PC. Là, ouvrez la même liste et choisissez **Importer…**.
 
-Un préréglage contient la taille de l'image, la limite d'images par seconde et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
+Un préréglage contient la taille de l'image, la limite de FPS et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
 
 Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
 
@@ -61,7 +61,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `sharpen_xess` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
 | `dlss_sharpener` | Netteté | `nis`, `cas` | `nis` | En direct |
 | `fsr_sharpener` | Netteté | `rcas`, `nis` | `rcas` | Prochain lancement |
-| `frame_rate_cap` | Limite d’images par seconde | `0`, `20`, `30`, `40`, `60`, `120` | `0` | En direct |
+| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `120` | `0` | En direct |
 | `frame_generation` | Génération d’images | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | En direct |
 | `frame_generation_multiplier` | Génération d’images | `2`, `3`, `4`, `5`, `6`, `8` | `2` | En direct |
 | `frame_generator` | Générateur d’images | `dlss`, `fsr`, `xess` | `auto` | En direct |
@@ -85,7 +85,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `fsr_version` | Version de FSR | `auto`, `4`, `3.1` | `auto` | Prochain lancement |
 | `render_grid` | Taille de rendu sur une grille de 16 pixels | `on`, `off` | `on` | Prochain lancement |
 | `dlss_nr` | DLSS 5 (expérimental) | `off`, `auto`, `on` | `off` | En direct |
-| `dlss_nr_scale` | Taille de travail de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
+| `dlss_nr_scale` | Résolution de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
 | `dlss_nr_passes` | Passes de DLSS 5 | `1`, `2`, `3` | `1` | En direct |
 | `dlss_nr_strength` | Force de DLSS 5 | `100`, `80`, `60`, `40`, `20` | `100` | En direct |
 | `dlss_nr_style` | Style de DLSS 5 | `1`, `0`, `2` | `1` | En direct |
@@ -116,8 +116,8 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `hair_shadows` | Cheveux dans les ombres du soleil | `on`, `off` | `on` | Prochain lancement |
 | `tree_distance` | Distance des arbres | `100%`, `150%`, `200%`, `300%`, `400%` | `100%` | Prochain lancement |
 | `async_compute_queue` | File de calcul asynchrone | `off`, `on` | `off` | Prochain lancement |
-| `background_frame_cap` | Limite d’images en arrière-plan | `0`, `30`, `60` | `0` | En direct |
-| `frame_rate_vrr` | Limite pour le rafraîchissement variable | `true`, `false` | `false` | En direct |
+| `background_frame_cap` | Limite de FPS en arrière-plan | `0`, `30`, `60` | `0` | En direct |
+| `frame_rate_vrr` | Limite de FPS pour le VRR | `true`, `false` | `false` | En direct |
 | `frame_latency` | Limite d’images en file | `off`, `1`, `2` | `off` | Prochain lancement |
 | `vram_limit_mb` | Plafond VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
 | `alias_share` | Mémoire partagée des surfaces | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -143,11 +143,11 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.shape` | Format d’image | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Prochain lancement |
 | `display.aspect` | Ajustement de l’image | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | En direct |
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
-| `display.tearing` | Autoriser le déchirement | `true`, `false` | `true` | Prochain lancement |
+| `display.tearing` | Autoriser le tearing | `true`, `false` | `true` | Prochain lancement |
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |
-| `display.hdr_paper_white` | Blanc de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
+| `display.hdr_paper_white` | Luminosité de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
 | `display.hdr_black` | Niveau de noir | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Prochain lancement |
 | `dolby_vision` | Dolby Vision | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `dolby_vision_hold` | Maintien Dolby Vision (expérimental) | `off`, `on` | `off` | Prochain lancement |
@@ -171,7 +171,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
-| `mouse_raw_reclaim` | Souris rendue après les overlays | `on`, `off` | `on` | Prochain lancement |
+| `mouse_raw_reclaim` | Récupérer la souris après un overlay | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
 | `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |
 | `xbox_light` | Lumière du bouton Xbox | `on`, `off` | `on` | Prochain lancement |
@@ -200,9 +200,9 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `skip_intro` | Passer les vidéos d’intro | `on`, `off` | `on` | Prochain lancement |
 | `process_priority` | Priorité du jeu | `normal`, `above_normal` | `normal` | En direct |
 | `cpu_placement` | Cœurs du processeur | `fast`, `title`, `free`, `auto`, `no-lpe` | `fast` | Prochain lancement |
-| `efficient_cores` | Cœurs efficaces | `pipelines`, `all`, `off` | `pipelines` | Prochain lancement |
+| `efficient_cores` | Cœurs efficients (E-cores) | `pipelines`, `all`, `off` | `pipelines` | Prochain lancement |
 | `ccd_placement` | Répartition sur les CCD | `ccd`, `split`, `off` | `ccd` | Prochain lancement |
-| `pipeline_workers` | Compilateurs de shaders en jeu | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
+| `pipeline_workers` | Threads de compilation des shaders | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
 | `keep_awake` | Garder l’écran allumé | `true`, `false` | `true` | Prochain lancement |
 | `indirect_guard` | Garde des tracés indirects | `off`, `on` | `off` | Prochain lancement |
 | `amd_glass_prepass` | Prépasse du verre cassable | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -212,10 +212,10 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `window_lights_fix` | Correctif des fenêtres éclairées au loin | `on`, `off` | `on` | Prochain lancement |
 | `water_order` | Remous d’eau stables | `on`, `off` | `on` | Prochain lancement |
 | `trees_after_world` | Paramètres des arbres après le chargement du monde | `on`, `off` | `on` | Prochain lancement |
-| `lod_yield` | Distance qui recule pour le streaming | `on`, `off` | `on` | Prochain lancement |
+| `lod_yield` | Réduire la distance si le streaming est saturé | `on`, `off` | `on` | Prochain lancement |
 | `fg_motion_blur` | Flou de mouvement avec la génération d’images | `on`, `off` | `on` | Prochain lancement |
 | `save_background` | Sauvegarde en arrière-plan | `on`, `off` | `on` | Prochain lancement |
-| `xma_lead_wait` | Repos des décodeurs audio | `on`, `off` | `on` | Prochain lancement |
+| `xma_lead_wait` | Mise en veille des décodeurs audio | `on`, `off` | `on` | Prochain lancement |
 | `file_cache` | Cache de fichiers Windows | `on`, `off` | `on` | Prochain lancement |
 | `zlib_decoder` | Décodeur zlib | `libdeflate`, `zlib-rs` | `libdeflate` | Prochain lancement |
 | `pool_loan` | Mémoire de streaming en plus | `on`, `off` | `on` | Prochain lancement |

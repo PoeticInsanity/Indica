@@ -212,7 +212,7 @@ Consent: the player is asked in Coroq.
 | `list_shots` | A run's captures: name, zone, hour, point. | read | no |
 | `get_shot` | One capture as an image. | read | see Images |
 | `compare_shots` | Two runs' captures paired, as images. | read | see Images |
-| `list_sessions` | The measured sessions ("Measure this game"). | read | no |
+| `list_sessions` | The measured sessions ("Measure this session"). | read | no |
 | `get_session` | A measured session's figures by minute. | read | no |
 | `get_live_stats` | While a game runs: displayed and rendered fps, frame time, 1% low, what limits it, VRAM used and budget, shader compilation, upscaler chain (`coroq-cli live`). Code 3 `game_not_running` otherwise. | read | no |
 | `launch_game` | Starts a game for the player (a job: follow it with `job_wait`; it ends when the game ends). `profile` optional. | job | yes |

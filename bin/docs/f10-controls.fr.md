@@ -47,12 +47,12 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Souris** | Tourne la caméra et pointe dans les menus du jeu. Activée en cours de partie : boutons et molette tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
+| **Souris** | Contrôle la caméra, et le pointeur dans les menus du jeu. Si vous l'activez en cours de partie, les boutons et la molette marchent tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
 | **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La rotation suit le zoom. | Comme la souris, 0,25× à 6× | Comme la souris | tout de suite |
 | **Force de la visée stable** | La part de la sensibilité en lunette gardée tant que **Visée stable** est maintenue. | 10 % à 100 % | 30 % | tout de suite |
 | **Sensibilité en véhicule** | 1× : comme à pied. | 0,25× à 3× | 1× | tout de suite |
 | **Sensibilité verticale** | 1× : de haut en bas comme de gauche à droite. | 0,25× à 3× | 1× | tout de suite |
-| **Inverser la molette** | Chaque cran dans l'autre sens : l'arme d'avant et celle d'après s'échangent. | Désactivé, Activé | Désactivé | tout de suite |
+| **Inverser la molette** | Inverse le sens de la molette : arme précédente et arme suivante sont échangées. | Désactivé, Activé | Désactivé | tout de suite |
 | **Zoomer à la molette** | Dans une lunette ou des jumelles, chaque cran zoome au lieu de changer d'arme. | Désactivé, Activé | Activé | tout de suite |
 | **Vitesse de rotation de la caméra** | Lève la limite que le jeu met à la rotation de la caméra, pour toutes les commandes ou pour la souris seule. | Illimitée, Souris illimitée, Limite du jeu | Illimitée | prochain lancement |
 | **Clavier et souris** | Peuvent être ignorés tant qu'une manette est branchée. F10 et les autres touches de Coroq marchent toujours. | Actifs, Ignorés si une manette est branchée | Actifs | tout de suite |
@@ -99,7 +99,7 @@ En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Sensibilité du stick gauche** | Sous 100 %, une poussée complète déplace moins. | 25 % à 200 % | 100 % | tout de suite |
-| **Courbe du stick gauche** | Quadratique adoucit les petits mouvements et garde la poussée complète. | Linéaire, Quadratique | Linéaire | tout de suite |
+| **Courbe du stick gauche** | Quadratique : plus précis sur les petits mouvements, même vitesse à fond. | Linéaire, Quadratique | Linéaire | tout de suite |
 | **Sensibilité du stick droit** | Sous 100 %, une poussée complète tourne la caméra moins vite. | 25 % à 200 % | 100 % | tout de suite |
 | **Courbe du stick droit** | Comme pour le stick gauche. | Linéaire, Quadratique | Linéaire | tout de suite |
 

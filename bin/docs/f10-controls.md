@@ -47,7 +47,7 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Mouse** | Turns the camera and points in the game's menus. Turned on during play, its buttons and wheel work at once, and the rest from the next launch. | Off, On | On | at once |
+| **Mouse** | Moves the camera, and the pointer in the game's menus. If you turn it on during play, the buttons and wheel work immediately, the rest from the next launch. | Off, On | On | at once |
 | **Scope sensitivity** | While aiming, in a scope or in binoculars. The turn follows the zoom. | Same as mouse, 0.25× to 6× | Same as mouse | at once |
 | **Steady aim strength** | The share of the scope sensitivity kept while **Steady aim** is held. | 10% to 100% | 30% | at once |
 | **Vehicle sensitivity** | 1×: the same as on foot. | 0.25× to 3× | 1× | at once |
@@ -99,7 +99,7 @@ While playing only: the menus and the wheel keep the full push.
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Left stick sensitivity** | Below 100%, a full push moves less. | 25% to 200% | 100% | at once |
-| **Left stick curve** | Quadratic softens small moves and keeps the full push. | Linear, Quadratic | Linear | at once |
+| **Left stick curve** | Quadratic is more precise on small movements; full speed stays the same. | Linear, Quadratic | Linear | at once |
 | **Right stick sensitivity** | Below 100%, a full push turns the camera more slowly. | 25% to 200% | 100% | at once |
 | **Right stick curve** | As for the left stick. | Linear, Quadratic | Linear | at once |
 

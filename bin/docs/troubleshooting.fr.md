@@ -31,7 +31,7 @@ La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapp
 Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
 
 > [!NOTE]
-> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques images par seconde, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
+> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques FPS, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 
@@ -62,7 +62,7 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir [Console et mémoire de streaming](recommendations.fr.md#console-et-mémoire-de-streaming).
 - **Détail des textures** (F10 › Paramètres rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
-- **Mémoire de la carte**, à côté : à baisser pour une carte partagée avec d'autres programmes.
+- **VRAM pour le jeu**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 
@@ -77,7 +77,7 @@ Les vérifications de ce PC (Paramètres › Ce PC, et Aide) ont deux lignes pou
 
 Quand Windows n'a plus de mémoire à donner, le jeu s'arrête, souvent pendant un chargement (code de sortie 6). Fermez les applications inutilisées et laissez Windows gérer le fichier d'échange : la ligne a un bouton pour cela quand la taille est fixe. À la main : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier › « Gestion automatique du fichier d'échange pour les lecteurs », puis redémarrez le PC.
 
-Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce lancement », avec ce qu'il faut et ce qui est libre, **Jouer quand même** et **Laisser Windows le gérer**. Elle ne redemande plus tant que le lanceur reste ouvert.
+Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour lancer le jeu », avec ce qu'il faut et ce qui est libre, **Jouer quand même** et **Laisser Windows le gérer**. Elle ne redemande plus tant que le lanceur reste ouvert.
 
 ## Pilote graphique
 
@@ -133,5 +133,6 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 - `COROQ_CLI_WHILE_PLAYING=0` refuse les paramètres et les touches changés avec `coroq-cli` pendant que le jeu tourne.
 - `COROQ_F10_LISTS=0` remet les flèches sur les lignes de noms qui s'ouvrent en liste, comme le mode de mise à l'échelle.
 - `COROQ_F10_SLIDE=0` fait sauter le repère de la colonne de gauche d'une page à l'autre au lieu de le faire glisser.
+- `COROQ_F10_SECOND_PRESS=0` prend en compte le second appui d'un double clic même quand autre chose est venu sous la souris.
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.
 - `COROQ_PANEL_BESIDE_MENU=0` dessine le menu par-dessus le panneau F9, où qu'il soit.

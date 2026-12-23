@@ -66,7 +66,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `frame_generation_multiplier` | Frame generation | `2`, `3`, `4`, `5`, `6`, `8` | `2` | Live |
 | `frame_generator` | Frame generator | `dlss`, `fsr`, `xess` | `auto` | Live |
 | `frame_generation_auto` | Automatic generation | `true`, `false` or `null` | `false` | Live |
-| `frame_rate_cap_frames` | Limit counts | `displayed`, `rendered` or `null` | `displayed` | Live |
+| `frame_rate_cap_frames` | Limit applies to | `displayed`, `rendered` or `null` | `displayed` | Live |
 | `reflex` | NVIDIA Reflex | `off`, `on`, `boost` | `on` | Live |
 | `anti_lag` | AMD Anti-Lag 2 | `true`, `false` | `true` | Live |
 | `vendor_latency` | AMD Anti-Lag 2, Intel XeLL | `true`, `false` | `false` | Next launch |
@@ -85,7 +85,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `fsr_version` | FSR version | `auto`, `4`, `3.1` | `auto` | Next launch |
 | `render_grid` | Render size on a 16-pixel grid | `on`, `off` | `on` | Next launch |
 | `dlss_nr` | DLSS 5 (experimental) | `off`, `auto`, `on` | `off` | Live |
-| `dlss_nr_scale` | DLSS 5 working size | `100`, `75`, `50`, `25` | `100` | Live |
+| `dlss_nr_scale` | DLSS 5 resolution | `100`, `75`, `50`, `25` | `100` | Live |
 | `dlss_nr_passes` | DLSS 5 passes | `1`, `2`, `3` | `1` | Live |
 | `dlss_nr_strength` | DLSS 5 strength | `100`, `80`, `60`, `40`, `20` | `100` | Live |
 | `dlss_nr_style` | DLSS 5 style | `1`, `0`, `2` | `1` | Live |
@@ -104,7 +104,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `xefg_mfg` | XeSS FG ×3 and ×4 (unofficial) | `true`, `false` or `null` | `true` | Next launch |
 | `fg_motion_repair` | Motion repair | `on`, `off` | `on` | Next launch |
 | `rr_raw_shadows` | Ray Reconstruction shadows | `off`, `sun`, `both` | `off` | Next launch |
-| `rt_hold_frames` | Hold after loading | `auto`, `off` | `auto` | Next launch |
+| `rt_hold_frames` | Delay after loading | `auto`, `off` | `auto` | Next launch |
 | `rt_tuning` | RT denoiser tuning | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Next launch |
 | `gi_ultra` | Ultra global illumination | `off`, `on` | `off` | Next launch |
 | `full_reflections` | Full-resolution reflections | `off`, `on` | `off` | Next launch |
@@ -116,8 +116,8 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `hair_shadows` | Hair in sun shadows | `on`, `off` | `on` | Next launch |
 | `tree_distance` | Tree distance | `100%`, `150%`, `200%`, `300%`, `400%` | `100%` | Next launch |
 | `async_compute_queue` | Asynchronous compute queue | `off`, `on` | `off` | Next launch |
-| `background_frame_cap` | Frame limit in the background | `0`, `30`, `60` | `0` | Live |
-| `frame_rate_vrr` | Limit for variable refresh | `true`, `false` | `false` | Live |
+| `background_frame_cap` | Background FPS limit | `0`, `30`, `60` | `0` | Live |
+| `frame_rate_vrr` | FPS limit for VRR | `true`, `false` | `false` | Live |
 | `frame_latency` | Frame queue limit | `off`, `1`, `2` | `off` | Next launch |
 | `vram_limit_mb` | VRAM limit | 2048 – 2147483647 | `0` | Next launch |
 | `alias_share` | Shared surface memory | `auto`, `on`, `off` | `auto` | Next launch |
@@ -142,12 +142,12 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.refresh` | Resolution | 1 – 1000 or `null` | absent | Next launch |
 | `display.shape` | Aspect ratio | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Next launch |
 | `display.aspect` | Picture fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
-| `display.wide_ui` | Wide interface | `edges`, `centered` or `null` | absent | Next launch |
+| `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Next launch |
 | `display.hdr_peak` | Peak brightness | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Next launch |
-| `display.hdr_paper_white` | Interface white | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |
+| `display.hdr_paper_white` | Interface brightness | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |
 | `display.hdr_black` | Black level | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Next launch |
 | `dolby_vision` | Dolby Vision | `auto`, `on`, `off` | `auto` | Next launch |
 | `dolby_vision_hold` | Dolby Vision hold (experimental) | `off`, `on` | `off` | Next launch |
@@ -171,7 +171,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Camera turn speed | `all`, `mouse`, `title` | `all` | Next launch |
-| `mouse_raw_reclaim` | Mouse back after overlays | `on`, `off` | `on` | Next launch |
+| `mouse_raw_reclaim` | Recover the mouse after overlays | `on`, `off` | `on` | Next launch |
 | `vehicle_right_click` | Right click free in vehicles | `on`, `off` | `on` | Next launch |
 | `ps5_feel` | PS5 haptics (experimental) | `off`, `auto`, `on` | `off` | Next launch |
 | `xbox_light` | Xbox button light | `on`, `off` | `on` | Next launch |
@@ -200,9 +200,9 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `skip_intro` | Skip intro movies | `on`, `off` | `on` | Next launch |
 | `process_priority` | Game priority | `normal`, `above_normal` | `normal` | Live |
 | `cpu_placement` | Processor cores | `fast`, `title`, `free`, `auto`, `no-lpe` | `fast` | Next launch |
-| `efficient_cores` | Efficient cores | `pipelines`, `all`, `off` | `pipelines` | Next launch |
+| `efficient_cores` | Efficiency cores (E-cores) | `pipelines`, `all`, `off` | `pipelines` | Next launch |
 | `ccd_placement` | CCD placement | `ccd`, `split`, `off` | `ccd` | Next launch |
-| `pipeline_workers` | Shader compilers in game | `0`, `1`, `2`, `4` | `0` | Next launch |
+| `pipeline_workers` | Shader compiler threads | `0`, `1`, `2`, `4` | `0` | Next launch |
 | `keep_awake` | Keep the screen on | `true`, `false` | `true` | Next launch |
 | `indirect_guard` | Indirect draw guard | `off`, `on` | `off` | Next launch |
 | `amd_glass_prepass` | Breakable glass prepass | `auto`, `on`, `off` | `auto` | Next launch |
@@ -212,10 +212,10 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `window_lights_fix` | Distant window lights fix | `on`, `off` | `on` | Next launch |
 | `water_order` | Steady water ripples | `on`, `off` | `on` | Next launch |
 | `trees_after_world` | Tree settings after the world loads | `on`, `off` | `on` | Next launch |
-| `lod_yield` | Distance steps back for streaming | `on`, `off` | `on` | Next launch |
+| `lod_yield` | Lower draw distance when streaming is full | `on`, `off` | `on` | Next launch |
 | `fg_motion_blur` | Motion blur with frame generation | `on`, `off` | `on` | Next launch |
 | `save_background` | Background saving | `on`, `off` | `on` | Next launch |
-| `xma_lead_wait` | Audio decoder rest | `on`, `off` | `on` | Next launch |
+| `xma_lead_wait` | Audio decoder idle time | `on`, `off` | `on` | Next launch |
 | `file_cache` | Windows file cache | `on`, `off` | `on` | Next launch |
 | `zlib_decoder` | zlib decoder | `libdeflate`, `zlib-rs` | `libdeflate` | Next launch |
 | `pool_loan` | Extra streaming memory | `on`, `off` | `on` | Next launch |

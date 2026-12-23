@@ -30,9 +30,9 @@ This fold is tagged **For support**: the defaults suit nearly every PC.
 | --- | --- | --- | --- | --- |
 | **Game priority** | Above normal: the game gets the processor before other programs. | Normal, Above normal | Normal | at once |
 | **Processor cores** | Where the game's threads run. Fastest: on the fastest cores. Console: laid out as on the console. Free: Windows decides. Auto: by the processor's layout. No LP-E cores: off the low-power cores. | Fastest, Console, Free, Auto, No LP-E cores | Fastest | next launch |
-| **Efficient cores** | The background work they take, on processors that have them. | Off, Shaders, Shaders and loading | Shaders | next launch |
+| **Efficiency cores (E-cores)** | The background work they take, on processors that have them. | Off, Shaders, Shaders and loading | Shaders | next launch |
 | **CCD placement** | Ryzen with two CCDs. Together: the game on one (the V-Cache one on X3D), background work on the other. Split: Coroq's frame threads go to the other one too. | Off, Together, Split | Together | next launch |
-| **Shader compilers in game** | Fewer leaves more of the processor to the game; new shaders take longer to appear. | Auto, 1, 2, 4 | Auto | next launch |
+| **Shader compiler threads** | During play. Fewer leaves more CPU for the game; new shaders take longer to appear. | Auto, 1, 2, 4 | Auto | next launch |
 | **Keep the screen on** | Windows does not turn the screen off while you play with a controller. | Off, On | On | next launch |
 | **Indirect draw guard** | Checks the game's indirect draws. More stable on some cards, at a cost in frame rate. | Off, On | Off | next launch |
 | **Breakable glass prepass** | AMD cards. Auto: made on RDNA 3, left out on the others. | Off, On, Auto | Auto | next launch |

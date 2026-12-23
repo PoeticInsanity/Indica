@@ -4,7 +4,7 @@
 
 What shows over the game while you play: the performance panel (F9), the alerts and the shader preparation sign.
 
-**On this page:** [The panel and its keys](#the-panel-and-its-keys) · [What the panel tells](#what-the-panel-tells) · [Look](#look) · [Advanced panel sections](#advanced-panel-sections) · [Benchmark and measuring](#benchmark-and-measuring)
+**On this page:** [The panel and its keys](#the-panel-and-its-keys) · [What the panel tells](#what-the-panel-tells) · [Appearance](#appearance) · [Advanced panel sections](#advanced-panel-sections) · [Benchmark and measuring](#benchmark-and-measuring)
 
 ## The panel and its keys
 
@@ -25,7 +25,7 @@ While the menu is open, the panel keeps its place if it fits beside it; otherwis
 
 | On the panel | Meaning |
 | --- | --- |
-| The large figure | The frames per second the screen shows, or those the game draws when **Large figure** is on Rendered. |
+| The large figure | The FPS the screen shows, or the game's own without generated frames when **Large figure** is on Rendered. |
 | **rendered** | While frame generation runs: the frames the game itself draws each second. |
 | **limit** | A frame rate limit holds the game. |
 | The curve | The time between two frames of the game, the latest at the right. A spike is a hitch. The dotted line is 30 FPS. |
@@ -42,11 +42,11 @@ The advanced view adds:
 | The thin mark on the CPU and GPU bars | The time a frame may take: that of the frame rate limit, else of the screen's refresh rate, else of 30 or 60 FPS. |
 | The details of VRAM and RAM | The three largest uses of video memory, and what Coroq takes of the PC's memory. |
 | The picture path | Each step from the size the game draws to the screen, with the time DLSS 5 and frame generation take on the card. |
-| The last line | Versions, console, processor, graphics card and driver: what support asks for. A screenshot of this view is enough. |
+| The last line | Coroq's version, the console, the low latency mode, the processor, the graphics card and the time played. The driver's version is in the launcher's diagnostic export. |
 
 A figure Coroq does not know is left out.
 
-## Look
+## Appearance
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
@@ -67,5 +67,5 @@ One switch for each part of the advanced view, all on by default and in force at
 | --- | --- | --- | --- | --- |
 | **Benchmark panel size** | During a benchmark, its panel takes the place of this one. Compact leaves only the time left on screen while it measures; Full shows the advanced view. The panel key switches between them, then hides the panel. | Compact, Full | Compact | at once |
 | **Benchmark panel position** | Where it stands. | the four corners, Top center, Bottom center | Top left | at once |
-| **Measure this game** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
+| **Measure this session** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
 | **Limited by** | A reading, not a setting: what has held the frame rate back over the last 2 seconds (graphics card, processor, video memory, system memory, frame limit or shader preparation). | | | |

@@ -220,7 +220,7 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 | `compare_shots` | Les captures de deux passages appariées, en images. | lecture | voir Images |
 | `list_sessions` | Les parties mesurées (« Mesurer cette partie »). | lecture | non |
 | `get_session` | Les chiffres d’une partie mesurée, par minute. | lecture | non |
-| `get_live_stats` | Pendant qu’un jeu tourne : images par seconde affichées et rendues, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
+| `get_live_stats` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
 | `launch_game` | Lance un jeu pour le joueur (une tâche : suivez-la avec `job_wait` ; elle finit quand le jeu finit). `profile` facultatif. | tâche | oui |
 | `stop_game` | Arrête le jeu en cours, comme Échap puis Quitter. | écriture | oui |
 | `set_game_settings` | Change certains paramètres d’un jeu par les clés du catalogue (`settings: {key: value}`), après une sauvegarde. | écriture | oui |
@@ -339,7 +339,7 @@ Prompts :
 | `optimize_for_fps` | `game`, `target_fps` | Trouver les paramètres les plus beaux qui tiennent une cadence sur ce PC. |
 | `compare_profiles` | `game`, `a`, `b` | Mesurer deux profils l’un contre l’autre, bruit mesuré. |
 | `inspect_captures` | `a`, `b` | Comparer les captures de deux passages et dire ce qui change dans l’image. |
-| `optimize_for_60` | `game` | Les paramètres pour 60 images par seconde sur ce PC : le conseil et la mémoire vidéo d’abord, puis la mesure. |
+| `optimize_for_60` | `game` | Les paramètres pour 60 FPS sur ce PC : le conseil et la mémoire vidéo d’abord, puis la mesure. |
 | `find_stutter` | `game` | Ce qui saccade et pourquoi : shaders, chiffres en direct, images des derniers passages, vérifications du PC, journaux. |
 | `compare_runs` | `a`, `b` | Deux passages comparés : chiffres au-delà du bruit, images, captures. |
 | `diagnose_crash` | `id` (facultatif) | La cause d’un plantage et sa correction, d’après le rapport, le journal du moteur et les vérifications du PC. |

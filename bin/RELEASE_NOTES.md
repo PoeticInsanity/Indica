@@ -1,48 +1,78 @@
+# Coroq 1.4.2
+
+Stable channel · 23 December 2026
+
+## Changed
+
+- GeForce with Reflex on and frame generation off: from 57 to 61 FPS in the city and from 50 to 54 FPS on the highway (RTX 5080, 1440p, upscaling off), for about 2 ms more latency.
+- The "Loading the world" message now disappears as soon as the world is ready. Before, it could stay on screen for up to 25 seconds.
+- Lower RAM usage while you play: the launcher frees about 150 MB for the game, and Coroq itself needs less on PCs with 24 GB or less.
+- Radeon cards: the game should no longer freeze when FSR frame generation starts (RX 9000), and ray tracing is now set up during shader preparation instead of mid-game.
+- Clearer settings in the launcher and the F10 menu: names and descriptions now use the words players use, and the launcher no longer cuts off long names in narrow windows.
+- F9 panel: in the advanced view, the info at the bottom now fits on a single line and is easier to read.
+- When you uninstall Coroq, you can now also remove your settings, saves and shader cache. Settings and saves go to the Recycle Bin.
+- No need to prepare shaders again after this update: the ones from 1.4.1 still work.
+
+## Fixed
+
+- Switching DLSS, FSR or XeSS modes no longer flashes a white or zoomed-in frame, and closing F10 afterward no longer causes a stutter.
+- Shaded areas no longer turn too dark for a second or two after switching DLSS, FSR or XeSS modes.
+- Fewer double stutters: fixed the ones that kept coming back at the same spots when VRAM usage was high, and with frame generation, one stutter should no longer trigger another right after.
+- DLSS 5: street lights, lit signs and red beacons no longer turn gray at night, with no measurable performance cost.
+- F9 and F10 should no longer cause stutters of up to 160 ms when the GPU is busy.
+- Fixed several crashes caused by errors in the game's scripts, which run missions and events. When a script hits an error, it now keeps going in many more cases instead of stopping.
+- Coroq's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.
+- Less shader compilation stutter: shaders compiled while the world loads are now kept for later sessions, and Ray Reconstruction is ready in advance on RTX 50 cards even when VRAM is nearly full.
+- Saves no longer go missing from the game's list, and saving no longer fails, while an antivirus or backup tool is using an older version of the file.
+- After you restore or delete your saves, the launcher no longer fails to open when an antivirus or another program is still using one of the old files, or when one of them is read-only.
+- Double-clicking Quit game in the F10 menu no longer closes the game before you can confirm, and double-clicking Play in the launcher no longer opens the log.
+- The DLSS 5 help text no longer suggests that you need to download a file: it comes with Coroq. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button.
+
+## Known issues
+
+- The script fixes have not been tested in a mission yet: one that is already stuck may stay stuck.
+- Still untested on real hardware: the Radeon changes above, DLSS 5 on RTX 40, and lower latency with frame generation on AMD and Intel. If you have one of these cards, let us know how it runs.
+
 # Coroq 1.4.1
 
 Stable channel · 23 December 2026
 
 ## Changed
 
-- Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.
-- Nothing to turn on: Coroq does this as soon as it generates pictures, on GeForce, Radeon and Arc cards, even with low latency set to Off. It only stands aside while Anti-Lag 2 or XeLL is at work.
-- That shorter delay costs about half a computed picture per second, out of about 40.
-- While Coroq shortens the delay this way, the advanced view of F9 shows its name where it showed Reflex. Reflex stays on.
-- On AMD and Intel cards, F10 and the launcher say when Coroq's own low latency is at work, beside Anti-Lag 2 or XeLL.
-- Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.
-- The game should start a little sooner: the launcher takes less time to check the prepared shaders, and the engine to read the game's code.
-- XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.
-- While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.
-- With a nearly full graphics card, the game should wait less at speed: the PC memory that carries data to the card is given back sooner and made in smaller pieces.
-- DLSS Ray Reconstruction takes a little less of the graphics card's memory: copies of the picture that are no longer needed are given back.
-- DLSS 5 now counts on the memory it really takes, about 150 MB less than before, so it fits a little more often on a nearly full card. The launcher shows the right figure.
-- With upscaling off, F10 writes the size of each of the game's render scales beside it, as the launcher does.
-- The help of Frame Warp says what it changes for you, and that of the game's anti-aliasing says that 0 turns it off.
-- The shaders prepared with 1.4.0 stay ready: this update does not prepare them again.
+- With DLSS or FSR frame generation, latency drops from 92 to about 70 ms in the city and from 98 to about 80 ms on the highway, on a GeForce RTX 5080. Measured from the start of a frame to its display, at 1440p with DLSS Quality, Ray Reconstruction, DLSS 5 and ×2 frame generation.
+- Nothing to turn on: Coroq lowers latency whenever it generates frames, on GeForce, Radeon and Arc cards, even with low latency set to Off, except while Anti-Lag 2 or XeLL is active. On an RTX 5080, it costs about 0.5 FPS out of about 40 rendered.
+- While Coroq lowers the latency, F9's advanced view shows its name instead of Reflex, which stays on. On AMD and Intel cards, F10 and the launcher show it too, next to Anti-Lag 2 or XeLL.
+- Shorter freeze when you change the DLSS, FSR or XeSS mode in game: 0.6 to 1.2 seconds instead of 0.9 to 2.5 on a GeForce RTX 5080. DLSS 5 no longer reloads its model, but a few stutters can still follow for a few seconds.
+- The game should start a little faster: the checks before each launch take less time.
+- Intel Arc: XeSS, which Auto picks on these cards, now gets ready during loading. It used to freeze the game when you entered the world.
+- When Windows has to enlarge the page file, more memory stays free for the game and your other programs. Coroq also keeps Windows from shrinking the file, only to enlarge it again.
+- When VRAM is nearly full, the game should stutter less at high speed.
+- DLSS 5 now needs about 150 MB less free VRAM, so it can run a little more often on a nearly full card. Ray Reconstruction also uses slightly less.
+- With upscaling off, F10 now shows the resolution of each of the game's render scales, like the launcher.
+- No shader recompilation: the shaders prepared with 1.4.0 are kept.
 
 ## Fixed
 
-- After a fault in one of the game's scripts, the game went on but the mission could stay stuck. The script can now go on too.
-- A script fault also left behind what the script had taken: after many of them, the game could stop by itself. It is now given back.
-- The render size written in F10 and in the launcher could be a few pixels off. It is now the one the game uses, for every upscaling mode and every percentage.
-- With upscaling off and frame generation on, F10 said DLSS on every card, and the launcher FSR on an Intel Arc. Both now name the upscaler that really runs.
-- Frame Warp stops while F10 is open, so F10 always said that it was paused. It now says whether it works in the game.
-- When DLSS 5 pauses, F10 names the right cause. It blamed the card's full memory even when other programs held it, or when the card was slowed down.
-- RTX 40: F10 names its own setting that unlocks ×3 and more, instead of sending you to the launcher.
-- Series S: the PS5 Pro preset left the list without a word. It stays there, dimmed, and says to choose Series X first.
-- F10: the end of a long search stays in view while you type, and a long value is no longer cut.
-- Launcher: after a choice in a list, turning the wheel or typing a letter could change that choice without a word. The wheel now moves the page, and a letter only opens the list.
-- Launcher: a search in the settings that finds nothing now says so in the middle of the page. In the log window, the dot of a game in progress is green, no longer a red that looked like an error in the light theme.
-- A language chosen in F10 also changes the launcher once the game ends, even when its window shows another game. It could wait until the launcher's next start.
-- Skipping the setup at the first start left the game without the settings advised for your PC. It now gets them, as when you go through it. A launcher already installed keeps its settings.
-- When an antivirus blocked an update while it was being prepared, the launcher started over every ten minutes. It now tries twice, then waits until you choose Check now.
-- F10 with RR reflection denoisers on Strip: when Ray Reconstruction missed a few pictures, the reflections stayed noisy for a moment. The game's denoisers now come back sooner.
+- The game's scripts can now keep running after an error. Before, a mission could get stuck, and after many errors the game could close by itself.
+- The render resolution shown in F10 and the launcher is now exact, in every upscaling mode and at every percentage. Before, it could be a few pixels off.
+- F10 and the launcher no longer name the wrong upscaler when upscaling is off and frame generation is on.
+- F10 always showed Frame Warp as paused. It now tells you whether it works in the game.
+- F10 now gives the real reason when DLSS 5 pauses. It used to blame full VRAM even when other programs were filling it or the GPU was slowed down.
+- RTX 40: to unlock ×3 frame generation and above, F10 now points to its own setting instead of sending you to the launcher.
+- Series S: the PS5 Pro preset no longer disappears from the list. It is grayed out and tells you to choose Series X first.
+- F10: long searches and long values are no longer cut off.
+- Launcher: after you choose from a list, the mouse wheel or a typed letter no longer changes your choice by accident.
+- Launcher: a settings search with no results now says so clearly. In the light theme, a running game's dot in the log window is no longer red, as if something had gone wrong.
+- When you change the language in F10, the launcher now always switches too, as soon as the game ends.
+- Skipping the setup on first launch no longer leaves you without the recommended settings for your PC. Existing installations keep their settings.
+- When an antivirus blocks an update, the launcher no longer retries every ten minutes. It tries twice, then waits until you choose Check now.
+- With RR reflection denoisers set to Strip, reflections stay noisy for less time when Ray Reconstruction skips a few frames.
 
 ## Known issues
 
-- The shorter delay with generated frames has been measured on a GeForce RTX only. The method does not depend on the maker of the card, but its effect on AMD and Intel cards is not known yet.
-- The shorter delay does not act with DLSS frame generation on an RTX 20 or 30: Reflex keeps its role there.
-- DLSS 5 has still not been tried on a real RTX 40, only on an RTX 50 standing in for one. If you have an RTX 40, tell us what F10 says under DLSS 5.
+- The lower latency with frame generation has only been measured on a GeForce RTX. The method is the same on every card, but its effect on AMD and Intel is not known yet.
+- RTX 20 and 30: the lower latency does not apply to DLSS frame generation, where Reflex keeps its role.
+- DLSS 5 has still not been tested on a real RTX 40, only on an RTX 50 simulating one. If you have an RTX 40, tell us what F10 shows under DLSS 5.
 
 # Coroq 1.4.0
 
@@ -50,55 +80,54 @@ Stable channel · 23 December 2026
 
 ## New
 
-- DLSS 5 can run on RTX 40 cards, as an experiment. It is off by default, and NVIDIA only offers it on RTX 50. NVIDIA's file stays as it is: the model's programs are made for your card during the loading. When it cannot run, F10 says why.
-- On an Intel Arc, Auto generates frames with XeSS when frame generation is on as the game starts: up to three for each frame drawn. FSR made only one.
-- Frame Warp (experimental, off by default) is offered on every card. The engine turns the picture itself and needs nothing from NVIDIA for it.
-- The performance panel (F9) and the benchmark show the temperature and the clock of AMD and Intel cards too.
-- Settings › This PC says when Windows' power mode slows the processor down, when the screen is plugged into the wrong graphics card, and when it runs below its best refresh rate.
-- The search of the settings also finds a setting that another one hides. It says which one hides it, and takes you there.
-- When a picture is too heavy for the card, the button of the warning opens the very setting to lower.
-- On the Overlay page of F10, hold C, or LT on a controller, to see the game with the F9 panel at its place while you change it.
-- Full-resolution reflections can be chosen on Series S too, with ray tracing on.
-- On the command line, coroq-cli settings shows and changes every setting of the game pages.
+- DLSS 5 on RTX 40 (experimental, off by default): NVIDIA only offers it on RTX 50. NVIDIA's file is left untouched, the model is compiled for your GPU during loading, and F10 tells you why if it cannot run.
+- Intel Arc: Auto now uses XeSS frame generation, up to ×4 instead of ×2 with FSR, if frame generation is on when the game starts.
+- Frame Warp (experimental, off by default) is now available on every graphics card, not only RTX. It makes the camera feel quicker.
+- The performance panel (F9) now shows GPU temperature and clock speed on AMD and Intel cards too. The benchmark also records their clock speed.
+- Settings › This PC now warns you when Windows' power mode slows down the CPU, when your monitor is plugged into the wrong graphics card, or when it runs below its best refresh rate.
+- The settings search now also finds settings hidden by another one. It tells you which one hides them and takes you there.
+- When the launcher warns that your settings are too heavy for your graphics card, its button now opens the exact setting to lower.
+- On F10's Overlay page, hold C (LT on a controller) to see the F9 panel over the game while you adjust it.
+- Series S: full-resolution reflections are now available when ray tracing is on.
+- Command line: coroq-cli settings now shows and changes every game setting.
 
 ## Changed
 
-- The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 47 to 52.
-- The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.
-- The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.
-- The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.
-- Each console keeps its own prepared shaders: going back to one already prepared finds it ready.
-- Going through the upscaling modes makes the picture's memory again only once, after the last step, instead of at every step.
-- Intel Arc: the characters are posed side by side on the card, no longer one after the other.
-- An upscaling mode left alone is the one advised for your graphics card, in the launcher, in F10 and in the picture. It was Quality on every card.
-- F10 and the launcher name, order and explain the choices of a setting in the same way, and a preset counts the same changes in both.
-- On a PC with 24 GB of memory or less, the Maximum shader preparation, and the one you wait for before playing, now use the whole processor.
-- When Windows manages the page file, Coroq asks for more room in it before memory runs out.
+- From 54 to 59 FPS in the city and from 47 to 52 FPS on the highway, on a GeForce RTX 5080 with upscaling off: each frame now takes less CPU time.
+- RTX 50: the game no longer freezes for 9 to 14 seconds as you enter the world the first time DLSS runs. That work is now done during loading.
+- The launcher's animations now pause while you play. Behind the game, they used to take 2 to 3% of a GeForce RTX 5080.
+- The brightness and HDR sliders in the game's own menu and in F10 now control the same settings. Your last change is the one that counts, and it is saved.
+- Series X and Series S now keep their own prepared shaders: switching back to one no longer means preparing them again.
+- When you flip through the upscaling modes, the game now changes resolution only once, after the last one, instead of at every step.
+- If you never chose an upscaling mode, the launcher, F10 and the game now use the one recommended for your graphics card, instead of Quality on every card.
+- F10 and the launcher now show the choices of a setting with the same names, order and descriptions, and count a preset's changes the same way.
+- With 24 GB of RAM or less, shader preparation now uses the whole CPU when it is set to Maximum, or when you have to wait for it before playing.
+- When Windows manages the page file, Coroq now asks for a larger one before memory runs out.
 
 ## Fixed
 
-- Series S: with upscaling off, the edges were stair-stepped. They are smooth again, as on the console.
-- Radeon: with ray tracing, a shape still loading could stop an RX 6000, and the plants thrown up by a car could hang an RX 7900 XT.
-- When a shader was missing, because the PC ran out of memory or the card refused it, the card could receive a meaningless amount of work and freeze the game. Such an amount is now left out.
-- On a PC with plenty of free memory, the game could draw fewer objects at high speed. Since 1.3, the memory kept ready for what loads on the way had grown too large.
-- Intel Arc: too many shaders were compiled at once, which could hang a B580 on a PC with 16 GB of memory. In town, on a B580 or a 140V, the game no longer waits for the card in the middle of each picture.
-- FSR could draw a corrupted picture after a change of size.
-- Tattoos, badges and other marks on characters could be missing, or the skin black, on a PC short of memory.
-- With ray tracing off, the light measured indoors was close to zero, and the phone's screen too dark.
-- Far buildings could blink in reflections with Series S, or with Low ray tracing quality.
-- A processor's own graphics chip was given 64 to 210 MB for its textures. The memory it shares with the PC now counts.
-- Laptops with two graphics chips: the engine could take the wrong one for the screen's, and frame generation could restart in a loop.
-- A PC of 16 GB was taken for a smaller one when its processor keeps some memory for its graphics: less memory for streaming, or Series S advised.
-- GeForce GTX 16 cards were taken for RTX 20: DLSS was chosen for them, which they cannot run.
-- Console can be changed in F10 even in a game started by the launcher.
-- A language chosen in F10 while the launcher was closed was put back at its next start.
-- Choosing a wide monitor in the launcher set the aspect ratio to 16:9.
-- The F9 panel and the keys could go back to their defaults for a second while another program held the settings file.
-- Frame generation pauses in the game's menus on every card. Only RTX 20 and 30 did it before, though the option was shown for all.
+- Series S: no more jagged edges with upscaling off. The image is smooth again, as on the console.
+- Radeon: fixed a crash on RX 6000 cards when an object was still loading with ray tracing on, and a freeze on the RX 7900 XT when a car threw up plants.
+- The game no longer freezes when a shader is missing because the PC ran out of memory or the GPU rejected it.
+- Since 1.3, some objects could be missing at high speed on PCs with plenty of free memory. This is fixed.
+- Intel Arc: compiling shaders no longer freezes a B580 on a PC with 16 GB of RAM. In the city, on a B580 or 140V, the game also no longer waits for the GPU in the middle of each frame.
+- FSR no longer shows a corrupted image after a resolution change.
+- On PCs low on memory, characters no longer lose their tattoos and badges, and their skin no longer turns black.
+- With ray tracing off, the phone's screen is no longer too dark indoors.
+- Distant buildings no longer flicker in reflections on Series S, or with Ray tracing quality on Low.
+- Integrated graphics: textures could be left with only 64 to 210 MB. The memory shared with the PC now counts too.
+- Laptops with two GPUs: Coroq no longer mistakes which one drives the screen, and frame generation no longer restarts in a loop.
+- A 16 GB PC is no longer mistaken for a smaller one when its integrated graphics reserve some RAM. It could get less streaming memory, or be advised to use Series S.
+- GeForce GTX 16 cards are no longer treated as RTX 20 cards. DLSS was chosen for them, although they cannot run it.
+- F10: Console can now be changed even when the game was started from the launcher.
+- A language chosen in F10 while the launcher was closed is no longer undone the next time you open it.
+- Choosing an ultrawide monitor in the launcher no longer sets the aspect ratio to 16:9.
+- The F9 panel and the key bindings no longer go back to their defaults for a second while another program is using the settings file.
+- Frame generation now pauses in the game's menus on every card. The option was offered on all of them, but only worked on RTX 20 and 30.
 
 ## Known issues
 
-- DLSS 5 on RTX 40 has been tried on an RTX 50 standing in for one, not yet on a real RTX 40. Tell us what F10 says under DLSS 5 on yours.
+- DLSS 5 on RTX 40 has only been tested on an RTX 50 simulating one, not yet on a real RTX 40. If you have one, tell us what F10 shows under DLSS 5.
 
 # Coroq 1.3.2
 
@@ -106,38 +135,36 @@ Stable channel · 23 December 2026
 
 ## Changed
 
-- Upscaling mode opens as a list in F10 and in the launcher, with the size each mode renders.
-- The page bar of F10 is animated: the marker slides to the page you choose.
-- What's new and About have a new layout, and the rounded corner beside the launcher's side bar is back.
-- The launcher's animations are shorter: a page shows as soon as you open it.
-- When Windows refuses the settings file, F10 and the launcher say which one it is.
-- With Series S as the console, F10 can change the aspect ratio too, as the launcher already could.
-- On the command line, an upscaling mode and a sharpness can be set with XeSS too.
-- The program icons show the logo alone, without the copper square behind it.
+- Upscaling mode is now a list in F10 and the launcher, with each mode's render resolution next to its name.
+- Shorter animations in the launcher: a page shows as soon as you open it. In F10, the marker now slides to the page you choose.
+- New look for the launcher's What's new and About pages.
+- When Windows blocks the settings file, F10 and the launcher now tell you which file it is.
+- Series S: the aspect ratio can now be changed in F10 too, not only in the launcher.
+- Command line: coroq-cli can now set the upscaling mode and sharpness for XeSS too.
+- New program icons: just the logo, without the copper square.
 
 ## Fixed
 
-- Closing the game with F10 open lost the choices that were waiting for Apply. They are now saved for the next start.
-- In the game's own pause menu, changes made on the Settings page were lost when the window was closed with that page still open. They are now saved before it closes.
-- With the F9 panel shown, it moved behind the glass of the F10 menu, and the menu lost its frame rate. F10 now looks the same with or without the panel.
-- The launcher took a settings file it could not read for a missing one, and your next change wrote the defaults over your settings. It now tries again, then says why it cannot read it. A damaged file is kept aside.
-- If an antivirus or another program held the settings file as the game started, the game ran with the default settings and never read your F10 choices again. It now waits for the file. If Windows still refuses it, your settings apply all the same, and the launcher adds your F10 choices to the file after the game.
-- After a resolution was chosen in the launcher, F10 locked its own Resolution row. A size chosen in F10 did not show in the launcher.
-- When no upscaling mode was chosen, the menus said Quality but the game rendered at Performance. It now renders at Quality. Choose Performance to get the previous frame rate back.
-- Changing presets could turn NVIDIA Reflex off, and sometimes upscaling too. In the launcher, resetting Upscaling also turned it off.
-- Of several choices applied together in F10, one could be left out without a word, such as ×4 frame generation chosen along with DLSS.
-- When no aspect ratio was chosen, the launcher showed 16:9 although the game takes your screen's shape, and its reset button wrote 16:9. It now shows Screen, as F10 does.
-- A setting put back to its default in F10 still counted as a change in the launcher.
-- In F10, the panel's Background opacity did not start from the value in use: one press lost its default, 88%.
-- Shaders found during a game could wait until the next launch, which then opened the preparation window. They are now prepared right after the game.
-- A preset that holds Ray Reconstruction could not be imported.
-- F10 could refuse every choice of the Display and Sound pages, when that part of the settings file was empty.
-- A key changed in the launcher at the very moment the game saved its settings could be lost.
-- When the settings could not be saved, Restart the game in F10 did nothing and did not say why. It now does.
+- Closing the game with F10 open no longer loses the changes waiting for Apply: they are saved for the next launch.
+- Changes made on the Settings page of the game's own pause menu are no longer lost if you close the window without leaving that page.
+- With the F9 panel on, its numbers no longer move behind the F10 menu, and the menu keeps its FPS counter.
+- The launcher no longer overwrites your settings with the defaults when it cannot read their file. It tries again, then tells you why, and keeps a damaged file aside.
+- Your settings now apply even if an antivirus or another program is holding their file when the game starts. Before, the game used the defaults and ignored your F10 choices from then on.
+- Choosing a resolution in the launcher no longer locks Resolution in F10, and a resolution chosen in F10 now shows in the launcher.
+- If you have not chosen an upscaling mode, the game now renders at Quality, as the menus show, instead of Performance. The image is sharper but FPS are lower: choose Performance to get them back.
+- Changing presets no longer turns off NVIDIA Reflex or upscaling. In the launcher, resetting Upscaling no longer turns it off either.
+- When you apply several changes at once in F10, such as DLSS and ×4 frame generation, it no longer skips one without telling you.
+- With no aspect ratio chosen, the launcher now shows Screen (auto), like F10, since the game follows your screen's shape. It used to show 16:9, and its reset button set 16:9.
+- A setting reset to its default in F10 no longer counts as a change in the launcher.
+- F10: Background opacity now starts from the current value. Before, one press was enough to lose the default, 88%.
+- Shaders found while you play are now prepared right after you quit, instead of at the next launch.
+- Presets with Ray Reconstruction can be imported again.
+- F10 no longer refuses every change on the Display and Sound pages when that part of the settings file is empty.
+- F10: when settings cannot be saved, Restart the game now tells you why nothing happens.
 
 ## Known issues
 
-- Choices that an earlier version has already lost do not come back. Please make them once more.
+- Settings already lost with an earlier version do not come back. Please set them again.
 
 # Coroq 1.3.1
 
