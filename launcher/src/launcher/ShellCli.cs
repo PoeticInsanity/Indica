@@ -418,7 +418,10 @@ internal sealed partial class Shell {
                 var offer = Offered(fsr,reference);
                 var words = new Locale("en");
                 if (s.Key == "frame_generation") return v => { string key = offer != null ? offer.Locked(v,reference.FrameGenerator) : null; return key != null ? words.T(key) : null; };
-                return v => { string key = offer != null ? offer.Locked(reference.FrameGeneration,v) : null; return key != null ? words.T(key) : upscaler(v); };
+                return v => {
+                    string key = offer == null ? null : v == "xess" && offer.XessWarped ? FrameGen.WarpKey : offer.Locked(reference.FrameGeneration,v);
+                    return key != null ? words.T(key) : upscaler(v);
+                };
             }
             case "resolution": return v => { string other = OutputShapes.Untested(console,v); return other != null ? "not tested yet on " + other : null; };
             case "reflex": return v => NvidiaCard() ? null : LowLatency.Refusal(SettingsGpu == null ? 0 : SettingsGpu.vendor,v);

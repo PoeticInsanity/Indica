@@ -156,6 +156,13 @@ internal sealed partial class Shell {
             build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
             need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 
+            foreach (bool warped in new[]{true,false}) {
+                var played = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_generation\":\"2x\"}"); played.FrameWarp = warped;
+                build(played,nvidia,0x10de);
+                string why = shell.CliSweepLock(GameMenu.Find("frame_generator"),played,"series-x")("xess");
+                need(warped == (why == new Locale("en").T(FrameGen.WarpKey)),code + ": a sweep of the generators leaves XeSS out with Frame Warp on, and for no such reason without it (" + why + ")");
+            }
+
             foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086}, {"NVIDIA GeForce GTX 1660 SUPER",0x10de} }) {
                 var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"auto\",\"frame_warp\":true,\"frame_warp_reach\":30}");
                 build(file,card.Key,card.Value);
