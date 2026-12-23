@@ -169,6 +169,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   beside the new ones, and a full card then moved some of its memory to the PC's. They now go as soon as the card is done
   with them, before the new ones are made (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
   step of the change as before).
+- **Upscaling and frame generation:** With little room left on the card, a change of mode waited 1.2 seconds, let go of
+  the textures kept in case they come back, then read them again over the next seconds. It counted all the new render
+  targets on top of the old ones. It counts what the new ones add to them now, and when that fits it begins at once and
+  keeps the textures.
 - **Upscaling and frame generation:** Eleven seconds after a change of mode, the log says in one line how long the
   picture stood still and how many jolts of more than 50 ms followed.
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:

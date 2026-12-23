@@ -20,8 +20,8 @@ pub(crate) fn on() -> bool {
         tracing::info!(
             on,
             "card memory: for {} s after an upscaler change in play, copies of title memory are placed on the card by \
-             the use at the change, up to the target, while the title makes its render targets again beside the old \
-             ones (COROQ_PLACE_AT_RESET: on unless 0)",
+             the use at the change and what the new render targets add to it, up to the target, while the title makes \
+             them again (COROQ_PLACE_AT_RESET: on unless 0)",
             GRACE.as_secs()
         );
         on

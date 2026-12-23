@@ -120,6 +120,10 @@ fn arm(changed: bool, guarded: bool, render_hook: bool) -> bool {
     changed || (guarded && render_hook)
 }
 
+pub(crate) fn old_targets_go_first() -> bool {
+    held_frames() == 0 && left::on()
+}
+
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
 static LETTING_GO: AtomicU64 = AtomicU64::new(0);
 const LETTING_GO_FRAMES: u64 = 2;

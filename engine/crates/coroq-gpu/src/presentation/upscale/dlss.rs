@@ -1072,7 +1072,9 @@ pub fn render_frame_begins() {
         super::settle::idle();
         return;
     }
-    if ROOM_AT.load(Relaxed) == 0 && !super::settle::due([asked, own_scale]) {
+    let added = added_by_the_change(taken, asked);
+    let room = || crate::memory::card_budget::room_for_new_targets(added);
+    if ROOM_AT.load(Relaxed) == 0 && !super::settle::due([asked, own_scale], room) {
         return;
     }
     if own_waits {
@@ -1082,7 +1084,8 @@ pub fn render_frame_begins() {
     }
     let frame = crate::submission::frame::current();
     let roomed = ROOM_AT.load(Relaxed);
-    if roomed == 0 {
+    let fits = added.is_some() && room();
+    if roomed == 0 && !fits {
         let bytes = crate::textures::mips::drop_kept_all();
         crate::memory::card_budget::pressure::make_room(ROOM_FOR);
         ROOM_AT.store(frame.max(1), Relaxed);
@@ -1093,10 +1096,38 @@ pub fn render_frame_begins() {
         );
         return;
     }
-    if frame < roomed + ROOM_FRAMES {
+    if roomed != 0 && frame < roomed + ROOM_FRAMES {
         return;
     }
     unsafe { (request as *mut u8).write_volatile(1) };
+}
+
+const ADDED_A_PIXEL: u64 = 256;
+const ANOTHER_UPSCALER: u64 = 256 << 20;
+
+fn added_by_the_change(taken: u64, asked: u64) -> Option<u64> {
+    super::reset::old_targets_go_first().then(|| {
+        let [width, height] = output_size().map(|side| side.clamp(1, i32::MAX as u32) as i32);
+        let (w, h) = render_size_asked(width, height);
+        let now = [w.max(1) as u32, h.max(1) as u32];
+        let same_upscaler = taken == NOT_TAKEN || upscaler_of(taken) == upscaler_of(asked);
+        added_to_the_targets(now, render_size_after_reset(), same_upscaler)
+    })
+}
+
+fn added_to_the_targets(now: [u32; 2], after: [u32; 2], same_upscaler: bool) -> u64 {
+    let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
+    let targets = pixels(after).saturating_sub(pixels(now)) * ADDED_A_PIXEL;
+    if same_upscaler { targets } else { targets + ANOTHER_UPSCALER }
+}
+
+#[test]
+fn a_change_adds_what_its_larger_targets_and_another_upscaler_take() {
+    let [performance, quality, native] = [[848, 480], [1712, 960], [2560, 1440]];
+    assert_eq!(added_to_the_targets(quality, performance, true), 0);
+    assert_eq!(added_to_the_targets(quality, quality, true), 0);
+    assert_eq!(added_to_the_targets(quality, native, true) >> 20, 498);
+    assert_eq!(added_to_the_targets(performance, quality, false) >> 20, 301 + 256);
 }
 
 static ROOM_AT: AtomicU64 = AtomicU64::new(0);
@@ -1138,6 +1169,7 @@ pub fn resetting() {
         return;
     }
     let asked = asked_for();
+    let added = added_by_the_change(TAKEN.load(Relaxed), asked);
     let was = TAKEN.swap(asked, Relaxed);
     super::reset::begin(was != asked, RENDER_THREAD.load(Relaxed));
     crate::submission::slotfree::frame_reset();
@@ -1152,7 +1184,7 @@ pub fn resetting() {
         if was != NOT_TAKEN {
             super::change::begins();
         }
-        crate::memory::card_budget::upscaler_changed();
+        crate::memory::card_budget::upscaler_changed(added);
         memory_around_change();
     }
 }

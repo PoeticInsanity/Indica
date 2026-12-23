@@ -21,7 +21,8 @@ fn settle() -> Duration {
             ms = settle.as_millis() as u64,
             "upscaler: the title makes its targets again once the choice has stayed the same this long, so that a walk \
              through the modes asks for it once; a change with none just before it does not wait while the card has \
-             room for the old targets and the new ones (COROQ_UPSCALER_SETTLE_MS, 0 never waits)"
+             room for what the new targets add to the old ones, or for both while the old ones are held \
+             (COROQ_UPSCALER_SETTLE_MS, 0 never waits)"
         );
         settle
     })
@@ -66,8 +67,8 @@ fn settling() -> MutexGuard<'static, Settling> {
     SETTLING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub(super) fn due(choice: Choice) -> bool {
-    settling().due(choice, Instant::now(), settle(), crate::memory::card_budget::room_for_new_targets)
+pub(super) fn due(choice: Choice, room: impl FnOnce() -> bool) -> bool {
+    settling().due(choice, Instant::now(), settle(), room)
 }
 
 pub(super) fn idle() {

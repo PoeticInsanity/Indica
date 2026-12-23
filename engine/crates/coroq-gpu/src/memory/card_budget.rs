@@ -445,7 +445,9 @@ pub(crate) fn compaction_threshold_for(f: Figures, upscaler: bool) -> u64 {
 pub(crate) fn may_place(bytes: u64) -> bool {
     let ((Some(f), _), slabs) = look_with_slabs(true) else { return true };
     if let Some(at_change) = reset_grace::used_at_change() {
-        let may = reset_grace::place(f.used, at_change, bytes, f.mapped_target());
+        let old_ones_gone = crate::presentation::upscale::reset::old_targets_go_first();
+        let used = if old_ones_gone { at_change } else { f.used };
+        let may = reset_grace::place(used, at_change, bytes, f.mapped_target());
         if may {
             PLACED_SINCE.fetch_add(bytes, Relaxed);
         }
@@ -457,18 +459,18 @@ pub(crate) fn may_place(bytes: u64) -> bool {
     })
 }
 
-pub(crate) fn upscaler_changed() {
+pub(crate) fn upscaler_changed(added: Option<u64>) {
     if !reset_grace::on() {
         return;
     }
     if let Some(f) = figures_now() {
-        reset_grace::changed(f.used, f.mapped_target());
+        reset_grace::changed(f.used.saturating_add(added.unwrap_or(0)), f.mapped_target());
     }
 }
 
-pub(crate) fn room_for_new_targets() -> bool {
-    let targets = crate::textures::resource::HOST_TEXTURES[1].load(Relaxed);
-    figures().is_none_or(|f| f.used.saturating_add(targets) <= f.target())
+pub(crate) fn room_for_new_targets(added: Option<u64>) -> bool {
+    let bytes = added.unwrap_or_else(|| crate::textures::resource::HOST_TEXTURES[1].load(Relaxed));
+    bytes == 0 || figures().is_none_or(|f| f.used.saturating_add(bytes) <= f.target())
 }
 
 pub(crate) fn room_short(bytes: u64) -> bool {
