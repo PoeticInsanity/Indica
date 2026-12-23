@@ -1081,6 +1081,8 @@ fn with_group_base(user_data: &mut Vec<UserData>, group_base: Option<u32>) -> Re
     Ok(())
 }
 
+const GROUP_BASE_DWORDS: u32 = 4;
+
 fn with_promoted(mut with: HostShader, file: &File) -> Result<HostShader, String> {
     use coroq_shader::emit::{PROMOTED_CBV_BASE, PROMOTED_SRV_BASE, USER_PROMOTED_SRV_SHIFTS};
     let had_promotions = with.has_promotions() || with.packed_shifts;
@@ -1140,8 +1142,23 @@ fn with_promoted(mut with: HostShader, file: &File) -> Result<HostShader, String
         with.promoted_srvs.push((t_reg, table_slot, entry, max_bytes));
     }
     with.promoted_table_srvs.extend_from_slice(&file.tsrvs);
+    with.promoted_table_srvs.sort_unstable_by_key(|view| view.0);
     with.promoted_table_uavs.extend_from_slice(&file.tuavs);
+    with.promoted_bundle = bundle_to_fit(&with)?;
     Ok(with)
+}
+
+fn bundle_to_fit(with: &HostShader) -> Result<u8, String> {
+    let room = coroq_shader::emit::stage_root_cap(with.stage) - GROUP_BASE_DWORDS;
+    let dwords = with.root_dwords();
+    if dwords <= room {
+        return Ok(0);
+    }
+    let bundled = dwords - room + 1;
+    u8::try_from(bundled)
+        .ok()
+        .filter(|&n| usize::from(n) <= with.promoted_table_srvs.len())
+        .ok_or_else(|| format!("its bindings take {dwords} root dwords, {room} are free, and its table views are too few to share one table"))
 }
 
 pub fn untranslated(hash: &str, stage: &str) {

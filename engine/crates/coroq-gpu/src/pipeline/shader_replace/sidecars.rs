@@ -346,9 +346,10 @@ impl File {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Binding, File, View};
+    use super::super::{Binding, File, View, with_promoted};
     use super::{PROMOTIONS, cbvs_of, srvs_of, switch_on, tsrvs_of, tuavs_of};
-    use coroq_shader::emit::{PROMOTED_TABLE_SRV_SPACE, ROOT_CBV_SPACE};
+    use coroq_shader::emit::{HostShader, PROMOTED_TABLE_SRV_SPACE, ROOT_CBV_SPACE, SLOT_SHIFTS, SLOT_TABLES, UserData};
+    use coroq_shader::{HwStage, RootType};
 
     fn file(name: &str) -> File {
         File {
@@ -366,6 +367,34 @@ mod tests {
             tsrvs: Vec::new(),
             tsrv_shift_dword: None,
             tuavs: Vec::new(),
+        }
+    }
+
+    fn host() -> HostShader {
+        HostShader {
+            stage: HwStage::Cs,
+            dxil: Vec::new(),
+            user_data: vec![UserData { index: 4, slot: 0, root: RootType::Table, dword: 0 }],
+            samplers: Vec::new(),
+            static_samplers: Vec::new(),
+            root_cbvs: Vec::new(),
+            root_srvs: vec![SLOT_TABLES, SLOT_SHIFTS],
+            root_uavs: Vec::new(),
+            root_indexed_views: Vec::new(),
+            half_views: Vec::new(),
+            half_accesses: 0,
+            lds_meetings: [0; 2],
+            constant_reads: Vec::new(),
+            slot_views: Vec::new(),
+            direct_cbvs: Vec::new(),
+            promoted_cbvs: Vec::new(),
+            promoted_srvs: Vec::new(),
+            promoted_table_srvs: Vec::new(),
+            promoted_bundle: 0,
+            promoted_samplers: Vec::new(),
+            promoted_table_uavs: Vec::new(),
+            raw_uav_shift_base: 0,
+            packed_shifts: false,
         }
     }
 
@@ -390,6 +419,43 @@ mod tests {
             f.tsrvs[0].2 += 1;
             assert!(f.validate_contract().is_err(), "{stem}");
         }
+    }
+
+    #[test]
+    fn the_shipped_promotions_fit_a_root_signature() {
+        for &(stem, [cbvs, srvs, tsrvs, tuavs]) in PROMOTIONS {
+            let mut f = file(&format!("{stem}.dxil"));
+            f.cbvs = cbvs_of(cbvs).unwrap();
+            let (shift, roots) = srvs_of(srvs).unwrap();
+            f.srv_shift_dword = Some(shift);
+            f.srvs = roots;
+            (f.tsrv_shift_dword, f.tsrvs) = tsrvs_of(tsrvs).unwrap();
+            f.tuavs = tuavs_of(tuavs).unwrap();
+            f.bindings.push(binding(4, ROOT_CBV_SPACE, u32::from(SLOT_TABLES), u32::from(SLOT_TABLES), Some(11)));
+            let with = with_promoted(host(), &f).unwrap();
+            assert!(with.root_dwords() <= 60, "{stem}: {}", with.root_dwords());
+            let (own, bundled) = with.table_srv_split();
+            assert_eq!(own.len() + bundled.len(), f.tsrvs.len(), "{stem}");
+            assert_eq!(bundled.is_empty(), f.tsrvs.len() < 30, "{stem}");
+            assert!(own.iter().zip(own.iter().skip(1)).all(|(a, b)| a.0 < b.0), "{stem}");
+            if let Some((first, count)) = with.bundle_range() {
+                assert!(own.iter().all(|v| v.0 < first), "{stem}");
+                assert!(bundled.iter().all(|v| (first..first + count).contains(&v.0)), "{stem}");
+            }
+        }
+    }
+
+    #[test]
+    fn too_many_bindings_for_a_root_signature_are_refused() {
+        let mut f = file("x");
+        f.cbvs = (0..24).map(|k| (128 + k, 0, u32::from(k))).collect();
+        assert!(with_promoted(host(), &f).is_ok());
+        f.cbvs.extend((24..30).map(|k| (128 + k, 0, u32::from(k))));
+        assert!(with_promoted(host(), &f).is_err());
+        f.cbvs.truncate(24);
+        f.tsrvs = (0..12).map(|k| (k, 1, u32::from(k), 2)).collect();
+        let with = with_promoted(host(), &f).unwrap();
+        assert_eq!((with.promoted_bundle, with.root_dwords()), (9, 60));
     }
 
     #[test]
