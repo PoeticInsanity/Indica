@@ -1,7 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Mutex, PoisonError};
 
 use super::check_title_code;
 
@@ -100,6 +101,48 @@ const READS: [Read; 18] = [
 static OWN_MOVE: AtomicUsize = AtomicUsize::new(0);
 static FLOORS_AT: AtomicUsize = AtomicUsize::new(0);
 
+const TOLD_EVERY: f64 = 60.0;
+
+struct Minute {
+    frames: u32,
+    short: u32,
+    real: f64,
+    title: f64,
+    least: f32,
+    most: f32,
+}
+
+impl Minute {
+    const fn new() -> Minute {
+        Minute { frames: 0, short: 0, real: 0.0, title: 0.0, least: f32::INFINITY, most: 0.0 }
+    }
+
+    fn frame(&mut self, seconds: f32, step: f32) -> Option<Minute> {
+        self.frames += 1;
+        self.short += u32::from(seconds < 1.0 / 60.0);
+        self.real += f64::from(seconds);
+        self.title += f64::from(step);
+        self.least = self.least.min(seconds);
+        self.most = self.most.max(seconds);
+        (self.real >= TOLD_EVERY).then(|| std::mem::replace(self, Minute::new()))
+    }
+
+    fn tell(&self) {
+        tracing::info!(
+            "title clock: {:.2} s of the title's time in {:.2} s, {} frames of {:.1} to {:.1} ms, {} of them shorter than a 60th of a second",
+            self.title,
+            self.real,
+            self.frames,
+            self.least * 1000.0,
+            self.most * 1000.0,
+            self.short
+        );
+    }
+}
+
+static TOLD: AtomicBool = AtomicBool::new(false);
+static MINUTE: Mutex<Minute> = Mutex::new(Minute::new());
+
 fn hold_floors(at: usize, step: f32) {
     for (n, floor) in FLOORS.iter().enumerate() {
         unsafe { AtomicU32::from_ptr((at as *mut u32).add(n)) }.store(floor.after(step).to_bits(), Relaxed);
@@ -113,6 +156,11 @@ extern "win64" fn real_clock_moves(clock: *mut u8, seconds: f32, scale: f32, bou
     let floors = FLOORS_AT.load(Relaxed);
     if floors != 0 {
         hold_floors(floors, step);
+    }
+    if TOLD.load(Relaxed)
+        && let Some(minute) = MINUTE.lock().unwrap_or_else(PoisonError::into_inner).frame(seconds, step)
+    {
+        minute.tell();
     }
 }
 
@@ -131,17 +179,26 @@ fn place_floors(base: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn follow_short_frames(base: usize) {
-    match hold_last_move(base).and_then(|()| place_floors(base)) {
+fn follow_short_frames(base: usize) {
+    match place_floors(base) {
         Ok(()) => tracing::info!("title clock: the movements that never step by less than a 30th to a 120th of a second follow shorter frames (COROQ_STEP_FLOORS=1)"),
         Err(e) => tracing::warn!("title clock: the movements with a least step keep it in shorter frames: {e}"),
     }
 }
 
+pub(super) fn follow(base: usize, floors: bool, told: bool) {
+    if let Err(e) = hold_last_move(base) {
+        tracing::warn!("title clock: neither followed nor told: {e}");
+        return;
+    }
+    TOLD.store(told, Relaxed);
+    if floors {
+        follow_short_frames(base);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
 
     use super::super::test_image::{RCX, RDX, Registers, TitleImage, retail_image};
@@ -287,6 +344,21 @@ mod tests {
         for (n, read) in READS.iter().enumerate().filter(|(n, _)| *n != 7) {
             assert_eq!(other.code(read.rva, read.code.len()), read.code, "read {n} left alone");
         }
+    }
+
+    #[test]
+    fn a_minute_tells_how_far_the_titles_clock_went() {
+        let mut minute = Minute::new();
+        let mut told = (0..6_000).filter_map(|n| match n % 100 {
+            0 => minute.frame(0.1, 1.0 / 15.0),
+            _ => minute.frame(0.01, 0.01),
+        });
+        let first = told.next().unwrap();
+        assert!((60.0..60.1).contains(&first.real) && first.frames > 5_400 && first.short == first.frames - first.frames.div_ceil(100));
+        assert!((first.real - first.title - f64::from(first.frames.div_ceil(100)) * (0.1 - 1.0 / 15.0)).abs() < 1e-3);
+        assert_eq!((first.least, first.most), (0.01, 0.1));
+        assert!(told.next().is_none());
+        assert!(minute.frames > 0 && minute.real < 60.0, "the next minute began");
     }
 
     const FRAMES: usize = 20_000;

@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   made within that many seconds, and the engine makes them while the world loads. In 20 of our benchmarks the world
   already started with 1,300 to 3,600 of them left, and no draw waited for one afterwards. A pipeline asked for, or
   noted as slow to make, is still waited for.
+- **Diagnostics:** Once a minute, the log sets the time that went by in the game beside the real one, with the shortest
+  and the longest frame and how many were shorter than a 60th of a second. It shows whether the game keeps the right
+  speed at a high frame rate (`COROQ_CLOCK_TOLD=0`: not said).
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
