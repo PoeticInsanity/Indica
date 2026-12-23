@@ -5,42 +5,9 @@ use std::sync::{Mutex, Once, OnceLock};
 use std::time::Duration;
 
 use crate::platform::KernelAdapter;
+use crate::platform::card_state::CardState;
 
-const NODE_PERFORMANCE: i32 = 61;
-const ADAPTER_PERFORMANCE: i32 = 62;
-const ENGINE_3D: u32 = 0;
 const EVERY: Duration = Duration::from_millis(100);
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct NodePerformance {
-    node: u32,
-    physical: u32,
-    frequency: u64,
-    most: u64,
-    most_overclocked: u64,
-    voltage: u32,
-    most_voltage: u32,
-    most_voltage_overclocked: u32,
-    transition: u64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct AdapterPerformance {
-    physical: u32,
-    memory: u64,
-    most_memory: u64,
-    most_memory_overclocked: u64,
-    memory_bandwidth: u64,
-    link_bandwidth: u64,
-    fan: u32,
-    power: u32,
-    temperature: u32,
-    power_state_override: u8,
-}
-
-const _: () = assert!(size_of::<NodePerformance>() == 56 && size_of::<AdapterPerformance>() == 64);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -65,33 +32,8 @@ fn wanted(asked: Option<&str>, measured: bool) -> bool {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Reading {
-    core: u64,
-    most_core: u64,
-    memory: u64,
-    most_memory: u64,
-    power: u64,
-    temperature: u64,
-}
-
-fn read(adapter: &KernelAdapter) -> Option<Reading> {
-    let mut node = NodePerformance { node: ENGINE_3D, ..Default::default() };
-    if !adapter.query(NODE_PERFORMANCE, &mut node) || node.frequency == 0 {
-        return None;
-    }
-    let mut card = AdapterPerformance::default();
-    if !adapter.query(ADAPTER_PERFORMANCE, &mut card) {
-        card = AdapterPerformance::default();
-    }
-    Some(Reading {
-        core: node.frequency,
-        most_core: node.most.max(node.most_overclocked),
-        memory: card.memory,
-        most_memory: card.most_memory,
-        power: u64::from(card.power),
-        temperature: u64::from(card.temperature),
-    })
+fn read(adapter: &KernelAdapter) -> Option<CardState> {
+    Some(CardState::read(adapter)).filter(|card| card.core != 0)
 }
 
 #[derive(Clone, Copy)]
@@ -114,17 +56,17 @@ struct Window {
     core: Range,
     memory: Range,
     power: Range,
-    last: Reading,
+    last: CardState,
 }
 
 impl Window {
     const fn new() -> Self {
         const NONE: Range = Range { sum: 0, low: 0, high: 0 };
-        let last = Reading { core: 0, most_core: 0, memory: 0, most_memory: 0, power: 0, temperature: 0 };
+        let last = CardState { core: 0, most_core: 0, memory: 0, most_memory: 0, power: 0, temperature: 0 };
         Self { readings: 0, core: NONE, memory: NONE, power: NONE, last }
     }
 
-    fn add(&mut self, reading: Reading) {
+    fn add(&mut self, reading: CardState) {
         let first = self.readings == 0;
         self.readings += 1;
         self.core.add(first, reading.core);
@@ -200,8 +142,8 @@ pub(crate) fn report() {
 mod tests {
     use super::*;
 
-    fn at(core: u64, power: u64) -> Reading {
-        Reading { core: core * 1_000_000, most_core: 3_090_000_000, memory: 15_001_000_000, most_memory: 15_001_000_000, power, temperature: 521 }
+    fn at(core: u64, power: u64) -> CardState {
+        CardState { core: core * 1_000_000, most_core: 3_090_000_000, memory: 15_001_000_000, most_memory: 15_001_000_000, power, temperature: 521 }
     }
 
     #[test]
