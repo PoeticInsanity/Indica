@@ -13,6 +13,7 @@ mod pick;
 mod placement;
 mod presets;
 mod search;
+mod second_press;
 mod since;
 mod staged;
 #[cfg(test)]
@@ -164,6 +165,7 @@ pub(super) struct Menu {
     mouse: Option<(f32, f32)>,
     over: Option<Hit>,
     press: Option<Hit>,
+    last_press: Option<second_press::Press>,
     drag: Option<Hit>,
     last: Option<Sheet>,
     see: bool,
@@ -229,6 +231,7 @@ impl Menu {
             mouse: None,
             over: None,
             press: None,
+            last_press: None,
             drag: None,
             last: None,
             see: false,
@@ -635,13 +638,20 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
     super::applied::look_once_a_second(&s.opts);
     super::measured::look(&s.opts);
     let pressed = pressed_since(held, &mut s.menu.held);
-    let fresh: Vec<u8> = keys.iter().copied().filter(|k| !s.menu.keys.contains(k)).collect();
+    let mut fresh: Vec<u8> = keys.iter().copied().filter(|k| !s.menu.keys.contains(k)).collect();
+    let now = Instant::now();
+    if s.menu.open
+        && fresh.contains(&1)
+        && let Some(place) = pointer
+        && second_press::stray(s, overlay::menu::hit(place.0, place.1), place, now)
+    {
+        fresh.retain(|&k| k != 1);
+    }
     let new_key = fresh.first().copied();
     s.menu.keys.clear();
     s.menu.keys.extend_from_slice(keys);
     let pad_pressed = pad & !s.menu.pad_down;
     s.menu.pad_down = pad;
-    let now = Instant::now();
     let mut dirty = !s.menu.explicit && s.menu.staged.due(now) && pick::commit(s, "1.5 s with no change");
     if new_key.is_some() || pad_pressed != 0 {
         dirty |= std::mem::replace(&mut s.menu.pad, pad_pressed != 0) != s.menu.pad;
@@ -663,6 +673,10 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
         return true;
     }
     if !s.menu.open {
+        if fresh.contains(&1) && second_press::follows(s, now) {
+            s.menu.swallow = true;
+            s.menu.swallow_at = Some(now);
+        }
         s.menu.swallow &= anything && s.menu.swallow_at.is_none_or(|at| now.duration_since(at) < SWALLOW_MOST);
         return s.menu.swallow;
     }

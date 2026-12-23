@@ -133,5 +133,6 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 - `COROQ_CLI_WHILE_PLAYING=0` refuse les paramètres et les touches changés avec `coroq-cli` pendant que le jeu tourne.
 - `COROQ_F10_LISTS=0` remet les flèches sur les lignes de noms qui s'ouvrent en liste, comme le mode de mise à l'échelle.
 - `COROQ_F10_SLIDE=0` fait sauter le repère de la colonne de gauche d'une page à l'autre au lieu de le faire glisser.
+- `COROQ_F10_SECOND_PRESS=0` prend en compte le second appui d'un double clic même quand autre chose est venu sous la souris.
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.
 - `COROQ_PANEL_BESIDE_MENU=0` dessine le menu par-dessus le panneau F9, où qu'il soit.

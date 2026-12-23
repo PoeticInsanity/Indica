@@ -133,5 +133,6 @@ Set one only when support asks. They are Windows environment variables: start th
 - `COROQ_CLI_WHILE_PLAYING=0` refuses the settings and keys changed with `coroq-cli` while the game runs.
 - `COROQ_F10_LISTS=0` brings back the arrows on the rows of names that open as a list, such as the upscaling mode.
 - `COROQ_F10_SLIDE=0` makes the mark of the left column jump from page to page instead of sliding.
+- `COROQ_F10_SECOND_PRESS=0` takes the second press of a double click even when something else has come under the mouse.
 - `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.
 - `COROQ_PANEL_BESIDE_MENU=0` draws the menu over the F9 panel, wherever the panel is.

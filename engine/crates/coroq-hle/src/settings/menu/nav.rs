@@ -508,7 +508,7 @@ pub(super) fn click(s: &mut State, hit: Hit) {
     }
 }
 
-fn row_at(hit: Hit) -> Option<usize> {
+pub(super) fn row_at(hit: Hit) -> Option<usize> {
     match hit {
         Hit::Row(at) | Hit::Less(at) | Hit::More(at) | Hit::Choice(at, _) | Hit::Value(at) | Hit::Track(at, _) | Hit::Button(at, _) => Some(at),
         _ => None,

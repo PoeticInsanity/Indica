@@ -134,6 +134,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   row without tiles in the picture, the shaders made, most of the world's structures there, and three seconds at least
   after the game's first picture. It also waited for a calm that a living city hardly ever has, and stayed 17 to 25
   seconds in four games out of five (`COROQ_CURTAIN_CLEAN=0`: as before).
+- **In-game menu:** A double click on the left half of "Quit game", or on "Restart", closed the game before its question
+  could be read: the answer had come up under the mouse. One in a list could change the row under it. The second press of
+  a double click is now lost when something else has come under the mouse (`COROQ_F10_SECOND_PRESS=0`: as before).
 
 ## [1.4.1] - 2026-12-23
 
