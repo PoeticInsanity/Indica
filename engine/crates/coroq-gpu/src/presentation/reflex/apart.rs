@@ -9,8 +9,11 @@ use windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue;
 use windows::core::Interface;
 
 use super::{make_version, nvapi};
+use crate::diag::turns::Turns;
 
 const PRESENTS: u32 = 1;
+
+const SWITCH: &str = "COROQ_FG_REFLEX_MARKERS";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
@@ -40,11 +43,12 @@ static REFUSED: AtomicU64 = AtomicU64::new(0);
 
 fn asked() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("COROQ_FG_REFLEX_MARKERS").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var(SWITCH).is_ok_and(|v| v.trim() == "1"))
 }
 
 pub(super) fn declared(queue: &ID3D12CommandQueue) -> bool {
-    asked() && MARK.get_or_init(|| declare(queue)).is_some()
+    static TURNS: Turns = Turns::of(SWITCH);
+    asked() && MARK.get_or_init(|| declare(queue)).is_some() && TURNS.on()
 }
 
 fn functions() -> Result<(Declare, Mark), String> {
@@ -63,12 +67,12 @@ fn declare(queue: &ID3D12CommandQueue) -> Option<Mark> {
         Ok(mark) => {
             tracing::info!(
                 "Reflex: a frame counts as presented once it is handed to frame generation, and the presents of the \
-                 thread that shows its pictures are told to the driver as out of band (COROQ_FG_REFLEX_MARKERS)"
+                 thread that shows its pictures are told to the driver as out of band ({SWITCH})"
             );
             Some(mark)
         }
         Err(why) => {
-            tracing::warn!("Reflex: frame generation's presents are not told to the driver (COROQ_FG_REFLEX_MARKERS): {why}");
+            tracing::warn!("Reflex: frame generation's presents are not told to the driver ({SWITCH}): {why}");
             None
         }
     }
@@ -97,7 +101,7 @@ pub(super) fn line() {
     if told + refused != 0 {
         tracing::info!(
             "Reflex: starts and ends of frame generation's presents told to the driver since the last line {told}, refused \
-             {refused} (COROQ_FG_REFLEX_MARKERS)"
+             {refused} ({SWITCH})"
         );
     }
 }
