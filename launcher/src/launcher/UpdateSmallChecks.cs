@@ -373,6 +373,22 @@ internal static class UpdateSmallChecks {
             r = b.Check(p,manual: true);
             Need(r.Outcome == UpdateFeed.Staged && r.Error == null,what + "asked by the player: " + b.Said(r));
         }
+        foreach (string way in new[]{ "refused","taken away" }) foreach (bool each in new[]{ false,true }) {
+            p = b.Lay();
+            string what = "a file " + way + " while the archives are unpacked, " + (each ? "each time" : "once") + ": ", first = b.Staged(p,"Coroq.exe"), last = b.Staged(p,Added);
+            Func<bool> guard = () => { if (File.Exists(first)) { if (way == "refused") Directory.CreateDirectory(last); else File.Delete(first); } return false; };
+            r = b.Check(p,guard);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.Contains(b.Small) && b.Asked.Last() == b.Full && p.Store.Load() == null && p.Holds(b.Old,b.New),what + b.Said(r));
+            if (each) {
+                r = b.Check(p,guard);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && !b.Asked.Contains(b.Full) && p.Store.Load() == null,what + "a second time: " + b.Said(r));
+                r = b.Check(p);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.SequenceEqual(new[]{ "latest",Sums }),what + "prepared again by itself: " + b.Said(r));
+            }
+            r = b.Check(p,manual: each);
+            Need(r.Outcome == UpdateFeed.Staged && r.Error == null && !b.Asked.Contains(b.Full),what + "then left alone" + (each ? ", asked by the player: " : ": ") + b.Said(r));
+            b.AsWhole(p,what + "then left alone");
+        }
         foreach (string code in Locale.Codes) {
             string text = new Locale(code).Error(new Problem(UpdateFeed.Held));
             Need(text.Contains("Windows") && text.Contains("Coroq") && !text.Contains("{") && !text.Contains(UpdateFeed.Held),code + ": what a held update says: " + text);

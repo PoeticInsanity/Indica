@@ -505,6 +505,9 @@ internal static class UpdateFeed {
         try { File.WriteAllBytes(mark,new byte[0]); return false; }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return true; }
     }
+    static void CountHeld(Options o,string tag,Package package,Exception e) {
+        if (!package.Small && !(e is Problem) && Diagnostics.Unavailable(e) && !Files.DiskFull(e) && HeldBefore(package.Zip)) Refuse(o,tag,package.Sha,Held);
+    }
     static Package Changed(Options o,FeedResult result,FeedState state,byte[] sums,string tag,string version,string zip) {
         string name = Path.GetFileName(zip), sha = Sums.Find(sums,name), listed = Sums.Find(sums,UpdateManifest.FileList);
         if (sha == null || listed == null || !Product.Enabled(SmallSwitch)) return null;
@@ -560,7 +563,6 @@ internal static class UpdateFeed {
                 }
             }
             found = Updater.HashFile(zip);
-            Drop(zip + HeldMark);
         } catch (UpdateHttp.Failure e) {
             result.Have = Begun(zip);
             if (e.Kind == "stopped") return Done(result,Stopped,version,"the download of Coroq " + version + " was stopped at " + (result.Have >> 20).ToString(CultureInfo.InvariantCulture) + " MB; the next one resumes it");
@@ -573,11 +575,11 @@ internal static class UpdateFeed {
                 return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + package.Name + " on the " + UpdateSource.Branch + " branch or on its page");
             return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
         } catch (Exception e) {
-            if (fetched && !package.Small && !(e is Problem) && Diagnostics.Unavailable(e) && HeldBefore(zip)) Refuse(o,tag,package.Sha,Held);
+            if (fetched) CountHeld(o,tag,package,e);
             throw;
         }
         if (found != package.Sha) {
-            File.Delete(zip);
+            File.Delete(zip); Drop(zip + HeldMark);
             Refuse(o,tag,package.Sha,"updateUntrusted");
             if (package.Small) return Full(result,"it does not match its SHA-256 in " + SumsName);
             return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName,new Problem("updateUntrusted"));
@@ -592,7 +594,7 @@ internal static class UpdateFeed {
         catch (Exception e) {
             if (!Diagnostics.Unavailable(e) && !(e is InvalidDataException)) throw;
             try { Files.RemoveTree(Path.Combine(o.Store.Folder(tag),"staged")); } catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; }
-            if (!(e is InvalidDataException || (e is Problem && e.Message == "updatePackage"))) throw;
+            if (!(e is InvalidDataException || (e is Problem && e.Message == "updatePackage"))) { CountHeld(o,tag,package,e); throw; }
             Drop(zip); Refuse(o,tag,package.Sha,"updatePackage");
             if (package.Small) return Full(result,"its files are not the ones of Coroq " + version);
             throw;
@@ -650,6 +652,7 @@ internal static class UpdateFeed {
         if (Directory.Exists(staged)) Files.RemoveTree(staged);
         Directory.CreateDirectory(staged);
         var manifest = new UpdateManifest { format = 1, product = ProductNames.Id, channel = release.Channel, version = version, files = new List<UpdateFile>() };
+        var fresh = new List<string>();
         using (var stream = File.OpenRead(package.Zip))
         using (var archive = new ZipArchive(stream,ZipArchiveMode.Read)) {
             var entries = new Dictionary<string,ZipArchiveEntry>(Files.Names);
@@ -689,6 +692,7 @@ internal static class UpdateFeed {
                     try { file.sha256 = Copy(entries[name],target); }
                     catch (IOException e) { if (!Files.DiskFull(e)) throw; throw Updater.NoRoom(staged,bytes + FormerFolders.Margin); }
                     if (package.Small && file.sha256 != package.Sums[name]) throw new Problem("updatePackage");
+                    fresh.Add(UpdateManifest.Local(name));
                 }
                 manifest.files.Add(file);
             }
@@ -701,8 +705,9 @@ internal static class UpdateFeed {
             if (signer != null && signer != Updater.Signer(theirs)) throw new Problem("updatePackage");
         }
         Files.WriteAtomic(Path.Combine(folder,KeptVersion.StagedName),Files.Json.Serialize(manifest));
+        string taken = fresh.FirstOrDefault(f => !File.Exists(Path.Combine(staged,f)));
+        if (taken != null) throw new FileNotFoundException(taken + " was taken away once unpacked");
         var kept = new HashSet<string>(manifest.files.Select(f => UpdateManifest.Local(f.path)),Files.Names);
-        var fresh = manifest.files.Select(f => UpdateManifest.Local(f.path)).Where(f => File.Exists(Path.Combine(staged,f))).ToList();
         var record = new UpdateRecord { tag = tag, from = o.Current, install = install, staged = staged, backup = Path.Combine(install,".coroq-backup-" + o.Current), state = "staged",
             replaced = fresh.Where(f => File.Exists(Path.Combine(install,f))).ToList(), added = fresh.Where(f => !File.Exists(Path.Combine(install,f))).ToList(),
             removed = Updater.Shipped(install).Where(x => !kept.Contains(x) && !Files.Names.Equals(x,ProductNames.Setup) && File.Exists(Path.Combine(install,x))).ToList() };
