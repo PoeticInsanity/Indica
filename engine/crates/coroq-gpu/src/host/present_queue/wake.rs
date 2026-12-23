@@ -19,7 +19,7 @@ use crate::presentation::framegen::dlssfg;
 
 const AFTER: Duration = Duration::from_micros(2_500);
 const LONG: Duration = Duration::from_millis(10);
-const MOST: Duration = Duration::from_millis(200);
+const LOOK_AGAIN: Duration = Duration::from_millis(200);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -150,20 +150,22 @@ impl Wake {
             return Ok(Duration::ZERO);
         }
         unsafe { self.fence.SetEventOnCompletion(picture, self.leaves)? };
-        let mut until = self.after;
+        let mut looked = false;
         loop {
             let stood = started.elapsed();
-            if self.left(picture) || stood >= MOST {
+            if self.left(picture) {
                 return Ok(stood);
             }
-            if stood >= until {
-                until = MOST;
-                if wakes {
-                    works.pass(now_us());
-                    SIDES[1].woken.fetch_add(u64::from(works.send(now_us())), Relaxed);
-                }
+            if stood < self.after {
+                timer.wait(self.leaves, self.after - stood);
+                continue;
             }
-            timer.wait(self.leaves, until - stood);
+            if !looked && wakes {
+                works.pass(now_us());
+                SIDES[1].woken.fetch_add(u64::from(works.send(now_us())), Relaxed);
+            }
+            looked = true;
+            timer.wait(self.leaves, LOOK_AGAIN);
         }
     }
 }

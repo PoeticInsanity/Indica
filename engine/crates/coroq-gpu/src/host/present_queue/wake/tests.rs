@@ -126,6 +126,27 @@ fn each_queue_beside_is_given_one_work_and_none_when_the_picture_is_left_to_itse
 }
 
 #[test]
+fn a_long_stop_is_given_one_small_work_whatever_is_sent_behind_it() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_long_stop_is_given_one_small_work_whatever_is_sent_behind_it", true);
+    }
+    let mut bench = Bench::asked();
+    dlssfg::generated_by_swap_chain(1);
+    let screen = bench.behind_a_gate();
+    let stays = bench.picture().expect("a picture sent");
+    until("a small work is given", || counted(true)[5] == 1);
+    for _ in 0..2 {
+        std::thread::sleep(LOOK_AGAIN + LONG);
+        bench.picture().expect("a picture sent");
+    }
+    std::thread::sleep(LONG * 3);
+    assert_eq!((bench.queue.completed(), counted(true)[0], counted(true)[5]), (stays - 1, 0, 1), "one for the stop");
+    opens(&screen);
+    until("the three are counted once they left", || counted(true)[0] == 3);
+    assert_eq!(counted(true)[5], 1);
+}
+
+#[test]
 fn nothing_is_given_while_no_picture_is_generated() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "nothing_is_given_while_no_picture_is_generated", true);
