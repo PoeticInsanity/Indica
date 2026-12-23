@@ -82,6 +82,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The crash report and the log say which of the game's scripts was running, by its number
   and its place in it, with the scripts that had called it. The report also counts the reads that got 0 before the crash
   and the script calls that ended. The number is the same for every player.
+- **Diagnostics:** `COROQ_HEAP_SITES=<file>` tells which part of the engine holds its memory. One block in 256 KB asked
+  for is looked at, and every ten seconds the file gets what each place in the program holds and has asked for since the
+  start. The memory the game takes from its own heaps is told apart. Nothing is counted without it.
 
 ### Changed
 

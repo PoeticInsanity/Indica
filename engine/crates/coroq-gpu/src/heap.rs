@@ -5,6 +5,9 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::ffi::{c_long, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
+#[cfg_attr(feature = "diagnostics", allow(dead_code))]
+pub(crate) mod sites;
+
 unsafe extern "C" {
     fn mi_is_in_heap_region(p: *const c_void) -> bool;
     fn mi_collect(force: bool);

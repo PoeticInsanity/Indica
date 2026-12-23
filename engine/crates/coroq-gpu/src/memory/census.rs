@@ -43,6 +43,7 @@ pub fn begin() {
     if mode() == Mode::Full {
         callers::install();
     }
+    crate::heap::sites::begin();
 }
 
 pub fn title_image(base: usize) {

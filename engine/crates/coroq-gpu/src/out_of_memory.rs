@@ -3,7 +3,7 @@
 
 #[cfg(not(feature = "diagnostics"))]
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 static ON_OUT_OF_MEMORY: AtomicUsize = AtomicUsize::new(0);
@@ -116,9 +116,7 @@ struct Guarded;
 unsafe impl GlobalAlloc for Guarded {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let at = served(layout.size(), unsafe { crate::heap::alloc(layout) }, || unsafe { crate::heap::alloc(layout) });
-        if !at.is_null() {
-            counted(layout.size(), true);
-        }
+        took(at, layout.size(), false);
         at
     }
 
@@ -126,25 +124,24 @@ unsafe impl GlobalAlloc for Guarded {
         let at = served(layout.size(), unsafe { crate::heap::alloc_zeroed(layout) }, || unsafe {
             crate::heap::alloc_zeroed(layout)
         });
-        if !at.is_null() {
-            counted(layout.size(), true);
-        }
+        took(at, layout.size(), false);
         at
     }
 
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        gave(at, layout.size());
         unsafe { crate::heap::dealloc(at, layout) };
-        counted(layout.size(), false);
     }
 
     unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        gave(at, layout.size());
         let moved = served(size, unsafe { crate::heap::realloc(at, layout, size) }, || unsafe {
             crate::heap::realloc(at, layout, size)
         });
-        if !moved.is_null() {
-            counted(layout.size(), false);
-            counted(size, true);
+        if moved.is_null() {
+            took(at, layout.size(), false);
         }
+        took(moved, size, false);
         moved
     }
 }
@@ -157,13 +154,13 @@ static HEAP: Guarded = Guarded;
 pub(crate) fn system_block(layout: Layout, zeroed: bool) -> *mut u8 {
     let ask = || unsafe { if zeroed { System.alloc_zeroed(layout) } else { System.alloc(layout) } };
     let at = served(layout.size(), ask(), ask);
-    if !at.is_null() {
-        counted(layout.size(), true);
-    }
+    took(at, layout.size(), true);
     at
 }
 
-static COUNTING: AtomicBool = AtomicBool::new(false);
+static NOTING: AtomicU8 = AtomicU8::new(0);
+const COUNT: u8 = 1;
+const SITES: u8 = 2;
 
 const SHARDS: usize = 16;
 
@@ -172,24 +169,55 @@ struct Shard(AtomicI64);
 
 static HANDED_OUT: [Shard; SHARDS] = [const { Shard(AtomicI64::new(0)) }; SHARDS];
 
-#[cfg_attr(feature = "diagnostics", allow(dead_code))]
-fn counted(bytes: usize, handed: bool) {
-    if !COUNTING.load(Ordering::Relaxed) {
+#[cfg(not(feature = "diagnostics"))]
+#[inline]
+fn took(at: *mut u8, bytes: usize, title: bool) {
+    let noting = NOTING.load(Ordering::Relaxed);
+    if noting == 0 || at.is_null() {
         return;
     }
+    counted(bytes as i64);
+    if noting & SITES != 0 {
+        crate::heap::sites::took(at, bytes, title);
+    }
+}
+
+#[cfg(not(feature = "diagnostics"))]
+#[inline]
+fn gave(at: *mut u8, bytes: usize) {
+    let noting = NOTING.load(Ordering::Relaxed);
+    if noting == 0 {
+        return;
+    }
+    if noting & SITES != 0 {
+        crate::heap::sites::gave(at);
+    }
+    counted(-(bytes as i64));
+}
+
+#[cfg(not(feature = "diagnostics"))]
+#[cold]
+fn counted(delta: i64) {
     let thread = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() } as usize;
-    let bytes = bytes as i64;
-    let delta = if handed { bytes } else { -bytes };
     let shard = &HANDED_OUT[(thread >> 2) % SHARDS].0;
     shard.fetch_add(delta, Ordering::Relaxed);
 }
 
 pub(crate) fn count_engine_heap() {
-    COUNTING.store(true, Ordering::Relaxed);
+    NOTING.fetch_or(COUNT, Ordering::Relaxed);
+}
+
+pub(crate) fn note_sites() {
+    NOTING.fetch_or(COUNT | SITES, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn note_nothing() {
+    NOTING.store(0, Ordering::Relaxed);
 }
 
 pub(crate) fn engine_heap_bytes() -> Option<u64> {
-    if cfg!(feature = "diagnostics") || !COUNTING.load(Ordering::Relaxed) {
+    if cfg!(feature = "diagnostics") || NOTING.load(Ordering::Relaxed) == 0 {
         return None;
     }
     let sum: i64 = HANDED_OUT.iter().map(|s| s.0.load(Ordering::Relaxed)).sum();
