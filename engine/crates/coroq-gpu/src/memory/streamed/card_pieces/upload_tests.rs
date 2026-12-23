@@ -38,6 +38,10 @@ fn title_memory() -> usize {
     system
 }
 
+fn not_up_so_far() -> [u64; 2] {
+    NOT_UP.each_ref().map(|times| times.load(Relaxed))
+}
+
 fn in_line() -> (usize, usize) {
     let (pieces, _, copies) = session_counts().expect("no other thread");
     (pieces, copies)
@@ -61,6 +65,7 @@ fn a_buffer_whose_bytes_cannot_go_up_is_read_from_the_title_s_memory() {
         s.resting.is_empty() && s.buffers.values().all(|b| b.space.as_ref().is_some_and(|s| s.free == BTreeMap::from([(0, UNITS)])))
     });
     assert!(whole, "every place taken for them is free again");
+    assert_eq!(not_up_so_far(), [3, 0]);
 
     at_upload(|| true);
     let address = make(OBJECT, 0, system, LEN, 1).expect("a piece, now that there is memory");
@@ -91,6 +96,29 @@ fn a_piece_is_named_once_its_bytes_are_in_line_and_not_before() {
     let address = make(OBJECT, 0, system, LEN, 1).expect("a piece");
     assert_eq!(in_line(), (1, 1));
     assert_eq!(alias_source(OBJECT, 64), Some(address));
+}
+
+#[test]
+fn a_piece_that_keeps_its_old_bytes_on_the_card_is_counted() {
+    const NAME: &str = "a_piece_that_keeps_its_old_bytes_on_the_card_is_counted";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let system = title_memory();
+    let address = make(OBJECT, 0, system, LEN, 1).expect("a piece");
+    filled(system + 100, 1000);
+    assert_eq!((in_line(), not_up_so_far()), ((1, 2), [0, 0]));
+    at_upload(|| false);
+    filled(system + 100, 1000);
+    filled(system + LEN - 1, 1000);
+    assert_eq!((in_line(), not_up_so_far()), ((1, 2), [0, 2]));
+    assert_eq!(alias_source(OBJECT, 64), Some(address), "its first bytes went up");
+    at_upload(move || {
+        unmade(address);
+        false
+    });
+    filled(system + 100, 1000);
+    assert_eq!((in_line(), not_up_so_far()), ((0, 2), [0, 2]), "one let go of meanwhile keeps nothing");
 }
 
 #[test]

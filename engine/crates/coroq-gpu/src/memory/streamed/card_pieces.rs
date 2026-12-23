@@ -524,6 +524,10 @@ impl State {
         Some((slot, offset, span))
     }
 
+    fn still_holds(&self, address: u64, id: u64) -> bool {
+        self.pieces.get(&address).is_some_and(|p| p.id == id)
+    }
+
     fn release(&mut self, address: u64) {
         let Some(p) = self.pieces.remove(&address) else { return };
         crate::submission::descriptor::stage::left(address, address + p.len.max(1));
@@ -734,10 +738,27 @@ fn give(free: &mut BTreeMap<u32, u32>, first: u32, mut n: u32) {
 
 static SAID_SLOTS: std::sync::Once = std::sync::Once::new();
 static SAID_BUFFER: std::sync::Once = std::sync::Once::new();
-static SAID_UPLOAD: std::sync::Once = std::sync::Once::new();
+static NOT_UP: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 fn said_once(once: &'static std::sync::Once, text: &'static str) {
     once.call_once(|| tracing::warn!("{text}"));
+}
+
+#[cold]
+fn not_up(new: bool, len: usize) {
+    let times = NOT_UP[usize::from(!new)].fetch_add(1, Relaxed) + 1;
+    if times.is_power_of_two() {
+        tracing::warn!(
+            times,
+            len,
+            "pieces: no upload memory; {}",
+            if new {
+                "a new piece's bytes did not go up, and its buffer is served from title memory"
+            } else {
+                "bytes written again into a piece did not go up, and the card keeps the old ones"
+            }
+        );
+    }
 }
 
 pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) -> Option<u64> {
@@ -817,10 +838,8 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
         (address, id)
     };
     if !go_up(address, id, system, len, 0) {
-        if let Some(s) = state().as_mut()
-            && s.pieces.get(&address).is_some_and(|p| p.id == id)
-        {
-            s.release(address);
+        if state().as_mut().filter(|s| s.still_holds(address, id)).map(|s| s.release(address)).is_some() {
+            not_up(true, len);
         }
         add(REFUSED, 1);
         return None;
@@ -865,7 +884,6 @@ fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) -> bool {
     let upload = upload(len as u64);
     let Some((buffer, offset, data)) = upload else {
         add(NO_UPLOAD, 1);
-        said_once(&SAID_UPLOAD, "pieces: no upload memory; a piece's bytes did not go up (said once; counted)");
         return false;
     };
     let into = unsafe { std::slice::from_raw_parts_mut(data, len) };
@@ -1037,7 +1055,9 @@ pub(crate) fn filled(system: usize, len: usize) {
         add(FILLS_NO_PIECE, 1);
     }
     for (address, id, from, n, at) in found {
-        go_up(address, id, from, n, at);
+        if !go_up(address, id, from, n, at) && state().as_ref().is_some_and(|s| s.still_holds(address, id)) {
+            not_up(false, n);
+        }
         add(FILLS, 1);
         add(FILL_BYTES, n as u64);
     }

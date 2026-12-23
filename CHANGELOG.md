@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
   does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
+- **Diagnostics:** The log counts the pieces of geometry whose bytes could not go to the card for want of memory, and
+  tells a new piece, which the game then reads from its own memory, from one that keeps its old bytes on the card.
 - **Engine and performance:** `COROQ_LIGHTING_CORE=1`, off by default and still being measured, gives the lighting
   phase, the longest of a frame, a processor core for itself. A core that runs two threads at once slows both down:
   while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
