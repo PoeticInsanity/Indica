@@ -17,6 +17,7 @@ use crate::host::HostList;
 use crate::memory::host_pools::Pool;
 use crate::pipeline::Shader;
 use crate::submission::barriers::{ACCESS_COMMON, GlobalBarrier, SYNC_ALL};
+use crate::submission::draw::drops::Why;
 use crate::submission::draw::title_for_test::{CHILD, is_the_child};
 use crate::submission::indirect::{guard, unwritten};
 use crate::submission::queue::host_queues::GRAPHICS;
@@ -177,13 +178,41 @@ impl Title {
         }
     }
 
+    fn list(&self) -> This {
+        let mut list: This = std::ptr::null();
+        let made = create_list(std::ptr::null(), 0, 0, self.allocator, std::ptr::null(), &LIST_IIDS[0], &mut list);
+        assert!(made == S_OK && !list.is_null());
+        list
+    }
+
+    fn left_out(&self) -> [Why; 5] {
+        let nowhere = 16 * RECORD;
+        let list = self.list();
+        let why = with_recording(list, |host, state| {
+            [
+                (std::ptr::null(), DRAW, self.at),
+                (self.resets, DISPATCH, self.at),
+                (self.reads, MESH, self.at),
+                (self.reads, DISPATCH, nowhere),
+                (self.reads, DRAW, nowhere),
+            ]
+            .map(|(pipeline, kind, at)| {
+                state.set_pipeline(pipeline);
+                assert!(!state.left_out_on_purpose(), "kind {kind}");
+                assert!(!state.execute_indirect(host, (kind, RECORD as u32, 1), at, None, at), "kind {kind}");
+                state.count_dropped()
+            })
+        })
+        .expect("a list that records");
+        assert_eq!(close(list), S_OK);
+        why
+    }
+
     fn seen(&self, reset: bool) -> Vec<Record> {
         let host = crate::host::host().expect("the host");
         let back = host.read_back_buffer(Pool::Bind, MOST * RECORD).expect("a buffer to read");
         SEEN.set(Some(Seen { back: back.clone(), calls: 0 }));
-        let mut list: This = std::ptr::null();
-        let made = create_list(std::ptr::null(), 0, 0, self.allocator, std::ptr::null(), &LIST_IIDS[0], &mut list);
-        assert!(made == S_OK && !list.is_null());
+        let list = self.list();
         with_recording(list, |host, state| {
             if reset {
                 state.set_pipeline(self.resets);
@@ -276,15 +305,5 @@ fn the_calls_after_a_reset_that_went_without_its_program_run_empty_or_as_made() 
     assert!(!unwritten::doubted(), "the frames kept have passed");
     assert_eq!(seen(false), as_made, "every call reads its numbers as they are again");
 
-    let mut state = crate::submission::draw::State::default();
-    for (pipeline, kind, why) in [
-        (std::ptr::null(), DRAW, "no pipeline made for it"),
-        (title.resets, DISPATCH, "no pipeline made for it"),
-        (title.reads, MESH, "a pipeline of another kind"),
-        (title.reads, DISPATCH, "its numbers or what it reads could not be bound"),
-    ] {
-        state.set_pipeline(pipeline);
-        assert!(!state.left_out_on_purpose(), "kind {kind}");
-        assert_eq!(state.why_dropped(kind), why, "kind {kind}");
-    }
+    assert_eq!(title.left_out(), [Why::NoPipeline, Why::NoPipeline, Why::OtherKind, Why::Numbers, Why::OtherKind]);
 }

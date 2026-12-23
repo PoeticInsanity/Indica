@@ -20,7 +20,7 @@ use crate::pipeline::host::{HostPipeline, Named};
 #[cfg(feature = "diagnostics")]
 use super::listing::dropped;
 use super::memo::Asker;
-use super::{DROPPED, RECTANGLES, State};
+use super::{DROPPED, RECTANGLES, State, drops};
 
 fn backed_view_size(size: u32, left: u64) -> u32 {
     u32::try_from(left).map_or(size, |left| size.min(left))
@@ -99,11 +99,11 @@ impl State {
             return false;
         }
         let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
-            return false;
+            return drops::because(drops::Why::NoPipeline);
         };
         if p.compute || p.mesh != mesh {
             once!(mesh, "draw: a draw or mesh dispatch with another kind of pipeline is dropped");
-            return false;
+            return drops::because(drops::Why::OtherKind);
         }
         if p.rects && self.topology != RECTANGLES {
             once!("rectangle pipeline: drawn with another topology");
@@ -112,7 +112,7 @@ impl State {
         let (p, hide) = self.quad_pipeline(p);
         let p = &*p;
         if !self.bind(list, p, false) {
-            return false;
+            return drops::because(drops::Why::Reads);
         }
         if !self.bind_input_buffers(list, p.slots, indexed) {
             return false;
@@ -202,11 +202,11 @@ impl State {
             self.input_copies.retain(|c| !c.0);
             let v = self.index;
             let Some(shadow) = self.memo.find(v.address, u64::from(v.size), Asker::Index) else {
-                return false;
+                return drops::because(drops::Why::Indices);
             };
             let Some(size) = index_view_size(v.size, shadow.left(v.address)) else {
                 once!("index buffer view: draw dropped, its host copy has no bytes at the view's address");
-                return false;
+                return drops::because(drops::Why::Indices);
             };
             if size < v.size {
                 once!("index buffer view: cut to the bytes its host copy has");
@@ -286,12 +286,14 @@ impl State {
         if crate::pipeline::is_skipped(self.pipeline as This) {
             self.left_out();
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            self.note_dropped("dispatch");
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
             return;
         }
         if crate::pipeline::is_builder(self.pipeline as This) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            self.note_dropped("dispatch");
             once!("ray-tracing structure builder: a stage of the console's is dispatched (its calls are not hooked), not run");
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_why_of(
@@ -307,6 +309,8 @@ impl State {
                 "dispatch: dropped, no host pipeline"
             );
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            drops::because(drops::Why::NoPipeline);
+            self.note_dropped("dispatch");
             #[cfg(feature = "diagnostics")]
             {
                 crate::pipeline::note_drop(self.pipeline as This);
@@ -316,6 +320,8 @@ impl State {
         };
         if !p.compute {
             once!("dispatch: dropped, with a graphics pipeline");
+            drops::because(drops::Why::OtherKind);
+            self.note_dropped("dispatch");
             return;
         }
         if crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
@@ -329,6 +335,8 @@ impl State {
             || (self.kept_for_reconstruction(list, p) && !self.bind(list, p, true))
         {
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            drops::because(drops::Why::Reads);
+            self.note_dropped("dispatch");
             super::indirect::left_unbound(p);
             return;
         }
@@ -475,6 +483,7 @@ impl State {
                 trace.cancel();
             }
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            self.note_dropped("mesh dispatch");
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }
@@ -504,7 +513,8 @@ impl State {
         self.trace("draw", vertices, first);
         let ready = self.prepare(list, false);
         let rects = self.topology == RECTANGLES && !self.has_rect_stage();
-        let ran = ready && (!rects || self.rectangles(list, vertices, first));
+        let ran = ready
+            && (!rects || self.rectangles(list, vertices, first) || drops::because(drops::Why::Rectangles));
         if rects {
             self.input_vertex = None;
         }
@@ -537,6 +547,7 @@ impl State {
         self.queried_after(list, ran, vertices, instances, first, 0, first_instance, false);
         if !ran {
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            self.note_dropped("draw");
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }
@@ -665,6 +676,7 @@ impl State {
         let lost = self.topology == RECTANGLES && !self.has_rect_stage();
         if lost {
             once!("rectangles: indexed ones not drawn");
+            drops::because(drops::Why::Rectangles);
         }
         let ran = !lost && self.prepare(list, true);
         if ran {
@@ -692,6 +704,7 @@ impl State {
         self.queried_after(list, ran, indices, instances, first, base, first_instance, true);
         if !ran {
             DROPPED.fetch_add(1, Ordering::Relaxed);
+            self.note_dropped("draw");
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }

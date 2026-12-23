@@ -20,6 +20,7 @@ mod city;
 mod constants;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;
+pub(crate) mod drops;
 mod entries;
 mod fixed_states;
 mod heap;

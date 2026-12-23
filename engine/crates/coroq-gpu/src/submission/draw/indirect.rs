@@ -17,7 +17,7 @@ use crate::pipeline::host::Named;
 use crate::submission::indirect::{Bound, unwritten};
 
 use super::memo::{Asker, ReadCopy};
-use super::{RECTANGLES, State};
+use super::{RECTANGLES, State, drops};
 
 pub(super) fn left_unbound(p: &crate::pipeline::host::HostPipeline) {
     let walks = |stage: &crate::pipeline::host::Stage| {
@@ -105,19 +105,6 @@ impl State {
         crate::pipeline::is_builder(pipeline) || crate::pipeline::is_skipped(pipeline)
     }
 
-    pub(crate) fn why_dropped(&self, kind: u32) -> &'static str {
-        const DISPATCH: u32 = 2;
-        const DISPATCH_SINGLE: u32 = 105;
-        const MESH: u32 = 10;
-        match crate::pipeline::host_pipeline(self.pipeline as This) {
-            None => "no pipeline made for it",
-            Some(p) if p.compute != matches!(kind, DISPATCH | DISPATCH_SINGLE) || p.mesh != (kind == MESH) => {
-                "a pipeline of another kind"
-            }
-            Some(_) => "its numbers or what it reads could not be bound",
-        }
-    }
-
     pub(crate) fn execute_indirect(
         &mut self,
         list: &HostList,
@@ -151,11 +138,15 @@ impl State {
         let why = |what: &str| crate::pipeline::note_why(format!("indirect kind {kind}: {what}"));
         #[cfg(not(feature = "diagnostics"))]
         let why = |_: &str| {};
+        let numbers = |what: &str| {
+            why(what);
+            drops::because(drops::Why::Numbers)
+        };
         let Some(ref p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
             hair.no_pipeline();
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
-            return false;
+            return drops::because(drops::Why::NoPipeline);
         };
         let made_rects = !p.rects
             && kind == DRAW
@@ -177,22 +168,20 @@ impl State {
                 "pipeline mismatch (compute {}, mesh {}, topology {})",
                 p.compute, p.mesh, self.topology
             ));
-            return false;
+            return drops::because(drops::Why::OtherKind);
         }
         if kind == DISPATCH && crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
             return true;
         }
         let len = u64::from(stride) * u64::from(max.max(1));
         let Some(args) = self.memo.find(arguments, len, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) else {
-            why("arguments outside title buffers");
-            return false;
+            return numbers("arguments outside title buffers");
         };
         let counter = match count {
             Some(at) => match self.memo.find(at, 4, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) {
                 Some(s) => Some((s, at)),
                 None => {
-                    why("count outside title buffers");
-                    return false;
+                    return numbers("count outside title buffers");
                 }
             },
             None => None,
@@ -209,8 +198,7 @@ impl State {
             .then(|| find_signature(kind, stride))
             .flatten()
         else {
-            why("no host signature");
-            return false;
+            return numbers("no host signature");
         };
         let offset = args.offset(arguments);
         let based = if kind == DISPATCH && max == 1 && count.is_none() {
@@ -272,11 +260,10 @@ impl State {
                 && !unwritten::may_run_unbounded()
                 && crate::submission::indirect::warm_clamp()
             {
-                why("not bounded after a dispatch that went without its program");
                 if kind == DISPATCH {
                     left_unbound(p);
                 }
-                return false;
+                return numbers("not bounded after a dispatch that went without its program");
             }
             let bounded = if parts.is_some() {
                 let flags = p.dispatch.split_flags;
@@ -289,9 +276,8 @@ impl State {
                 Some((std::borrow::Cow::Borrowed(&args.buffer), offset))
             };
             let Some((bounded, at)) = bounded else {
-                why("not bounded (no clamp, or arguments not 4-byte aligned)");
                 left_unbound(p);
-                return false;
+                return numbers("not bounded (no clamp, or arguments not 4-byte aligned)");
             };
             #[cfg(feature = "diagnostics")]
             count_group_base_dispatch(exempt, parts.is_some().then_some(p));
@@ -315,8 +301,9 @@ impl State {
                 if p.dispatch.named.is(Named::HAIR_RESOLVE) {
                     self.note_hair_tables(p);
                 }
-                hair.bind(|| self.bind(list, p, true))
-                    && (!self.kept_for_reconstruction(list, p) || self.bind(list, p, true))
+                (hair.bind(|| self.bind(list, p, true))
+                    && (!self.kept_for_reconstruction(list, p) || self.bind(list, p, true)))
+                    || drops::because(drops::Why::Reads)
             }
             _ => false,
         };

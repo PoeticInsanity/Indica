@@ -8,6 +8,7 @@ use std::mem::offset_of;
 use crate::device::object::{
     self, ALLOCATOR, E_INVALIDARG, HRESULT, Iid, LIST, Object, S_OK, Table, This, guid,
 };
+use crate::submission::draw::drops;
 use crate::submission::queue::Written;
 use crate::submission::split_proof;
 use crate::textures::resource::PAGEABLE_IIDS;
@@ -2817,13 +2818,13 @@ extern "system" fn execute_indirect(
     if ran {
         return;
     }
-    INDIRECT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut on_purpose = false;
-    let mut why = "its numbers are in no buffer of the title";
-    let asked = args.first().filter(|_| address.is_some() && (count.is_null() || counter.is_some())).map(|arg| arg[0]);
-    if asked.is_some() {
-        read_state(this, |s| on_purpose = s.left_out_on_purpose());
+    let mut left_out = None;
+    if args.len() == 1 && address.is_some() && (count.is_null() || counter.is_some()) {
+        read_state(this, |s| left_out = Some(s.count_dropped()));
+    } else {
+        drops::note(drops::Why::Numbers);
     }
+    let on_purpose = left_out == Some(drops::Why::OnPurpose);
     static SEEN: std::sync::Mutex<Vec<(usize, bool)>> = std::sync::Mutex::new(Vec::new());
     {
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
@@ -2842,9 +2843,7 @@ extern "system" fn execute_indirect(
         );
         return;
     }
-    if let Some(kind) = asked {
-        read_state(this, |s| why = s.why_dropped(kind));
-    }
+    let why = left_out.map_or("its numbers are in no buffer of the title", drops::Why::text);
     tracing::warn!(
         stride,
         ?args,
@@ -2868,10 +2867,6 @@ fn rejected_queries() -> bool {
     })
 }
 
-pub(crate) fn take_indirect() -> u64 {
-    INDIRECT.swap(0, std::sync::atomic::Ordering::Relaxed)
-}
-static INDIRECT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 fn count_dispatch() {
     ASKED.add(ASKED_DISPATCHES, 1);
 }

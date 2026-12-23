@@ -349,7 +349,6 @@ impl Meter {
         self.spikes.taken();
         let dropped = crate::submission::draw::take_dropped() as f64 / frames;
         self.plots.taken(&TAKEN_EACH_SECOND);
-        let indirect = crate::submission::list::take_indirect() as f64 / frames;
         let mesh_largest = MESH_GROUPS[0].swap(0, Ordering::Relaxed);
         let mesh_groups = MESH_GROUPS[1].swap(0, Ordering::Relaxed) as f64 / frames;
         let [spent, full] = [0, 1].map(|i| BUDGET_SPENT[i].swap(0, Ordering::Relaxed));
@@ -620,9 +619,9 @@ impl Meter {
             tracing::info!(
                 target: "coroq_gpu::host",
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} \
-                 on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame, \
-                 whatever the cause: {dropped:.0} draws and dispatches, {indirect:.0} indirect executions; pipelines \
-                 being made: {making}",
+                 on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame; draws, dispatches and \
+                 indirect executions left out since the last line: {left_out}; pipelines being made: {making}",
+                left_out = crate::submission::draw::drops::since_the_last_line(),
                 making = crate::pipeline::making(),
             );
             super::pgo_reset::after_report(draws, dropped, crate::pipeline::making());

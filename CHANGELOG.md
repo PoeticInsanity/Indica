@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** On a Radeon RX 9000 where FSR generates, the frame generation row of both menus
   says when the AMD driver can handle frame pacing itself: version 26.10.1 or later, in full screen, with VRR and
   "Allow tearing" on. Not tried on such a card yet.
+- **Diagnostics:** The log says how many draws were left out of the picture since its last line, however few, and why. It
+  gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
 
 ### Changed
 
