@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{locks::refused, mfg_driver, tell, tr};
-use crate::settings::locale;
+use crate::settings::{State, locale};
 use coroq_gpu::presentation::{
     framegen::{
         dlssfg,
@@ -155,7 +155,7 @@ fn mfg_unlocker_env_of(value: Option<&str>) -> Option<bool> {
     }
 }
 
-pub(super) fn multiplier_reason(v: u32) -> Option<String> {
+pub(super) fn multiplier_reason(s: &State, v: u32) -> Option<String> {
     if xefg::asked() {
         let most = xefg::offered().unwrap_or(1);
         if v <= most {
@@ -191,7 +191,7 @@ pub(super) fn multiplier_reason(v: u32) -> Option<String> {
         Err(offer::Refusal::Missing(reason)) => Some(generator_reason(generator).unwrap_or_else(|| refused(&reason))),
         Err(offer::Refusal::Beyond { most }) => {
             if generator == dlssfg::Generator::Dlss
-                && let Some(hint) = mfg_driver::Limit::current().reason(v, most)
+                && let Some(hint) = mfg_driver::Limit::current(s).reason(v, most)
             {
                 return Some(hint);
             }

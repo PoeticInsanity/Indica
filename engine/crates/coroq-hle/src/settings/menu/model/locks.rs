@@ -280,7 +280,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         Target::FrameGenerator => dlssfg::offered_by(dlssfg::Generator::Fsr)
             .err()
             .map(|own| fg_reason::generator_reason(dlssfg::Generator::Fsr).unwrap_or_else(|| refused(&own))),
-        Target::FrameGeneration if v > 0 => fg_reason::multiplier_reason(v),
+        Target::FrameGeneration if v > 0 => fg_reason::multiplier_reason(s, v),
         _ => None,
     }
 }

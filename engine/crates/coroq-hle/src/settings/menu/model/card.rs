@@ -267,7 +267,7 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     }
     let xess = xess_picked(s).unwrap_or_else(|| xefg::asked() || xess_first(card, framewarp::setting()));
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
-        return super::fg_reason::multiplier_reason(generated);
+        return super::fg_reason::multiplier_reason(s, generated);
     }
     let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!super::launch(s).mfg_unlocker_off);
     unprobed_limit(card, xess, route_next(s), unlocked, generated)
