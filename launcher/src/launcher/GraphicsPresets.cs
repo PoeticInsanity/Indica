@@ -124,7 +124,7 @@ internal static class GraphicsPresets {
         var gpu = pc.Card;
         switch (key) {
             case "upscaler":
-                if (value == null) value = gpu != null && gpu.Rtx ? "dlss" : "fsr";
+                if (value == null) value = Shell.AutoUpscaler(gpu,gpu != null && gpu.Rtx,true,true);
                 return true;
             case "dlss_mode":
                 if (value == null) value = pc.Lines > 1440 ? "performance" : "quality";

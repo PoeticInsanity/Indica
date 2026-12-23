@@ -16,12 +16,14 @@ internal sealed class BenchConfig {
     internal string RayTracing;
     internal string Resolution;
 
-    internal static BenchConfig Of(GraphicsSettings g,bool current = false) {
+    internal static BenchConfig Of(GraphicsSettings g,bool current = false,string auto = "off",Func<string,string> generator = null) {
         object scale = g.Field("render_scale");
         double s;
-        return new BenchConfig { Current = current, Upscaler = g.Upscaler == "dlss" || g.Upscaler == "fsr" ? g.Upscaler : "off", Mode = g.DlssMode,
+        string up = g.Upscaler == GraphicsSettings.Auto ? auto : g.Upscaler;
+        bool makes = g.FrameGeneration != "off" && g.FrameGenerator == null && generator != null;
+        return new BenchConfig { Current = current, Upscaler = GraphicsSettings.Upscalers.Contains(up) ? up : "off", Mode = g.DlssMode,
             Scale = scale != null && Double.TryParse(Convert.ToString(scale,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out s) && s >= GraphicsSettings.RenderScaleLeast && s <= 100 ? (int?)(int)s : null,
-            FrameGeneration = g.FrameGeneration, Generator = g.FrameGenerator, RayTracing = g.RayTracingMode, Resolution = g.Resolution };
+            FrameGeneration = g.FrameGeneration, Generator = makes ? generator(g.FrameGeneration) : g.FrameGenerator, RayTracing = g.RayTracingMode, Resolution = g.Resolution };
     }
     internal BenchConfig Copy(bool current = false) {
         return new BenchConfig { Current = current, Upscaler = Upscaler, Mode = Mode, Scale = Scale, FrameGeneration = FrameGeneration, Generator = Generator,
@@ -51,11 +53,11 @@ internal sealed class BenchConfig {
         if (d == null) return null;
         Func<string,string[],string> pick = (key,allowed) => { var v = d.Get(key) as string; return v != null && allowed.Contains(v) ? v : null; };
         var c = new BenchConfig { Current = d.Get("current") is bool && (bool)d["current"] };
-        c.Upscaler = pick("upscaler",new[]{"off","dlss","fsr"}) ?? "off";
+        c.Upscaler = pick("upscaler",GraphicsSettings.Upscalers) ?? "off";
         c.Mode = pick("dlss_mode",BenchConfigs.Modes) ?? "quality";
         c.Scale = d.Get("render_scale") is int && (int)d["render_scale"] >= GraphicsSettings.RenderScaleLeast && (int)d["render_scale"] <= 100 ? (int?)(int)d["render_scale"] : null;
         c.FrameGeneration = pick("frame_generation",GraphicsSettings.FrameGenerations) ?? "off";
-        c.Generator = pick("frame_generator",FrameGen.Generators);
+        c.Generator = pick("frame_generator",FrameGen.Asked);
         c.RayTracing = pick("ray_tracing_mode",new[]{"console","dxr","off"});
         c.Resolution = pick("resolution",GraphicsSettings.Resolutions.Where(r => r != null).ToArray());
         return c;

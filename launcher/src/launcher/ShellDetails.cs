@@ -258,7 +258,7 @@ internal sealed partial class Shell {
         if (!FgBaseLow(g.benchFg,g.benchFps,settings.FrameGeneration)) return null;
         string key = TitleKey(g) + "|" + g.benchAt;
         if (fgLowClosed.Contains(key)) return null;
-        string lower = settings.Upscaler == "dlss" || settings.Upscaler == "fsr" ? NotchLower(settings.DlssMode) : null;
+        string lower = GraphicsSettings.Upscales(settings.Upscaler) ? NotchLower(settings.DlssMode) : null;
         return Warning(T("fgBaseLow"),lower == null || settings.ReadOnly || Held(g) ? null : T("fgBaseLower"),delegate {
             var now = GraphicsFor(g);
             if (now.ReadOnly) return;

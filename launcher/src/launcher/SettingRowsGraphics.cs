@@ -41,15 +41,22 @@ internal sealed partial class Shell {
         return row;
     }
 
+    bool NotRtx(Dictionary<string,object> caps) { return AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps); }
+    Dictionary<string,string> UpscalerLocks(Dictionary<string,object> caps) {
+        bool nvidia = NvidiaCard();
+        return new Dictionary<string,string> { {"off",null},
+            {"dlss",NotRtx(caps) ? M(nvidia ? "panel.rtx_only" : "panel.nvidia_only")
+                : UpscalerLock(caps,"dlss",(AdapterSettings.Enabled || nvidia) && (demo || Engine.HasDlss(Engine.Folder)),T("upscalerMenuNoDlss"))},
+            {"fsr",UpscalerLock(caps,"fsr",demo || Engine.HasFsr(Engine.Folder),T("fgNoFsr"))},
+            {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
+    }
+    string AutoTakes(Dictionary<string,string> why) { return AutoUpscaler(SettingsGpu,why["dlss"] == null,why["fsr"] == null,why["xess"] == null); }
     SettingRow UpscalerLine(RowsNow n) {
         var g = n.G; var caps = n.Caps;
         var s = Setting("upscaler");
-        bool plain = AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps);
-        var why = new Dictionary<string,string> { {"off",null},
-            {"dlss",plain ? M(n.Nvidia ? "panel.rtx_only" : "panel.nvidia_only") : UpscalerLock(caps,"dlss",n.Dlss,T("upscalerMenuNoDlss"))},
-            {"fsr",UpscalerLock(caps,"fsr",n.Fsr,T("fgNoFsr"))},
-            {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
-        string engine = AutoUpscaler(SettingsGpu,why["dlss"] == null,why["fsr"] == null,why["xess"] == null);
+        bool plain = NotRtx(caps);
+        var why = UpscalerLocks(caps);
+        string engine = AutoTakes(why);
         string running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? engine : g.Upscaler;
         var words = GraphicsSettings.Upscalers.Where(u => why[u] == null || u == running).ToArray();
         var row = Line(n,"upscaler",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler")).Locked(MenuLock(s))

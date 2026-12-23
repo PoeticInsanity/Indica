@@ -72,7 +72,7 @@ internal sealed partial class Shell {
         var parts = new List<string>();
         if (g != null) {
             if (g.Upscaler == "dlss") parts.Add("DLSS " + DlssName(g.DlssMode));
-            else if (g.Upscaler == "fsr") parts.Add("FSR");
+            else if (g.Upscaler == "fsr" || g.Upscaler == "xess") parts.Add(GameMenu.Choice(g.Upscaler,"en"));
             string rate = g.MenuFrameRate;
             if (rate != null && rate != "0") parts.Add(T("discordTarget",rate));
         }

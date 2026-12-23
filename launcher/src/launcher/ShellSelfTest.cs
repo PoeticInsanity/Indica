@@ -401,17 +401,39 @@ internal sealed partial class Shell {
             catch (Exception e) { throw new InvalidOperationException("benchConfigs: " + code + ": the start card threw " + e.GetType().Name + ": " + e.Message); }
             need(shell.overlay.Children.Count > before,code + ": the start card is shown");
             need(shell.configsDraft != null && shell.configsDraft.Count >= BenchConfigs.Least,code + ": its configurations drafted");
-            Func<int[],ConfigOption> dlaa = output => shell.UpscalerOptions(shell.NvidiaCard(),false,output).Single(o => o.Label == "DLSS DLAA");
+            var why = shell.UpscalerLocks(shell.EngineCapabilities());
+            Func<int[],ConfigOption> dlaa = output => shell.UpscalerOptions(why,output).Single(o => o.Label == "DLSS DLAA");
             int[] most = GraphicsSettings.RenderSize(7680,4320,100);
             var held = dlaa(new[]{7680,4320});
             need(!GraphicsSettings.DlaaOffered(7680,4320) && held.Lock != null && held.Lock.Contains(most[0] + " × " + most[1]),
                 code + ": DLAA greyed at 7680 x 4320 with the size it is held at (" + (held.Lock ?? "none") + ")");
             need(dlaa(new[]{3840,2160}).Lock == null && dlaa(new[]{5120,2880}).Lock == null,code + ": DLAA offered at 3840 x 2160 and 5120 x 2880");
-            need(shell.UpscalerOptions(false,false,new[]{2560,1440}).Single(o => o.Label == "DLSS DLAA").Lock == shell.T("upscalerMenuNoDlss"),
-                code + ": without DLSS, DLAA greyed with DLSS's own reason");
+            why["dlss"] = shell.T("upscalerMenuNoDlss");
+            need(dlaa(new[]{2560,1440}).Lock == why["dlss"],code + ": without DLSS, DLAA greyed with DLSS's own reason");
+            foreach (var card in new[]{ new { Name = "NVIDIA GeForce RTX 5080", Vendor = 0x10de, Own = "dlss" }, new { Name = "NVIDIA GeForce GTX 1660", Vendor = 0x10de, Own = "fsr" },
+                    new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Own = "fsr" }, new { Name = "Intel(R) Arc(TM) B580 Graphics", Vendor = 0x8086, Own = "xess" } }) {
+                if (!AdapterSettings.Enabled) break;
+                string what = code + ", " + card.Name + ": ";
+                shell.hardware = new Hardware { gpus = new[]{ new Gpu { name = card.Name, vendor = card.Vendor, vram = 12L << 30 } } };
+                var mine = shell.demoGraphics = GraphicsSettings.Defaults();
+                mine.Upscaler = GraphicsSettings.Auto; mine.DlssMode = "quality"; mine.FrameGeneration = "2x"; mine.FrameGenerator = null;
+                shell.configsDraft = null; shell.AskSettings(g);
+                var drafted = shell.configsDraft;
+                need(drafted.Count == 2 && drafted[0].Current && drafted[1].Mode == "performance" && drafted.All(c => c.Upscaler == card.Own && c.FrameGeneration == "2x" && c.Generator == card.Own),
+                    what + "Auto compared as what it runs (" + String.Join(" | ",drafted.Select(c => c.Key)) + ")");
+                string said = shell.ConfigWords(drafted[0],null), name = GameMenu.Choice(card.Own,code);
+                need(said == name + " " + shell.ModeName(card.Own,"quality") + " \u00D72",what + "Auto named after it (" + said + ")");
+                bool rtx = card.Own == "dlss";
+                var ups = shell.UpscalerOptions(shell.UpscalerLocks(shell.EngineCapabilities()),new[]{2560,1440});
+                var made = shell.FgOptions(shell.Offered(true,mine));
+                Func<List<ConfigOption>,string,int> open = (options,start) => options.Count(o => o.Label.StartsWith(start,StringComparison.Ordinal) && o.Lock == null);
+                need(open(ups,"DLSS ") == (rtx ? 5 : 0) && open(ups,"FSR ") == 5 && open(ups,"XeSS ") == 5 && open(made,"FSR ") == 1 && open(made,"XeSS ") >= (card.Own == "xess" ? 3 : 1)
+                    && (rtx || !ups.Concat(made).Any(o => o.Label.StartsWith("DLSS",StringComparison.Ordinal))),what + "what the comparison offers (" + String.Join(", ",ups.Concat(made).Where(o => o.Lock == null).Select(o => o.Label)) + ")");
+            }
+            shell.demoGraphics = null;
         }
         ConfigsEndChecks(home,need);
-        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only; a game of the player's ends a comparison");
+        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only; what Auto runs, compared and named on four cards; a game of the player's ends a comparison");
     }
     static void ConfigsEndChecks(string home,Action<bool,string> need) {
         var shell = PerfShell(home,"en");

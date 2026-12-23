@@ -28,7 +28,7 @@ internal sealed class ComparedSettings {
 
 internal sealed partial class Shell {
     string UpscalerWords(BenchConfig c) {
-        if (c.Upscaler != "dlss" && c.Upscaler != "fsr") return "TAA";
+        if (!GraphicsSettings.Upscales(c.Upscaler)) return "TAA";
         return GameMenu.Choice(c.Upscaler,locale.Code) + " " + (c.Mode == "custom" && c.Scale.HasValue ? T("percent",c.Scale.Value) : ModeName(c.Upscaler,c.Mode));
     }
     string MadeWords(BenchConfig c) { return c.FrameGeneration == "off" ? T("off") : BenchFgWords(c.FrameGeneration,null,c.Generator ?? "dlss"); }
@@ -51,20 +51,21 @@ internal sealed partial class Shell {
     void AskSettings(GameEntry g) {
         if (!demo && (working || !Benchmark.Available || !Benchmark.Supports(g))) return;
         var mine = demo ? (demoGraphics ?? GraphicsSettings.Defaults()) : GraphicsSettings.LoadFile(GraphicsSettings.PathIn(TitleHome(g)));
-        var reference = BenchConfig.Of(mine,true);
-        bool dlss = NvidiaCard() && (demo || Engine.HasDlss(Engine.Folder)), fsr = demo || Engine.HasFsr(Engine.Folder);
+        var why = UpscalerLocks(EngineCapabilities());
+        string auto = AutoTakes(why);
+        var offer = Offered(demo || Engine.HasFsr(Engine.Folder),mine);
+        var reference = BenchConfig.Of(mine,true,auto,choice => offer.Generator(choice,null));
         string screen = BenchConfigs.ScreenSize(demo ? Displays.Sample() : Displays.Read()), console = NextConsoleOf(mine.ConsoleRequest,g.console,prefs.console);
         int[] unchosen = UnchosenSize(mine,console);
         if (configsDraft == null || configsDraft.Count < BenchConfigs.Least || configsDraft[0].Key != reference.Key) {
             var second = reference.Copy();
-            second.Upscaler = dlss || !fsr ? "dlss" : "fsr";
+            if (auto != "off") second.Upscaler = auto;
             second.Mode = reference.Mode == "performance" && reference.Upscaler == second.Upscaler ? "quality" : "performance";
             configsDraft = new List<BenchConfig> { reference, second };
         } else configsDraft[0] = reference;
-        var offer = Offered(fsr,mine);
         RevalidateConfigs(configsDraft,offer);
         string[] names = { T("benchSet_upscaler"), T("benchSet_frame_generation"), T("benchSet_ray_tracing"), T("benchCfgOutput") };
-        var lists = new[]{ UpscalerOptions(dlss,fsr,OutputOf(mine)), FgOptions(offer), RayTracingOptions(reference), OutputOptions(screen,console,unchosen) };
+        var lists = new[]{ UpscalerOptions(why,OutputOf(mine)), FgOptions(offer), RayTracingOptions(reference), OutputOptions(screen,console,unchosen) };
         double room = Math.Min(960,(overlay.ActualWidth > 0 ? overlay.ActualWidth : view.Width) - 72) - 56;
         var wide = lists.Select((list,i) => Math.Ceiling(Math.Max(Widest(list.Select(o => o.Label),14) + 52,Widest(new[]{ names[i] },12.5) + 8))).ToArray();
         const double Gap = 10, Cross = 36;

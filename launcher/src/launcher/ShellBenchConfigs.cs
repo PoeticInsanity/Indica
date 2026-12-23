@@ -27,29 +27,28 @@ internal sealed partial class Shell {
         internal Func<BenchConfig,bool> Is;
     }
 
-    List<ConfigOption> UpscalerOptions(bool dlss,bool fsr,int[] output) {
+    List<ConfigOption> UpscalerOptions(Dictionary<string,string> why,int[] output) {
         var list = new List<ConfigOption>();
         string dlaaHeld = GraphicsSettings.DlaaOffered(output[0],output[1]) ? null : DlaaHeld(output);
-        string[] modes = { "quality", "balanced", "performance", "ultra_performance" };
-        foreach (var name in new[]{ "dlss", "fsr" }) {
+        string[] modes = { "quality", "balanced", "performance", "ultra_performance", "dlaa" };
+        foreach (var name in new[]{ "dlss", "fsr", "xess" }) {
             string up = name;
-            string locked = up == "dlss" ? (dlss ? null : T("upscalerMenuNoDlss")) : (fsr ? null : T("fgFsrSoon"));
+            if (up == "dlss" && NotRtx(EngineCapabilities())) continue;
+            string locked = why[up];
             foreach (var m in modes) {
                 string mode = m;
-                list.Add(new ConfigOption { Label = up.ToUpperInvariant() + " " + DlssName(mode), Lock = locked,
+                list.Add(new ConfigOption { Label = GameMenu.Choice(up,locale.Code) + " " + ModeName(up,mode), Lock = locked ?? (mode == "dlaa" ? dlaaHeld : null),
                     Set = c => { c.Upscaler = up; c.Mode = mode; c.Scale = null; }, Is = c => c.Upscaler == up && c.Mode == mode });
             }
-            if (up == "dlss")
-                list.Add(new ConfigOption { Label = "DLSS DLAA", Lock = locked ?? dlaaHeld,
-                    Set = c => { c.Upscaler = "dlss"; c.Mode = "dlaa"; c.Scale = null; }, Is = c => c.Upscaler == "dlss" && c.Mode == "dlaa" });
         }
-        list.Add(new ConfigOption { Label = T("benchCfgNoUpscaler"), Set = c => { c.Upscaler = "off"; }, Is = c => c.Upscaler != "dlss" && c.Upscaler != "fsr" });
+        list.Add(new ConfigOption { Label = T("benchCfgNoUpscaler"), Set = c => { c.Upscaler = "off"; }, Is = c => !GraphicsSettings.Upscales(c.Upscaler) });
         return list;
     }
     List<ConfigOption> FgOptions(FrameGen offer) {
         var list = new List<ConfigOption> { new ConfigOption { Label = T("off"), Set = c => { c.FrameGeneration = "off"; c.Generator = null; }, Is = c => c.FrameGeneration == "off" } };
-        foreach (var pair in new[]{ new[]{"dlss","2x"}, new[]{"dlss","3x"}, new[]{"dlss","4x"}, new[]{"fsr","2x"} }) {
+        foreach (var pair in new[]{ new[]{"dlss","2x"}, new[]{"dlss","3x"}, new[]{"dlss","4x"}, new[]{"fsr","2x"}, new[]{"xess","2x"}, new[]{"xess","3x"}, new[]{"xess","4x"} }) {
             string gen = pair[0], choice = pair[1];
+            if (gen == "dlss" && offer != null && offer.RtxSeries == 0) continue;
             string key = offer != null ? offer.Locked(choice,gen) : null;
             bool experimental = offer != null ? offer.ExperimentalOn(choice,gen) : FrameGen.Experimental(choice);
             list.Add(new ConfigOption { Label = BenchFgWords(choice,null,gen) + (experimental ? " (" + T("fgExperimental") + ")" : ""),

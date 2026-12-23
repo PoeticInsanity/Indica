@@ -199,6 +199,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   does (`COROQ_CARD_SHARED_MEMORY=0`: the chip's own part alone).
 - **Launcher:** On an Intel Arc, the upscaler on Auto was shown as FSR, with FSR's own rows under it, while the game took
   XeSS. The launcher now names XeSS, as F10 does.
+- **Launcher:** Comparing settings knew neither XeSS nor what Auto takes. With an AMD or Intel card, Auto was named TAA and
+  its frame generator DLSS, and the second configuration lost frame generation, so the two were not compared alike. Auto
+  is now compared as what this card runs, and XeSS and its frame generation can be picked.
 - **In-game menu and launcher:** On an Intel Arc, XeSS frame generation can be set to ×3 and ×4 before the first game that
   uses it. Until then only ×2 was offered, though Intel's runtime makes up to three frames for each one drawn.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
