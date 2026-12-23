@@ -503,6 +503,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Built-in display" for a laptop's own screen. Most of them were called "Generic PnP Monitor", as in Windows.
 - **In-game menu:** With the Keyboard keys group selected, Delete on the keyboard or Y on a controller now resets the
   keys shown there, as in the other groups. It did nothing before.
+- **Game (controls):** A connected controller no longer vibrates while you play with the keyboard and mouse. It vibrates
+  again as soon as you press one of its buttons or move a stick (`COROQ_RUMBLE_IN_HAND=0`: it always vibrates, as
+  before).
 - **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card that
   cannot start the games. They stood right under the reason it cannot. For a chip such as the Radeon 780M, it says
   integrated graphics instead of 1 GiB of video memory.

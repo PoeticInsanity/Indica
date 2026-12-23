@@ -40,6 +40,7 @@ static BUTTONS: [AtomicU64; PADS] = [const { AtomicU64::new(0) }; PADS];
 static DOWN: [AtomicU32; PADS] = [const { AtomicU32::new(0) }; PADS];
 static PRESENT: AtomicU32 = AtomicU32::new(0);
 static EASED: AtomicU32 = AtomicU32::new(0);
+static HELD: AtomicU32 = AtomicU32::new(0);
 static IN_FORCE: Mutex<[PadMap; PADS]> = Mutex::new([PadMap::OWN; PADS]);
 
 const TOUCHED: f32 = 0.1;
@@ -128,6 +129,7 @@ impl Source for Remapped {
             DOWN[slot].store(0, Ordering::Relaxed);
             PRESENT.fetch_and(!(1 << slot), Ordering::Relaxed);
             EASED.fetch_and(!(1 << slot), Ordering::Relaxed);
+            HELD.fetch_and(!(1 << slot), Ordering::Relaxed);
             return None;
         };
         let down = padmap::down(raw.buttons, [raw.left_trigger, raw.right_trigger].map(|v| v > TOUCHED));
@@ -142,6 +144,11 @@ impl Source for Remapped {
             EASED.fetch_or(1 << slot, Ordering::Relaxed);
         } else {
             EASED.fetch_and(!(1 << slot), Ordering::Relaxed);
+        }
+        if pad.pressed() {
+            HELD.fetch_or(1 << slot, Ordering::Relaxed);
+        } else {
+            HELD.fetch_and(!(1 << slot), Ordering::Relaxed);
         }
         Some(shaped)
     }
@@ -196,6 +203,14 @@ pub(crate) fn down() -> u32 {
 
 pub(crate) fn any_pad() -> bool {
     PRESENT.load(Ordering::Relaxed) != 0
+}
+
+pub(super) fn here(slot: usize) -> bool {
+    PRESENT.load(Ordering::Relaxed) & (1 << slot) != 0
+}
+
+pub(super) fn held() -> u32 {
+    HELD.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]

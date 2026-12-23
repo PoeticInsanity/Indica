@@ -38,6 +38,7 @@ pub(crate) use haptics::named_dualsense;
 mod playstation;
 pub(crate) mod remap;
 mod route;
+mod rumble;
 #[cfg(windows)]
 mod sdl;
 mod sdlmap;
@@ -922,24 +923,32 @@ impl Hub {
         std::thread::spawn(move || {
             coroq_telemetry::thread_name("gameinput: rumble");
             let mut accent = lighting::Accent::default();
+            let mut motors = rumble::Motors::default();
             loop {
                 std::thread::sleep(POLL);
-                hub.rumble(&mut accent);
+                hub.rumble(&mut motors, &mut accent);
             }
         });
         hub
     }
 
-    fn rumble(&self, accent: &mut lighting::Accent) {
+    fn rumble(&self, motors: &mut rumble::Motors, accent: &mut lighting::Accent) {
+        rumble::look();
         let mut strongest: Option<(u16, u16)> = None;
         for (slot, wanted) in self.rumble.iter().enumerate() {
             let wanted = wanted.swap(0, Ordering::Relaxed);
-            if wanted & RUMBLE_SET != 0 {
+            let call = (wanted & RUMBLE_SET != 0).then(|| {
                 let speeds = ((wanted >> 16) as u16, wanted as u16);
                 if strongest.is_none_or(|(low, high)| low.max(high) < speeds.0.max(speeds.1)) {
                     strongest = Some(speeds);
                 }
-                (lock(&self.rumbler))(slot, speeds.0, speeds.1);
+                (speeds.0, speeds.1, TRIGGER_LEVELS[slot].load(Ordering::Relaxed))
+            });
+            if let Some((low, high, _)) = motors.next(slot, call, rumble::laid_down(slot)) {
+                (lock(&self.rumbler))(slot, low, high);
+            }
+            if !remap::here(slot) {
+                motors.gone(slot);
             }
         }
         accent.tick(strongest);
@@ -1500,7 +1509,7 @@ impl Source for HostPads {
             let owner = lock(&owners)[slot];
             match (owner, sdl.as_mut()) {
                 (Some(Owner::Hid(id)), _) => {
-                    let levels = TRIGGER_LEVELS[slot].load(Ordering::Relaxed);
+                    let levels = if rumble::laid_down(slot) { 0 } else { TRIGGER_LEVELS[slot].load(Ordering::Relaxed) };
                     let level = |l: u32| (l & 0xFFFF) as f32 / f32::from(u16::MAX);
                     playstation::rumble(id, low, high, level(levels >> 16), level(levels));
                 }

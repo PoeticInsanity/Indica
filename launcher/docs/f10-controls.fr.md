@@ -18,6 +18,8 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 | **Icônes des boutons** | Celles que le jeu affiche. Auto suit la manette ou le clavier avec lequel vous jouez. | Auto, Xbox, PlayStation, Clavier | Auto | tout de suite |
 | **Intensité des vibrations** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 
+Une manette ne vibre plus pendant que vous jouez au clavier et à la souris, et vibre de nouveau dès que vous l'utilisez.
+
 > [!NOTE]
 > Sur une manette PlayStation, **Affichage + Menu** s'affiche Créer + Options.
 

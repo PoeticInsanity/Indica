@@ -18,6 +18,8 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 | **Button prompts** | The button icons the game shows. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
 | **Vibration intensity** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 
+A controller stops vibrating while you play with the keyboard and mouse, and vibrates again once you use it.
+
 > [!NOTE]
 > On a PlayStation controller, **View + Menu** shows as Create + Options.
 
