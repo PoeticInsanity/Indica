@@ -51,10 +51,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   latency keeps a lead of work for the card. While the game loads, the card goes without work and that lead grows, up to
   20 milliseconds. It then only came down while the wait held the game back, which so long a lead no longer lets it do:
   where the card and the processor take about the same time, the wait could stay without effect after a loading. With
-  the switch, the lead comes back to the one the card really has, plus 2 milliseconds, once eight updates went by
-  without a wait. On 3,800 real images of the city at 60 frames per second, played again by calculation, the delay is
-  40.4 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead it wants, and
-  `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its own.
+  the switch, the lead comes back to the one the card really has, plus 2 milliseconds, once 128 updates, some two
+  seconds, went by without a wait. On 3,800 real images of the city at 60 frames per second, played again by
+  calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
+  it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
+  own.
 - **Engine and performance:** `COROQ_OPENED_CARD_HELD=1`, off by default and still being measured: the graphics card
   opened at the start to see whether it can run the game stays open until the game's device is made on it, where it was
   closed and opened again. The start is expected to be about 0.15 s shorter.

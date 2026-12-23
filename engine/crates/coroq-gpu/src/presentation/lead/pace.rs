@@ -16,6 +16,7 @@ const LONGEST_ASKED_US: i64 = 2_000;
 const FIRST_SPARE_US: i64 = 2_000;
 const BACK: &str = "COROQ_TICK_PACE_BACK";
 const BACK_OVER_US: i64 = 2_000;
+const HELD_LATELY: u32 = 8;
 const SPARE_US: [i64; 2] = [-10_000, 20_000];
 const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
@@ -101,12 +102,13 @@ pub(crate) struct Law {
     comes_back: bool,
     other: Option<i64>,
     seen: u8,
-    held: u8,
+    held: u128,
 }
 
 impl Law {
     pub(crate) const fn new(idle: i64) -> Self {
-        Self { idle, works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, comes_back: false, other: None, seen: 0, held: 0 }
+        let wanted = FIRST_SPARE_US;
+        Self { idle, works: VecDeque::new(), spare: 0, wanted, comes_back: false, other: None, seen: 0, held: 0 }
     }
 
     fn take_turn(&mut self, comes_back: bool) {
@@ -125,10 +127,11 @@ impl Law {
             }
             self.works.push_back(pace.work);
             self.spare = pace.spare;
-            if self.held != 0 {
+            let calm = self.held.trailing_zeros();
+            if calm < HELD_LATELY {
                 let over = pace.idle.min(MOST_IDLE_US) - self.idle;
                 self.wanted = (self.wanted + over / 4).clamp(SPARE_US[0], SPARE_US[1]);
-            } else if self.comes_back {
+            } else if self.comes_back && calm == u128::BITS {
                 self.wanted = self.wanted.min(self.spare.max(FIRST_SPARE_US) + BACK_OVER_US);
             }
         }
@@ -155,7 +158,7 @@ impl Law {
             _ => Duration::ZERO,
         };
         let wait = if left < LEAST_WAIT { Duration::ZERO } else { left };
-        self.held = self.held << 1 | u8::from(!wait.is_zero());
+        self.held = self.held << 1 | u128::from(!wait.is_zero());
         wait
     }
 }
@@ -413,9 +416,15 @@ mod tests {
             law.period([pace(16_000, 900, spare)]);
             assert_eq!([as_before.wanted, law.wanted], [SPARE_US[1], back], "{spare}");
         }
-        let mut law = Law { held: 1, ..grown(true) };
-        law.period([pace(16_000, IDLE_US, 0)]);
-        assert_eq!(law.wanted, SPARE_US[1], "a wait of the last eight updates tells by itself");
+        for updates in [0, 1, 7, 8, 63, 127] {
+            let mut law = Law { held: 1 << updates, ..grown(true) };
+            let wanted = [(); 2].map(|()| {
+                law.wait([pace(16_000, 900, 0)], None);
+                law.wanted
+            });
+            let then = if updates == 127 { 4_000 } else { SPARE_US[1] };
+            assert_eq!(wanted, [SPARE_US[1], then], "a wait {updates} updates ago");
+        }
         let mut law = Law { wanted: SPARE_US[0], ..grown(true) };
         law.period([pace(16_000, 0, 9_000)]);
         assert_eq!(law.wanted, SPARE_US[0], "it only comes down");
