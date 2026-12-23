@@ -124,7 +124,7 @@ impl Sources {
 }
 
 impl Bench {
-    fn sent_to(&self, to: &ID3D12Resource, at: u64, content: &[u8]) {
+    pub(super) fn sent_to(&self, to: &ID3D12Resource, at: u64, content: &[u8]) {
         let upload = buffer(&self.device, D3D12_HEAP_TYPE_UPLOAD, content.len() as u64);
         unsafe {
             let mut mapped = std::ptr::null_mut();
@@ -186,7 +186,7 @@ impl Bench {
             let dest = world.among(i);
             let desc = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC {
                 DestAccelerationStructureData: dest,
-                Inputs: Shapes::bottom(&geometry, flags),
+                Inputs: Shapes::bottom(std::slice::from_ref(&geometry), flags),
                 SourceAccelerationStructureData: if flags.contains(REFIT) { dest } else { 0 },
                 ScratchAccelerationStructureData: unsafe { s.scratch.GetGPUVirtualAddress() } + i * s.room,
             };
@@ -265,7 +265,7 @@ impl Bench {
         let [packed] = self.answer();
         assert!(packed > 0 && packed <= s.room, "a bottom level packed to {packed} bytes of {}", s.room);
         let stride = packed.next_multiple_of(ALIGNED);
-        let [largest, _] = s.sized(&Shapes::bottom(&s.geometry(USUAL), updated));
+        let [largest, _] = s.sized(&Shapes::bottom(&[s.geometry(USUAL)], updated));
         let much = u64::from(self.size.items).div_ceil(10);
         let sources = Sources::new(self, much * 256);
         let far = buffer(&self.device, D3D12_HEAP_TYPE_DEFAULT, much * (32 << 20));

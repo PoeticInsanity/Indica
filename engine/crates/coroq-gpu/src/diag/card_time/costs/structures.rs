@@ -13,8 +13,8 @@ const LONG: u32 = 4;
 const TEN: u32 = 10;
 
 pub(super) type Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS;
-type Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE;
-type Inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS;
+pub(super) type Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE;
+pub(super) type Inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS;
 
 const COMPACTABLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION;
 const UPDATED: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE;
@@ -25,8 +25,8 @@ const LITTLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_MINIMIZ
 
 const CLONED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE;
 pub(super) const COMPACTED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT;
-const WRITTEN_OUT: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_SERIALIZE;
-const READ_BACK: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_DESERIALIZE;
+pub(super) const WRITTEN_OUT: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_SERIALIZE;
+pub(super) const READ_BACK: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_DESERIALIZE;
 
 const fn both(a: Flags, b: Flags) -> Flags {
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(a.0 | b.0)
@@ -96,6 +96,32 @@ pub(super) fn patch(side: u32) -> (Vec<f32>, Vec<u16>) {
     (points, indices)
 }
 
+pub(super) fn triangles(points: u64, indices: u64, side: u32) -> D3D12_RAYTRACING_GEOMETRY_DESC {
+    D3D12_RAYTRACING_GEOMETRY_DESC {
+        Type: D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES,
+        Flags: D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE,
+        Anonymous: D3D12_RAYTRACING_GEOMETRY_DESC_0 {
+            Triangles: D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC {
+                IndexFormat: DXGI_FORMAT_R16_UINT,
+                VertexFormat: DXGI_FORMAT_R32G32B32_FLOAT,
+                IndexCount: 6 * side * side,
+                VertexCount: (side + 1) * (side + 1),
+                IndexBuffer: indices,
+                VertexBuffer: D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE { StartAddress: points, StrideInBytes: 12 },
+                ..Default::default()
+            },
+        },
+    }
+}
+
+pub(super) fn sized(device: &ID3D12Device5, inputs: &Inputs) -> [u64; 2] {
+    let mut info = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default();
+    unsafe { device.GetRaytracingAccelerationStructurePrebuildInfo(inputs, &mut info) };
+    let scratch = info.ScratchDataSizeInBytes.max(info.UpdateScratchDataSizeInBytes);
+    assert!(info.ResultDataMaxSizeInBytes > 0, "a structure of no size");
+    [info.ResultDataMaxSizeInBytes, scratch].map(|b| b.next_multiple_of(ALIGNED))
+}
+
 pub(super) fn object(i: u32, bottom: u64) -> D3D12_RAYTRACING_INSTANCE_DESC {
     let at = [(i % 113) as f32, (i / 113) as f32, (i % 7) as f32 * 0.25];
     let row = |k: usize| std::array::from_fn(|c| if c == 3 { at[k] } else { f32::from(u8::from(c == k)) });
@@ -120,30 +146,16 @@ impl Shapes {
     pub(super) fn geometry(&self, shape: usize) -> D3D12_RAYTRACING_GEOMETRY_DESC {
         let given = unsafe { self.given.GetGPUVirtualAddress() };
         let Shape { points, indices, side } = self.shapes[shape];
-        D3D12_RAYTRACING_GEOMETRY_DESC {
-            Type: D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES,
-            Flags: D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE,
-            Anonymous: D3D12_RAYTRACING_GEOMETRY_DESC_0 {
-                Triangles: D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC {
-                    IndexFormat: DXGI_FORMAT_R16_UINT,
-                    VertexFormat: DXGI_FORMAT_R32G32B32_FLOAT,
-                    IndexCount: 6 * side * side,
-                    VertexCount: (side + 1) * (side + 1),
-                    IndexBuffer: given + indices,
-                    VertexBuffer: D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE { StartAddress: given + points, StrideInBytes: 12 },
-                    ..Default::default()
-                },
-            },
-        }
+        triangles(given + points, given + indices, side)
     }
 
-    pub(super) fn bottom(geometry: &D3D12_RAYTRACING_GEOMETRY_DESC, flags: Flags) -> Inputs {
+    pub(super) fn bottom(geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC], flags: Flags) -> Inputs {
         Inputs {
             Type: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
             Flags: flags,
-            NumDescs: 1,
+            NumDescs: geometries.len() as u32,
             DescsLayout: D3D12_ELEMENTS_LAYOUT_ARRAY,
-            Anonymous: D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS_0 { pGeometryDescs: geometry },
+            Anonymous: D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS_0 { pGeometryDescs: geometries.as_ptr() },
         }
     }
 
@@ -160,11 +172,7 @@ impl Shapes {
     }
 
     pub(super) fn sized(&self, inputs: &Inputs) -> [u64; 2] {
-        let mut info = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default();
-        unsafe { self.device.GetRaytracingAccelerationStructurePrebuildInfo(inputs, &mut info) };
-        let scratch = info.ScratchDataSizeInBytes.max(info.UpdateScratchDataSizeInBytes);
-        assert!(info.ResultDataMaxSizeInBytes > 0, "a structure of no size");
-        [info.ResultDataMaxSizeInBytes, scratch].map(|b| b.next_multiple_of(ALIGNED))
+        sized(&self.device, inputs)
     }
 
     pub(super) fn new(bench: &Bench) -> Self {
@@ -198,7 +206,7 @@ impl Shapes {
         };
         for (shape, flags) in (0..SIDES.len()).flat_map(|shape| KINDS.map(|(_, flags)| (shape, flags))) {
             let geometry = made.geometry(shape);
-            let [size, scratch] = made.sized(&Self::bottom(&geometry, flags));
+            let [size, scratch] = made.sized(&Self::bottom(std::slice::from_ref(&geometry), flags));
             made.room = made.room.max(size).max(scratch);
         }
         for flags in [FAST_BUILD, FAST_RAYS] {
@@ -232,7 +240,7 @@ impl Shapes {
             let dest = self.bottoms.GetGPUVirtualAddress() + at;
             let desc = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC {
                 DestAccelerationStructureData: dest,
-                Inputs: Self::bottom(&geometry, flags),
+                Inputs: Self::bottom(std::slice::from_ref(&geometry), flags),
                 SourceAccelerationStructureData: if flags.contains(REFIT) { dest } else { 0 },
                 ScratchAccelerationStructureData: self.scratch.GetGPUVirtualAddress() + at,
             };
@@ -314,7 +322,7 @@ impl Table {
 pub(super) type Work<'a> = &'a dyn Fn(&ID3D12GraphicsCommandList7);
 
 impl Bench {
-    fn built(&self, record: Work) -> f64 {
+    pub(super) fn built(&self, record: Work) -> f64 {
         self.warm();
         self.median(|| {
             self.run(|l| {
