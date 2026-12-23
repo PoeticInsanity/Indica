@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use coroq_hle::diag::frame_chain::{self, key};
 
-use super::{Wait, switches};
+use super::waits::{self, For};
+use super::{LIGHT_PART_TIER, Part, Wait, switches};
 
 struct Light {
     epoch: u64,
@@ -181,7 +182,7 @@ fn lighting_moved() {
     LIGHT.1.notify_all();
 }
 
-fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
+fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64, on: For) {
     let start = now_us();
     let chained = frame_chain::mark();
     let mine = MY_EPOCH.with(Cell::get);
@@ -191,20 +192,21 @@ fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
     }
     drop(g);
     frame_chain::waited(chained, key::LIGHTING);
-    blocked(start, profile);
+    blocked(start, profile, on);
 }
 
-pub(super) fn blocked(start: u64, profile: &AtomicU64) {
+pub(super) fn blocked(start: u64, profile: &AtomicU64, on: For) {
     let waited = now_us().saturating_sub(start);
     BLOCKED_US.with(|b| b.set(b.get().saturating_add(waited)));
     if switches().profile {
         profile.fetch_add(waited, Ordering::Relaxed);
+        waits::note(on, waited);
     }
 }
 
 pub(super) fn wait_past_46() {
     if !PAST_46.load(Ordering::Acquire) {
-        wait_light(|g| g.past_46, &PROFILE_B_WAIT_US);
+        wait_light(|g| g.past_46, &PROFILE_B_WAIT_US, For::Writes);
     }
 }
 
@@ -230,9 +232,11 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
     let mine = MY_EPOCH.with(Cell::get);
     let mut deadline = None;
     let mut timed_out = false;
+    let mut on = For::Exit;
     let mut g = locked(&LIGHT.0);
     while g.epoch == mine {
         if !g.synced(mode) || (g.a1_started && !g.a1_done) {
+            on = if g.synced(mode) { For::Exit } else { For::Writes };
             g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner());
         } else if g.a1_done {
             break;
@@ -243,6 +247,7 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
                 timed_out = true;
                 break;
             }
+            on = For::Exit;
             g = LIGHT.1.wait_timeout(g, until - now).unwrap_or_else(|e| e.into_inner()).0;
         }
     }
@@ -256,7 +261,7 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
         );
     }
     frame_chain::waited(chained, key::LIGHTING);
-    blocked(start, &PROFILE_C_WAIT_US);
+    blocked(start, &PROFILE_C_WAIT_US, on);
     !timed_out
 }
 
@@ -276,9 +281,14 @@ fn c_mirrors_ready_in(mode: Wait) -> bool {
         && EPOCH.load(Ordering::Acquire) == MY_EPOCH.with(Cell::get)
 }
 
+fn last_of_a(tier: u8) -> Part {
+    if tier == 4 { Part::LightA2 } else { Part::LightA }
+}
+
 pub(super) fn wait_a_done() {
     if !A_DONE.load(Ordering::Acquire) {
-        wait_light(|g| g.a_done, &PROFILE_B_WAIT_US);
+        let last = last_of_a(LIGHT_PART_TIER.with(Cell::get));
+        wait_light(|g| g.a_done, &PROFILE_B_WAIT_US, For::End(last));
     }
 }
 
@@ -390,7 +400,7 @@ impl Earlier {
             .unwrap_or_else(|e| e.into_inner())
             .1;
         frame_chain::waited(chained, key::PHASE_11);
-        blocked(start, &PROFILE_P11_B_WAIT_US);
+        blocked(start, &PROFILE_P11_B_WAIT_US, For::Earlier);
         !limit.timed_out()
     }
 }
@@ -490,6 +500,11 @@ mod tests {
         }
         past_46();
         part_b(epoch()).join().unwrap();
+    }
+
+    #[test]
+    fn the_wait_for_the_first_half_names_the_part_that_ends_it() {
+        assert_eq!([2, 3, 4].map(last_of_a), [Part::LightA, Part::LightA, Part::LightA2]);
     }
 
     #[test]

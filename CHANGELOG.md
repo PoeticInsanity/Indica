@@ -61,6 +61,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   file, with its queue, its class and its sizes, when it was sent, read and done, when the game first asked whether it
   was ready, and the processor time it took. 48 bytes a line, about 1 MB per second on a fast road. Nothing is written
   without it.
+- **Diagnostics:** `COROQ_LIGHTING_PROF=1`, while the lighting or phase 11 runs in parts, also says what each part waits
+  for: the call of the game it waits in, the name or the table awaited and the part that gives it, the longest waits
+  first, with their times. The line of the lighting ends with the time from its first part's start to its last one's
+  end.
 
 ### Changed
 

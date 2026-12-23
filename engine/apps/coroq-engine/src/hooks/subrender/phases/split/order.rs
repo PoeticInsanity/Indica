@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use coroq_hle::diag::frame_chain;
 
+use super::waits::{self, For};
 use super::{LIGHT_PART_TIER, LIGHT_ROLE, ROLE_A, ROLE_A2, ROLE_B, Switches, left, switches, sync};
 
 const A1_BEGAN: u8 = 1 << 0;
@@ -186,13 +187,13 @@ pub(super) fn written() {
     MARKS.mark(WRITTEN | SECOND_BOUND);
 }
 
-fn wait_for(any_of: u8, maker: u8, profile: &AtomicU64, late: &AtomicU64, what: &str) {
+fn wait_for(any_of: u8, maker: u8, (profile, on): (&AtomicU64, For), late: &AtomicU64, what: &str) {
     if MARKS.has(any_of) {
         return;
     }
     let start = sync::now_us();
     let in_time = MARKS.wait(sync::MY_EPOCH.with(Cell::get), any_of, maker, UNSTARTED_MOST);
-    sync::blocked(start, profile);
+    sync::blocked(start, profile, on);
     if !in_time {
         went_on(&LIGHTING_WHOLE, late, what, UNSTARTED_MOST);
     }
@@ -205,7 +206,7 @@ pub(super) fn a1_leaves() {
         wait_for(
             WRITTEN,
             A2_BEGAN,
-            &sync::PROFILE_A_WAIT_US,
+            (&sync::PROFILE_A_WAIT_US, For::Writes),
             &LATE,
             "lighting part A1 ended ahead of the buffers part A2 writes, A2 not started,",
         );
@@ -239,7 +240,8 @@ fn before_first_bind(role: u8, block: usize) {
         ROLE_B => &sync::PROFILE_B_WAIT_US,
         _ => &sync::PROFILE_C_WAIT_US,
     };
-    wait_for(any_of, maker, profile, &LATE, "a lighting part filled a shared table ahead of the part before it, not started,");
+    let told = (profile, For::Table(block));
+    wait_for(any_of, maker, told, &LATE, "a lighting part filled a shared table ahead of the part before it, not started,");
 }
 
 pub(in crate::hooks) fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) -> R {
@@ -251,6 +253,10 @@ pub(in crate::hooks) fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) ->
     if switches().blocks_in_order && !coroq_hle::table_binds::binding() {
         before_first_bind(role, block);
     }
+    let bind = || {
+        waits::lock_asked();
+        bind()
+    };
     let bound = if (role, block) == (ROLE_A2, SECOND_BLOCK) { left::table_in_order(bind) } else { bind() };
     let mark = bound_mark(role, block);
     if mark != 0 {

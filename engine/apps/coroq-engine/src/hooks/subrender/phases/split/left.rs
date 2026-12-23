@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 
 use super::order::{self, Marks, UNSTARTED_MOST};
+use super::waits::For;
 use super::{Part, base, sites, switches, sync, thread_block};
 use crate::hooks::trees::read_into;
 
@@ -384,7 +385,7 @@ fn part_says(group: usize, part: usize) -> &'static str {
     }
 }
 
-fn name_says(name: usize) -> String {
+pub(super) fn name_says(name: usize) -> String {
     match name {
         0..FIRST_WRITTEN => format!("view {name:#x}"),
         FIRST_WRITTEN..FIRST_CONSTANTS => format!("written view {:#x}", name - FIRST_WRITTEN),
@@ -504,7 +505,7 @@ pub(super) fn table_in_order<R>(fill: impl FnOnce() -> R) -> R {
         && !coroq_hle::table_binds::binding()
     {
         for by in (0..CUTS).filter(|by| p.earlier & 1 << by != 0) {
-            wait_for_cut(p, by);
+            wait_for_cut(p, by, None);
         }
     }
     TABLE_IN_ORDER.set(true);
@@ -513,7 +514,7 @@ pub(super) fn table_in_order<R>(fill: impl FnOnce() -> R) -> R {
     filled
 }
 
-fn wait_for_cut(p: Place, by: usize) -> bool {
+fn wait_for_cut(p: Place, by: usize, name: Option<usize>) -> bool {
     static LATE: AtomicU64 = AtomicU64::new(0);
     let marks = &GROUPS[usize::from(p.group)].marks;
     if marks.has(cut_mark(by)) {
@@ -521,7 +522,7 @@ fn wait_for_cut(p: Place, by: usize) -> bool {
     }
     let start = sync::now_us();
     let in_time = marks.wait(p.epoch, cut_mark(by), 0, UNSTARTED_MOST);
-    sync::blocked(start, wait_of(p));
+    sync::blocked(start, wait_of(p), For::Cut { by, name });
     if !in_time {
         let what = format!("{} went on without what {} leaves bound", place_says(p), part_says(p.group.into(), by));
         order::went_on(whole_of(p), &LATE, &what, UNSTARTED_MOST);
@@ -561,7 +562,7 @@ fn taken_over(p: Place, name: usize) -> (usize, u16) {
                 tracing::info!("render phases: {here} waits for the end of {before}, which changes {name}");
             }
         }
-        if !shared && wait_for_cut(p, by) { Reached::Yes } else { Reached::No }
+        if !shared && wait_for_cut(p, by, Some(name)) { Reached::Yes } else { Reached::No }
     };
     match find(&g.cuts, name, p.earlier, p.epoch, reached) {
         Found::Nothing => (0, 0),

@@ -10,7 +10,7 @@ mod phases;
 mod side_tables;
 mod slots;
 
-pub(super) use phases::{before_fill, first_bind};
+pub(super) use phases::{before_fill, first_bind, table_locked};
 
 const BUILT: usize = 5;
 const UNASKED: usize = 8;

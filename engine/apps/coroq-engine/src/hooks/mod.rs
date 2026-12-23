@@ -744,7 +744,12 @@ fn global_table_bound<const N: usize>(context: u64, block: u64) -> u64 {
         return original(context, block);
     }
     coroq_hle::table_binds::wait_for_rings();
-    subrender::first_bind(index, || coroq_hle::table_binds::first_bind(index, || original(context, block)))
+    subrender::first_bind(index, || {
+        coroq_hle::table_binds::first_bind(index, || {
+            subrender::table_locked(index);
+            original(context, block)
+        })
+    })
 }
 
 extern "system" fn global_table_bound_gfx(context: u64, block: u64) -> u64 {

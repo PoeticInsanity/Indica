@@ -7,6 +7,7 @@ mod parts;
 mod proof;
 mod sites;
 mod sync;
+pub(super) mod waits;
 
 use std::cell::{Cell, UnsafeCell};
 use std::sync::OnceLock;
@@ -274,8 +275,8 @@ fn claim(in_flight: &AtomicU32, mask: u32) -> bool {
     in_flight.compare_exchange(0, mask, Ordering::AcqRel, Ordering::Acquire).is_ok()
 }
 
-fn release(in_flight: &AtomicU32, bit: u32) {
-    in_flight.fetch_and(!bit, Ordering::Release);
+fn release(in_flight: &AtomicU32, bit: u32) -> bool {
+    in_flight.fetch_and(!bit, Ordering::Release) & !bit == 0
 }
 
 fn is_source(source: &AtomicUsize, phase: usize) -> bool {
@@ -389,7 +390,11 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
     left::began(part, tier);
     proof::part_begins(part, tier);
     sync::BLOCKED_US.with(|b| b.set(0));
-    let started = if switches().profile { sync::now_us() } else { 0 };
+    let mut started = 0;
+    if switches().profile {
+        started = sync::now_us().max(1);
+        waits::began(part, started);
+    }
     Some(Running { part, tier, started })
 }
 
@@ -424,10 +429,14 @@ pub(super) fn end(running: Running) -> u64 {
                 Part::LightB => LIGHT_B_BIT,
                 _ => LIGHT_C_BIT,
             };
-            release(&LIGHT_IN_FLIGHT, bit);
+            let (first, now) = if started == 0 { (0, 0) } else { (waits::first(), sync::now_us()) };
+            if release(&LIGHT_IN_FLIGHT, bit) {
+                waits::all_ended(first, now);
+            }
         }
     }
     if started != 0 {
+        waits::ended();
         profile(part, sync::now_us().saturating_sub(started));
     }
     blocked
@@ -451,7 +460,7 @@ fn profile(part: Part, took: u64) {
     if part == Part::LightA && (sync::PROFILE_FRAMES.fetch_add(1, Ordering::Relaxed) + 1) % 120 == 0 {
         tracing::info!(
             "lighting split over 120 frames (COROQ_LIGHTING_PROF): A {:.2} ms (waited {:.2} ms), A2 {:.2} ms \
-             (waited {:.2} ms), B {:.2} ms (waited {:.2} ms), C {:.2} ms (waited {:.2} ms)",
+             (waited {:.2} ms), B {:.2} ms (waited {:.2} ms), C {:.2} ms (waited {:.2} ms); {}",
             ms(&sync::PROFILE_A_US),
             ms(&sync::PROFILE_A_WAIT_US),
             ms(&sync::PROFILE_A2_US),
@@ -459,8 +468,10 @@ fn profile(part: Part, took: u64) {
             ms(&sync::PROFILE_B_US),
             ms(&sync::PROFILE_B_WAIT_US),
             ms(&sync::PROFILE_C_US),
-            ms(&sync::PROFILE_C_WAIT_US)
+            ms(&sync::PROFILE_C_WAIT_US),
+            waits::span_says(120.0)
         );
+        waits::tell(part, 120.0);
     }
     if part == Part::P11A && (sync::PROFILE_P11_FRAMES.fetch_add(1, Ordering::Relaxed) + 1) % 120 == 0 {
         tracing::info!(
@@ -469,6 +480,7 @@ fn profile(part: Part, took: u64) {
             ms(&sync::PROFILE_P11_B_US),
             ms(&sync::PROFILE_P11_B_WAIT_US)
         );
+        waits::tell(part, 120.0);
     }
 }
 
@@ -585,6 +597,7 @@ fn inject_lighting(list: usize, base: usize) -> u8 {
         let (_, _, this, argument, _) = phase_fields(source);
         LIGHT_TIER.store(if four { 4 } else if three { 3 } else { 2 }, Ordering::Relaxed);
         order::start(sync::light_reset(four && s.c_after_a1));
+        waits::queued();
         left::start(left::LIGHTING);
         LIGHT_SOURCE.store(source, Ordering::Release);
         if let Some(flag) = a2_flag {

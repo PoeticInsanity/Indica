@@ -32,6 +32,7 @@ use windows_sys::Win32::System::Threading::{
 
 pub(in crate::hooks) use split::left::before_fill;
 pub(in crate::hooks) use split::order::first_bind;
+pub(in crate::hooks) use split::waits::table_locked;
 
 struct Bound {
     base: usize,
