@@ -29,6 +29,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
 
+### Changed
+
+- **Engine and performance:** Right before each step of its update, the game waits for a fresh reading of the pads and the
+  keyboard. That reading asked Windows for 244 keys one after the other, and the update waited 0.3 ms for it at each
+  image in the city, 0.4 on the road. It now asks only for the keys pressed at least once since the start. A thread of
+  its own looks for the others, right after something was pressed or moved. `COROQ_INPUT_USED_KEYS=0` goes back to asking
+  for every key.
+
 ## [1.4.2] - 2026-12-23
 
 Higher FPS on GeForce cards with Reflex on and frame generation off, DLSS, FSR and XeSS mode changes without a white or

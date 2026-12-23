@@ -44,6 +44,11 @@ impl Fresh {
         self.done.notify_all();
     }
 
+    pub fn wake(&self) {
+        self.turns().asked += 1;
+        self.wake.notify_one();
+    }
+
     pub fn ask(&self, most: Duration) -> bool {
         let mut turns = self.turns();
         turns.asked += 1;
@@ -112,4 +117,21 @@ pub fn line() {
         IN_TIME.swap(0, Relaxed),
         WAITED_US.swap(0, Relaxed) as f64 / 1e3 / asked as f64,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_key_asks_for_a_reading_and_waits_for_none() {
+        let fresh = Fresh::new();
+        assert_eq!(fresh.next_turn(Duration::ZERO), 0);
+        fresh.wake();
+        let began = Instant::now();
+        assert_eq!(fresh.next_turn(Duration::from_secs(20)), 1);
+        assert!(began.elapsed() < Duration::from_secs(10));
+        fresh.served(1);
+        assert_eq!(fresh.next_turn(Duration::ZERO), 1);
+    }
 }

@@ -48,6 +48,7 @@ mod sticks;
 mod taps;
 mod touchpad;
 mod transition;
+mod used_keys;
 pub mod driving;
 mod key_context;
 pub mod native;
@@ -894,6 +895,7 @@ impl Hub {
         coroq_gpu::on_every_report(stats::report);
         coroq_gpu::submission::queue::on_present(stats::presented);
         let mut filter = kbm_ignore::Filter::default();
+        let new_keys_apart = used_keys::on();
         hub.poll(&mut filter);
         std::thread::spawn(move || {
             coroq_telemetry::thread_name("gameinput: poll");
@@ -905,6 +907,18 @@ impl Hub {
                 fresh::FRESH.served(turn);
             }
         });
+        if new_keys_apart {
+            std::thread::spawn(|| {
+                coroq_telemetry::thread_name("gameinput: new keys");
+                let mut quiet = used_keys::Quiet::default();
+                loop {
+                    std::thread::sleep(POLL);
+                    if host::new_key(&mut quiet) {
+                        fresh::FRESH.wake();
+                    }
+                }
+            });
+        }
         std::thread::spawn(move || {
             coroq_telemetry::thread_name("gameinput: rumble");
             let mut accent = lighting::Accent::default();
@@ -2131,9 +2145,10 @@ mod host {
     use std::time::Instant;
 
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, MAPVK_VK_TO_VSC_EX, MapVirtualKeyW,
+        GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, MAPVK_VK_TO_VSC_EX, MapVirtualKeyW,
     };
     use windows_sys::Win32::UI::Input::XboxController::{
         XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_BACK,
@@ -2342,14 +2357,26 @@ mod host {
         }
     }
 
+    fn is_down(vk: u8) -> bool {
+        unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+    }
+
+    fn last_input_ms() -> Option<u32> {
+        let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        (unsafe { GetLastInputInfo(&mut last) } != 0).then_some(last.dwTime)
+    }
+
+    pub(super) fn new_key(quiet: &mut super::used_keys::Quiet) -> bool {
+        let input = last_input_ms();
+        let now = unsafe { GetTickCount() };
+        focused() && !quiet.nothing_since(input, now) && super::used_keys::USED.find_new(is_down)
+    }
+
     pub(super) fn keys() -> Vec<KeyState> {
         let mut down = Vec::new();
         if focused() {
             down.extend(super::mouse::held_buttons());
-            let held: Vec<u8> = (0x08..=0xFE_u8)
-                .filter(|vk| !(0x10..=0x12).contains(vk) && !down.contains(vk))
-                .filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
-                .collect();
+            let held = super::used_keys::USED.held(|vk| !down.contains(&vk) && is_down(vk));
             down.extend(held);
         }
         let down = super::mouse::with_mouse(down);
