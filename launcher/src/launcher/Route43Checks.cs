@@ -173,7 +173,7 @@ internal sealed partial class Shell {
                     rtx3090(caps,settings("2x",true));
                     need(offered("×2") && offered("×3") && offered("×4") && says("fgExperimental"),at + "×2 to ×4 offered, experimental (×3: " + why("×3") + ")");
                     need(why("×6") == shell.T("fgRouteBound") && why("×8") == shell.T("fgRouteBound"),at + "×6 and ×8: the route's bound (" + why("×6") + ")");
-                    need(why(shell.T("fgDynamic")) == shell.T("fgRouteNoDynamic"),at + "dynamic: the route's reason (" + why(shell.T("fgDynamic")) + ")");
+                    need(why(shell.M("fg.dynamic")) == shell.T("fgRouteNoDynamic"),at + "dynamic: the route's reason (" + why(shell.M("fg.dynamic")) + ")");
                     need(new[]{"×2","×3","×4","×5","×6","×8"}.All(label => why(label) != shell.T("fgNotOffered") && why(label) != shell.T("fgNeedsRtx50")),
                         at + "no \"not offered by this card\" on the route");
                     need(!says("fgRouteStepDown"),at + "×2 chosen: no step down said");

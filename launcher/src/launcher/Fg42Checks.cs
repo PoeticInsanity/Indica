@@ -277,7 +277,7 @@ internal sealed partial class Shell {
         try {
             foreach (string code in new[]{"fr","en","ru"}) {
                 var shell = SettingsWindow(home,code);
-                string option = WithoutAside(shell.T("mfgOption")), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
+                string option = WithoutAside(shell.M("menu.mfg_unlocker")), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
                 Func<bool> said = () => { var texts = shell.RowSaid(MfgUnlocker.Field); return texts.Contains(option) && texts.Count(t => t == line) == 1; };
                 Func<GraphicsSettings> settings = () => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; return g; };
                 Environment.SetEnvironmentVariable(MfgUnlocker.Env,null);

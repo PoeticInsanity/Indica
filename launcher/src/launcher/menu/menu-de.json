@@ -937,7 +937,7 @@
   "search.menu.keys.native": "tastatur, maus, nativ, druck, anzeige, trigger, alt",
   "search.menu.shape": "seitenverhältnis, ultrawide, 16:9, 21:9, 32:9, breit, bildschirm",
   "menu.tearing": "Tearing zulassen",
-  "menu.tearing.help": "Aus synchronisiert auch erzeugte Bilder mit dem Bildschirm. Ein ermöglicht eine variable Bildwiederholrate (VRR).",
+  "menu.tearing.help": "Aus: synchronisiert auch generierte Bilder mit dem Bildschirm. Ein: ermöglicht eine variable Bildwiederholrate (VRR).",
   "search.menu.kbm": "tastatur, maus, controller, gamepad, ignorieren, deaktivieren, zeiger, karte",
   "search.menu.pad.open": "f10, öffnen, menü, controller, ps-taste, home, guide, view, kürzel",
   "search.menu.pad.bumper_yaw": "gieren, seitenruder, drehen, flugzeug, hubschrauber, luftfahrzeug, lb, rb, l1, r1, schultertaste",

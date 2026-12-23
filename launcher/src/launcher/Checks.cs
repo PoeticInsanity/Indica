@@ -3522,7 +3522,7 @@ internal static class Checks {
             var l = new Locale(code);
             string measured = l.T("fgLowBase"), card = l.T("fgLowBaseVram");
             need(measured.Length > 0 && measured.Contains("30") && !measured.Contains("24"),"fgLowBase in " + code + ": " + measured);
-            need(card.Contains("8") && !card.Contains("24") && card.Contains(l.T("qPerformance")),"fgLowBaseVram in " + code + ": " + card);
+            need(card.Contains("8") && !card.Contains("24") && card.Contains(GameMenu.Choice("performance",code)),"fgLowBaseVram in " + code + ": " + card);
         }
         Console.WriteLine("fgLowBase: with frame generation on, one line when the last measure's base is under 30 or it paused, or without a measure on a card of 8 GB or less;"
             + " none with it off; the words in 7 languages");
@@ -3621,7 +3621,7 @@ internal static class Checks {
         Check(MfgUnlocker.Status(new MfgReport { ReasonId = "unknown_card" },rtx40,true,true)[0] == "mfgUnknownCard" && MfgUnlocker.Status(null,null,true,true) == null);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"mfgOption","mfgHint","mfgLoaded","mfgLoadedForced","mfgNext","mfgOffNext","mfgNotPackaged","mfgNotLoaded","mfgWhyFilesMissing","mfgWhyFilesChanged",
+            foreach (var key in new[]{"mfgHint","mfgLoaded","mfgLoadedForced","mfgNext","mfgOffNext","mfgNotPackaged","mfgNotLoaded","mfgWhyFilesMissing","mfgWhyFilesChanged",
                 "mfgWhySettingsChanged","mfgWhyLoadFailed","mfgRtx50","mfgRtx2030Route","mfgNoTarget","mfgUnknownCard","mfgFallbackBefore","mfgFallbackEntering","mfgReactivate","mfgReactivated",
                 "fgBeyondMfg","fgMfgOff","fgMfgNotLoaded"}) {
                 Check(l.Strings.ContainsKey(key) && l.T(key,"×6").Length > 0);

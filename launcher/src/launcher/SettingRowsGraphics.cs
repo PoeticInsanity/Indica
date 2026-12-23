@@ -198,7 +198,7 @@ internal sealed partial class Shell {
     }
     SettingRow RayTracingLine(RowsNow n) {
         var g = n.G; var gpu = hardware == null ? null : hardware.Preferred;
-        var row = Line(n,"ray_tracing_mode",M("menu.rt"),M("menu.rt.help"),EffectOf("ray_tracing_mode")).Locked(Traces ? null : T("rtNoDxr"))
+        var row = Line(n,"ray_tracing_mode",M("menu.rt"),M("menu.rt.help"),EffectOf("ray_tracing_mode")).Locked(Traces ? null : M("menu.rt.no_dxr"))
             .Turn(M("off"),M("on"),n.Traced,on => { g.RayTracingMode = on ? "dxr" : "off"; SaveGraphics(g); },Traces && !ArcRt.OffByDefault(gpu));
         var noDxr = ConfigReasons.Dxr(gpu,n.Caps);
         if (noDxr != null) row.Warns(noDxr.Text(locale));
@@ -271,7 +271,7 @@ internal sealed partial class Shell {
         var reasons = keys.Select(key => key == null ? null
             : (key == "fgNoDlss" || key == "fgNotOffered" && !f.Dlss && generator == "dlss") && engineSays != null ? T(key) + " (" + engineSays + ")"
             : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
-        var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? T("fgDynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
+        var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? M("fg.dynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
         var kept = Enumerable.Range(0,words.Length).Where(i => reasons[i] == null || words[i] == chosen).ToArray();
         string help = LatencyMaker() == null ? CatalogueHelp(s) : M("ui.help.fg_other");
         var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),help,EffectOf("frame_generation")).Locked(MenuLock(s))
@@ -281,7 +281,7 @@ internal sealed partial class Shell {
         if (kept.Length < 2) row.Locked(reasons.FirstOrDefault(r => r != null));
         var suspended = ConfigReasons.AutoSuspended(n.Caps,SettingsGpu);
         foreach (var w in f.Warnings(chosen,generator).Where(w => suspended == null || !BaseWarnings.Contains(w[0])))
-            row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? T("fgDynamic") : w[1],w[2]) : T(w[0]));
+            row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? M("fg.dynamic") : w[1],w[2]) : T(w[0]));
         if (suspended != null) row.Note(suspended.Text(locale));
         string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Dlss,n.Fsr);
         if (native != null) row.Note(T(native));
@@ -404,7 +404,7 @@ internal sealed partial class Shell {
         bool on = MfgUnlocker.Effective(g,variable);
         var said = MfgUnlocker.Status(f.MfgReport,SettingsGpu,on,packaged);
         if (forced == null && (said != null && said[0] == "mfgRtx2030Route" || DlssFgRtx2030.Card(f.Tier,f.RtxSeries))) return null;
-        var row = Line(n,"mfg_unlocker",T("mfgOption"),T("mfgHint"),EffectOf("mfg_unlocker")).Locked(forced).Note(MfgStatusText(said));
+        var row = KeyedLine(n,"mfg_unlocker","menu.mfg_unlocker").Locked(forced).Note(T("mfgHint")).Note(MfgStatusText(said));
         var mark = MfgUnlocker.Shown(current,g);
         if (mark != null) { row.Warns(T(MfgFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { MfgReactivate(current); RefreshSection(); }); }
         return row.Turn(M("off"),M("on"),on,v => {

@@ -92,8 +92,7 @@ internal sealed partial class Shell {
         return WhenOf(s) == "next" ? SettingRow.Next : s.When == "reset" ? SettingRow.Pause : SettingRow.Live;
     }
     string CatalogueHelp(MenuSetting s) {
-        string line = GameMenu.Label(s,locale.Code,true);
-        return GameMenu.RtHeld(s.Key) ? (line + " " + T("rtHeldNote")).Trim() : line;
+        return GameMenu.Label(s,locale.Code,true);
     }
     string OwnValue(RowsNow n,string key) {
         Dictionary<string,string> run; string known;
@@ -131,7 +130,7 @@ internal sealed partial class Shell {
         }
         string own = SliderDefault(s.Key) ?? OwnValue(n,s.Key), word = chosen ?? own;
         var choices = s.Choices;
-        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Locked(MenuLock(s)).Locked(held);
+        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Note(GameMenu.RtHeld(s.Key) ? T("rtHeldNote") : null).Locked(MenuLock(s)).Locked(held);
         Action<int> pick = i => { GameMenu.Choose(g,s,choices[i]); SaveGraphics(g); };
         int rest = SliderDefault(s.Key) == null ? -1 : Array.IndexOf(choices,SliderDefault(s.Key));
         if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {

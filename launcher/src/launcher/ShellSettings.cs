@@ -128,8 +128,7 @@ internal sealed partial class Shell {
         RefreshSection();
     }
     string DlssName(string mode) {
-        if (mode == "custom") return GameMenu.Choice("custom",locale.Code);
-        return mode == "dlaa" ? "DLAA" : T(mode == "quality" ? "qQuality" : mode == "balanced" ? "qBalanced" : mode == "ultra_performance" ? "qUltraPerformance" : "qPerformance");
+        return mode == "dlaa" ? "DLAA" : GameMenu.Choice(mode.Replace('_',' '),locale.Code);
     }
     string ModeName(string upscaler,string mode) {
         return mode == "dlaa" && !GraphicsSettings.DlssChosen(upscaler) ? M("choice.native_aa") : DlssName(mode);

@@ -375,6 +375,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   picture takes the shape of the screen, as at a first start.
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
+- **Launcher:** The upscaling modes, Dynamic frame generation, the unlocking of multiple frame generation and the reason
+  given to a card without ray tracing are named as in the game's menu.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
   Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
   version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on

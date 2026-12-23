@@ -62,7 +62,7 @@ internal sealed partial class Shell {
         bool dxr = demo || gpu == null || gpu.Dxr11;
         string on = reference.RayTracing != null && reference.RayTracing != "off" ? reference.RayTracing : "dxr";
         return new List<ConfigOption> {
-            new ConfigOption { Label = T("on"), Lock = dxr ? null : T("rtNoDxr"), Set = c => { c.RayTracing = on; }, Is = c => c.RayTracing != "off" },
+            new ConfigOption { Label = T("on"), Lock = dxr ? null : M("menu.rt.no_dxr"), Set = c => { c.RayTracing = on; }, Is = c => c.RayTracing != "off" },
             new ConfigOption { Label = T("off"), Set = c => { c.RayTracing = "off"; }, Is = c => c.RayTracing == "off" } };
     }
     List<ConfigOption> OutputOptions(string screen,string console,int[] unchosen) {

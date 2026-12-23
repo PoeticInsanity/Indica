@@ -89,15 +89,15 @@ internal sealed partial class Shell {
             string otherOwn = next.TitleHome(other);
             need(GraphicsSettings.Load(otherOwn).RayTracingMode == "off",code + ": a new game's settings without DXR 1.1 are off (" + GraphicsSettings.Load(otherOwn).RayTracingMode + ")");
             need(rt.At == 0 && !rt.Free,code + ": without DXR 1.1, Off shown and the row locked");
-            need(rt.Lock == next.T("rtNoDxr") && next.RowSaid(id).Contains(next.T("rtNoDxr")),code + ": its reason without DXR 1.1 (" + rt.Lock + ")");
+            need(rt.Lock == next.M("menu.rt.no_dxr") && next.RowSaid(id).Contains(next.M("menu.rt.no_dxr")),code + ": its reason without DXR 1.1 (" + rt.Lock + ")");
             need(notes(next) == 1,code + ": the note in its help without DXR 1.1 (" + notes(next) + ")");
             bench = next.RayTracingOptions(new BenchConfig { RayTracing = "dxr" });
-            need(bench[0].Lock == next.T("rtNoDxr") && bench[1].Lock == null,code + ": the benchmark's On locked, Off free without DXR 1.1");
+            need(bench[0].Lock == next.M("menu.rt.no_dxr") && bench[1].Lock == null,code + ": the benchmark's On locked, Off free without DXR 1.1");
             var carried = GraphicsSettings.Load(own);
             carried.RayTracingMode = "dxr";
             carried.Save(own,"launcher");
             rt = row(next,game);
-            need(rt.At == 0 && rt.Lock == next.T("rtNoDxr") && notes(next) == 1,code + ": a file that says on without DXR 1.1: Off, what the game runs with, locked with its reason and the note");
+            need(rt.At == 0 && rt.Lock == next.M("menu.rt.no_dxr") && notes(next) == 1,code + ": a file that says on without DXR 1.1: Off, what the game runs with, locked with its reason and the note");
             next.RowChoose(id,1);
             need(GraphicsSettings.Load(own).RayTracingMode == "dxr",code + ": the file left as it is, for a DXR 1.1 card (" + GraphicsSettings.Load(own).RayTracingMode + ")");
         }
@@ -105,7 +105,7 @@ internal sealed partial class Shell {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             need(!l.Strings.ContainsKey("rtOffLocked") && !l.Strings.ContainsKey("rtOffLockedRow"),code + ": the texts of the lock on Off gone");
-            need(l.T("rtNoDxr").Length > 0 && l.T("rtNoDxrWarning").Contains("DXR 1.1"),code + ": the reason and the note");
+            need(l.T("rtNoDxrWarning").Contains("DXR 1.1"),code + ": the reason and the note");
         }
         Console.WriteLine("rtChoice: on by default on every DXR 1.1 card, Off free and kept by the next start, the benchmark's Off free; without DXR 1.1 off by default, locked at Off with its reason and the note, whatever the file says");
     }
