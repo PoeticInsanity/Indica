@@ -171,9 +171,12 @@ fn submit_in_parts(this: This, lists: &[This]) {
     crate::diag::capture::op(this as usize, || {
         let named: Vec<String> = lists
             .iter()
-            .map(|&l| match crate::submission::list::host_list(l) {
-                Some(h) => format!("{:#x}", std::ptr::from_ref(h) as usize),
-                None => format!("title {l:?}"),
+            .map(|&l| {
+                let parts = crate::submission::list::host_lists_of(l);
+                match parts.is_empty() {
+                    true => format!("title {l:?}"),
+                    false => parts.iter().map(|&h| format!("{:#x}", std::ptr::from_ref(h) as usize)).collect::<Vec<_>>().join("+"),
+                }
             })
             .collect();
         format!(
@@ -853,6 +856,10 @@ extern "system" fn signal(this: This, fence: This, value: u64) -> HRESULT {
     let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Signal);
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Signal);
     crate::diag::frame_waits::record_guest_signal(fence as usize, value);
+    #[cfg(feature = "diagnostics")]
+    if !this.is_null() {
+        crate::diag::capture::op(this as usize, || format!("SIGNAL queue kind {} fence {fence:?} value {value}", queue(this).kind));
+    }
     crate::device::fence::asked(fence, value);
     if hold(this, || Held::Signal(crate::device::fence::Kept::new(fence), value)) {
         return S_OK;
@@ -1033,6 +1040,8 @@ extern "system" fn present(
     crate::pipeline::screen_effects::presented();
     let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Present);
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Present);
+    #[cfg(feature = "diagnostics")]
+    crate::diag::capture::op(this as usize, || format!("PRESENT frame {}", presented() + 1));
     #[cfg(feature = "diagnostics")]
     crate::diag::copy_counts::mark_present_call();
     #[cfg(feature = "diagnostics")]

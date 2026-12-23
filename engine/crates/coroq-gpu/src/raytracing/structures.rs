@@ -2343,6 +2343,8 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
     let done = crate::submission::list::with_recording(list as crate::device::object::This, |l, state| {
         let chain_on = structure_chain::on();
         let _native = if chain_on { l.list.structure_section() } else { l.list.native_section() };
+        #[cfg(feature = "diagnostics")]
+        l.note_op(|| format!("structure copy {source:#x} -> {dest:#x} mode {mode}"));
         if compaction::prebuilt_on() {
             let mut claims = compaction::Claims::default();
             claims.write(dest);
@@ -3338,6 +3340,8 @@ fn record_call(list: usize, jobs: Vec<BuildPlan>, rehydrate: bool) {
             copy.refresh(l, *at, *len, Ask::sized(Who::RtRange, *len));
         }
         let inputs = barrier_inputs(&copies);
+        #[cfg(feature = "diagnostics")]
+        l.note_op(|| describe_builds(&jobs, &copies, rehydrate));
         let passes = record_builds(ready, l, jobs, rehydrate, &inputs);
         if passes {
             state.host_compute_lost();
@@ -3346,6 +3350,28 @@ fn record_call(list: usize, jobs: Vec<BuildPlan>, rehydrate: bool) {
     if done.is_none() {
         EVENTS[EV_NO_LIST].fetch_add(1, Ordering::Relaxed);
     }
+}
+
+#[cfg(feature = "diagnostics")]
+fn describe_builds(jobs: &[BuildPlan], copies: &[(Arc<crate::memory::shadow::Shadow>, u64, u64)], rehydrate: bool) -> String {
+    use std::fmt::Write;
+    let mut text = format!("structures {} {}:", jobs.len(), if rehydrate { "rehydrated" } else { "built" });
+    let mut scratches: Vec<u64> = Vec::new();
+    for job in jobs {
+        let kind = if job.top { "top" } else { "bottom" };
+        let how = if job.flags & update_inputs::PERFORM_UPDATE != 0 { "update" } else { "build" };
+        let _ = write!(text, " {kind} {:#x} {how} of {}", job.dest, job.count);
+        if let Some((Scratch::Guest { at, .. }, range)) = &job.scratch {
+            let _ = write!(text, " scratch {at:#x}+{range:#x}");
+            scratches.push(*at);
+        }
+        text.push(';');
+    }
+    text.push_str(" reads");
+    for (_, at, len) in copies.iter().filter(|c| !scratches.contains(&c.1)) {
+        let _ = write!(text, " {at:#x}+{len:#x}");
+    }
+    text
 }
 
 type TopTable = (usize, ID3D12Resource, Arc<BlasKeepAlive>, Arc<Vec<Arc<Range>>>, Underlying);
