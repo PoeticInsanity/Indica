@@ -57,6 +57,11 @@ const BLOCK_STORE_CODE: &[u8] = &[
     0x49, 0x89, 0x45, 0x00, 0xe9, 0x91, 0xf8, 0xff, 0xff,
 ];
 
+const SIZE_OF_AN_ELEMENT: [(usize, &[u8]); 2] = [
+    (0x3de9542, &[0x4c, 0x63, 0x40, 0x10, 0x49, 0x83, 0xf8, 0x08, 0x77, 0x08]),
+    (0x3de3a07, &[0x4c, 0x63, 0x40, 0x10, 0x49, 0x83, 0xf8, 0x08, 0x77, 0x0c]),
+];
+
 pub(super) struct Division {
     pub(super) number: u16,
     at: usize,
@@ -120,13 +125,15 @@ const TOP: usize = 0x93abc0040;
 const ARGUMENTS: usize = 0x93abc0010;
 const INSTRUCTION_AT: usize = 0x93abd0000;
 
-static PICTURE: AtomicU64 = AtomicU64::new(0);
+pub(super) static PICTURE: AtomicU64 = AtomicU64::new(0);
 
 fn nothing_for(load: &Load) -> [(usize, usize); 3] {
     match load.holder {
         Holder::Pointer => [(0, 0), (OBJECT_FIELD, 0), (0xfff8, 0)],
         Holder::Address | Holder::OwnAddress => [(0, 0), (OBJECT_FIELD, OPERAND), (0x40, 0xffb0)],
         Holder::Object | Holder::OwnObject => [(0, 0), (0, OPERAND), (0, 0xfff0)],
+        Holder::Length => [(0, 0); 3],
+        Holder::Element | Holder::ElementAddress => [(0, 0), (0, 5), (0, 0xffff_ffff)],
     }
 }
 
@@ -142,9 +149,12 @@ impl Read {
         for (rva, code) in code_of(load) {
             memory.set(BASE + rva, code);
         }
+        let element = load.holder.is_an_element();
+        let (before_last, last) = if element { (pointer, offset) } else { (0x5a5a, pointer) };
         for (at, value) in [
             (THREAD + 0x90, TOP),
-            (TOP - 8, pointer),
+            (TOP - 0x10, before_last),
+            (TOP - 8, last),
             (THREAD + 0x48, FRAME),
             (FRAME + 0x10, ARGUMENTS),
             (ARGUMENTS, pointer),
@@ -159,11 +169,14 @@ impl Read {
         context.Rsi = (INSTRUCTION_AT + OPCODE_BYTES) as u64;
         let (top, pointer, offset) = (TOP as u64, pointer as u64, offset as u64);
         (context.Rax, context.Rcx, context.Rdx) = match load.holder {
-            Holder::Pointer => (0, top, pointer),
+            Holder::Pointer | Holder::Length => (0, top, pointer),
             Holder::Address | Holder::Object => (top, pointer, offset),
             Holder::OwnAddress | Holder::OwnObject => (pointer, top, offset),
+            Holder::Element => (pointer, top - 0x10, offset),
+            Holder::ElementAddress => (top, offset, pointer),
         };
-        Read { memory, context, address: (pointer + offset) as usize + load.field() }
+        let read = if element { pointer } else { pointer + offset };
+        Read { memory, context, address: read as usize + load.field() }
     }
 
     fn passed(&self) -> Option<(&'static Load, Where)> {
@@ -176,7 +189,7 @@ impl Read {
 }
 
 fn code_of(load: &'static Load) -> impl Iterator<Item = (usize, &'static [u8])> {
-    let its_own = [(load.at, load.before), (load.reads_at(), load.read), (load.goes_on_at(), load.after)];
+    let its_own = [(load.at, load.before), (load.reads_at(), load.read), (load.after_the_read(), load.after)];
     its_own.into_iter().chain(load.store.iter().copied())
 }
 
@@ -184,7 +197,8 @@ fn leads_to((rva, code): (usize, &[u8])) -> usize {
     let end = rva + code.len();
     match code {
         [.., 0xe9, a, b, c, d] => end.wrapping_add_signed(i32::from_le_bytes([*a, *b, *c, *d]) as isize),
-        [.., 0xeb, a] => end.wrapping_add_signed((*a as i8).into()),
+        [.., 0x0f, 0x83, a, b, c, d] => end.wrapping_add_signed(i32::from_le_bytes([*a, *b, *c, *d]) as isize),
+        [.., 0xeb | 0x73, a] => end.wrapping_add_signed((*a as i8).into()),
         _ => end,
     }
 }
@@ -196,18 +210,25 @@ fn each_load_goes_on_with_nothing_at_the_code_that_stores_it() {
             let read = Read::new(load, nothing);
             assert_eq!(read.passed(), Some((load, Where { thread: THREAD, instruction: INSTRUCTION_AT })));
             let mut context = read.context;
-            (context.Rax, context.Rcx, context.Rdx) = (1, 1, 1);
+            (context.Rax, context.Rcx, context.Rdx, context.R8) = (1, 1, 1, 1);
             load.give_nothing(BASE, &mut context);
             let given = match load.holder {
-                Holder::Pointer => (1, 1, 0),
-                Holder::Address | Holder::Object => (1, 0, 1),
-                Holder::OwnAddress | Holder::OwnObject => (0, 1, 1),
+                Holder::Pointer | Holder::Length => (1, 1, 0, 1),
+                Holder::Address | Holder::Object => (1, 0, 1, 1),
+                Holder::OwnAddress | Holder::OwnObject => (0, 1, 1, 1),
+                Holder::Element => (1, 1, 1, 1),
+                Holder::ElementAddress => (1, 1, 1, 0),
             };
-            assert_eq!((context.Rax, context.Rcx, context.Rdx), given);
-            assert_eq!(context.Rip as usize, BASE + load.reads_at() + load.read.len());
+            assert_eq!((context.Rax, context.Rcx, context.Rdx, context.R8), given);
+            assert_eq!(context.Rip as usize, BASE + load.goes_on_at());
         }
         assert!(SCRIPT_VM.body.contains(&load.at) && SCRIPT_VM.body.contains(&load.goes_on_at()));
-        let mut after = leads_to((load.goes_on_at(), load.after));
+        let mut after = leads_to((load.after_the_read(), load.after));
+        if load.holder.is_an_element() {
+            let size = SIZE_OF_AN_ELEMENT.iter().find(|(rva, _)| *rva == after);
+            after = size.map_or(after, |(rva, code)| rva + code.len());
+            assert_eq!(after, load.goes_on_at(), "{:#x}", load.at);
+        }
         for &(rva, code) in load.store {
             assert!([rva, rva + code.len()].contains(&after), "{:#x} {rva:#x}", load.at);
             after = leads_to((rva, code));
@@ -232,8 +253,8 @@ fn a_read_that_is_not_quite_one_of_them_is_left_alone() {
         let read = || Read::new(load, nothing_for(load)[1]);
         assert!(read().passes());
         let more: [&[fn(&mut CONTEXT)]; 2] = match load.holder {
-            Holder::Pointer => [&[], &[]],
-            Holder::Address | Holder::Object => [&of_a_field, &[]],
+            Holder::Pointer | Holder::Length => [&[], &[]],
+            Holder::Address | Holder::Object | Holder::Element | Holder::ElementAddress => [&of_a_field, &[]],
             Holder::OwnAddress | Holder::OwnObject => [&of_a_field, &of_its_own],
         };
         for (i, change) in all.iter().chain(more.into_iter().flatten()).enumerate() {
@@ -251,11 +272,13 @@ fn a_read_that_is_not_quite_one_of_them_is_left_alone() {
             read.memory.set(BASE + rva, &other);
             assert!(!read.passes(), "{:#x} {rva:#x}", load.at);
         }
-        let holds_it = match load.holder {
-            Holder::OwnAddress | Holder::OwnObject => ARGUMENTS,
-            _ => TOP - 8,
+        let holds_it: &[usize] = match load.holder {
+            Holder::OwnAddress | Holder::OwnObject => &[ARGUMENTS],
+            Holder::Element | Holder::ElementAddress => &[TOP - 0x10, TOP - 8],
+            _ => &[TOP - 8],
         };
-        for (at, word) in [(THREAD + 0x10, 2usize), (THREAD + 0x90, TOP + 8), (holds_it, 0x34)] {
+        let of_the_thread = [(THREAD + 0x10, 2usize), (THREAD + 0x90, TOP + 8)];
+        for (at, word) in of_the_thread.into_iter().chain(holds_it.iter().map(|&at| (at, 0x34))) {
             let mut read = read();
             read.memory.set(at, &word.to_le_bytes());
             assert!(!read.passes(), "{:#x} {at:#x}", load.at);
@@ -356,7 +379,8 @@ impl Image {
         let image = Image { base };
         let loads = LOADS.iter().flat_map(code_of);
         let blocks = BLOCK_LOADS.iter().flat_map(|load| [load.before, load.call]);
-        for (rva, code) in SCRIPT_VM.code.iter().chain(&RETURN).copied().chain(loads).chain(blocks) {
+        let more = RETURN.iter().chain(&SIZE_OF_AN_ELEMENT);
+        for (rva, code) in SCRIPT_VM.code.iter().chain(more).copied().chain(loads).chain(blocks) {
             image.write(rva, code);
         }
         image.write(BLOCK_STORE_AT, BLOCK_STORE_CODE);
@@ -503,6 +527,14 @@ pub(super) const GOES_ON: &str = "read through an empty pointer (address ";
 pub(super) const ROUND_AND_ROUND: &str = "again and again and does not come to its end";
 pub(super) const CALL_ENDED: &str = "that call ended there and the game goes on";
 
+fn reading_for(load: &Load, (pointer, offset): (usize, usize)) -> Script {
+    let mut script = Script { offset, ..Script::reading(pointer) };
+    if load.holder.is_an_element() {
+        (script.stack[0], script.stack[1]) = (pointer, offset);
+    }
+    script
+}
+
 #[test]
 fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
     with_an_image(|image| {
@@ -511,17 +543,18 @@ fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
         let mut kept = Vec::new();
         for load in &LOADS {
             for (pointer, offset) in nothing_for(load) {
-                let mut script = Box::new(Script { offset, ..Script::reading(pointer) });
-                let mut zero = Script { offset, ..Script::reading(object) };
+                let mut script = Box::new(reading_for(load, (pointer, offset)));
+                let mut zero = reading_for(load, (object, offset));
                 assert_eq!(image.run(&mut zero, load.at, 0), Out::WentOn);
                 assert_eq!(image.run(&mut script, load.at, 0), Out::WentOn, "{:#x} {pointer:#x}", load.at);
                 assert_eq!((script.state(), script.at()), (zero.state(), zero.at()));
-                let (first, result) = match load.holder {
-                    Holder::OwnAddress | Holder::OwnObject => (pointer, 2),
-                    _ => (0, 1),
+                let (held, result, left) = match load.holder {
+                    Holder::OwnAddress | Holder::OwnObject => (1, 2, pointer),
+                    Holder::Element | Holder::ElementAddress => (0, 0, 0),
+                    _ => (1, 1, 0),
                 };
-                assert_eq!((script.stack[1], script.stack[result] as u32), (first, 0));
-                script.stack[1] = zero.stack[1];
+                assert_eq!((script.stack[held], script.stack[result] as u32), (left, 0));
+                script.stack[held] = zero.stack[held];
                 assert_eq!(script.stack, zero.stack, "{:#x}", load.at);
                 kept.push(script);
             }
@@ -817,11 +850,10 @@ fn a_slow_round_is_ended_after_a_second_without_a_new_picture() {
 fn the_switch_ends_the_script_call_at_its_first_read_as_before() {
     with_an_image(|image| {
         for load in &LOADS {
-            let (pointer, offset) = nothing_for(load)[1];
-            let mut script = Script { offset, ..Script::reading(pointer) };
+            let mut script = reading_for(load, nothing_for(load)[1]);
+            let before = script.stack;
             assert_eq!(image.run(&mut script, load.at, 0), Out::Ended);
-            assert_eq!(script.stack[1], pointer);
-            assert_eq!(script.at(), [7, 3, 2]);
+            assert_eq!((script.stack, script.at()), (before, [7, 3, 2]));
         }
     });
     let told = told_by_a_child(&[(SWITCH, "0")]);

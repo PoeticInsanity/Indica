@@ -128,6 +128,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When one of the game's scripts read at an offset from an empty pointer, its whole call
   still ended. That read now gives 0 too, as one through the pointer itself does, and the script goes on
   (`COROQ_SCRIPT_SKIP=0`: the call ends there).
+- **Engine and performance:** When one of the game's scripts asked for the length of a list that is not there, or for
+  one of its elements, its whole call still ended. Such a list is now an empty one for it: the length is 0, an element
+  is 0 as past the end of any list, and the script goes on (`COROQ_SCRIPT_SKIP=0`: the call ends there).
 - **Setup:** In a page of the installer longer than its window, the text fades at the edge where more follows. It was
   cut through the middle of a line.
 - **Setup:** In Russian, the first page of the installer fits its window. It scrolled by a few pixels, with a bar

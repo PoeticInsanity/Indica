@@ -15,11 +15,18 @@ pub(super) enum Holder {
     Object,
     OwnAddress,
     OwnObject,
+    Length,
+    Element,
+    ElementAddress,
 }
 
 impl Holder {
     pub(super) fn is_an_object(self) -> bool {
-        matches!(self, Holder::Object | Holder::OwnObject)
+        !matches!(self, Holder::Pointer | Holder::Address | Holder::OwnAddress)
+    }
+
+    pub(super) fn is_an_element(self) -> bool {
+        matches!(self, Holder::Element | Holder::ElementAddress)
     }
 }
 
@@ -38,6 +45,12 @@ const OFFSET: &[u8] =
     &[0x49, 0x8b, 0x45, 0x00, 0x0f, 0xb6, 0x54, 0x24, 0x30, 0x49, 0x89, 0xf7, 0x48, 0x8b, 0x48, 0xf8];
 const FIELD: &[u8] = &[0x49, 0x8b, 0x45, 0x00, 0x0f, 0xb6, 0x54, 0x24, 0x30, 0x48, 0x8b, 0x48, 0xf8];
 const FAR_FIELD: &[u8] = &[0x49, 0x8b, 0x45, 0x00, 0x0f, 0xb7, 0x54, 0x24, 0x30, 0x48, 0x8b, 0x48, 0xf8];
+const ELEMENT: &[u8] =
+    &[0x49, 0x8b, 0x4d, 0x00, 0x8b, 0x51, 0xf8, 0x48, 0x8b, 0x41, 0xf0, 0x48, 0x83, 0xc1, 0xf0];
+const ELEMENT_ADDRESS: &[u8] =
+    &[0x49, 0x8b, 0x45, 0x00, 0x45, 0x31, 0xc0, 0x8b, 0x48, 0xf8, 0x48, 0x8b, 0x50, 0xf0];
+const LENGTH_OF_A_LIST: &[u8] = &[0x8b, 0x52, 0x08];
+const IS_IN_THE_LIST: &[u8] = &[0x3b, 0x50, 0x08];
 const OWN_OFFSET: &[u8] = &[
     0x48, 0x8b, 0x45, 0x48, 0x0f, 0xb6, 0x54, 0x24, 0x30, 0x48, 0x8b, 0x8d, 0x90, 0x00, 0x00, 0x00, 0x49, 0x89, 0xf7,
     0x48, 0x8b, 0x40, 0x10, 0x48, 0x8b, 0x00,
@@ -77,6 +90,22 @@ const OWN_64: &[Code] = &[
     NEXT_PAST_A_BYTE,
 ];
 
+const LENGTH_32: &[Code] = &[(0x3de8a3b, &[0x89, 0x51, 0xf8, 0xe9, 0xe2, 0x0b, 0x00, 0x00]), NEXT];
+const LENGTH_64: &[Code] = &[NEXT];
+const TAKES_THE_NUMBER: Code = (0x3de82f7, &[0x49, 0x83, 0x45, 0x00, 0xf8, 0xe9, 0x24, 0x13, 0x00, 0x00]);
+const NO_ELEMENT_32: &[Code] = &[
+    (0x3de954c, &[0xc7, 0x01, 0x00, 0x00, 0x00, 0x00, 0xeb, 0x0a]),
+    (0x3de955e, &[0x49, 0x83, 0x45, 0x00, 0xf8, 0xe9, 0xbd, 0x00, 0x00, 0x00]),
+    NEXT,
+];
+const NO_ELEMENT_64: &[Code] = &[
+    (0x3de3a11, &[0x48, 0xc7, 0x01, 0x00, 0x00, 0x00, 0x00, 0xe9, 0xda, 0x48, 0x00, 0x00]),
+    TAKES_THE_NUMBER,
+    NEXT,
+];
+const NO_ADDRESS: &[Code] =
+    &[(0x3de52d9, &[0x4c, 0x89, 0x40, 0xf0, 0xe9, 0x15, 0x30, 0x00, 0x00]), TAKES_THE_NUMBER, NEXT];
+
 const fn pointed(at: usize, read: &'static [u8], after: &'static [u8], store: &'static [Code]) -> Load {
     Load { holder: Holder::Pointer, at, before: POINTED, read, after, store }
 }
@@ -105,7 +134,15 @@ const fn own_field(at: usize, read: &'static [u8], after: &'static [u8], store: 
     Load { holder: Holder::OwnObject, at, before: OWN_FIELD, read, after, store }
 }
 
-pub(super) static LOADS: [Load; 40] = [
+const fn length(at: usize, after: &'static [u8], store: &'static [Code]) -> Load {
+    Load { holder: Holder::Length, at, before: POINTED, read: LENGTH_OF_A_LIST, after, store }
+}
+
+const fn element(at: usize, after: &'static [u8], none: &'static [Code]) -> Load {
+    Load { holder: Holder::Element, at, before: ELEMENT, read: IS_IN_THE_LIST, after, store: none }
+}
+
+pub(super) static LOADS: [Load; 49] = [
     pointed(0x3de440a, &[0x0f, 0xbe, 0x12], &[0xe9, 0xc8, 0x39, 0x00, 0x00], POINTED_32),
     pointed(0x3de45d0, &[0x0f, 0xb6, 0x12], &[0xe9, 0x02, 0x38, 0x00, 0x00], POINTED_32),
     pointed(0x3de4754, &[0x0f, 0xbf, 0x12], &[0xe9, 0x7e, 0x36, 0x00, 0x00], POINTED_32),
@@ -156,6 +193,22 @@ pub(super) static LOADS: [Load; 40] = [
         &[0x48, 0x89, 0x01, 0x48, 0x83, 0x85, 0x90, 0x00, 0x00, 0x00, 0x08, 0xe9, 0x3a, 0x0a, 0x00, 0x00],
         OFFSET_64,
     ),
+    length(0x3de9154, &[0xe9, 0xd7, 0xf8, 0xff, 0xff], LENGTH_32),
+    length(0x3de9164, &[0x48, 0x89, 0x51, 0xf8, 0xe9, 0xad, 0x04, 0x00, 0x00], LENGTH_64),
+    element(0x3de9521, &[0x73, 0x0d], NO_ELEMENT_32),
+    element(0x3de27df, &[0x0f, 0x83, 0x4b, 0x6d, 0x00, 0x00], NO_ELEMENT_32),
+    element(0x3de29c3, &[0x0f, 0x83, 0x67, 0x6b, 0x00, 0x00], NO_ELEMENT_32),
+    element(0x3de2c21, &[0x0f, 0x83, 0x09, 0x69, 0x00, 0x00], NO_ELEMENT_32),
+    element(0x3de2f45, &[0x0f, 0x83, 0xe5, 0x65, 0x00, 0x00], NO_ELEMENT_32),
+    element(0x3de39e2, &[0x73, 0x11], NO_ELEMENT_64),
+    Load {
+        holder: Holder::ElementAddress,
+        at: 0x3de52bd,
+        before: ELEMENT_ADDRESS,
+        read: &[0x3b, 0x4a, 0x08],
+        after: &[0x73, 0x09],
+        store: NO_ADDRESS,
+    },
 ];
 
 impl Load {
@@ -163,8 +216,12 @@ impl Load {
         self.at + self.before.len()
     }
 
-    pub(super) fn goes_on_at(&self) -> usize {
+    pub(super) fn after_the_read(&self) -> usize {
         self.reads_at() + self.read.len()
+    }
+
+    pub(super) fn goes_on_at(&self) -> usize {
+        if self.holder.is_an_element() { self.store[0].0 } else { self.after_the_read() }
     }
 
     pub(super) fn field(&self) -> usize {
@@ -172,7 +229,7 @@ impl Load {
     }
 
     pub(super) fn is_there(&self, base: usize, read: &impl Fn(usize, &mut [u8]) -> bool) -> bool {
-        let code = [(self.at, self.before), (self.reads_at(), self.read), (self.goes_on_at(), self.after)];
+        let code = [(self.at, self.before), (self.reads_at(), self.read), (self.after_the_read(), self.after)];
         code_holds(base, &code, read) && code_holds(base, self.store, read)
     }
 
@@ -188,15 +245,22 @@ impl Load {
         let stack = thread.checked_add(SCRIPT_VM.stack_field)?;
         let top = word(stack, read)?;
         let last = || word(top.checked_sub(8)?, read);
+        let before_last = || word(top.checked_sub(0x10)?, read);
         let first = || {
             let frame = word(thread.checked_add(THREAD_FRAME)?, read)?;
             word(word(frame.checked_add(FRAME_ARGUMENTS)?, read)?, read)
         };
         let (held, offset, known) = match self.holder {
-            Holder::Pointer => (rdx, 0, rcx == top && last()? == rdx),
+            Holder::Pointer | Holder::Length => (rdx, 0, rcx == top && last()? == rdx),
             Holder::Address | Holder::Object => (rcx, rdx, rax == top && last()? == rcx),
             Holder::OwnAddress | Holder::OwnObject => {
                 (rax, rdx, rbp == thread && rcx == top && first()? == rax)
+            }
+            Holder::Element => {
+                (rax, 0, rcx == top.checked_sub(0x10)? && before_last()? == rax && last()? as u32 as usize == rdx)
+            }
+            Holder::ElementAddress => {
+                (rdx, 0, rax == top && before_last()? == rdx && last()? as u32 as usize == rcx)
             }
         };
         let nothing = held == 0 || !self.holder.is_an_object();
@@ -206,9 +270,11 @@ impl Load {
 
     pub(super) fn give_nothing(&self, base: usize, context: &mut CONTEXT) {
         match self.holder {
-            Holder::Pointer => context.Rdx = 0,
+            Holder::Pointer | Holder::Length => context.Rdx = 0,
             Holder::Address | Holder::Object => context.Rcx = 0,
             Holder::OwnAddress | Holder::OwnObject => context.Rax = 0,
+            Holder::Element => {}
+            Holder::ElementAddress => context.R8 = 0,
         }
         context.Rip = (base + self.goes_on_at()) as u64;
     }

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::LibraryLoader::{
     DONT_RESOLVE_DLL_REFERENCES, GetModuleHandleW, GetProcAddress, LoadLibraryA, LoadLibraryExW,
@@ -14,13 +15,15 @@ use windows_sys::Win32::System::LibraryLoader::{
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc, VirtualProtect,
 };
+use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 
 use super::super::child::{Told, end};
 use super::copies::{BLOCK_LOADS, BlockLoad, Operands};
-use super::loads::{Holder, LOADS};
+use super::loads::{Holder, LOADS, Load};
 use super::running;
 use super::tests::{
-    CALL_ENDED, CHOSEN, CRASHED, DIVISIONS, GOES_ON, ROUND_AND_ROUND, chosen, ended_well, in_a_child, told_by_a_child,
+    CALL_ENDED, CHOSEN, CRASHED, DIVISIONS, GOES_ON, PICTURE, ROUND_AND_ROUND, chosen, ended_well, in_a_child,
+    told_by_a_child,
 };
 use crate::report::assertions::BUILD;
 
@@ -54,6 +57,7 @@ const LOCAL: u16 = 13;
 const KEEP: u16 = 24;
 const NUMBER: u16 = 33;
 const FIELD: u16 = 65;
+const OFFSET: u16 = 84;
 const READ_A_FIELD: u16 = 60;
 const READ_AN_OBJECT: u16 = 62;
 const WRITE_A_FIELD: u16 = 101;
@@ -61,15 +65,23 @@ const ARGUMENTS_AND_LOCALS: u16 = 131;
 const CALL: u16 = 134;
 const ASK_THE_GAME: u16 = 139;
 const GIVE_ONE: u16 = 145;
+const ELEMENT_ADDRESS: u16 = 155;
+const JUMP: u16 = 157;
 const IF_ZERO: u16 = 160;
+const IF_NOT_LESS: u16 = 179;
 const READ: u16 = 241;
+const WRITE: u16 = 247;
+const ADD: u16 = 250;
+const LENGTH: u16 = 381;
+const ELEMENT: u16 = 386;
 const LOAD_SLOTS: [u16; LOADS.len()] = [
     237, 238, 239, 240, 241, 242, 56, 57, 58, 59, 60, 62, 66, 67, 68, 69, 70, 71, 403, 404, 405, 406, 407, 408, 61, 63,
-    80, 81, 82, 83, 84, 86, 418, 419, 420, 421, 422, 423, 85, 87,
+    80, 81, 82, 83, 84, 86, 418, 419, 420, 421, 422, 423, 85, 87, 381, 460, 382, 383, 384, 385, 386, 154, 155,
 ];
 const FAR: [Range<u16>; 2] = [403..409, 418..424];
 const LISTS: [(u16, usize); 6] = [(382, 1), (383, 1), (384, 2), (385, 2), (386, 4), (154, 8)];
 const LIST_LENGTH: u8 = 2;
+const LIST_HEADER: usize = 0x28;
 const BLOCK_SIZES: [u16; 8] = [1, 3, 8, 12, 17, 40, 130, 255];
 const STORED: usize = 16;
 
@@ -187,6 +199,18 @@ impl Program {
         self.add_with_a_local_of_six(&[(ARGUMENT, &[]), (CALL, &[0, low, high]), (KEEP, &[])])
     }
 
+    fn add_a_sum_of(&mut self, count: &[(u16, &[u8])]) -> u16 {
+        let bytes = 2 * count.len() as u8;
+        let mut body: Vec<(u16, &[u8])> = vec![(NUMBER, &[]), (KEEP, &[]), (NUMBER, &[]), (KEEP + 1, &[])];
+        body.push((LOCAL + 1, &[]));
+        body.extend(count);
+        let (past, again) = ([27, 0, 0, 0], [(30 + bytes).wrapping_neg()]);
+        body.extend([(IF_NOT_LESS, &past[..]), (LOCAL, &[]), (ARGUMENT, &[]), (LOCAL + 1, &[]), (ELEMENT, &[])]);
+        body.extend([(ADD, &[][..]), (KEEP, &[]), (LOCAL + 1, &[]), (NUMBER + 1, &[]), (ADD, &[]), (KEEP + 1, &[])]);
+        body.extend([(JUMP, &again[..]), (LOCAL, &[]), (GIVE_ONE, &[])]);
+        self.add(&body)
+    }
+
     fn of_the_tests(base: usize) -> Program {
         let mut program = Program { encoding: Encoding::of(base), code: Vec::new(), methods: Vec::new() };
         let gives_the_field = program.add(&[
@@ -227,9 +251,14 @@ impl Program {
             let [low, high] = offset_for(slot).to_le_bytes();
             let operands: &[u8] = if is_far(slot) { &[low, high] } else { &[low] };
             match load.holder {
-                Holder::Pointer => program.add(&[(ARGUMENT, &[]), (slot, &[]), (GIVE_ONE, &[])]),
+                Holder::Pointer | Holder::Length => {
+                    program.add(&[(ARGUMENT, &[]), (slot, &[]), (GIVE_ONE, &[])])
+                }
                 Holder::Address | Holder::Object => {
                     program.add(&[(ARGUMENT, &[]), (slot, operands), (GIVE_ONE, &[])])
+                }
+                Holder::Element | Holder::ElementAddress => {
+                    program.add(&[(ARGUMENT, &[]), (NUMBER + 1, &[]), (slot, &[]), (GIVE_ONE, &[])])
                 }
                 Holder::OwnAddress | Holder::OwnObject => program.add(&[(slot, operands), (GIVE_ONE, &[])]),
             };
@@ -266,6 +295,18 @@ impl Program {
             let divides = [(NUMBER + 7, &[][..]), (ARGUMENT, &[]), (read, &[0x24]), (division.number, &[])];
             program.add(&[&divides[..], &[(GIVE_ONE, &[])]].concat());
         }
+        program.add(&[
+            (ARGUMENT, &[]),
+            (LENGTH, &[]),
+            (IF_ZERO, &[(-6i8) as u8]),
+            (NUMBER + 1, &[]),
+            (GIVE_ONE, &[]),
+        ]);
+        program.add_a_sum_of(&[(ARGUMENT, &[]), (LENGTH, &[])]);
+        program.add_a_sum_of(&[(NUMBER + 6, &[])]);
+        let element = [(ARGUMENT, &[][..]), (NUMBER + 1, &[]), (ELEMENT_ADDRESS, &[])];
+        program.add(&[&element[..], &[(OFFSET, &[8][..]), (GIVE_ONE, &[])]].concat());
+        program.add(&[&element[..], &[(NUMBER + 7, &[][..]), (WRITE, &[])], &nothing].concat());
         program.code.extend([0; 16]);
         program
     }
@@ -338,6 +379,11 @@ const COMPARES_BLOCKS: usize = CLEARS_A_BLOCK + 1;
 const HOLDS_A_BLOCK: usize = COMPARES_BLOCKS + 1;
 const GOES_ROUND_A_BLOCK: usize = HOLDS_A_BLOCK + 1;
 const FIRST_DIVISION: usize = GOES_ROUND_A_BLOCK + 1;
+const GOES_ROUND_A_LENGTH: usize = FIRST_DIVISION + DIVISIONS.len();
+const ADDS_A_LIST: usize = GOES_ROUND_A_LENGTH + 1;
+const ADDS_SIX: usize = ADDS_A_LIST + 1;
+const READS_IN_AN_ELEMENT: usize = ADDS_SIX + 1;
+const WRITES_AN_ELEMENT: usize = READS_IN_AN_ELEMENT + 1;
 const READ_IN_THE_FIRST: u32 = 8;
 const WRITES_A_FIELD: usize = 0x3de5f4f;
 const ASKED_AT: u32 = 7;
@@ -531,6 +577,13 @@ fn cut(value: usize, kind: usize) -> usize {
     if kind == 5 { value } else { value as u32 as usize }
 }
 
+fn list_of(count: u8, element_bytes: usize, values: &[u8]) -> Vec<u8> {
+    let mut list = vec![0u8; LIST_HEADER];
+    (list[0x8], list[0x10]) = (count, element_bytes as u8);
+    list.extend(values);
+    list
+}
+
 #[test]
 #[ignore = "runs the title's own script interpreter, from the cached image"]
 fn a_read_past_the_end_of_a_list_gives_nothing_in_the_title_s_interpreter() {
@@ -538,9 +591,7 @@ fn a_read_past_the_end_of_a_list_gives_nothing_in_the_title_s_interpreter() {
         let values = full_of_values();
         let before = machine.at_rest();
         for (kind, (slot, bytes)) in LISTS.into_iter().enumerate() {
-            let mut list = vec![0u8; 0x28];
-            (list[0x8], list[0x10]) = (LIST_LENGTH, bytes as u8);
-            list.extend(&values[..0x100]);
+            let list = list_of(LIST_LENGTH, bytes, &values[..0x100]);
             let mut read = |method: usize| cut(machine.whole(method, &[list.as_ptr() as usize]), kind);
             let method = FIRST_LIST + 2 * kind;
             assert_eq!(read(method), kept(&values[bytes..], kind), "{slot}");
@@ -561,7 +612,7 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
         let zeros = vec![0u8; full.len()];
         let [some, zero] = [&full, &zeros].map(|object| object.as_ptr() as usize);
         let before = machine.at_rest();
-        for (i, (load, slot)) in LOADS.iter().zip(LOAD_SLOTS).enumerate() {
+        for (i, load, slot) in loads_of_a_list(false) {
             let kind = kind_of(load.read);
             let at = if load.holder == Holder::Pointer { 0 } else { usize::from(offset_for(slot)) + load.field() };
             assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[some]), kind), kept(&full[at..], kind), "{slot}");
@@ -585,11 +636,97 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
     ended_well(&told);
     let expected: Vec<&str> =
         told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
-    assert_eq!(expected.len(), LOADS.len(), "{}", told.child.stderr);
+    assert_eq!(expected.len(), loads_of_a_list(false).count(), "{}", told.child.stderr);
     for line in expected {
         assert_eq!(told.log.matches(line).count(), 1, "{line}\n{}", told.log);
     }
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+fn loads_of_a_list(wanted: bool) -> impl Iterator<Item = (usize, &'static Load, u16)> {
+    let of_a_list = |load: &Load| load.holder == Holder::Length || load.holder.is_an_element();
+    let all = LOADS.iter().zip(LOAD_SLOTS).enumerate().map(|(i, (load, slot))| (i, load, slot));
+    all.filter(move |(_, load, _)| of_a_list(load) == wanted)
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_list_that_is_not_there_is_an_empty_one_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let values = full_of_values();
+        let before = machine.at_rest();
+        for (i, load, slot) in loads_of_a_list(true) {
+            let known = LISTS.iter().position(|&(element, _)| element == slot);
+            let bytes = known.map_or(0x10, |kind| LISTS[kind].1);
+            let list = list_of(LIST_LENGTH, bytes, &values);
+            let (there, empty) = (list.as_ptr() as usize, list_of(0, bytes, &values));
+            let gives = match (load.holder, known) {
+                (Holder::Length, _) => LIST_LENGTH.into(),
+                (_, Some(kind)) => kept(&values[bytes..], kind),
+                (_, None) => there + LIST_HEADER + bytes,
+            };
+            let kind = known.unwrap_or(if slot == LENGTH { 0 } else { 5 });
+            assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[there]), kind), gives, "{slot}");
+            assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[empty.as_ptr() as usize]), kind), 0, "{slot}");
+            assert_eq!(machine.whole(FIRST_LOAD + i, &[EMPTY]), 0, "{slot}");
+            assert_eq!(machine.at_rest(), before);
+            eprintln!("expected: {GOES_ON}0x8) at title+{:#x}: it got 0, ", load.reads_at());
+        }
+
+        let mut list = list_of(6, 4, &[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0]);
+        let there = list.as_mut_ptr() as usize;
+        for method in [ADDS_A_LIST, ADDS_SIX] {
+            assert_eq!((machine.call(method, &[there]), machine.call(method, &[EMPTY])), (21, 0));
+            assert_eq!(machine.at_rest(), before);
+        }
+        assert_eq!((machine.call(READS_IN_AN_ELEMENT, &[there]), machine.call(READS_IN_AN_ELEMENT, &[EMPTY])), (4, 0));
+        assert_eq!((machine.call(WRITES_AN_ELEMENT, &[there]), list[LIST_HEADER + 4]), (NOTHING, 7));
+        assert_eq!((machine.call(WRITES_AN_ELEMENT, &[EMPTY]), machine.at_rest()), (0, before));
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), loads_of_a_list(true).count(), "{}", told.child.stderr);
+    for line in expected {
+        assert!(told.log.contains(line), "{line}\n{}", told.log);
+    }
+    assert_eq!(told.log.matches(CALL_ENDED).count(), 1, "{}", told.log);
+    assert!(told.log.contains("wrote through an empty pointer (address 0x0)"), "{}", told.log);
+    assert!(!told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_script_that_looks_for_a_missing_list_once_a_picture_goes_on_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(2) {
+            PICTURE.fetch_add(1, Ordering::Relaxed);
+            assert_eq!(machine.call(ADDS_A_LIST, &[EMPTY]), 0);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    assert!(told.log.contains(GOES_ON) && !told.log.contains(CALL_ENDED), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_script_asked_for_ever_to_wait_for_a_missing_list_ends_the_run_of_the_title() {
+    let told = told_by_the_title(&[], |machine| {
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(20) {
+            assert_eq!(machine.call(GOES_ROUND_A_LENGTH, &[EMPTY]), 0);
+        }
+    });
+    let Some(told) = told else { return };
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    assert!(told.reports[0].contains("\n  read at 0x8: "), "{}", told.reports[0]);
+    assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 1, "{}", told.log);
+    assert!(told.log.contains("again and again, at title+0x3de915c: the run ends there"), "{}", told.log);
 }
 
 fn block_given(machine: &mut Machine, method: usize, object: usize) -> (usize, Vec<u8>) {
@@ -756,17 +893,17 @@ fn without_the_switch_a_division_by_zero_ends_the_run_of_the_title() {
 #[ignore = "runs the title's own script interpreter, from the cached image"]
 fn the_title_s_interpreter_leaves_a_script_that_goes_round_for_ever() {
     let told = told_by_the_title(&[], |machine| {
-        for (method, some) in [(GOES_ROUND, object(1)), (GOES_ROUND_A_BLOCK, object(1))] {
-            assert_eq!(machine.call(method, &[some.as_ptr() as usize]), 1);
-            let (started, before) = (std::time::Instant::now(), machine.at_rest());
+        for method in [GOES_ROUND, GOES_ROUND_A_BLOCK, GOES_ROUND_A_LENGTH] {
+            assert_eq!(machine.call(method, &[object(1).as_ptr() as usize]), 1);
+            let (started, before) = (Instant::now(), machine.at_rest());
             assert_eq!(machine.call(method, &[EMPTY]), 0);
-            assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+            assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
             assert_eq!(machine.at_rest(), before);
         }
     });
     let Some(told) = told else { return };
     ended_well(&told);
-    assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 2, "{}", told.log);
+    assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 3, "{}", told.log);
 }
 
 fn ends_calls(machine: &mut Machine) {
