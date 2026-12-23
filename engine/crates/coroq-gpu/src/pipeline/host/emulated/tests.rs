@@ -175,6 +175,10 @@ impl Programs {
         self.without(Lacks { meshes: false, weights: true })
     }
 
+    pub(crate) fn without_meshes(&self) -> This {
+        self.without(Lacks { meshes: true, weights: false })
+    }
+
     fn without(&self, lacks: Lacks) -> This {
         let made = pipeline_without(lacks, &self.shaders, &self.asked.state(), false).expect("a form of its own");
         titles(self.checked(lacks, told(made)))

@@ -88,6 +88,24 @@ fn a_pixel_program_that_needs_no_weight_keeps_its_pixels() {
 }
 
 #[test]
+fn a_mesh_program_drawn_as_vertices_keeps_the_cards_weights() {
+    if !is_the_child() {
+        return both_ways_in_a_process(module_path!(), "a_mesh_program_drawn_as_vertices_keeps_the_cards_weights");
+    }
+    install_the_card();
+    for pixel in [Pixels::Bits, Pixels::Blended, Pixels::Weights, Pixels::Sums, Pixels::Thrown] {
+        let mut canvas = Canvas::of(pixel);
+        for (what, mesh, columns) in SHAPES {
+            let own = programs(mesh, pixel);
+            let draw = |pipeline| [groups(pipeline, constants(7, 3, columns), 60)];
+            let covered = same(&mut canvas, what, &draw(own.native()), &draw(own.without_meshes()));
+            println!("{what}, {pixel:?}, its mesh program alone: the same pixels, {covered} covered");
+            assert!(covered > 200);
+        }
+    }
+}
+
+#[test]
 fn a_card_without_weights_draws_the_same_pictures() {
     if !is_the_child() {
         return the_same_pictures_on(&["a380", "a750"], module_path!(), "a_card_without_weights_draws_the_same_pictures");
