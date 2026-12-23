@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use super::{
     AsyncBlock, Container, E_GS_OUT_OF_LOCAL_STORAGE, E_GS_QUOTA_EXCEEDED, E_GS_UPDATE_TOO_BIG,
-    E_INVALIDARG, HRESULT, MANIFEST, NO_ACCESS, PER_USER_LIMIT, S_OK, This, current, get, give,
-    held, local, manifest, put, take, text, used_bytes, xasync,
+    E_INVALIDARG, HRESULT, MANIFEST, NO_ACCESS, PER_USER_LIMIT, S_OK, This, calls, current, get,
+    give, held, local, manifest, put, take, text, used_bytes, xasync,
 };
 
 use super::{Failure, failure, failure::Phase as FailurePhase};
@@ -328,6 +328,7 @@ pub(super) extern "system" fn create_update(
         OPEN.fetch_add(1, Ordering::AcqRel);
         OPENED_AT.store(clock(), Ordering::Release);
     }
+    calls::say("open update", &c.name, hr, Vec::new);
     hr
 }
 pub(super) extern "system" fn close_update(_: This, update: *mut Update) {
@@ -387,6 +388,11 @@ pub(super) extern "system" fn submit_update_async(
     block: *mut AsyncBlock,
 ) -> HRESULT {
     let started = failure::start();
+    if let Some(update) = get(update) {
+        calls::say("send update", &update.name, S_OK, || {
+            update.changes.iter().map(|(n, d)| (n.clone(), d.as_ref().map_or(0, Vec::len))).collect()
+        });
+    }
     if background::enabled() && let Some(update) = get(update) {
         if let Some(result) = background::enqueue(update, block) {
             return result;
@@ -418,5 +424,7 @@ pub(super) extern "system" fn submit_update_async(
 }
 pub(super) extern "system" fn submit_update_result(_: This, block: *mut AsyncBlock) -> HRESULT {
     let none = std::ptr::null_mut();
-    xasync::XAsyncGetResult(block, (&raw const SUBMIT).cast(), 0, none, none.cast())
+    let hr = xasync::XAsyncGetResult(block, (&raw const SUBMIT).cast(), 0, none, none.cast());
+    calls::say("result of an update", "", hr, Vec::new);
+    hr
 }
