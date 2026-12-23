@@ -125,6 +125,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When one of the game's scripts divided by zero, the game stopped. As a read through an
   empty pointer now gives 0, a script can divide by what it got there: that script call ends, and the game goes on
   (`COROQ_SCRIPT_SKIP=0`: the game stops, as before).
+- **Engine and performance:** When one of the game's scripts read at an offset from an empty pointer, its whole call
+  still ended. That read now gives 0 too, as one through the pointer itself does, and the script goes on
+  (`COROQ_SCRIPT_SKIP=0`: the call ends there).
 - **Setup:** In a page of the installer longer than its window, the text fades at the edge where more follows. It was
   cut through the middle of a line.
 - **Setup:** In Russian, the first page of the installer fits its window. It scrolled by a few pixels, with a bar

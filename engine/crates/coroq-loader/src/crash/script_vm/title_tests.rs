@@ -46,6 +46,7 @@ const FAR_FROM_ALL: usize = 1 << 46;
 const FRAMES: usize = 16;
 const PROGRAM: u32 = 0x1234_abcd;
 const EMPTY: usize = 0;
+const SMALL: usize = 0x40;
 const NOTHING: u32 = 5;
 
 const ARGUMENT: u16 = 2;
@@ -64,8 +65,9 @@ const IF_ZERO: u16 = 160;
 const READ: u16 = 241;
 const LOAD_SLOTS: [u16; LOADS.len()] = [
     237, 238, 239, 240, 241, 242, 56, 57, 58, 59, 60, 62, 66, 67, 68, 69, 70, 71, 403, 404, 405, 406, 407, 408, 61, 63,
+    80, 81, 82, 83, 84, 86, 418, 419, 420, 421, 422, 423, 85, 87,
 ];
-const FAR: Range<u16> = 403..409;
+const FAR: [Range<u16>; 2] = [403..409, 418..424];
 const LISTS: [(u16, usize); 6] = [(382, 1), (383, 1), (384, 2), (385, 2), (386, 4), (154, 8)];
 const LIST_LENGTH: u8 = 2;
 const BLOCK_SIZES: [u16; 8] = [1, 3, 8, 12, 17, 40, 130, 255];
@@ -223,11 +225,13 @@ impl Program {
         program.add(&[(ARGUMENT, &[]), (READ_AN_OBJECT, &[0x10]), (READ_A_FIELD, &[0x24]), (GIVE_ONE, &[])]);
         for (load, slot) in LOADS.iter().zip(LOAD_SLOTS) {
             let [low, high] = offset_for(slot).to_le_bytes();
-            let operands: &[u8] = if FAR.contains(&slot) { &[low, high] } else { &[low] };
+            let operands: &[u8] = if is_far(slot) { &[low, high] } else { &[low] };
             match load.holder {
                 Holder::Pointer => program.add(&[(ARGUMENT, &[]), (slot, &[]), (GIVE_ONE, &[])]),
-                Holder::Object => program.add(&[(ARGUMENT, &[]), (slot, operands), (GIVE_ONE, &[])]),
-                Holder::OwnObject => program.add(&[(slot, operands), (GIVE_ONE, &[])]),
+                Holder::Address | Holder::Object => {
+                    program.add(&[(ARGUMENT, &[]), (slot, operands), (GIVE_ONE, &[])])
+                }
+                Holder::OwnAddress | Holder::OwnObject => program.add(&[(slot, operands), (GIVE_ONE, &[])]),
             };
         }
         for (slot, _) in LISTS {
@@ -288,8 +292,12 @@ fn operands_of(load: &BlockLoad, size: u16) -> Vec<u8> {
     }
 }
 
+fn is_far(slot: u16) -> bool {
+    FAR.iter().any(|far| far.contains(&slot))
+}
+
 fn offset_for(slot: u16) -> u16 {
-    if FAR.contains(&slot) { 0x1230 + slot } else { slot % 0x40 }
+    if is_far(slot) { 0x1230 + slot } else { slot % 0x40 }
 }
 
 #[repr(C)]
@@ -503,6 +511,18 @@ fn kept(bytes: &[u8], kind: usize) -> usize {
     }
 }
 
+fn kind_of(read: &[u8]) -> usize {
+    match read {
+        [0x0f, 0xbe, ..] => 0,
+        [0x0f, 0xb6, ..] => 1,
+        [0x0f, 0xbf, ..] => 2,
+        [0x0f, 0xb7, ..] => 3,
+        [0x8b, ..] => 4,
+        [0x48, 0x8b, ..] => 5,
+        _ => panic!("{read:x?}"),
+    }
+}
+
 fn full_of_values() -> Vec<u8> {
     (0..0x2000u32).map(|i| 0x80 | (i * 37 % 127) as u8).collect()
 }
@@ -542,10 +562,11 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
         let [some, zero] = [&full, &zeros].map(|object| object.as_ptr() as usize);
         let before = machine.at_rest();
         for (i, (load, slot)) in LOADS.iter().zip(LOAD_SLOTS).enumerate() {
-            let kind = if load.holder == Holder::OwnObject { 4 + (i & 1) } else { i % 6 };
+            let kind = kind_of(load.read);
             let at = if load.holder == Holder::Pointer { 0 } else { usize::from(offset_for(slot)) + load.field() };
             assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[some]), kind), kept(&full[at..], kind), "{slot}");
-            for nothing in [zero, EMPTY] {
+            let nothings = [zero, EMPTY, SMALL];
+            for &nothing in &nothings[..if load.holder.is_an_object() { 2 } else { 3 }] {
                 assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[nothing]), kind), 0, "{slot}");
                 assert_eq!(machine.at_rest(), before);
             }
@@ -593,7 +614,7 @@ fn each_block_load_of_the_title_s_interpreter_gives_zeros_for_an_object_that_is_
                 assert_eq!(some[..size], full[at..at + size], "{} {size}", load.number);
                 assert_eq!(some[size.next_multiple_of(8)..], vec![0xa5; some.len() - size.next_multiple_of(8)]);
                 let zero = block_given(machine, method, zeros.as_ptr() as usize);
-                for nothing in [EMPTY, 0x40] {
+                for nothing in [EMPTY, SMALL] {
                     if nothing != EMPTY && load.fields.is_some() {
                         continue;
                     }

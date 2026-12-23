@@ -125,6 +125,7 @@ static PICTURE: AtomicU64 = AtomicU64::new(0);
 fn nothing_for(load: &Load) -> [(usize, usize); 3] {
     match load.holder {
         Holder::Pointer => [(0, 0), (OBJECT_FIELD, 0), (0xfff8, 0)],
+        Holder::Address | Holder::OwnAddress => [(0, 0), (OBJECT_FIELD, OPERAND), (0x40, 0xffb0)],
         Holder::Object | Holder::OwnObject => [(0, 0), (0, OPERAND), (0, 0xfff0)],
     }
 }
@@ -159,8 +160,8 @@ impl Read {
         let (top, pointer, offset) = (TOP as u64, pointer as u64, offset as u64);
         (context.Rax, context.Rcx, context.Rdx) = match load.holder {
             Holder::Pointer => (0, top, pointer),
-            Holder::Object => (top, pointer, offset),
-            Holder::OwnObject => (pointer, top, offset),
+            Holder::Address | Holder::Object => (top, pointer, offset),
+            Holder::OwnAddress | Holder::OwnObject => (pointer, top, offset),
         };
         Read { memory, context, address: (pointer + offset) as usize + load.field() }
     }
@@ -183,6 +184,7 @@ fn leads_to((rva, code): (usize, &[u8])) -> usize {
     let end = rva + code.len();
     match code {
         [.., 0xe9, a, b, c, d] => end.wrapping_add_signed(i32::from_le_bytes([*a, *b, *c, *d]) as isize),
+        [.., 0xeb, a] => end.wrapping_add_signed((*a as i8).into()),
         _ => end,
     }
 }
@@ -198,17 +200,19 @@ fn each_load_goes_on_with_nothing_at_the_code_that_stores_it() {
             load.give_nothing(BASE, &mut context);
             let given = match load.holder {
                 Holder::Pointer => (1, 1, 0),
-                Holder::Object => (1, 0, 1),
-                Holder::OwnObject => (0, 1, 1),
+                Holder::Address | Holder::Object => (1, 0, 1),
+                Holder::OwnAddress | Holder::OwnObject => (0, 1, 1),
             };
             assert_eq!((context.Rax, context.Rcx, context.Rdx), given);
             assert_eq!(context.Rip as usize, BASE + load.reads_at() + load.read.len());
         }
         assert!(SCRIPT_VM.body.contains(&load.at) && SCRIPT_VM.body.contains(&load.goes_on_at()));
-        let after = leads_to((load.goes_on_at(), load.after));
-        let stores = load.store[0];
-        assert!([stores.0, stores.0 + stores.1.len()].contains(&after), "{:#x}", load.at);
-        assert_eq!(leads_to(stores), load.store[1].0, "{:#x}", load.at);
+        let mut after = leads_to((load.goes_on_at(), load.after));
+        for &(rva, code) in load.store {
+            assert!([rva, rva + code.len()].contains(&after), "{:#x} {rva:#x}", load.at);
+            after = leads_to((rva, code));
+        }
+        assert!([RUNS_ON, RUNS_ON - 4, RUNS_ON_PAST_TWO_BYTES].contains(&after), "{:#x} {after:#x}", load.at);
     }
 }
 
@@ -229,8 +233,8 @@ fn a_read_that_is_not_quite_one_of_them_is_left_alone() {
         assert!(read().passes());
         let more: [&[fn(&mut CONTEXT)]; 2] = match load.holder {
             Holder::Pointer => [&[], &[]],
-            Holder::Object => [&of_a_field, &[]],
-            Holder::OwnObject => [&of_a_field, &of_its_own],
+            Holder::Address | Holder::Object => [&of_a_field, &[]],
+            Holder::OwnAddress | Holder::OwnObject => [&of_a_field, &of_its_own],
         };
         for (i, change) in all.iter().chain(more.into_iter().flatten()).enumerate() {
             let mut read = read();
@@ -247,7 +251,10 @@ fn a_read_that_is_not_quite_one_of_them_is_left_alone() {
             read.memory.set(BASE + rva, &other);
             assert!(!read.passes(), "{:#x} {rva:#x}", load.at);
         }
-        let holds_it = if load.holder == Holder::OwnObject { ARGUMENTS } else { TOP - 8 };
+        let holds_it = match load.holder {
+            Holder::OwnAddress | Holder::OwnObject => ARGUMENTS,
+            _ => TOP - 8,
+        };
         for (at, word) in [(THREAD + 0x10, 2usize), (THREAD + 0x90, TOP + 8), (holds_it, 0x34)] {
             let mut read = read();
             read.memory.set(at, &word.to_le_bytes());
@@ -258,7 +265,7 @@ fn a_read_that_is_not_quite_one_of_them_is_left_alone() {
 
 #[test]
 fn a_field_of_an_object_that_is_there_is_left_alone() {
-    for load in LOADS.iter().filter(|load| load.holder != Holder::Pointer) {
+    for load in LOADS.iter().filter(|load| load.holder.is_an_object()) {
         assert!(!Read::new(load, (8, OPERAND)).passes(), "{:#x}", load.at);
     }
 }
@@ -509,8 +516,11 @@ fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
                 assert_eq!(image.run(&mut zero, load.at, 0), Out::WentOn);
                 assert_eq!(image.run(&mut script, load.at, 0), Out::WentOn, "{:#x} {pointer:#x}", load.at);
                 assert_eq!((script.state(), script.at()), (zero.state(), zero.at()));
-                let result = if load.holder == Holder::OwnObject { 2 } else { 1 };
-                assert_eq!((script.stack[1], script.stack[result] as u32), (0, 0));
+                let (first, result) = match load.holder {
+                    Holder::OwnAddress | Holder::OwnObject => (pointer, 2),
+                    _ => (0, 1),
+                };
+                assert_eq!((script.stack[1], script.stack[result] as u32), (first, 0));
                 script.stack[1] = zero.stack[1];
                 assert_eq!(script.stack, zero.stack, "{:#x}", load.at);
                 kept.push(script);
