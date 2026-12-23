@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::host::frame_time::{Pace, recent};
@@ -12,13 +12,14 @@ use crate::presentation::reflex;
 const WORKS: usize = 4;
 const IDLE_US: i64 = 150;
 const MOST_IDLE_US: i64 = 3_000;
+const LONGEST_ASKED_US: i64 = 2_000;
 const FIRST_SPARE_US: i64 = 2_000;
 const SPARE_US: [i64; 2] = [-10_000, 20_000];
 const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
 
-static TICKS: Mutex<(Law, Option<Instant>)> = Mutex::new((Law::new(), None));
+static TICKS: LazyLock<Mutex<(Law, Option<Instant>)>> = LazyLock::new(|| Mutex::new((Law::new(idle_us()), None)));
 static WAITED: AtomicU64 = AtomicU64::new(0);
 static WAITED_US: AtomicU64 = AtomicU64::new(0);
 static PACES: AtomicU64 = AtomicU64::new(0);
@@ -26,8 +27,18 @@ static WORK_US: AtomicI64 = AtomicI64::new(0);
 static IDLE_SUM_US: AtomicI64 = AtomicI64::new(0);
 static SPARE_SUM_US: AtomicI64 = AtomicI64::new(0);
 
+fn idle_by(value: Option<&str>) -> i64 {
+    value.and_then(|v| v.trim().parse().ok()).filter(|us| (0..=LONGEST_ASKED_US).contains(us)).unwrap_or(IDLE_US)
+}
+
+fn idle_us() -> i64 {
+    static US: OnceLock<i64> = OnceLock::new();
+    *US.get_or_init(|| idle_by(std::env::var("COROQ_TICK_PACE_IDLE_US").ok().as_deref()))
+}
+
 #[derive(Debug)]
 struct Law {
+    idle: i64,
     works: VecDeque<i64>,
     spare: i64,
     wanted: i64,
@@ -36,8 +47,8 @@ struct Law {
 }
 
 impl Law {
-    const fn new() -> Self {
-        Self { works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, seen: 0, held: 0 }
+    const fn new(idle: i64) -> Self {
+        Self { idle, works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, seen: 0, held: 0 }
     }
 
     fn period(&mut self, paces: impl IntoIterator<Item = Pace>) -> Option<Duration> {
@@ -50,7 +61,7 @@ impl Law {
             self.works.push_back(pace.work);
             self.spare = pace.spare;
             if self.held != 0 {
-                let over = pace.idle.min(MOST_IDLE_US) - IDLE_US;
+                let over = pace.idle.min(MOST_IDLE_US) - self.idle;
                 self.wanted = (self.wanted + over / 4).clamp(SPARE_US[0], SPARE_US[1]);
             }
         }
@@ -80,8 +91,10 @@ pub(super) fn on() -> bool {
         let on = std::env::var("COROQ_TICK_PACE").is_ok_and(|v| v.trim() == "1");
         if on {
             tracing::info!(
+                idle_us = idle_us(),
                 "low latency: the engine's own wait before a game tick, which counts every list of an image and leaves \
-                 the card with work (COROQ_TICK_PACE)"
+                 the card with work (COROQ_TICK_PACE; COROQ_TICK_PACE_IDLE_US: the time without work it lets the card \
+                 have in an image, {IDLE_US} if not said)"
             );
         }
         on
@@ -100,7 +113,7 @@ pub(super) fn wait() {
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (law, last) = &mut *ticks;
     if reflex::requested() == reflex::Mode::Off {
-        (*law, *last) = (Law::new(), None);
+        (*law, *last) = (Law::new(idle_us()), None);
         return;
     }
     let wait = law.wait(paces, last.map(|at| at.elapsed()));
@@ -157,8 +170,8 @@ mod tests {
         wait_ms: f64,
     }
 
-    fn course(load: Load, card: impl Fn(usize) -> f64, paced: bool, images: std::ops::Range<usize>) -> Course {
-        let mut law = Law::new();
+    fn course(load: Load, card: impl Fn(usize) -> f64, idle: Option<i64>, images: std::ops::Range<usize>) -> Course {
+        let mut law = Law::new(idle.unwrap_or(IDLE_US));
         let (mut ends, mut paces) = (vec![0.0f64], Vec::new());
         let (mut rendered, mut began) = (0.0f64, 0.0f64);
         let mut sum = Course::default();
@@ -168,24 +181,24 @@ mod tests {
             let taken = (began + load.update * swing).max(rendered);
             rendered = taken + load.render * swing;
             let before = *ends.last().unwrap();
-            let (mut end, mut spare, mut idle) = (before, f64::MAX, 0.0);
+            let (mut end, mut spare, mut hole) = (before, f64::MAX, 0.0);
             for (at, share) in load.lists {
                 let sent = taken + at * swing;
                 spare = spare.min(end - sent);
-                idle += (sent - end).max(0.0);
+                hole += (sent - end).max(0.0);
                 end = end.max(sent) + share * card(image);
             }
             ends.push(end);
-            paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (idle * 1e3) as i64, spare: (spare * 1e3) as i64 });
+            paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (hole * 1e3) as i64, spare: (spare * 1e3) as i64 });
             let soonest = taken.max(ends[(image + 2).saturating_sub(AHEAD + 1)]);
-            let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| paced);
+            let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| idle.is_some());
             let wait = law.wait(known, Some(Duration::from_secs_f64((soonest - began).max(0.0) / 1e3))).as_secs_f64() * 1e3;
             if image == images.start {
                 first_end = before;
             }
             if images.contains(&image) {
                 sum.latency_ms += end - began;
-                sum.idle_ms += idle;
+                sum.idle_ms += hole;
                 sum.wait_ms += wait;
             }
             began = soonest + wait;
@@ -205,7 +218,7 @@ mod tests {
 
     #[test]
     fn a_tick_follows_the_last_by_the_card_s_time_and_a_part_of_what_is_spare() {
-        let mut law = Law::new();
+        let mut law = Law::new(IDLE_US);
         for _ in 1..SEEN_OF_8 {
             assert_eq!(law.period([pace(20_000, 0, FIRST_SPARE_US)]), None);
         }
@@ -218,7 +231,7 @@ mod tests {
 
     #[test]
     fn only_the_time_past_since_the_last_tick_is_taken_off() {
-        let mut law = Law { seen: u8::MAX, ..Law::new() };
+        let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
         let ms = Duration::from_millis;
         let even = || [pace(20_000, 0, FIRST_SPARE_US)];
         assert_eq!(law.wait(even(), Some(ms(15))), ms(5));
@@ -229,7 +242,7 @@ mod tests {
 
     #[test]
     fn the_spare_it_wants_follows_the_card_s_idle_time_while_it_waits_and_no_further_than_a_hitch() {
-        let mut law = Law { seen: u8::MAX, ..Law::new() };
+        let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
         law.period([pace(20_000, 9_000, -9_000)]);
         assert_eq!(law.wanted, FIRST_SPARE_US, "it did not wait: the processor is late by itself");
         law.held = 1;
@@ -243,7 +256,7 @@ mod tests {
 
     #[test]
     fn two_ticks_an_image_or_times_that_stop_coming_never_wait() {
-        let mut law = Law::new();
+        let mut law = Law::new(IDLE_US);
         let since = Some(Duration::ZERO);
         for tick in 0..64 {
             let known = (tick % 2 == 0).then(|| pace(20_000, 0, 9_000));
@@ -258,23 +271,44 @@ mod tests {
     fn it_takes_the_queue_away_and_no_image() {
         for uneven in [0.0, 0.15, 0.3] {
             let load = Load { uneven, ..LOAD };
-            let [free, paced] = [false, true].map(|paced| course(load, |_| 21.0, paced, 600..1_200));
+            let [free, paced] = [None, Some(IDLE_US)].map(|idle| course(load, |_| 21.0, idle, 600..1_200));
             assert!(paced.image_ms < free.image_ms * 1.01, "{uneven}: {free:?} {paced:?}");
             assert!(paced.latency_ms < free.latency_ms - 20.0, "{uneven}: {free:?} {paced:?}");
         }
     }
 
     #[test]
+    fn a_longer_hole_left_to_the_card_takes_more_of_the_delay_away() {
+        for uneven in [0.15, 0.3] {
+            let load = Load { uneven, ..LOAD };
+            let [short, long] = [IDLE_US, 500].map(|idle| course(load, |_| 21.0, Some(idle), 600..1_200));
+            assert!(long.latency_ms < short.latency_ms - 0.5, "{uneven}: {short:?} {long:?}");
+            assert!(long.idle_ms > short.idle_ms && long.image_ms < short.image_ms * 1.03, "{uneven}: {short:?} {long:?}");
+        }
+    }
+
+    #[test]
+    fn the_hole_is_read_in_microseconds_and_the_longest_still_gives_time_back() {
+        let read = [None, Some(""), Some(" 500 "), Some("0"), Some("2000"), Some("2001"), Some("-1"), Some("0.5")].map(idle_by);
+        assert_eq!(read, [IDLE_US, IDLE_US, 500, 0, LONGEST_ASKED_US, IDLE_US, IDLE_US, IDLE_US]);
+        for uneven in [0.0, 0.15, 0.3] {
+            let load = Load { uneven, ..LOAD };
+            let [free, held] = [None, Some(LONGEST_ASKED_US)].map(|idle| course(load, |_| 21.0, idle, 600..1_200));
+            assert!(held.image_ms < free.image_ms + 2.5 && held.idle_ms < 2.5, "{uneven}: {free:?} {held:?}");
+        }
+    }
+
+    #[test]
     fn it_does_nothing_where_the_card_waits_for_the_processor() {
-        let [free, paced] = [false, true].map(|paced| course(LOAD, |_| 9.0, paced, 600..1_200));
+        let [free, paced] = [None, Some(IDLE_US)].map(|idle| course(LOAD, |_| 9.0, idle, 600..1_200));
         assert_eq!((paced.wait_ms, paced.image_ms), (0.0, free.image_ms), "{free:?} {paced:?}");
     }
 
     #[test]
     fn a_scene_suddenly_lighter_costs_three_images_at_most() {
         let card = |image| if image < 600 { 26.0 } else { 16.0 };
-        let before = course(LOAD, card, true, 400..600);
-        let after = course(LOAD, card, true, 600..660);
+        let before = course(LOAD, card, Some(IDLE_US), 400..600);
+        let after = course(LOAD, card, Some(IDLE_US), 600..660);
         assert!(before.wait_ms > 10.0, "{before:?}");
         assert!(after.idle_ms * 60.0 < 3.0 * 26.0, "{after:?}");
     }
