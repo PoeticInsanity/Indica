@@ -455,7 +455,7 @@ fn entry_size(s: &State, i: usize, entry: Entry) -> Option<String> {
         }
         _ => return None,
     };
-    if !(0.01..=1.).contains(&share) {
+    if !(0.01..=1.).contains(&share) || super::locks::entry_reason(s, i, entry).is_some() {
         return None;
     }
     let size = render_size(share as f32);
@@ -469,7 +469,8 @@ pub(in crate::settings::menu) fn entry_note(s: &State, item: Item, k: usize) -> 
 
 pub(in crate::settings::menu) fn beyond(s: &State, item: Item) -> Option<String> {
     let all = choices::choices(s, item)?;
-    if !matches!(all.look, Look::Levels | Look::Steps) {
+    let scale = matches!(item, Item::Setting(i) if s.opts[i].def.target == Target::UpscalerScale);
+    if !scale && !matches!(all.look, Look::Levels | Look::Steps) {
         return None;
     }
     let from = all.now? + 1;

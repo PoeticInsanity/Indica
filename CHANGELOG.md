@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
+  renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
+  (`COROQ_F10_LISTS=0`: arrows, as before).
+
 ### Fixed
 
 - **In-game menu:** F10 looks the same whether the F9 panel is on the screen or not. The panel was drawn under the menu:

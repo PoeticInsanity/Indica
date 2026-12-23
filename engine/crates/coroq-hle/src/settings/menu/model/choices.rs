@@ -1,6 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::LazyLock;
+
+use super::super::switched;
 use super::sizes::{self, Size};
 use super::{Item, card, input_rows, key_layout, launch, number, option, pad_menu_name, sharpening, size_words, tell, tr, wanted};
 use crate::framewarp;
@@ -267,6 +270,16 @@ const SEGMENTS: [&str; 11] = [
 pub(in crate::settings) const SLIDERS: [&str; 5] =
     ["render_scale", "gamma", "hdr_peak_brightness", "hdr_black_level", "hdr_brightness"];
 
+static LISTS: LazyLock<bool> = LazyLock::new(|| {
+    let on = switched("COROQ_F10_LISTS") != Some(false);
+    tracing::info!(on, "settings menu: more than four named choices open as a list (COROQ_F10_LISTS, =0 arrows only)");
+    on
+});
+
+fn list_or(arrows: Look) -> Look {
+    if *LISTS { Look::List } else { arrows }
+}
+
 fn look(o: &Opt) -> Look {
     let key = o.def.key;
     if o.def.choices.len() == 2 && o.def.choices.iter().all(|c| matches!(c.text, "off" | "on")) {
@@ -277,6 +290,8 @@ fn look(o: &Opt) -> Look {
         Look::Slider
     } else if key == "resolution" {
         Look::List
+    } else if o.def.target == Target::UpscalerScale {
+        list_or(Look::Levels)
     } else {
         Look::Levels
     }

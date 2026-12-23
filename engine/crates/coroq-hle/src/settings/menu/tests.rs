@@ -3,7 +3,8 @@
 
 use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
-use coroq_gpu::overlay::menu::{Kind, Passage, Timing};
+use coroq_gpu::overlay::menu::{Control, Kind, Passage, Timing};
+use coroq_gpu::presentation::display::set_title_output;
 use coroq_gpu::presentation::framegen::offer::Tier;
 
 use super::super::{Opt, editor, switches::SWITCHES};
@@ -593,6 +594,55 @@ fn the_internal_resolution_stays_in_sight_where_it_is_that_of_ultra_quality() {
     }
     put(&mut s, "upscaler_mode", Some("quality"));
     assert!(!model::visible(&s, scale));
+}
+
+#[test]
+fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
+    let _card = Shown::on(Tier::Rtx40);
+    let mut s = menu();
+    put(&mut s, "upscaler", Some("dlss"));
+    put(&mut s, "upscaler_mode", Some("quality"));
+    let mode = setting(&s, "upscaler_mode");
+    let index = model::option(&s, "upscaler_mode").unwrap();
+    let list = |s: &State| view::sheet(s).list.expect("an open list");
+    let told = |s: &State, pair: bool| {
+        let one = |passage: &&Passage| if pair { matches!(passage, Passage::Pair { .. }) } else { matches!(passage, Passage::Locked(_)) };
+        view::sheet(s).help.passages.iter().filter(one).count()
+    };
+    set_title_output([2560, 1440]);
+    nav::go_to(&mut s, mode);
+    let row = view::sheet(&s).rows.into_iter().find(|row| row.focused).expect("the mode in focus");
+    assert_eq!(row.control, Control::List { value: tr("choice.quality"), figures: false });
+    assert_eq!(told(&s, true), 6);
+    press(&mut s, CONFIRM);
+    let shown = list(&s);
+    let names = ["ultra_performance", "performance", "balanced", "quality", "ultra_quality", "dlaa", "custom"];
+    assert_eq!(shown.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>(), names.map(|name| tr(&format!("choice.{name}"))));
+    assert_eq!((shown.picked, shown.focus, told(&s, true)), (Some(3), 3, 0));
+    let widths: Vec<u32> = shown.entries.iter().filter_map(|entry| entry.note.split(' ').next()?.parse().ok()).collect();
+    assert!(widths.len() == 6 && widths.windows(2).all(|pair| pair[0] < pair[1]) && widths[5] == 2560, "{widths:?}");
+    assert!(shown.entries.iter().all(|entry| entry.enabled) && shown.entries[6].note.is_empty());
+    let given = pick::of(&s, mode, 2).unwrap();
+    let word = |&(i, to): &(usize, Pick)| (i == index).then(|| to.map(|k| s.opts[i].def.choices[k].text))?;
+    assert_eq!((given.picks.iter().filter_map(word).collect::<Vec<_>>(), given.fields), (vec!["balanced"], Vec::new()));
+    press(&mut s, UP);
+    press(&mut s, BACK);
+    assert!(s.menu.list.is_none() && s.menu.open && !s.menu.staged.waiting());
+    set_title_output([7680, 4320]);
+    press(&mut s, CONFIRM);
+    let held = list(&s);
+    assert!(!held.entries[5].enabled && held.entries[5].note.is_empty() && held.entries[1].enabled && !held.entries[1].note.is_empty());
+    let at = nav::laid(&s).position(mode).unwrap();
+    assert!(nav::hover(&mut s, Hit::Entry(5)));
+    assert_eq!(told(&s, false), 1);
+    press(&mut s, CONFIRM);
+    assert_eq!((told(&s, false), list(&s).focus), (1, 5));
+    nav::click(&mut s, Hit::Entry(5));
+    assert_eq!((told(&s, false), list(&s).focus), (1, 5));
+    assert_eq!(s.opts[index].text(model::wanted(&s, index)), "quality");
+    nav::click(&mut s, Hit::Value(at));
+    assert!(s.menu.list.is_none() && s.menu.open);
+    set_title_output([0, 0]);
 }
 
 #[test]
