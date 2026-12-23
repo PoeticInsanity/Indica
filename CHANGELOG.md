@@ -59,6 +59,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   them, and the game's threads that want a texture wait meanwhile. What it needs to know of each is now written beside
   it: 1 ms in a test with as many, where it took 7 to 12. With upscaling off, the image after one look in four lasted 5
   ms longer than its neighbours. `COROQ_MIP_SCAN_LEAN=1` looks each one up, as before.
+- **Memory and streaming:** On a PC with more than 24 GB, the memory the engine no longer uses goes back to Windows on a
+  thread of its own, once a second. Until now whichever thread asked for memory or freed some at that moment did it, the
+  one that sends the image to the card too, for up to 16 ms at once while a world loads (`COROQ_HEAP_PURGE_APART=0`: as
+  before).
 
 ### Fixed
 

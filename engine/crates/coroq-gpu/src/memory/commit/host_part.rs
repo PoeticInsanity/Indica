@@ -19,6 +19,7 @@ pub(crate) fn engine_heap_count_on() -> bool {
 pub(crate) struct Figures {
     pub(crate) mimalloc: Option<(u64, u64)>,
     pub(crate) tuned: bool,
+    pub(crate) given_back: [u64; 2],
     pub(crate) engine_blocks: Option<u64>,
     pub(crate) kept: [u64; 4],
     pub(crate) in_file: u64,
@@ -31,6 +32,7 @@ fn now() -> Figures {
     Figures {
         mimalloc: crate::heap::mimalloc_commit(),
         tuned: crate::heap::mimalloc_tuned(),
+        given_back: crate::heap::quiet::given_back(),
         engine_blocks: crate::out_of_memory::engine_heap_bytes(),
         kept: crate::pipeline::kept(),
         in_file: PROGRAMS_IN_FILE.load(Relaxed),
@@ -42,9 +44,17 @@ fn now() -> Figures {
 
 pub(crate) fn text(f: &Figures) -> String {
     let mb = |b: u64| b >> 20;
+    let given_back = match f.given_back {
+        [0, _] => String::new(),
+        [bytes, longest_us] => format!(
+            ", {} MB given back to Windows by its own thread since the start, {:.1} ms at the most at once",
+            mb(bytes),
+            longest_us as f64 / 1e3
+        ),
+    };
     let heap = match f.mimalloc {
         Some((now, peak)) => format!(
-            "mimalloc ({} MB committed, {} MB at the most, {})",
+            "mimalloc ({} MB committed, {} MB at the most, {}{given_back})",
             mb(now),
             mb(peak),
             if f.tuned { "tuned: COROQ_MIMALLOC_TUNE=1" } else { "its own defaults" }

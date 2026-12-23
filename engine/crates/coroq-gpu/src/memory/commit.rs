@@ -228,6 +228,7 @@ pub fn start() {
         page_file_check();
         page_file::start();
         crate::heap::log_choice();
+        crate::heap::quiet::start();
         let made = std::thread::Builder::new().name("coroq-commit".to_owned()).spawn(|| {
             loop {
                 let target = {

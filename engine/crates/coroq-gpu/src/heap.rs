@@ -5,6 +5,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::ffi::{c_long, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
+pub(crate) mod quiet;
 #[cfg_attr(feature = "diagnostics", allow(dead_code))]
 pub(crate) mod sites;
 
@@ -22,6 +23,7 @@ const MI_STATS_VERSION: i64 = 5;
 const MI_STATS_WORDS: usize = 546;
 const MI_STATS_COMMITTED_PEAK: usize = 9;
 const MI_STATS_COMMITTED_NOW: usize = 10;
+const MI_STATS_PURGED: usize = 12;
 
 pub(crate) const PURGE_DELAY_MS: c_long = 200;
 
@@ -134,13 +136,19 @@ pub(crate) fn mimalloc_commit() -> Option<(u64, u64)> {
     arenas_commit()
 }
 
-fn arenas_commit() -> Option<(u64, u64)> {
+fn stats<const N: usize>(words: [usize; N]) -> Option<[u64; N]> {
     let mut stats = [0i64; MI_STATS_WORDS];
     stats[0] = size_of_val(&stats) as i64;
     stats[1] = MI_STATS_VERSION;
-    let bytes = |stat: i64| stat.max(0) as u64;
-    unsafe { mi_stats_get(stats.as_mut_ptr().cast()) }
-        .then(|| (bytes(stats[MI_STATS_COMMITTED_NOW]), bytes(stats[MI_STATS_COMMITTED_PEAK])))
+    unsafe { mi_stats_get(stats.as_mut_ptr().cast()) }.then(|| words.map(|word| stats[word].max(0) as u64))
+}
+
+fn arenas_commit() -> Option<(u64, u64)> {
+    stats([MI_STATS_COMMITTED_NOW, MI_STATS_COMMITTED_PEAK]).map(|[now, peak]| (now, peak))
+}
+
+fn purged() -> u64 {
+    stats([MI_STATS_PURGED]).map_or(0, |[bytes]| bytes)
 }
 
 pub(crate) fn mimalloc_tuned() -> bool {
