@@ -599,12 +599,11 @@ fn kinds_asked(text: &str) -> Option<u32> {
 }
 
 fn with_kinds(old: &[u8], asked: u32) -> Option<(u32, Vec<u8>)> {
-    let &[0x80, 0x0D, a, b, c, d, built, 0xC3, 0xCC, 0xCC, 0xCC] = old else {
+    let &[0xB8, a, b, c, d, 0x89, ref rest @ ..] = old else {
         return None;
     };
-    let kinds = u32::from(built) | asked;
-    let nearer = i32::from_le_bytes([a, b, c, d]).checked_sub(3)?;
-    Some((kinds, [&[0x81, 0x0D][..], &nearer.to_le_bytes(), &kinds.to_le_bytes(), &[0xC3]].concat()))
+    let kinds = u32::from_le_bytes([a, b, c, d]) | asked;
+    Some((kinds, [&[0xB8][..], &kinds.to_le_bytes(), &[0x89], rest].concat()))
 }
 
 fn allow_async_kinds(s: &RecordingThreadPatch, base: usize, asked: u32) -> Result<u32, String> {
@@ -831,21 +830,20 @@ mod tests {
         let s = table();
         let site = &s.async_kinds;
         title_image::assert_holds(site.rva, site.old);
-        assert_eq!(title_image::aims_at(site.rva, site.old, 2, 1), KINDS);
-        let (kinds, new) = with_kinds(site.old, 0xFF00).unwrap();
-        assert_eq!((kinds, new.len()), (0xFF42, site.old.len()));
-        assert_eq!(title_image::aims_at(site.rva, &new, 2, 4), KINDS);
-        assert_eq!((&new[..2], &new[6..]), (&[0x81, 0x0D][..], &[0x42, 0xFF, 0, 0, 0xC3][..]));
-        assert_eq!(with_kinds(s.async_compute.old, 0xFF00), None);
+        assert_eq!(title_image::aims_at(site.rva, site.old, 7, 0), KINDS);
+        let (kinds, new) = with_kinds(site.old, 0x20A0).unwrap();
+        assert_eq!((kinds, &new[..5]), (0xFEEF, &[0xB8, 0xEF, 0xFE, 0, 0][..]));
+        assert_eq!(new[5..], site.old[5..]);
+        assert_eq!(with_kinds(s.async_compute.old, 0x20A0), None);
         let asked = ["0x1", " ff40 ", "0", "", "kinds", "100000000"].map(kinds_asked);
         assert_eq!(asked, [Some(1), Some(0xFF40), None, None, None, None]);
         let page = site.rva & !0xFFF;
         let base = title_image::with_pages(page + 0x2000, &[page..page + 0x2000]);
         assert!(allow_async_kinds(s, base, 1).is_err());
         title_image::write(base + site.rva, site.old);
-        assert_eq!(allow_async_kinds(s, base, 0xFF00), Ok(0xFF42));
+        assert_eq!(allow_async_kinds(s, base, 0x20A0), Ok(0xFEEF));
         assert_eq!(unsafe { std::slice::from_raw_parts((base + site.rva) as *const u8, new.len()) }, new);
-        assert!(allow_async_kinds(s, base, 0xFF00).is_err());
+        assert!(allow_async_kinds(s, base, 0x20A0).is_err());
     }
 
     #[test]

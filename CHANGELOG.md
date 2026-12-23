@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Engine and performance:** `COROQ_ASYNC_KINDS=<mask>`, for trials with the game's asynchronous compute on: more kinds
+  of work may go to its asynchronous queue. The game keeps a path of its own there for fifteen kinds and already allows
+  eleven of them; the mask, in hexadecimal, adds some of the other four. Off for everyone.
 
 ## [1.4.2] - 2026-12-23
 
