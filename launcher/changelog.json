@@ -3,7 +3,7 @@
  "version": 1,
  "product": "coroq",
  "channel": "stable",
- "generated": "2026-12-23T17:36:00Z",
+ "generated": "2026-12-23T17:50:00Z",
  "releases": [
   {
    "version": "1.4.2",
@@ -151,6 +151,7 @@
       "Coroq's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.",
       "Less shader compilation stutter: shaders compiled while the world loads are now kept for later sessions, and Ray Reconstruction is ready in advance on RTX 50 cards even when VRAM is nearly full.",
       "Saves no longer go missing from the game's list, and saving no longer fails, while an antivirus or backup tool is using an older version of the file.",
+      "After you restore or delete your saves, the launcher no longer fails to open when an antivirus or another program is still using one of the old files, or when one of them is read-only.",
       "Double-clicking Quit game in the F10 menu no longer closes the game before you can confirm, and double-clicking Play in the launcher no longer opens the log.",
       "The DLSS 5 help text no longer suggests that you need to download a file: it comes with Coroq. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button."
      ],
@@ -181,6 +182,7 @@
       "La fenêtre de démarrage de Coroq reste maintenant affichée jusqu’à ce que le jeu apparaisse, au lieu de laisser parfois un écran noir pendant une seconde ou deux. En se fermant, elle ne passe plus devant vos autres fenêtres.",
       "Moins de saccades de compilation : les shaders compilés pendant le chargement du monde sont conservés pour vos prochaines sessions, et Ray Reconstruction est préparé à l’avance sur RTX 50, même quand la VRAM est presque pleine.",
       "Vos sauvegardes ne disparaissent plus de la liste du jeu, et l’enregistrement n’échoue plus, quand un antivirus ou un outil de backup utilise une ancienne version du fichier.",
+      "Après une restauration ou une suppression de vos sauvegardes, le lanceur ne refuse plus de s’ouvrir quand un antivirus ou un autre programme utilise encore un des anciens fichiers, ou quand l’un d’eux est en lecture seule.",
       "Un double clic sur « Quitter le jeu » dans le menu F10 ne ferme plus le jeu sans vous demander de confirmer, et un double clic sur « Jouer » dans le lanceur n’ouvre plus le « Journal ».",
       "Le texte d’aide de DLSS 5 ne laisse plus croire qu’il faut télécharger un fichier : il est fourni avec Coroq. S’il manque, F10 et le lanceur vous préviennent, et le lanceur vous propose « Réparer »."
      ],
@@ -211,6 +213,7 @@
       "La ventana de inicio de Coroq se mantiene ahora hasta que aparece el juego, en lugar de dejar a veces la pantalla en negro uno o dos segundos. Tampoco tapa ya otras ventanas al cerrarse.",
       "Menos tirones por compilación de shaders: los que se compilan al cargar el mundo se guardan para tus próximas sesiones, y Ray Reconstruction está listo de antemano en las RTX 50 incluso con la VRAM casi llena.",
       "Tus partidas guardadas ya no desaparecen de la lista del juego, ni falla el guardado, cuando un antivirus o un programa de copias de seguridad está usando una versión anterior del archivo.",
+      "Después de restaurar o eliminar tus partidas guardadas, el lanzador ahora se abre aunque un antivirus u otro programa siga usando alguno de los archivos antiguos, o aunque alguno sea de solo lectura.",
       "Hacer doble clic en «Salir del juego» en el menú F10 ya no cierra el juego antes de que confirmes, y hacerlo en «Jugar» en el lanzador ya no abre el «Registro».",
       "El texto de ayuda de DLSS 5 ya no da a entender que haya que descargar un archivo: viene incluido con Coroq. Si falta, F10 y el lanzador te avisan, y el lanzador te ofrece «Reparar»."
      ],
@@ -241,6 +244,7 @@
       "Das Startfenster von Coroq bleibt jetzt offen, bis das Spiel erscheint, statt manchmal ein bis zwei Sekunden lang einen schwarzen Bildschirm zu hinterlassen. Beim Schließen verdeckt es auch keine anderen Fenster mehr.",
       "Weniger Shader-Ruckler: Beim Laden der Welt kompilierte Shader bleiben für spätere Sitzungen erhalten, und Ray Reconstruction steht auf RTX 50 auch bei fast vollem VRAM schon vorab bereit.",
       "Spielstände verschwinden nicht mehr aus der Liste im Spiel, und das Speichern schlägt nicht mehr fehl, wenn ein Virenscanner oder ein Backup-Programm gerade eine ältere Version der Datei benutzt.",
+      "Nach dem Wiederherstellen oder Löschen von Spielständen startet der Launcher jetzt auch dann, wenn ein Virenscanner oder ein anderes Programm noch eine der alten Dateien benutzt oder eine davon schreibgeschützt ist.",
       "Ein Doppelklick auf „Spiel beenden“ im F10-Menü schließt das Spiel nicht mehr ohne Rückfrage, und ein Doppelklick auf „Spielen“ im Launcher öffnet nicht mehr das „Protokoll“.",
       "Die Hilfe zu DLSS 5 klingt nicht mehr so, als müssten Sie eine Datei herunterladen: Die Datei wird mit Coroq mitgeliefert. Fehlt sie, melden es F10 und der Launcher, und der Launcher bietet „Reparieren“ an."
      ],
@@ -271,6 +275,7 @@
       "La finestra di avvio di Coroq ora resta aperta finché non appare il gioco, invece di lasciare a volte lo schermo nero per uno o due secondi. Inoltre non copre più le altre finestre quando si chiude.",
       "Meno scatti da compilazione degli shader: quelli compilati durante il caricamento del mondo vengono conservati per le sessioni successive, e Ray Reconstruction è pronto in anticipo sulle RTX 50 anche con la VRAM quasi piena.",
       "I salvataggi non spariscono più dall’elenco del gioco, e salvare la partita non dà più errore, quando un antivirus o un programma di backup sta usando una versione precedente del file.",
+      "Dopo il ripristino o l’eliminazione dei salvataggi, il launcher ora si apre anche se un antivirus o un altro programma sta ancora usando uno dei vecchi file, o se uno di questi è in sola lettura.",
       "Un doppio clic su «Esci dal gioco» nel menu F10 non chiude più il gioco senza conferma, e un doppio clic su «Gioca» nel launcher non apre più il «Registro».",
       "La guida di DLSS 5 non fa più pensare che serva scaricare un file: è già incluso in Coroq. Se manca, F10 e il launcher ti avvisano, e il launcher ti propone «Ripara»."
      ],
@@ -301,6 +306,7 @@
       "A janela de início do Coroq agora fica na tela até o jogo aparecer, em vez de às vezes deixar a tela preta por um ou dois segundos. Ela também não cobre mais outras janelas ao fechar.",
       "Menos travadas por compilação de shaders: os que são compilados ao carregar o mundo ficam guardados para as próximas sessões, e o Ray Reconstruction já fica pronto nas RTX 50 mesmo com a VRAM quase cheia.",
       "Seus saves não somem mais da lista do jogo, e salvar não dá mais erro, quando um antivírus ou programa de backup está usando uma versão antiga do arquivo.",
+      "Depois que você restaura ou exclui seus saves, o inicializador agora abre mesmo que um antivírus ou outro programa ainda esteja usando um dos arquivos antigos, ou que algum deles seja somente leitura.",
       "Dar dois cliques em “Sair do jogo” no menu F10 não fecha mais o jogo sem confirmação, e dar dois cliques em “Jogar” no inicializador não abre mais o “Registro”.",
       "O texto de ajuda do DLSS 5 não dá mais a entender que é preciso baixar um arquivo: ele já vem com o Coroq. Se estiver faltando, o F10 e o inicializador avisam, e o inicializador oferece o botão “Reparar”."
      ],
@@ -331,6 +337,7 @@
       "Окно запуска Coroq теперь остаётся на экране, пока не появится игра: раньше экран иногда на секунду-две становился чёрным. Закрываясь, оно больше не перекрывает другие окна.",
       "Меньше рывков из-за компиляции шейдеров: те, что скомпилированы при загрузке мира, сохраняются для следующих сессий, а Ray Reconstruction на RTX 50 подготавливается заранее даже при почти заполненной видеопамяти.",
       "Сохранения больше не пропадают из списка в игре, и сохраниться можно, даже когда антивирус или программа резервного копирования использует старую версию файла.",
+      "После восстановления или удаления сохранений лаунчер теперь открывается, даже если антивирус или другая программа ещё использует один из старых файлов или один из них доступен только для чтения.",
       "Двойной щелчок по «Выйти из игры» в меню F10 больше не закрывает игру без подтверждения, а двойной щелчок по «Играть» в лаунчере больше не открывает «Журнал».",
       "Справка по DLSS 5 больше не наводит на мысль, что нужно скачивать какой-то файл: он уже входит в Coroq. Если файла нет, об этом сообщат F10 и лаунчер, а лаунчер предложит его восстановить."
      ],
@@ -361,6 +368,7 @@
       "Okno startowe Coroq pozostaje teraz na ekranie, dopóki nie pojawi się gra, zamiast zostawiać czasem czarny ekran na sekundę lub dwie. Zamykając się, nie zasłania też już innych okien.",
       "Mniej przycięć spowodowanych kompilacją shaderów: te skompilowane podczas wczytywania świata zostają na kolejne sesje, a Ray Reconstruction na RTX 50 jest przygotowywane z wyprzedzeniem nawet przy prawie pełnej pamięci VRAM.",
       "Zapisy nie znikają już z listy w grze, a zapisywanie nie kończy się błędem, gdy antywirus lub program do kopii zapasowych używa starszej wersji pliku.",
+      "Po przywróceniu lub usunięciu zapisów program uruchamiający otwiera się teraz także wtedy, gdy antywirus lub inny program nadal używa któregoś ze starych plików albo gdy któryś z nich jest tylko do odczytu.",
       "Dwukrotne kliknięcie „Wyjdź z gry” w menu F10 nie zamyka już gry bez potwierdzenia, a dwukrotne kliknięcie „Graj” w programie uruchamiającym nie otwiera już „Dziennika”.",
       "Opis DLSS 5 nie sugeruje już, że trzeba pobrać jakiś plik: jest on dołączony do Coroq. Jeśli go brakuje, F10 i program uruchamiający o tym poinformują, a program uruchamiający zaproponuje naprawę."
      ],
@@ -391,6 +399,7 @@
       "Coroq 的启动窗口现在会一直保留到游戏画面出现，不再偶尔出现一两秒的黑屏；关闭时也不再挡住其他窗口。",
       "着色器编译造成的卡顿更少：加载世界时编译的着色器会保留下来供以后使用；在 RTX 50 上，即使显存快满，Ray Reconstruction 也会提前准备好。",
       "杀毒软件或备份工具占用存档文件的旧版本时，存档不再从游戏内的存档列表中消失，保存也不再失败。",
+      "恢复或删除存档后，即使杀毒软件或其他程序仍在占用某个旧文件，或者其中有只读文件，启动器现在也能打开。",
       "在 F10 菜单中双击“退出游戏”不会再跳过确认直接退出，在启动器中双击“开始游戏”也不会再打开日志。",
       "DLSS 5 的说明不再让人以为需要自己下载文件：该文件已随 Coroq 提供。如果缺失，F10 和启动器都会提醒你，启动器还提供“修复”按钮。"
      ],

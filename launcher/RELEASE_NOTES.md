@@ -24,6 +24,7 @@ Stable channel · 23 December 2026
 - Coroq's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.
 - Less shader compilation stutter: shaders compiled while the world loads are now kept for later sessions, and Ray Reconstruction is ready in advance on RTX 50 cards even when VRAM is nearly full.
 - Saves no longer go missing from the game's list, and saving no longer fails, while an antivirus or backup tool is using an older version of the file.
+- After you restore or delete your saves, the launcher no longer fails to open when an antivirus or another program is still using one of the old files, or when one of them is read-only.
 - Double-clicking Quit game in the F10 menu no longer closes the game before you can confirm, and double-clicking Play in the launcher no longer opens the log.
 - The DLSS 5 help text no longer suggests that you need to download a file: it comes with Coroq. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button.
 

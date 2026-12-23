@@ -8,11 +8,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Launcher:** After a copy of the saves was restored, or the saves deleted, the launcher did not open as long as another
-  program, such as an antivirus, held one of the former files, and never again if one of them was read-only. It opens
-  now, and what could not be deleted goes at a later start.
+Nothing yet.
 
 ## [1.4.2] - 2026-12-23
 
@@ -208,6 +204,9 @@ RAM usage while you play. Shaders prepared with 1.4.1 stay ready.
 
 - **Launcher and in-game menu:** The help for DLSS 5 now says that its file comes with Coroq and that there is nothing
   to download. It asked for "NVIDIA's signed DLSS 5 file", as if you had to find it yourself.
+- **Launcher:** After you restore a copy of your saves, or delete them, the launcher now opens even while another
+  program, such as an antivirus, is using one of the old files. It did not open until that program let go, and never
+  again if one of them was read-only. What cannot be deleted right away is removed at a later start.
 - **Launcher:** Exporting all the phone's photos now says how many could not be read and were left out. It used to say
   "Photos exported" even then.
 - **Launcher:** Double-clicking Play no longer opens the log over the game. The second press of a double-click is now
