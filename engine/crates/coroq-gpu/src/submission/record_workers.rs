@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering:
 use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+use crate::diag::turns::Turns;
 use crate::platform::processors::apart;
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -108,6 +109,39 @@ pub(crate) fn chunk() -> usize {
             .and_then(|v| v.trim().parse::<usize>().ok())
             .map_or(256, |n| n.clamp(16, 4096))
     })
+}
+
+const WAKE: &str = "COROQ_DEFERRED_WAKE";
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PACKETS_FORCED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn packets_to_wake() -> usize {
+    #[cfg(test)]
+    if let Some(packets) = PACKETS_FORCED.get() {
+        return packets;
+    }
+    static ASKED: OnceLock<usize> = OnceLock::new();
+    static TURNS: Turns = Turns::of(WAKE);
+    let packets = *ASKED.get_or_init(|| {
+        let packets = packets_for(std::env::var(WAKE).ok().as_deref(), chunk());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            packets,
+            chunk = chunk(),
+            "deferred list recording: a stream worker is woken {} ({WAKE}: how many calls wait first; 0, none)",
+            if packets > 1 { "once that many packets of a list wait, or the list ends" } else { "for each packet of calls" }
+        );
+        packets
+    });
+    if packets > 1 && TURNS.on() { packets } else { 1 }
+}
+
+fn packets_for(asked: Option<&str>, chunk: usize) -> usize {
+    let calls = asked.and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0);
+    calls.min(1 << 14).div_ceil(chunk).max(1)
 }
 
 struct Entry {
@@ -497,6 +531,18 @@ pub(crate) fn log(frames: f64) {
             fallback_sites = take_sites(&FALLBACK_SITES, frames),
             native_sites = take_sites(&SECTION_SITES, frames),
             "deferred list recording");
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::packets_for;
+
+    #[test]
+    fn a_worker_is_woken_for_each_packet_unless_more_calls_are_asked_for() {
+        assert_eq!([None, Some("0"), Some("off"), Some("1"), Some("256")].map(|asked| packets_for(asked, 256)), [1; 5]);
+        assert_eq!([Some("257"), Some(" 1024 "), Some("99999999")].map(|asked| packets_for(asked, 256)), [2, 4, 64]);
+        assert_eq!(packets_for(Some("1024"), 4096), 1);
     }
 }
 

@@ -281,6 +281,7 @@ struct Front {
     open: Chunk,
     captured: u64,
     native: u32,
+    wakes_at: usize,
     fold: FoldLog,
 }
 
@@ -426,6 +427,14 @@ impl Owner {
         take
     }
 
+    pub(super) fn waiter_alone(&mut self) -> bool {
+        let alone = !self.busy;
+        if alone {
+            *self = Owner { busy: true, draining: true };
+        }
+        alone
+    }
+
     pub(super) fn drained(&mut self) {
         *self = Self::default();
     }
@@ -518,7 +527,15 @@ impl Stream {
     }
 
     fn wait_idle<'a>(&'a self, mut back: MutexGuard<'a, Back>) -> MutexGuard<'a, Back> {
-        while back.owner.busy() {
+        loop {
+            if !back.queued.is_empty() && back.owner.waiter_alone() {
+                self.drain_taken(back);
+                back = self.back();
+                continue;
+            }
+            if !back.owner.busy() {
+                return back;
+            }
             if back.owner.waiter_takes(helps()) {
                 record_workers::helped();
                 self.drain_taken(back);
@@ -532,7 +549,6 @@ impl Stream {
             }
             back = self.idle.wait(back).unwrap_or_else(|e| e.into_inner());
         }
-        back
     }
 
     pub(super) fn tag(self: &Arc<Self>) -> usize {
@@ -574,6 +590,7 @@ impl Stream {
         front.mode = Mode::Capturing;
         front.captured = 0;
         front.native = 0;
+        front.wakes_at = record_workers::packets_to_wake();
         front.open.clear();
         front.fold.begin();
     }
@@ -647,7 +664,8 @@ impl Stream {
             if close {
                 back.close = Close::Asked;
             }
-            (!back.queued.is_empty() || matches!(back.close, Close::Asked)) && back.owner.handed()
+            let enough = close || back.queued.len() >= front.wakes_at;
+            enough && (!back.queued.is_empty() || matches!(back.close, Close::Asked)) && back.owner.handed()
         };
         if start {
             let stream = Arc::clone(self);

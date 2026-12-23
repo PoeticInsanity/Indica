@@ -56,6 +56,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Allow tearing" on. Not tried on such a card yet.
 - **Diagnostics:** The log says how many draws were left out of the picture since its last line, however few, and why. It
   gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
+- **Engine and performance:** `COROQ_DEFERRED_WAKE=1024`, off by default and still being measured: the game's draws reach
+  the driver through threads of their own, woken for every 256 calls, some 500 times an image. With the switch, a thread
+  is woken once 1,024 calls of a list wait, or when the list ends, and whoever needs them sooner plays them itself. The
+  picture is the same. Fewer wakes leave more of the processor to the game, most of all on 6 and 8 cores.
 - **Engine and performance:** `COROQ_VIEWS_BY_PLACE=1`, off by default and still being measured. The lighting gives the
   card some 40,000 views of textures and buffers in a frame of the city, one program after another, and nearly always the
   same ones at the same places of the game's tables. The engine looks for each of them every time. With the switch it
