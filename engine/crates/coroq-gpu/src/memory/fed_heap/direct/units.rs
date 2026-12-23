@@ -129,7 +129,7 @@ impl Units {
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
     use std::sync::mpsc::channel;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use super::{IN_WORD, UNIT, Units, words_of};
 
@@ -201,6 +201,10 @@ mod tests {
                 done.send(()).unwrap();
                 drop(held);
             });
+            let since = Instant::now();
+            while units.taken[1].load(SeqCst) != (1 << 6) - 1 && since.elapsed() < long {
+                std::thread::yield_now();
+            }
             assert!(whole.recv_timeout(short).is_err(), "the whole range beside a writer inside it");
             assert_eq!(units.taken[0].load(SeqCst), u64::MAX);
             assert_eq!(units.taken[1].load(SeqCst), (1 << 6) - 1);
