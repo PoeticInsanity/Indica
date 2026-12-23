@@ -15,25 +15,32 @@ const SWITCH: &str = "COROQ_JOB_PRIORITY";
 const POOL_NUMBER: usize = 0x10;
 const POOLS: u32 = 2;
 const LOOK_EVERY: u32 = 256;
+const FIRST: i32 = 2;
 
 thread_local! {
     static LEFT: Cell<Option<i32>> = const { Cell::new(None) };
     static WAITS: Cell<u32> = const { Cell::new(0) };
 }
 
-fn seat_of(asked: &str) -> Option<i32> {
-    asked.trim().parse().ok().filter(|seat| (-1..=2).contains(seat))
+fn seat_of(asked: &str, lists_noted: bool) -> Option<i32> {
+    match asked.trim() {
+        "" => lists_noted.then_some(FIRST),
+        asked => asked.parse().ok().filter(|seat| (-1..=2).contains(seat)),
+    }
 }
 
 fn seat() -> Option<i32> {
     static SEAT: OnceLock<Option<i32>> = OnceLock::new();
     *SEAT.get_or_init(|| {
         let asked = std::env::var(SWITCH).unwrap_or_default();
-        let seat = seat_of(&asked);
+        let lists_noted = coroq_hle::lists_noted::by_phase();
+        let seat = seat_of(&asked, lists_noted);
         tracing::info!(
             %asked,
-            "SysDependency workers: the threads of the game's update run {} ({SWITCH}: -1 to 2; unset, as the title's \
-             other threads: COROQ_TITLE_PRIORITY_MAX)",
+            lists_noted,
+            "SysDependency workers: the threads of the game's update run {} ({SWITCH}: -1 to 2; unset, {FIRST:+} while \
+             other threads record the lighting, COROQ_LISTS_NOTED, and otherwise, or with off, as the title's other \
+             threads: COROQ_TITLE_PRIORITY_MAX)",
             seat.map_or_else(|| "at the priority they have".to_owned(), |seat| format!("at priority {seat:+}"))
         );
         seat
@@ -121,8 +128,15 @@ mod tests {
 
     #[test]
     fn the_seat_is_read_from_the_switch() {
-        assert_eq!(["", "off", "3", "-2", "2.0"].map(seat_of), [None; 5]);
-        assert_eq!([" 2 ", "0", "-1", "1"].map(seat_of), [2, 0, -1, 1].map(Some));
+        for lists_noted in [false, true] {
+            assert_eq!(["off", "3", "-2", "2.0"].map(|asked| seat_of(asked, lists_noted)), [None; 4]);
+            assert_eq!([" 2 ", "0", "-1", "1"].map(|asked| seat_of(asked, lists_noted)), [2, 0, -1, 1].map(Some));
+        }
+    }
+
+    #[test]
+    fn the_update_goes_first_by_itself_only_while_other_threads_record_the_lighting() {
+        assert_eq!([false, true].map(|lists_noted| seat_of(" ", lists_noted)), [None, Some(2)]);
     }
 
     #[test]

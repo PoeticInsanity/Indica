@@ -373,6 +373,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of seventeen on an 8 GB one, 200 milliseconds at the most. Letting 2,300 go only gave some 100 MB of the card back.
   They are now let go only when the PC itself is short of memory: under 4 GB left of what Windows can promise
   (`COROQ_KEPT_PAST_CEILING=0`: from six tenths on, as before).
+- **Engine and performance:** While other threads record the lighting (`COROQ_LISTS_NOTED`), the thirteen threads of the
+  game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
+  0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains
+  nothing and stays off (`COROQ_JOB_PRIORITY=off`: as before).
 - **Picture:** With DLSS Ray Reconstruction, full-resolution reflections are sharper and brighter on polished floors
   where "RT denoiser tuning" is not Off, as in the RTX 5090 presets. The game blurred them a last time before Ray
   Reconstruction cleaned them in its turn, and that setting lowered the bright lights in them. In our tests, the windows
