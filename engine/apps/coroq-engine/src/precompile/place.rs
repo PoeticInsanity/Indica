@@ -7,10 +7,13 @@ use std::sync::OnceLock;
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::Threading::{
     BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetPriorityClass, GetProcessInformation, IDLE_PRIORITY_CLASS,
-    MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_LOW, ProcessMemoryPriority, SetPriorityClass, SetProcessInformation,
+    MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_LOW, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED as SPEED, PROCESS_POWER_THROTTLING_STATE, ProcessMemoryPriority,
+    ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
 };
 
 const SWITCH: &str = "COROQ_PREP_BEHIND";
+const CLOCK_SWITCH: &str = "COROQ_PREP_FULL_CLOCK";
 const DISK_PRIORITY: i32 = 33;
 
 #[link(name = "ntdll", kind = "raw-dylib")]
@@ -101,6 +104,27 @@ pub(super) fn back_behind_the_others() -> bool {
     on() && BEHIND.take()
 }
 
+pub(super) fn full_speed(background: bool) -> String {
+    if background || !enabled(std::env::var(CLOCK_SWITCH).ok().as_deref()) {
+        return format!("the processor's speed left to Windows {}", throttle(0, 0));
+    }
+    format!("the processor's full speed asked {} ({CLOCK_SWITCH}=0: left to Windows)", throttle(SPEED, 0))
+}
+
+pub(super) fn power_saved() -> String {
+    format!("power throttling on {}", throttle(SPEED, SPEED))
+}
+
+fn throttle(control: u32, state: u32) -> bool {
+    let asked = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: control,
+        StateMask: state,
+    };
+    let len = size_of_val(&asked) as u32;
+    unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const asked).cast(), len) != 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +167,25 @@ mod tests {
         before.take();
         assert_eq!(passed_on, BEHIND);
         assert_eq!(Place::now(), before);
+    }
+
+    #[test]
+    fn a_preparation_asks_for_the_full_speed_and_leaves_it_at_low_intensity() {
+        let throttled = || {
+            let mut seen = PROCESS_POWER_THROTTLING_STATE {
+                Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                ..Default::default()
+            };
+            let len = size_of_val(&seen) as u32;
+            let me = unsafe { GetCurrentProcess() };
+            assert_ne!(unsafe { GetProcessInformation(me, ProcessPowerThrottling, (&raw mut seen).cast(), len) }, 0);
+            (seen.ControlMask & SPEED, seen.StateMask & SPEED)
+        };
+        full_speed(false);
+        assert_eq!(throttled(), (SPEED, 0));
+        power_saved();
+        assert_eq!(throttled(), (SPEED, SPEED));
+        full_speed(true);
+        assert_eq!(throttled(), (0, 0));
     }
 }

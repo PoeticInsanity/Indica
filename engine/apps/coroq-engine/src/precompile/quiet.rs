@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use coroq_base::logging::PRECOMPILE;
 use coroq_hle::modules::graphics::d3d12x::offline;
 
+use super::place;
+
 pub(super) const SWITCH: &str = "COROQ_PREP_QUIET";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +52,10 @@ pub(crate) fn start(background: bool) -> bool {
             tracing::info!(target: PRECOMPILE, "precompile: never quiet ({SWITCH}=0)");
             false
         }
-        Switch::Unset => false,
+        Switch::Unset => {
+            tracing::info!(target: PRECOMPILE, "precompile: {}", place::full_speed(background));
+            false
+        }
     }
 }
 
@@ -152,39 +157,14 @@ fn below(on: bool, background: bool) -> String {
             let mode = SetPriorityClass(me, PROCESS_MODE_BACKGROUND_BEGIN) != 0
                 || GetLastError() == ERROR_PROCESS_MODE_ALREADY_BACKGROUND;
             let idle = SetPriorityClass(me, IDLE_PRIORITY_CLASS) != 0;
-            let eco = throttle(true);
-            format!(
-                "idle priority {idle}, Windows' background mode {mode}, power throttling on {eco}"
-            )
+            format!("idle priority {idle}, Windows' background mode {mode}, {}", place::power_saved())
         } else {
             let mode = background || SetPriorityClass(me, PROCESS_MODE_BACKGROUND_END) != 0;
-            let behind = super::place::back_behind_the_others();
-            let eco = throttle(false);
+            let behind = place::back_behind_the_others();
             format!(
-                "Windows' background mode ended {mode}, behind the PC's other programs {behind}, power throttling \
-                 left to Windows {eco}"
+                "Windows' background mode ended {mode}, behind the PC's other programs {behind}, {}",
+                place::full_speed(background)
             )
         }
-    }
-}
-
-fn throttle(on: bool) -> bool {
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        PROCESS_POWER_THROTTLING_EXECUTION_SPEED as SPEED, PROCESS_POWER_THROTTLING_STATE,
-        ProcessPowerThrottling, SetProcessInformation,
-    };
-    let state = PROCESS_POWER_THROTTLING_STATE {
-        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ControlMask: if on { SPEED } else { 0 },
-        StateMask: if on { SPEED } else { 0 },
-    };
-    unsafe {
-        SetProcessInformation(
-            GetCurrentProcess(),
-            ProcessPowerThrottling,
-            (&raw const state).cast(),
-            size_of_val(&state) as u32,
-        ) != 0
     }
 }
