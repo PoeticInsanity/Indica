@@ -71,7 +71,8 @@ fn rows<const N: usize>(words: &[u64], read: impl Fn(&[u64; N]) -> Option<Named>
 
 fn copy(row: &[u64; copies::ROW], object: impl Fn(u64) -> u64) -> Option<Named> {
     let [start, end, resource, flags, a, b, c, of] = *row;
-    Some(([start, object(resource)], vec![end, flags, a, b, c, of & 0xffff_ffff]))
+    let name = if copies::loose_one(row) { !end } else { object(resource) };
+    Some(([start, name], vec![end, flags, a, b, c, of & 0xffff_ffff]))
 }
 
 fn texture(row: &[u64; streamed::ROW], hosted: impl Fn(u64) -> u64) -> Option<Named> {
@@ -152,5 +153,14 @@ mod tests {
         assert_eq!([found.same, found.missing, found.added, found.different], [1, 1, 2, 1]);
         assert_eq!(found.examples, ["missing [2, 0, 14]", "different [3, 0, 1e], now [1f]", "added [4, 0, 28]", "added [5, 0, 32]"]);
         assert!(!found.all_the_same() && compared("rows", then.clone(), then).all_the_same());
+    }
+
+    #[test]
+    fn two_copies_from_the_same_place_are_two_rows() {
+        let [object, loose] = [[0x1000, 0x2000, 0, 0xc, 0x1000, 0x1000, 0, 19], [0x1000, 0x9000, 0, 0x18, 0, 0, 0, 20]];
+        let rows = |of: &[[u64; copies::ROW]]| of.iter().filter_map(|row| copy(row, |resource| resource)).collect::<Vec<_>>();
+        assert!(compared("buffers", rows(&[object, loose]), rows(&[loose, object])).all_the_same());
+        let found = compared("buffers", rows(&[object, loose]), rows(&[loose]));
+        assert_eq!([found.same, found.missing, found.added, found.different], [1, 1, 0, 0]);
     }
 }

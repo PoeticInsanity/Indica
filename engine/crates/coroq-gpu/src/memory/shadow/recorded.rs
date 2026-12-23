@@ -86,6 +86,10 @@ pub(crate) fn rows() -> (Vec<u64>, Vec<Run>) {
     (words, copies.runs)
 }
 
+pub(crate) fn loose_one(row: &[u64; ROW]) -> bool {
+    row[3] & LOOSE_ONE != 0
+}
+
 pub(crate) fn class_words(class: &Registered) -> [u64; 4] {
     match class {
         Registered::Mirrored => [0; 4],
@@ -152,7 +156,7 @@ pub(crate) fn absent(words: &[u64], live: impl Fn(u64) -> Option<u64>) -> Vec<u6
     let table = buffers();
     let standing = |row: &[u64; ROW]| {
         let resource = if row[2] == 0 { Some(0) } else { live(row[2]) };
-        row[3] & LOOSE_ONE != 0 || resource.is_none_or(|resource| table.map().contains_key(&(row[0], resource as usize)))
+        loose_one(row) || resource.is_none_or(|resource| table.map().contains_key(&(row[0], resource as usize)))
     };
     words.as_chunks::<ROW>().0.iter().filter(|row| !standing(row)).flatten().copied().collect()
 }
