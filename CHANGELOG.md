@@ -534,6 +534,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Shaders:** On NVIDIA and AMD cards, a value that is not a number gives 1 where a shader takes its minimum with one,
   then its maximum with zero, as on the console. The card's driver gave 0. None of the 134 shaders of the game that
   weigh most does it.
+- **Picture:** At night, headlights could draw rings on concrete roads, and the rings moved with the car. With DLAA or
+  an upscaler, the game asks for its textures at least one level of detail sharper than their size in the picture. Seen
+  at a low angle, the grooves of the concrete break up there, in the relief that the light falls on. The relief of this
+  concrete is now read at its own level. Its color, its stains and every other texture keep the sharpness chosen in the
+  settings (`COROQ_ROAD_RELIEF=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

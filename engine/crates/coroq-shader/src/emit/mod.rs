@@ -169,7 +169,7 @@ pub use mesh_prune::{
     MESH_OUTPUT_PRUNE, OutputPrune, inputs_unlinked, mesh_output_limit, mesh_output_prune, mesh_output_size, rows_differ,
     unread_outputs, with_pruned_outputs,
 };
-pub use sampler::StaticSampler;
+pub use sampler::{StaticSampler, UNBIASED_SAMPLERS};
 pub use half_native::probe as half_probe;
 pub use zero_order::{
     WORDS as ZERO_PROBE_WORDS, apart as zeros_apart, host_zeros_ordered, probe as zero_probe, set_host_zeros_ordered,

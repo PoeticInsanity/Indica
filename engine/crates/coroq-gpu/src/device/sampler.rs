@@ -194,6 +194,10 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
     desc
 }
 
+pub(crate) fn unbiased(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
+    descriptor(words, Sharpness::Off)
+}
+
 fn descriptor(words: &[u32; 27], sharpness: Sharpness) -> D3D12_SAMPLER_DESC {
     let f = |i: usize| f32::from_bits(words[i]);
     Fields {
@@ -269,6 +273,33 @@ mod tests {
             let desc = descriptor(&words, sharpness);
             assert!((desc.MipLODBias - given).abs() < 1e-3, "{sharpness:?}: {}, not {given}", desc.MipLODBias);
             assert_eq!((desc.Filter, desc.MaxAnisotropy), (D3D12_FILTER_ANISOTROPIC, 4));
+        }
+    }
+
+    #[test]
+    fn the_twin_of_a_sampler_loses_the_bias_for_the_upscaler_and_nothing_else() {
+        const PER_RENDERED_PIXEL: [f32; 5] = [1.0, 0.77, 2.0 / 3.0, 0.5, 1.0 / 3.0];
+        for (first, second) in PER_RENDERED_PIXEL
+            .iter()
+            .map(|scale| scale.log2() - 1.0)
+            .chain([0.0])
+            .flat_map(|second| [0.0f32, 0.5, -0.25].map(|first| (first, second)))
+        {
+            let mut words = [0u32; 27];
+            words[1..=3].copy_from_slice(&[3, 3, 2]);
+            words[6..=8].copy_from_slice(&[1, 1, 3]);
+            words[10] = 12.0f32.to_bits();
+            words[11] = first.to_bits();
+            words[12] = second.to_bits();
+            words[13] = 4;
+            let twin = unbiased(&words);
+            assert_eq!(twin.MipLODBias, first);
+            for sharpness in Sharpness::ALL {
+                let told = descriptor(&words, sharpness);
+                let taken = told.MipLODBias - twin.MipLODBias;
+                assert!((taken - sharpness.bias(second)).abs() < 1e-6, "{sharpness:?}, {second}: {taken}");
+                assert_eq!(D3D12_SAMPLER_DESC { MipLODBias: first, ..told }, twin);
+            }
         }
     }
 

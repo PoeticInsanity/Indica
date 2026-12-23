@@ -424,7 +424,7 @@ impl Module {
             self.drop_unused_functions();
         }
         if road::road_gradients_on() {
-            self.road_normal_gradients();
+            self.road_normal_gradients(road::unbiased_relief(crate::emit::by_hash::current_hash()));
         }
     }
 

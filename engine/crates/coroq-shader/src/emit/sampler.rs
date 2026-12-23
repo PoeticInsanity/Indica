@@ -15,6 +15,8 @@ pub struct StaticSampler {
 
 impl Eq for StaticSampler {}
 
+pub const UNBIASED_SAMPLERS: u32 = 1024;
+
 pub(crate) fn point_round() -> bool {
     #[cfg(test)]
     if let Some(on) = TEST_POINT_ROUND.get() {

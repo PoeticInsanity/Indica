@@ -133,6 +133,9 @@ impl Lower<'_> {
             let cmp = props.0 & 0x8000 != 0;
             let place = self.sampler_place(src)?;
             let &(s_reg, as_cmp) = self.promoted_samplers.get(&place)?;
+            if let (u8::MAX, slot) = place {
+                self.s.m.bind_sampler(s_reg, slot);
+            }
             return (as_cmp == cmp).then(|| self.s.table_sampler_handle(s_reg, cmp));
         }
         if props.0 & 0x1000 != 0

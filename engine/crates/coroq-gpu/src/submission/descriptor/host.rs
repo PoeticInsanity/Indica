@@ -6,6 +6,8 @@ use std::sync::Mutex;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use coroq_shader::emit::UNBIASED_SAMPLERS;
+
 use super::{VIEW_TAG, View, view_at};
 use crate::host::host;
 
@@ -202,6 +204,9 @@ impl HostHeap {
         };
         let (heap, count, size) = if sampler {
             let size = count.max(SAMPLERS);
+            if count > UNBIASED_SAMPLERS {
+                tracing::warn!(count, "host sampler heap: no room left for the samplers without the upscaler's bias");
+            }
             match make(size) {
                 Ok(heap) => {
                     unsafe {
@@ -390,6 +395,22 @@ impl HostHeap {
 
     fn null_sampler(&self, index: u32) {
         null_sampler(self.cpu(index));
+        if let Some(twin) = self.unbiased_twin(index) {
+            null_sampler(self.cpu(twin));
+        }
+    }
+
+    fn unbiased_twin(&self, index: u32) -> Option<u32> {
+        (self.sampler && self.count <= UNBIASED_SAMPLERS).then_some(index + UNBIASED_SAMPLERS)
+    }
+
+    fn make_unbiased(&self, index: u32, view: &View) {
+        if let Some(twin) = self.unbiased_twin(index)
+            && let Some(desc) = sampler_desc(view, crate::device::sampler::unbiased)
+            && let Some(host) = host()
+        {
+            unsafe { host.device.CreateSampler(&desc, self.cpu(twin)) };
+        }
     }
 }
 
@@ -425,6 +446,9 @@ pub(crate) use srv_batch::RemakeBatch;
 pub(crate) mod promoted;
 
 mod slot_sets;
+
+#[cfg(test)]
+mod twin_tests;
 
 #[cfg(feature = "diagnostics")]
 pub(crate) mod drawstat {
@@ -1661,6 +1685,7 @@ impl HostHeap {
             } else {
                 let (made, lease) = crate::memory::direct_slab::capture_view_lease(|| make(&view, self.cpu(index)));
                 direct_lease = lease;
+                self.make_unbiased(index, &view);
                 made
             };
             if kept.is_none() && !self.sampler {
@@ -2998,6 +3023,20 @@ fn constant_view_size(size: u32) -> u32 {
     size.min(CONSTANT_VIEW_MAX).next_multiple_of(256)
 }
 
+fn sampler_desc(view: &View, of_console: fn(&[u32; 27]) -> D3D12_SAMPLER_DESC) -> Option<D3D12_SAMPLER_DESC> {
+    use crate::textures::anisotropy::host_sampler;
+    match view {
+        View::Sampler(words) => {
+            let desc = unsafe { std::ptr::from_ref(words).cast::<D3D12_SAMPLER_DESC>().read_unaligned() };
+            Some(host_sampler(desc))
+        }
+        View::ConsoleSampler(words) => {
+            Some(crate::device::sampler::with_point_mips(words, host_sampler(of_console(words))))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn make(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> Option<(Kept, u32)> {
     let host = host()?;
     let device = &host.device;
@@ -3130,21 +3169,8 @@ pub(super) fn make(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> Option<(Kept
             crate::diag::view_targets::record_descriptor_write(at, Some(texture), "as an unordered view of an object");
             Some((keep(texture), 0))
         }
-        View::Sampler(words) => {
-            let desc = unsafe {
-                std::ptr::from_ref(words)
-                    .cast::<D3D12_SAMPLER_DESC>()
-                    .read_unaligned()
-            };
-            let desc = crate::textures::anisotropy::host_sampler(desc);
-            unsafe { device.CreateSampler(&desc, at) };
-            Some((None, 0))
-        }
-        View::ConsoleSampler(words) => {
-            let desc = crate::device::sampler::with_point_mips(
-                words,
-                crate::textures::anisotropy::host_sampler(crate::device::sampler::console(words)),
-            );
+        View::Sampler(_) | View::ConsoleSampler(_) => {
+            let desc = sampler_desc(view, crate::device::sampler::console)?;
             unsafe { device.CreateSampler(&desc, at) };
             Some((None, 0))
         }

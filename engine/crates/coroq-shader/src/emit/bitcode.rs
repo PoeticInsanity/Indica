@@ -230,6 +230,7 @@ pub(crate) struct Module {
     limit_counts: BTreeMap<u32, V>,
     kept_heap_marks: bool,
     kept_first_lane: bool,
+    bound_samplers: HashMap<i64, u32>,
 }
 
 impl Module {
@@ -261,6 +262,9 @@ impl Module {
     pub fn keep_heap_marks(&mut self, marks: bool, first_lane: bool) {
         self.kept_heap_marks = marks;
         self.kept_first_lane = first_lane;
+    }
+    pub fn bind_sampler(&mut self, register: u8, heap_slot: u32) {
+        self.bound_samplers.insert(register.into(), heap_slot);
     }
     pub fn double(&mut self) -> Ty {
         self.ty(TypeDef::Double)
