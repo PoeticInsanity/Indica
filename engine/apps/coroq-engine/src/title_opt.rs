@@ -862,14 +862,17 @@ fn verify_spans_no_interior_targets(
         None
     };
 
-    for &(b, e, _) in pdata_entries {
-        if let Some((s0, s1)) = hits_interior(b as u64, None) {
-            return Err(format!(".pdata begin {b:#x} lands inside patch span [{s0:#x}, {s1:#x})"));
+    in_order(pdata_entries, |functions| {
+        for &(b, e, _) in functions {
+            if let Some((s0, s1)) = hits_interior(b as u64, None) {
+                return Err(format!(".pdata begin {b:#x} lands inside patch span [{s0:#x}, {s1:#x})"));
+            }
+            if let Some((s0, s1)) = hits_interior(e as u64, None) {
+                return Err(format!(".pdata end {e:#x} splits patch span [{s0:#x}, {s1:#x})"));
+            }
         }
-        if let Some((s0, s1)) = hits_interior(e as u64, None) {
-            return Err(format!(".pdata end {e:#x} splits patch span [{s0:#x}, {s1:#x})"));
-        }
-    }
+        Ok(())
+    })?;
     for &(cb, ce) in chained_entries {
         if let Some((s0, s1)) = hits_interior(cb as u64, None) {
             return Err(format!("chained unwind begin {cb:#x} lands inside patch span [{s0:#x}, {s1:#x})"));
@@ -887,31 +890,46 @@ fn verify_spans_no_interior_targets(
     for &(sec_rva, bytes) in code_sections {
         let sec_start = sec_rva as usize;
         let sec_end = sec_start + bytes.len();
-        let mut displacements: Vec<u64> = Vec::new();
-        let Ok(()) = coroq_loader::possible_references(bytes, sec_rva, &targets, |offset, value| {
-            let at = u64::from(sec_rva) + offset as u64;
-            let target = (at + 4).wrapping_add_signed(i64::from(value as i32));
-            if hits_interior(target, None).is_some() {
-                displacements.push(at);
+        let shares = coroq_loader::shares(bytes.len(), coroq_loader::SEARCHED_BY_A_THREAD);
+        let displacements: Vec<u64> = coroq_loader::in_shares(bytes.len(), shares, |part| {
+            let mut leading_in = Vec::new();
+            let Ok(()) = coroq_loader::possible_references_in(bytes, part, sec_rva, &targets, |offset, value| {
+                let at = u64::from(sec_rva) + offset as u64;
+                let target = (at + 4).wrapping_add_signed(i64::from(value as i32));
+                if hits_interior(target, None).is_some() {
+                    leading_in.push(at);
+                }
+                Ok::<(), Infallible>(())
+            });
+            leading_in
+        })
+        .concat();
+        in_order(pdata_entries, |functions| {
+            for &(fb, fe, _) in functions {
+                let fb_u = fb as usize;
+                let fe_u = fe as usize;
+                if fb_u < sec_start || fe_u > sec_end || fe_u <= fb_u {
+                    continue;
+                }
+                let (start, end) = (u64::from(fb), u64::from(fe));
+                let first = displacements.partition_point(|&at| at < start);
+                let holds_one = displacements.get(first).is_some_and(|&at| at + 4 <= end);
+                if !holds_one && !within_a_short_branch(start, end) {
+                    continue;
+                }
+                branches_stay_out(&bytes[(fb_u - sec_start)..(fe_u - sec_start)], fb, &hits_interior)?;
             }
-            Ok::<(), Infallible>(())
-        });
-        for &(fb, fe, _) in pdata_entries {
-            let fb_u = fb as usize;
-            let fe_u = fe as usize;
-            if fb_u < sec_start || fe_u > sec_end || fe_u <= fb_u {
-                continue;
-            }
-            let (start, end) = (u64::from(fb), u64::from(fe));
-            let first = displacements.partition_point(|&at| at < start);
-            let holds_one = displacements.get(first).is_some_and(|&at| at + 4 <= end);
-            if !holds_one && !within_a_short_branch(start, end) {
-                continue;
-            }
-            branches_stay_out(&bytes[(fb_u - sec_start)..(fe_u - sec_start)], fb, &hits_interior)?;
-        }
+            Ok(())
+        })?;
     }
     Ok(())
+}
+
+const FUNCTIONS_OF_A_THREAD: usize = 1 << 15;
+
+fn in_order<F: Sync>(functions: &[F], check: impl Fn(&[F]) -> Result<(), String> + Sync) -> Result<(), String> {
+    let shares = coroq_loader::shares(functions.len(), FUNCTIONS_OF_A_THREAD);
+    coroq_loader::in_shares(functions.len(), shares, |part| check(&functions[part])).into_iter().collect()
 }
 
 fn branches_stay_out(
@@ -2153,6 +2171,21 @@ mod tests {
         assert_eq!(both(&own), Ok(()));
         own[at + 1] += 1;
         assert!(both(&own).is_err());
+    }
+
+    #[test]
+    fn the_first_refusal_in_the_order_of_the_functions_is_the_one_given() {
+        let functions: Vec<usize> = (0..5 * FUNCTIONS_OF_A_THREAD).collect();
+        let refused = |from: usize| {
+            in_order(&functions, |part| match part.iter().find(|&&f| f >= from && f % 1000 == 7) {
+                Some(first) => Err(first.to_string()),
+                None => Ok(()),
+            })
+        };
+        for (from, first) in [(0, "7"), (40_000, "40007"), (100_008, "101007"), (163_000, "163007")] {
+            assert_eq!(refused(from), Err(first.to_owned()));
+        }
+        assert_eq!(refused(usize::MAX), Ok(()));
     }
 
     #[test]

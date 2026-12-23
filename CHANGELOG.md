@@ -94,6 +94,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   start, the one inside the processor included, then the chosen one again. It now stops at the first one that can run the
   game, the launcher's choice first. The card is the same, a PC with two starts sooner, and the other one's driver is no
   longer loaded beside the game. `COROQ_RANKED_PROBES=0` opens them all, as before.
+- **Engine and performance:** The searches the engine makes in the game's code at every start now go on up to eight
+  threads at once. They find the same places in the same order; on a test program with the game's file, the ones before
+  the first frame go from about a quarter of a second to a tenth.
 
 ### Fixed
 

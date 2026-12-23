@@ -1,11 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::ops::Range;
+
 use iced_x86::{Decoder, DecoderOptions, Instruction, OpKind, Register};
 
 use super::MoveError;
-use super::image::Mapped;
-use crate::code_scan::{Targets, possible_references};
+use super::image::{Mapped, Section};
+use crate::code_scan::{SEARCHED_BY_A_THREAD, Targets, possible_references_in};
+use crate::shares::{in_shares, shares};
 
 pub(super) struct Ranges {
     sorted: Vec<(u32, u32, usize)>,
@@ -45,24 +48,59 @@ fn candidate(ranges: &Ranges, at: u32, value: i32) -> bool {
 }
 
 pub(super) fn find(image: &Mapped, ranges: &Ranges, count: usize) -> Result<Vec<Vec<u32>>, MoveError> {
+    find_in_shares(image, ranges, count, |size| shares(size, SEARCHED_BY_A_THREAD))
+}
+
+fn find_in_shares(
+    image: &Mapped,
+    ranges: &Ranges,
+    count: usize,
+    shares: impl Fn(usize) -> usize,
+) -> Result<Vec<Vec<u32>>, MoveError> {
     let mut sites = vec![Vec::new(); count];
-    let mut walked = None;
     let targets = ranges.targets();
     for &section in &image.sections {
-        let code = image.bytes(section.start, section.end);
-        possible_references(code, section.start, &targets, |offset, value| {
-            let at = section.start + offset as u32;
-            if !candidate(ranges, at, value as i32) {
-                return Ok(());
+        let size = section.end.saturating_sub(section.start) as usize;
+        let edge = |at: usize| match at {
+            0 => 0,
+            _ if at == size => size,
+            _ => (image.region_of(section.start + at as u32, section).0 - section.start) as usize,
+        };
+        let found = in_shares(size, shares(size), |part| {
+            find_in(image, section, edge(part.start)..edge(part.end), ranges, &targets, count)
+        });
+        for part in found {
+            for (all, some) in sites.iter_mut().zip(part?) {
+                all.extend(some);
             }
-            let region = image.region_of(at, section);
-            if walked == Some(region) {
-                return Ok(());
-            }
-            walked = Some(region);
-            walk(image, ranges, region, &mut sites)
-        })?;
+        }
     }
+    Ok(sites)
+}
+
+fn find_in(
+    image: &Mapped,
+    section: Section,
+    part: Range<usize>,
+    ranges: &Ranges,
+    targets: &Targets,
+    count: usize,
+) -> Result<Vec<Vec<u32>>, MoveError> {
+    let mut sites = vec![Vec::new(); count];
+    let mut walked = None;
+    let code = image.bytes(section.start, section.end);
+    possible_references_in(code, part, section.start, targets, |offset, value| {
+        let at = section.start + offset as u32;
+        if !candidate(ranges, at, value as i32) {
+            return Ok(());
+        }
+        let region = image.region_of(at, section);
+        if walked == Some(region) {
+            return Ok(());
+        }
+        walked = Some(region);
+        walk(image, ranges, region, &mut sites)
+    })?;
     Ok(sites)
 }
 
@@ -222,8 +260,10 @@ mod tests {
 
     fn both_ways(image: &Mapped, held: &[(u32, u32)]) -> String {
         let ranges = Ranges::new(held.iter().copied());
-        let found = format!("{:?}", find(image, &ranges, held.len()));
-        assert_eq!(found, format!("{:?}", a_byte_at_a_time(image, &ranges, held.len())), "{held:x?}");
+        let found = format!("{:?}", a_byte_at_a_time(image, &ranges, held.len()));
+        for shares in 1..=9 {
+            assert_eq!(format!("{:?}", find_in_shares(image, &ranges, held.len(), |_| shares)), found, "{held:x?} in {shares} shares");
+        }
         found
     }
 

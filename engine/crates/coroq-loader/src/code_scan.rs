@@ -47,6 +47,21 @@ impl Targets {
     }
 }
 
+pub const SEARCHED_BY_A_THREAD: usize = 4 << 20;
+
+pub fn possible_references_in<E>(
+    code: &[u8],
+    part: Range<usize>,
+    start: u32,
+    targets: &Targets,
+    mut each: impl FnMut(usize, u32) -> Result<(), E>,
+) -> Result<(), E> {
+    let end = (part.end + FIELD - 1).min(code.len());
+    possible_references(&code[part.start..end], start.wrapping_add(part.start as u32), targets, |offset, value| {
+        each(part.start + offset, value)
+    })
+}
+
 pub fn possible_references<E>(
     code: &[u8],
     start: u32,
@@ -192,6 +207,37 @@ mod tests {
         assert!(found(&code, START, &[]).is_empty());
         assert!(found(&code, START, &[5..5]).is_empty());
         assert_eq!(found(&code, START, &[0..0xFFFF_FFF0]).len(), 297);
+    }
+
+    #[test]
+    fn the_parts_of_a_search_give_what_the_whole_gives() {
+        let code = noise(5_000);
+        let ranges = [0x3000..0x3004, 0x9000..0x9010, 0x20_0000..0x24_0000];
+        let whole = found(&code, START, &ranges);
+        assert!(whole.len() > 9);
+        for shares in 1..=9 {
+            let parts = crate::in_shares(code.len(), shares, |part| {
+                let (targets, mut at) = (Targets::new(ranges.iter().cloned()), Vec::new());
+                possible_references_in(&code, part, START, &targets, |offset, value| {
+                    assert_eq!(value.to_le_bytes(), code[offset..offset + 4]);
+                    at.push(offset);
+                    Ok::<(), ()>(())
+                })
+                .unwrap();
+                at
+            });
+            assert_eq!(parts.concat(), whole, "{shares} shares");
+        }
+        let ends = [(0..0, 0), (0..1, 1), (97..100, 0), (96..100, 1), (90..100, 7), (100..100, 0)];
+        for (part, expected) in ends {
+            let mut seen = 0;
+            let every = Targets::new([0..0xFFFF_FFF0]);
+            let _ = possible_references_in(&code[..100], part.clone(), START, &every, |_, _| {
+                seen += 1;
+                Ok::<(), ()>(())
+            });
+            assert_eq!(seen, expected, "{part:?}");
+        }
     }
 
     #[test]

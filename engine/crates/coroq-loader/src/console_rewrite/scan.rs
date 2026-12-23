@@ -1,9 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::ops::Range;
+
 use iced_x86::{
     Code, Decoder, DecoderOptions, FlowControl, Instruction, OpKind, Register, RflagsBits,
 };
+
+use crate::code_scan::SEARCHED_BY_A_THREAD;
+use crate::shares::{in_shares, shares};
 
 const ARITH_FLAGS: u32 = RflagsBits::OF
     | RflagsBits::SF
@@ -199,9 +204,13 @@ fn decode_region(image: &Image<'_>, start: u32, end: u32, unwind: Option<u32>) -
 }
 
 fn find_candidates(bytes: &[u8]) -> Vec<usize> {
+    let places = bytes.len().saturating_sub(2);
+    in_shares(places, shares(places, SEARCHED_BY_A_THREAD), |part| candidates_in(bytes, part)).concat()
+}
+
+fn candidates_in(bytes: &[u8], places: Range<usize>) -> Vec<usize> {
     let mut out = Vec::new();
-    let n = bytes.len();
-    for p in 0..n.saturating_sub(2) {
+    for p in places {
         if bytes[p] != 0x0F {
             continue;
         }
@@ -443,42 +452,8 @@ pub(crate) fn find_entered(image: &Image<'_>, inner: &[u32]) -> Vec<u32> {
     };
     let mut out = Vec::new();
     for s in &image.sections {
-        let b = s.bytes;
-        let base = i64::from(s.rva);
-        if s.execute {
-            for p in 0..b.len().saturating_sub(1) {
-                let at = base + p as i64;
-                let target = match b[p] {
-                    0x70..=0x7F | 0xEB | 0xE0..=0xE3 => at + 2 + i64::from(b[p + 1] as i8),
-                    0xE8 | 0xE9 if p + 5 <= b.len() => {
-                        at + 5
-                            + i64::from(i32::from_le_bytes([
-                                b[p + 1],
-                                b[p + 2],
-                                b[p + 3],
-                                b[p + 4],
-                            ]))
-                    }
-                    0x0F if p + 6 <= b.len() && b[p + 1] & 0xF0 == 0x80 => {
-                        at + 6
-                            + i64::from(i32::from_le_bytes([
-                                b[p + 2],
-                                b[p + 3],
-                                b[p + 4],
-                                b[p + 5],
-                            ]))
-                    }
-                    _ => continue,
-                };
-                out.extend(hit(target));
-            }
-        }
-        let skip = (4 - s.rva % 4) % 4;
-        for word in b.get(skip as usize..).unwrap_or(&[]).chunks_exact(4) {
-            out.extend(hit(i64::from(u32::from_le_bytes([
-                word[0], word[1], word[2], word[3],
-            ]))));
-        }
+        let shares = shares(s.bytes.len(), SEARCHED_BY_A_THREAD);
+        out.extend(entered_from(s, shares, &hit));
     }
     for &at in &image.absolute {
         if let Some(b) = image.bytes(at, 8).and_then(|b| b.first_chunk::<8>()) {
@@ -487,6 +462,53 @@ pub(crate) fn find_entered(image: &Image<'_>, inner: &[u32]) -> Vec<u32> {
     }
     out.sort_unstable();
     out.dedup();
+    out
+}
+
+fn entered_from(s: &Section<'_>, shares: usize, hit: &(impl Fn(i64) -> Option<u32> + Sync)) -> Vec<u32> {
+    let mut out = Vec::new();
+    if s.execute {
+        out = in_shares(s.bytes.len().saturating_sub(1), shares, |places| jumped_to(s, places, hit)).concat();
+    }
+    let skip = (4 - s.rva % 4) % 4;
+    let words = s.bytes.get(skip as usize..).unwrap_or(&[]).as_chunks::<4>().0;
+    let named = in_shares(words.len(), shares, |part| {
+        words[part].iter().filter_map(|&word| hit(i64::from(u32::from_le_bytes(word)))).collect::<Vec<u32>>()
+    });
+    out.extend(named.into_iter().flatten());
+    out
+}
+
+fn jumped_to(s: &Section<'_>, places: Range<usize>, hit: &impl Fn(i64) -> Option<u32>) -> Vec<u32> {
+    let b = s.bytes;
+    let base = i64::from(s.rva);
+    let mut out = Vec::new();
+    for p in places {
+        let at = base + p as i64;
+        let target = match b[p] {
+            0x70..=0x7F | 0xEB | 0xE0..=0xE3 => at + 2 + i64::from(b[p + 1] as i8),
+            0xE8 | 0xE9 if p + 5 <= b.len() => {
+                at + 5
+                    + i64::from(i32::from_le_bytes([
+                        b[p + 1],
+                        b[p + 2],
+                        b[p + 3],
+                        b[p + 4],
+                    ]))
+            }
+            0x0F if p + 6 <= b.len() && b[p + 1] & 0xF0 == 0x80 => {
+                at + 6
+                    + i64::from(i32::from_le_bytes([
+                        b[p + 2],
+                        b[p + 3],
+                        b[p + 4],
+                        b[p + 5],
+                    ]))
+            }
+            _ => continue,
+        };
+        out.extend(hit(target));
+    }
     out
 }
 
@@ -554,4 +576,70 @@ pub(crate) fn moved_len(image: &Image<'_>, rva: u32) -> Option<usize> {
     } else {
         ins.len()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drawn_from(bytes: &[u8], len: usize) -> Vec<u8> {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let next = |_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            bytes[(state >> 32) as usize % bytes.len()]
+        };
+        (0..len).map(next).collect()
+    }
+
+    #[test]
+    fn several_threads_find_the_instructions_one_finds_in_the_same_order() {
+        let code = drawn_from(&[0x0F, 0x01, 0xFA, 0xFC, 0x67, 0x78, 0x79, 0xF2, 0x41, 0x90], 40_000);
+        let places = code.len() - 2;
+        let alone = candidates_in(&code, 0..places);
+        assert!(alone.len() > 100);
+        assert_eq!(find_candidates(&code), alone);
+        for shares in 2..=9 {
+            assert_eq!(in_shares(places, shares, |part| candidates_in(&code, part)).concat(), alone, "{shares} shares");
+        }
+        for len in 0..4 {
+            assert!(find_candidates(&code[..len]).len() <= 1);
+        }
+    }
+
+    #[test]
+    fn several_threads_find_the_jumps_and_the_words_one_finds_in_the_same_order() {
+        let code = drawn_from(&[0x75, 0xEB, 0xE2, 0xE8, 0xE9, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x10, 0x18, 0xFF], 9_000);
+        let hit = |t: i64| u32::try_from(t).ok().filter(|t| (0x1000..0x1C00).contains(t));
+        for (rva, execute) in [(0x1000, true), (0x1003, true), (0x1001, false)] {
+            let section = Section { rva, bytes: &code, execute };
+            let alone = entered_from(&section, 1, &hit);
+            assert!(alone.len() > 10);
+            for shares in 2..=9 {
+                assert_eq!(entered_from(&section, shares, &hit), alone, "{shares} shares from {rva:#x}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_jump_of_each_form_and_a_word_are_found_from_one_end_of_the_code_to_the_other() {
+        let forms: [(&[u8], &[u8]); 5] = [(&[0x75], &[7]), (&[0xEB], &[7]), (&[0xE8], &[7, 0, 0, 0]), (&[0xE9], &[7, 0, 0, 0]), (&[0x0F, 0x84], &[7, 0, 0, 0])];
+        for (opcode, distance) in forms {
+            for at in 0..=(40 - opcode.len() - distance.len()) {
+                let mut code = [0x90; 40];
+                code[at..at + opcode.len()].copy_from_slice(opcode);
+                code[at + opcode.len()..][..distance.len()].copy_from_slice(distance);
+                let target = 0x1000 + (at + opcode.len() + distance.len()) as u32 + 7;
+                let image = Image { base: 0, sections: vec![Section { rva: 0x1000, bytes: &code, execute: true }], functions: Vec::new(), absolute: Vec::new() };
+                assert_eq!(find_entered(&image, &[target]), [target], "{opcode:x?} at {at}");
+                assert!(find_entered(&image, &[target + 1]).is_empty(), "{opcode:x?} at {at}");
+            }
+        }
+        let mut words = [0; 23];
+        words[19..].copy_from_slice(&0x1234_u32.to_le_bytes());
+        let section = Section { rva: 0x1001, bytes: &words, execute: false };
+        let image = Image { base: 0, sections: vec![section], functions: Vec::new(), absolute: Vec::new() };
+        assert_eq!(find_entered(&image, &[0x1234]), [0x1234]);
+    }
 }

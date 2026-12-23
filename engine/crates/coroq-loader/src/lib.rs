@@ -42,6 +42,7 @@ pub mod prepare;
 mod after;
 mod relocate;
 mod replay;
+mod shares;
 pub mod report;
 pub mod resolve;
 mod short_jump;
@@ -55,7 +56,7 @@ mod tls;
 mod tls_watch;
 mod windows;
 
-pub use code_scan::{Targets, possible_references};
+pub use code_scan::{SEARCHED_BY_A_THREAD, Targets, possible_references, possible_references_in};
 pub use cpu_sampler::{Standing, TitleThreads, cpu_sampler_flush, start_cpu_sampler};
 pub use crash::{
     count_pictures_with, locate, log_crash, log_crashes_to, note_title_output, refused_releases, report_crashes,
@@ -68,6 +69,7 @@ pub use relocate::{MoveError, Moved, Sites, function_ends, move_data};
 pub use replay::{MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed};
 pub use hooks::watchdog_heartbeat;
 pub use resolve::{ImportResolver, Provenance, Resolution};
+pub use shares::{in_shares, shares};
 pub use short_jump::{JMP_REL8, JNE_REL8, set_short_jump};
 pub use stacks::{dump_stacks_on_schedule, stacks_report};
 pub use stale_job::stale_job_guard;
