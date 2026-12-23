@@ -72,7 +72,7 @@ impl Place {
     pub(in crate::overlay) fn rect(self, size: [f32; 2], screen: [u32; 2], s: f32, slide: f32) -> Rect {
         let ([width, height], [screen_width, screen_height]) = (size.map(f32::round), screen.map(|v| v as f32));
         if let Place::Foot([left, bottom]) = self {
-            return Rect::new(left as f32, (bottom as f32 - height + slide).round(), width, height);
+            return Rect::new(left as f32, bottom as f32 - height, width, height);
         }
         let margin = MARGIN * s;
         let x = match self {
@@ -425,10 +425,10 @@ pub(super) mod tests {
     fn a_sample_stands_on_the_foot_of_its_room() {
         let font = font::build(0.41, Script::Latin, font::Set::Panel).unwrap();
         for view in [View::Simple, View::Advanced] {
-            for state in State::ALL {
-                let (_, r) = drawn(&font, "de", state, view, |i| i.place = Place::Foot([1318, 884]));
+            for (state, ease) in State::ALL.into_iter().flat_map(|state| [(state, 0.0), (state, 1.0)]) {
+                let (_, r) = drawn(&font, "de", state, view, |i| (i.place, i.ease) = (Place::Foot([1318, 884]), ease));
                 let [width, height] = FIRST_UNITS[view as usize];
-                assert_eq!([r.x, r.bottom()], [1318.0, 884.0], "{state:?} {view:?}");
+                assert_eq!([r.x, r.bottom()], [1318.0, 884.0], "{state:?} {view:?} {ease}");
                 assert!(r.w <= width * 0.41 + 1.0 && r.h < 1.3 * height * 0.41, "{state:?} {view:?}: {r:?}");
             }
         }
