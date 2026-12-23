@@ -157,7 +157,7 @@ fn a_few_frames(with: &[(&str, &str)]) -> std::process::Output {
     let own = module_path!().split_once("::").expect("a module").1;
     std::process::Command::new(std::env::current_exe().expect("the tests' program"))
         .args(["--exact", &format!("{own}::one_frame_of_the_city"), "--nocapture", "--test-threads=1", "--include-ignored"])
-        .envs([("COROQ_TEST_CITY_WARM", "6"), ("COROQ_TEST_CITY_FRAMES", "6")])
+        .envs([("COROQ_TEST_CITY_WARM", "6"), ("COROQ_TEST_CITY_FRAMES", "6"), ("COROQ_TEST_CITY_LOOSE", "1")])
         .envs(with.iter().copied())
         .output()
         .expect("the bench")

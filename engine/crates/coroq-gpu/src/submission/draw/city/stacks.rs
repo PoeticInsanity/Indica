@@ -171,21 +171,21 @@ pub(super) fn tell_falls() {
     let limit = super::number("COROQ_TEST_CITY_LIMIT", 60) as u64;
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(limit));
-        println!("city: not over after {limit} s; where each thread is:");
+        println!("city: not over after {limit} s; where each thread is, and its million cycles so far:");
         let (mut known, mut names) = (Vec::new(), Vec::new());
         threads(&mut known, &mut names);
         let mut place = Place(unsafe { std::mem::zeroed() });
         let mut frames = [0; DEPTH];
-        let looks: Vec<(usize, Vec<u64>)> = known
+        let looks: Vec<(&Thread, Vec<u64>)> = known
             .iter()
             .map(|thread| {
                 let depth = unsafe { walk(thread.handle, &mut place, &mut frames) };
-                (thread.name, frames[..depth].to_vec())
+                (thread, frames[..depth].to_vec())
             })
             .collect();
         let mut table = Names::new();
-        for (name, frames) in looks {
-            println!("{}", names[name]);
+        for (thread, frames) in looks {
+            println!("{} {}", names[thread.name], thread.cycles / 1_000_000);
             for at in frames {
                 let ids: Vec<u32> = table.at(at - 1).to_vec();
                 ids.iter().for_each(|&id| println!("  {}", table.all[id as usize]));
