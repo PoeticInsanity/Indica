@@ -35,6 +35,10 @@ impl Order {
     }
 }
 
+pub fn switched_on(value: Option<&str>) -> bool {
+    value.is_some_and(|v| ["1", "on", "true", "yes"].iter().any(|on| v.trim().eq_ignore_ascii_case(on)))
+}
+
 pub fn pick_from(value: Option<&str>, unasked: u32) -> u32 {
     value.and_then(|v| v.trim().parse().ok()).filter(|us| (1..=SAMPLE_CAP_US).contains(us)).unwrap_or(unasked)
 }
@@ -581,6 +585,12 @@ mod tests {
         for wrong in ["", "0", "-5", "1.2", "50001", "yes"] {
             assert_eq!(pick_from(Some(wrong), PICK_US), PICK_US, "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_switch_that_is_off_by_default_goes_on_only_when_asked() {
+        assert_eq!(["1", " On ", "true", "yes"].map(|v| switched_on(Some(v))), [true; 4]);
+        assert_eq!([None, Some(""), Some("0"), Some("off"), Some("2")].map(switched_on), [false; 5]);
     }
 
     #[test]

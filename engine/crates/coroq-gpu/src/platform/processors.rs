@@ -3,6 +3,7 @@
 
 use std::sync::OnceLock;
 
+pub mod alone;
 pub mod cpu_as;
 pub mod power;
 mod diagnostic;

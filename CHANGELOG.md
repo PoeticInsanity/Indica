@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
   The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of four,
   and the log then gives the lengths with and without it every second.
+- **Engine and performance:** `COROQ_LIGHTING_CORE=1`, off by default and still being measured, gives the lighting
+  phase, the longest of a frame, a processor core for itself. A core that runs two threads at once slows both down:
+  while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
+  the lighting is whole, and on a processor whose cores run two threads. The log says how many frames had it and for how
+  long.
 - **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
   waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the card or
   the pace, with its time and the share of the pictures it held. With a path instead of 1, every event goes to that file

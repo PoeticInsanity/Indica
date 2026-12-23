@@ -16,6 +16,7 @@ use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
 use coroq_hle::diag::frame_chain;
 use coroq_hle::diag::turns::{self, Turns};
+use coroq_hle::platform::processors::alone;
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
     Order, PICK_US, Phase, Queued, RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
@@ -55,6 +56,7 @@ struct Bound {
     raise: bool,
     raise_every_part: bool,
     seat: Option<i32>,
+    lighting_alone: bool,
     placed: Instant,
 }
 
@@ -132,6 +134,9 @@ static FILLS: AtomicBool = AtomicBool::new(false);
 const RECORDER_SEAT: &str = "COROQ_RECORDER_PRIORITY";
 static SEAT_TURNS: Turns = Turns::of(RECORDER_SEAT);
 
+const LIGHTING_CORE: &str = "COROQ_LIGHTING_CORE";
+static CORE_TURNS: Turns = Turns::of(LIGHTING_CORE);
+
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
     static SEATED: Cell<Option<Raise>> = const { Cell::new(None) };
@@ -201,9 +206,12 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         Raise::Failed => RAISE_FAILURES.fetch_add(1, Ordering::Relaxed),
         Raise::Kept => 0,
     };
+    let whole_lighting = part.is_none() && phase.is_some_and(|p| p.function.wrapping_sub(b.base) == b.lighting);
+    let core = if b.lighting_alone && whole_lighting && CORE_TURNS.on() { alone::hold() } else { None };
     let started = Instant::now();
     let result = (b.run_task)(task, context, async_context);
     let took = started.elapsed();
+    drop(core);
     let blocked = running.map_or(0, split::end);
     drop(chained);
     if let Raise::From(_) = raised {
@@ -519,6 +527,18 @@ fn log_if_due(b: &Bound) {
         count(&SEATS),
         phases.join(", ")
     );
+    if b.lighting_alone {
+        let kept = alone::kept();
+        tracing::info!(
+            "render phases: {} lighting phases had a processor core for themselves (COROQ_LIGHTING_CORE), {:.2} ms each; {} \
+             ended on another one, {} gave the core's other processor back before their end, after {} ms",
+            kept.times,
+            kept.us as f64 / 1e3 / kept.times.max(1) as f64,
+            kept.left,
+            kept.let_go,
+            alone::LONGEST.as_millis()
+        );
+    }
 }
 
 fn ring_in_place(base: usize, q: &PhaseQueue) -> Result<(), String> {
@@ -637,6 +657,7 @@ pub(super) fn install(
     let boost = std::env::var("COROQ_PHASE_BOOST").ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
     let seat_asked = std::env::var(RECORDER_SEAT).ok();
+    let lighting_alone = schedule::switched_on(std::env::var(LIGHTING_CORE).ok().as_deref());
     let raise = schedule::raise_on(
         boost.as_deref(),
         || {
@@ -733,6 +754,7 @@ pub(super) fn install(
         raise,
         raise_every_part,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
+        lighting_alone,
         placed: Instant::now(),
     };
     if BOUND.set(bound).is_err() {
@@ -787,6 +809,11 @@ pub(super) fn install(
         "render phases: the recording threads run at priority {} from their first task (COROQ_RECORDER_PRIORITY: \
          2 by default where critical phases are raised, 1, or 0 to leave them as the title sets them)",
         BOUND.get().and_then(|b| b.seat).map_or_else(|| "as the title sets it".to_owned(), |p| format!("{p:+}"))
+    );
+    tracing::info!(
+        on = lighting_alone,
+        "render phases: the lighting phase, when it is whole, has a processor core for itself while it runs \
+         (COROQ_LIGHTING_CORE=1; off by default)"
     );
     tracing::info!(
         "render phases: the task runner's call redirected for {threads} recording threads (critical \
@@ -879,6 +906,7 @@ mod tests {
                 raise: false,
                 raise_every_part: false,
                 seat: None,
+                lighting_alone: false,
                 placed: Instant::now(),
             }
         }
