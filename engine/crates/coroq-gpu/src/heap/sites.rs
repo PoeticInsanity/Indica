@@ -198,8 +198,15 @@ fn file(value: Option<OsString>) -> Option<OsString> {
     value.filter(|v| !v.is_empty() && v != "0")
 }
 
-pub(crate) fn begin() {
-    let Some(path) = file(std::env::var_os("COROQ_HEAP_SITES")) else { return };
+fn of_process(mut file: OsString, id: Option<u32>) -> OsString {
+    if let Some(id) = id {
+        file.push(format!(".{id}"));
+    }
+    file
+}
+
+pub(crate) fn begin(process: Option<u32>) {
+    let Some(path) = file(std::env::var_os("COROQ_HEAP_SITES")).map(|f| of_process(f, process)) else { return };
     if cfg!(feature = "diagnostics") {
         tracing::warn!("engine heap: this engine counts its blocks another way; what holds them is not told (COROQ_HEAP_SITES)");
         return;
@@ -450,5 +457,7 @@ mod tests {
         let asked = |v: &str| file(Some(v.into())).is_some();
         assert!(asked("D:/sites.txt"));
         assert!(!asked("") && !asked("0") && file(None).is_none());
+        assert_eq!(of_process("a.sites".into(), None), "a.sites");
+        assert_eq!(of_process("a.sites".into(), Some(12)), "a.sites.12", "a preparation has several processes");
     }
 }

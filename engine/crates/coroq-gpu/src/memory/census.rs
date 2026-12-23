@@ -46,14 +46,14 @@ pub fn on() -> bool {
     mode() != Mode::Off
 }
 
-pub fn begin() {
+pub fn begin(process: Option<u32>) {
     if mode() == Mode::Full || crate::memory::commit::host_part::engine_heap_count_on() {
         crate::out_of_memory::count_engine_heap();
     }
     if mode() == Mode::Full {
         callers::install();
     }
-    crate::heap::sites::begin();
+    crate::heap::sites::begin(process);
 }
 
 pub fn title_image(base: usize) {
