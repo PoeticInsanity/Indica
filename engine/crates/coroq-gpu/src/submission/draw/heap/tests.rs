@@ -3,11 +3,14 @@
 
 use std::sync::Arc;
 
+use windows::Win32::Graphics::Direct3D12::*;
+
 use super::super::title_for_test::*;
 use super::*;
 use crate::host::AskedOfList;
 use crate::memory::buffer_objects::{self, Heap, Object};
 use crate::memory::shadow::{self, ONE_BY_ONE};
+use crate::submission::descriptor as title;
 use crate::submission::frame::begun_for_test;
 
 const PART: usize = 64 << 10;
@@ -116,4 +119,47 @@ fn copies_held_as_one_are_asked_for_what_they_are_one_by_one() {
     }
     println!("the most copies held, refreshed, objects open and textures of a list: {most:?}");
     assert!(most[0] > 12 && most[1] > 4 && most[2] > 2);
+}
+
+#[test]
+fn what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once",
+            true,
+        );
+    }
+    crate::host::install_warp();
+    const SLOTS: u32 = 8;
+    let desc = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, ..texture(PLANE, 64, 1, 1) };
+    let heap = view_heap(SLOTS, true);
+    let at = |slot: u32| title::heap(heap).end() - u64::from(SLOTS - slot) * 32;
+    let host = title::heap(heap).host().expect("a host heap");
+    let shown = |slot: u32| {
+        let target = object(&desc);
+        title::create_uav(NOTHING, target, std::ptr::null(), &words(&texture_uav()), at(slot));
+        assert!(host.mirror(slot, at(slot), true).is_some() && host.keeps(slot));
+        let copy = crate::textures::resource::host_copy(target).expect("its host side");
+        let mark: ID3D12Fence =
+            unsafe { crate::host::made().expect("a device").device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a mark");
+        unsafe { copy.texture.SetPrivateDataInterface(&windows::core::GUID::from_u128(0x6b1f), &mark) }.expect("marked");
+        (target, mark)
+    };
+    let lives = |mark: &ID3D12Fence| crate::host::references(mark) > 1;
+    begun_for_test(9);
+    let [(old, old_mark), (_, kept_mark)] = [0, 1].map(shown);
+    begun_for_test(1);
+    crate::presentation::upscale::dlss::resetting();
+    let (new, new_mark) = shown(2);
+    assert!([&old_mark, &kept_mark, &new_mark].into_iter().all(lives));
+    let began = std::time::Instant::now();
+    [old, new].into_iter().for_each(release);
+    while lives(&old_mark) && began.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    println!("the old target left the card after {:.0} ms", began.elapsed().as_secs_f64() * 1e3);
+    assert!(!lives(&old_mark) && !host.keeps(0), "the title let it go at its reset");
+    assert!(lives(&kept_mark) && host.keeps(1), "the title keeps it");
+    assert!(lives(&new_mark) && host.keeps(2), "it was made after the reset: its slot shows it until it is written again");
 }

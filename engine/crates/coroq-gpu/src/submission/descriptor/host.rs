@@ -1027,7 +1027,7 @@ impl HostHeap {
             return false;
         }
         let started = crate::host::started();
-        self.stale.decide(super::slot_waits::Clear { slot: index, key, started });
+        self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: false });
         true
     }
 
@@ -1036,44 +1036,53 @@ impl HostHeap {
         for (index, copy) in kept_slots::showing(title, copies) {
             let made = self.made.lock(index as usize);
             let key = made.key(index as usize);
-            let shows_an_object = matches!(
-                view_at(key as u32, (key >> 32) as u32),
-                Some(View::Shader(object, _) | View::Unordered(object, _, _)) if object != 0
-            );
+            let view = view_at(key as u32, (key >> 32) as u32);
+            let shows_an_object =
+                matches!(&view, Some(View::Shader(object, _) | View::Unordered(object, _, _)) if *object != 0);
             if shows_an_object || !self.kept[index as usize].keeps(copy) {
                 continue;
             }
-            self.stale.decide(super::slot_waits::Clear { slot: index, key, started: crate::host::started() });
+            let started = crate::host::started();
+            self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() });
             found.push(copy as usize);
         }
     }
 
     pub(crate) fn unmake_due(&self, handle_of: impl Fn(u32) -> Option<u64>) {
         for clear in self.stale.due(crate::host::finished()) {
-            let index = clear.slot;
-            let mut made = self.made.lock(index as usize);
-            if made.get(index as usize) != Some(clear.key) || self.parked.parked(index) {
-                continue;
-            }
-            made.set(index as usize, 0);
-            self.unmark(index);
-            let view = view_at(clear.key as u32, (clear.key >> 32) as u32);
-            match &view {
-                Some(view) => null_for(view, self.cpu(index)),
-                None => null_view(self.cpu(index)),
-            }
-            self.set_shift(index, 0);
-            self.set_address(index, 0);
-            #[cfg(feature = "diagnostics")]
-            self.set_null_why(index, 0);
-            self.keep(index, None);
-            drop(made);
-            if view.as_ref().is_some_and(names_a_target)
-                && let Some(handle) = handle_of(index)
+            if self.unmake(clear).as_ref().is_some_and(names_a_target)
+                && let Some(handle) = handle_of(clear.slot)
             {
-                self.mirror(index, handle, true);
+                self.mirror(clear.slot, handle, true);
             }
         }
+    }
+
+    pub(crate) fn unmake_ended(&self) {
+        for clear in self.stale.due_ended(crate::host::finished()) {
+            self.unmake(clear);
+        }
+    }
+
+    fn unmake(&self, clear: super::slot_waits::Clear) -> Option<View> {
+        let index = clear.slot;
+        let mut made = self.made.lock(index as usize);
+        if made.get(index as usize) != Some(clear.key) || self.parked.parked(index) {
+            return None;
+        }
+        made.set(index as usize, 0);
+        self.unmark(index);
+        let view = view_at(clear.key as u32, (clear.key >> 32) as u32);
+        match &view {
+            Some(view) => null_for(view, self.cpu(index)),
+            None => null_view(self.cpu(index)),
+        }
+        self.set_shift(index, 0);
+        self.set_address(index, 0);
+        #[cfg(feature = "diagnostics")]
+        self.set_null_why(index, 0);
+        self.keep(index, None);
+        view
     }
 
     fn held_by_lists(&self, index: u32) -> bool {

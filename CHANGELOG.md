@@ -164,6 +164,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.
+- **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 1.5 to 2.5
+  seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
+  beside the new ones, and a full card then moved some of its memory to the PC's. They now go as soon as the card is done
+  with them, before the new ones are made (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
+  step of the change as before).
 - **Upscaling and frame generation:** Eleven seconds after a change of mode, the log says in one line how long the
   picture stood still and how many jolts of more than 50 ms followed.
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:

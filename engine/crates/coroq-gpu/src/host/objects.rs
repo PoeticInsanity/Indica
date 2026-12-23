@@ -251,8 +251,12 @@ pub(crate) fn retire<T: 'static>(object: T) {
         }
         Err(object) => object,
     };
+    retire_sent(object);
+}
+
+pub(crate) fn retire_sent<T: 'static>(object: T) {
     let started = STARTED.load(Ordering::Acquire);
-    if may_go(started, FINISHED.load(Ordering::Acquire)) {
+    if super::fence_state::lost() || may_go(started, FINISHED.load(Ordering::Acquire)) {
         DROP_COUNTS[0].fetch_add(1, Ordering::Relaxed);
         drop(object);
         return;

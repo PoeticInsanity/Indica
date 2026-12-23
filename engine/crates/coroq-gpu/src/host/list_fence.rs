@@ -132,6 +132,10 @@ pub(super) fn take<T: 'static>(object: T) -> Result<(), T> {
     }
 }
 
+pub(crate) fn title_lists_open() -> u64 {
+    LIST_FENCE.lists.out()
+}
+
 pub(crate) fn title_list_opened(list: &HostList, part: bool) {
     if !on() {
         return;

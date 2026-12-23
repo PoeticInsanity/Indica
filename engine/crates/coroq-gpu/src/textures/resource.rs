@@ -1257,6 +1257,7 @@ struct Resource {
     backing: Backing,
     host: Hosted,
     address: *mut u8,
+    born: u64,
 }
 
 pub(crate) struct HostTexture {
@@ -2999,6 +3000,7 @@ fn new_resource(
         heap_flags,
         backing,
         address,
+        born: crate::submission::frame::current(),
         host: Hosted {
             made: std::sync::Mutex::new(None),
             unmade: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
@@ -3056,7 +3058,7 @@ impl Drop for Resource {
             drop(batch);
         }
         crate::memory::copy_back::buffers::forget(std::ptr::from_ref::<Resource>(self) as usize);
-        let made = self
+        let mut made = self
             .host
             .made
             .get_mut()
@@ -3078,11 +3080,19 @@ impl Drop for Resource {
                 );
             }
         }
-        if let Backing::Address(at) = self.backing
-            && let Some(place) = crate::memory::alias_pool::gone(std::ptr::from_ref::<Resource>(self) as usize, at as usize)
-            && let Some((host, twin)) = &made
+        use crate::memory::alias_pool::{self, left};
+        let pooled = match self.backing {
+            Backing::Address(at) => alias_pool::gone(std::ptr::from_ref::<Resource>(self) as usize, at as usize),
+            _ => None,
+        };
+        let at_reset = !fills(&self.desc) && crate::presentation::upscale::reset::letting_go(self.born);
+        if let Some((host, twin)) = &made
+            && (at_reset || pooled.is_some())
         {
-            crate::memory::alias_pool::left::add(place, copies_of(host, twin.as_deref()));
+            left::add(pooled.filter(|_| !at_reset), copies_of(host, twin.as_deref()));
+        }
+        if at_reset && let Some(made) = made.take() {
+            left::let_go(left::Thing::Texture(Box::new(made)));
         }
         if let Some((host, twin)) = made {
             let made = if !fills(&self.desc) {

@@ -42,6 +42,7 @@ pub(crate) struct Clear {
     pub(crate) slot: u32,
     pub(crate) key: u64,
     pub(crate) started: u64,
+    pub(crate) ended: bool,
 }
 
 #[derive(Default)]
@@ -70,15 +71,40 @@ impl Pending {
     }
 
     pub(crate) fn due(&self, finished: u64) -> Vec<Clear> {
+        self.take(|c| c.started <= finished)
+    }
+
+    pub(crate) fn due_ended(&self, finished: u64) -> Vec<Clear> {
+        self.take(|c| c.ended && c.started <= finished)
+    }
+
+    fn take(&self, ready: impl Fn(&Clear) -> bool) -> Vec<Clear> {
         if self.count.load(Relaxed) == 0 {
             return Vec::new();
         }
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        let (due, keep) = std::mem::take(&mut *waiting)
-            .into_iter()
-            .partition(|c| c.started <= finished);
+        let (due, keep) = std::mem::take(&mut *waiting).into_iter().partition(ready);
         *waiting = keep;
         self.count.store(waiting.len(), Relaxed);
         due
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_slots_of_ended_views_the_card_is_done_with_are_taken_off_the_title_threads() {
+        let pending = Pending::default();
+        let clear = |slot, started, ended| Clear { slot, key: 7, started, ended };
+        for clear in [clear(1, 4, true), clear(2, 4, false), clear(3, 5, true)] {
+            pending.decide(clear);
+        }
+        assert_eq!(pending.due_ended(4), [clear(1, 4, true)]);
+        assert!(pending.due_ended(4).is_empty());
+        assert_eq!(pending.due(4), [clear(2, 4, false)]);
+        assert_eq!(pending.due_ended(5), [clear(3, 5, true)]);
+        assert!(!pending.cancel(3));
     }
 }

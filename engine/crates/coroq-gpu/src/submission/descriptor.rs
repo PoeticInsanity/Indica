@@ -401,15 +401,27 @@ pub(crate) fn view_slot_returning(handle: u64) {
 
 pub(crate) fn let_go_of(copies: &crate::host::FastMap<usize, u64>) -> Vec<usize> {
     let mut found = Vec::new();
+    each_view_heap(|host| host.let_go_of(copies, &mut found));
+    found
+}
+
+pub(crate) fn let_go_now(copies: &crate::host::FastMap<usize, u64>) -> usize {
+    let slots = let_go_of(copies).len();
+    if slots != 0 {
+        each_view_heap(host::HostHeap::unmake_ended);
+    }
+    slots
+}
+
+fn each_view_heap(mut look: impl FnMut(&host::HostHeap)) {
     for &(_, _, at) in SHADER_HEAPS.read().iter() {
         let heap = unsafe { &*(at as *const Heap) };
         if !heap.samplers()
             && let Some(host) = heap.host.get()
         {
-            host.let_go_of(copies, &mut found);
+            look(host);
         }
     }
-    found
 }
 
 pub(crate) fn remake(handle: u64, by: host::By) {

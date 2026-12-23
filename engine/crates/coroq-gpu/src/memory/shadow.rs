@@ -3611,8 +3611,14 @@ pub(crate) fn owned_sends(number: u64) -> Vec<OwnedSend> {
 }
 
 fn retire_buffer(shadow: Arc<Shadow>) {
+    use crate::memory::alias_pool::left;
     use crate::presentation::upscale::reset;
-    if shadow.owned() && !shadow.pieces && reset::guarding_buffers() {
+    if !shadow.owned() || shadow.pieces {
+        crate::host::retire(shadow);
+    } else if reset::letting_go(0) {
+        let bytes = shadow.copy_width();
+        left::let_go(left::Thing::Buffer(Box::new(shadow), bytes));
+    } else if reset::guarding_buffers() {
         let bytes = shadow.copy_width();
         if let Err(shadow) = reset::hold(shadow, bytes) {
             crate::host::retire(shadow);

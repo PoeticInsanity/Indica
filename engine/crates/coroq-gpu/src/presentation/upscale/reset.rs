@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use crate::memory::alias_pool::left;
 use crate::submission::slotfree::FRAMES_BEFORE_RETURN;
 
 pub fn title_aa_guard() -> bool {
@@ -16,25 +17,39 @@ pub fn title_aa_guard() -> bool {
     })
 }
 
+pub fn quick() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_QUICK_RESET").ok().is_none_or(|v| v.trim() != "0");
+        if !on {
+            tracing::warn!("upscaler: a change of mode is made as it was before Coroq 1.5.0 (COROQ_QUICK_RESET=0)");
+        }
+        on
+    })
+}
+
 const HELD_FRAMES: u64 = 120;
 
 fn held_frames() -> u64 {
     static FRAMES: OnceLock<u64> = OnceLock::new();
     *FRAMES.get_or_init(|| {
-        let frames = held_frames_of(std::env::var("COROQ_RESET_HOLD_FRAMES").ok().as_deref());
+        let frames = held_frames_of(std::env::var("COROQ_RESET_HOLD_FRAMES").ok().as_deref(), quick());
         tracing::info!(
             frames,
-            "upscaler: the targets the title lets go at a change's reset held this many frames \
-             (COROQ_RESET_HOLD_FRAMES, 0 holds none)"
+            "upscaler: the targets the title lets go at its reset {} (COROQ_RESET_HOLD_FRAMES)",
+            if frames == 0 {
+                "go as soon as the card is done with them, before the title makes the new ones"
+            } else {
+                "are held this many frames beside the new ones"
+            }
         );
         frames
     })
 }
 
-fn held_frames_of(value: Option<&str>) -> u64 {
-    value
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map_or(HELD_FRAMES, |n| n.min(1200))
+fn held_frames_of(value: Option<&str>, quick: bool) -> u64 {
+    let usual = if quick { 0 } else { HELD_FRAMES };
+    value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(usual).min(1200)
 }
 
 const HOLD_SPARE_MB: u64 = 2048;
@@ -106,16 +121,25 @@ fn arm(changed: bool, guarded: bool, render_hook: bool) -> bool {
 }
 
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
+static LETTING_GO: AtomicU64 = AtomicU64::new(0);
+const LETTING_GO_FRAMES: u64 = 2;
 
 pub(super) fn begin(changed: bool, render_hook: bool) {
     let guarded = title_aa_guard();
     if arm(changed, guarded, render_hook) {
         let frame = crate::submission::frame::current().max(1);
-        if held_frames() != 0 {
-            RESET_FRAME.store(frame, Ordering::Release);
-        }
+        let to = if held_frames() == 0 { &LETTING_GO } else { &RESET_FRAME };
+        to.store(frame, Ordering::Release);
         tracing::info!(frame, changed, guarded, "upscaler: renderer reset");
     }
+}
+
+fn goes_with(reset: u64, born: u64, now: u64) -> bool {
+    born < reset && now.max(1).saturating_sub(reset) < LETTING_GO_FRAMES
+}
+
+pub(crate) fn letting_go(born: u64) -> bool {
+    goes_with(LETTING_GO.load(Ordering::Acquire), born, crate::submission::frame::current()) && left::on()
 }
 
 pub(crate) fn holding() -> bool {
@@ -252,6 +276,21 @@ pub(crate) fn advance(now: u64) {
     for object in ready {
         crate::host::retire(object);
     }
+}
+
+#[test]
+fn nothing_is_held_unless_a_number_of_frames_or_the_former_way_is_asked_for() {
+    assert_eq!([None, Some("0"), Some("no")].map(|v| held_frames_of(v, true)), [0; 3]);
+    assert_eq!([Some("120"), Some(" 1201 ")].map(|v| held_frames_of(v, true)), [120, 1200]);
+    assert_eq!([None, Some("0"), Some("no")].map(|v| held_frames_of(v, false)), [120, 0, 120]);
+}
+
+#[test]
+fn what_was_made_before_a_reset_goes_with_it_until_its_first_frame_is_over() {
+    assert!(!goes_with(0, 0, 0) && !goes_with(0, 0, 1));
+    assert!(goes_with(1, 0, 0) && goes_with(1, 0, 2) && !goes_with(1, 0, 3));
+    assert!(goes_with(14_253, 14_252, 14_253) && goes_with(14_253, 9, 14_254) && !goes_with(14_253, 9, 14_255));
+    assert!(!goes_with(14_253, 14_253, 14_253) && !goes_with(14_253, 14_254, 14_254));
 }
 
 #[test]
