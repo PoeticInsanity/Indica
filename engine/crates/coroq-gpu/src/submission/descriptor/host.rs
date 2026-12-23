@@ -1027,7 +1027,8 @@ impl HostHeap {
             return false;
         }
         let started = crate::host::started();
-        self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: false }, std::sync::Weak::new());
+        let clear = super::slot_waits::Clear { slot: index, key, shown: 0, started, ended: false };
+        self.stale.decide(clear, std::sync::Weak::new());
         true
     }
 
@@ -1048,7 +1049,8 @@ impl HostHeap {
                 continue;
             }
             let started = crate::host::started();
-            let clear = super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() };
+            let clear =
+                super::slot_waits::Clear { slot: index, key, shown: copy as usize, started, ended: view.is_none() };
             let at_its_end = clear.ended && crate::presentation::upscale::reset::before_the_new_ones();
             let lists = copies.get(&(copy as usize)).filter(|_| at_its_end).map(|let_go| let_go.lists.clone());
             self.stale.decide(clear, lists.unwrap_or_else(|| std::sync::Arc::downgrade(open_lists)));
@@ -1076,6 +1078,9 @@ impl HostHeap {
         let index = clear.slot;
         let mut made = self.made.lock(index as usize);
         if made.get(index as usize) != Some(clear.key) || self.parked.parked(index) {
+            return None;
+        }
+        if clear.shown != 0 && !self.kept.get(index as usize).is_some_and(|kept| kept.keeps(clear.shown as *mut _)) {
             return None;
         }
         made.set(index as usize, 0);

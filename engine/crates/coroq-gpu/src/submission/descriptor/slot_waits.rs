@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
-use std::sync::{Mutex, Weak};
+use std::sync::{Mutex, OnceLock, Weak};
 
 pub(crate) struct Parked {
     words: Vec<AtomicU64>,
@@ -41,6 +41,7 @@ impl Parked {
 pub(crate) struct Clear {
     pub(crate) slot: u32,
     pub(crate) key: u64,
+    pub(crate) shown: usize,
     pub(crate) started: u64,
     pub(crate) ended: bool,
 }
@@ -56,9 +57,28 @@ pub(crate) struct Pending {
     count: AtomicUsize,
 }
 
+fn an_ended_view_waits_once() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_ENDED_SLOT_WAITS_ONCE").ok().is_none_or(|v| v.trim() != "0");
+        if !on {
+            tracing::info!(
+                "descriptor slots: one that shows a view the title ended waits for the card all over again each time it is \
+                 looked at (COROQ_ENDED_SLOT_WAITS_ONCE=0)"
+            );
+        }
+        on
+    })
+}
+
 impl Pending {
     pub(crate) fn decide(&self, clear: Clear, open_lists: Weak<()>) {
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        let same =
+            |c: &Clear| c.ended && clear.ended && (c.slot, c.key, c.shown) == (clear.slot, clear.key, clear.shown);
+        if waiting.iter().any(|(c, _)| same(c)) && an_ended_view_waits_once() {
+            return;
+        }
         waiting.retain(|(c, _)| c.slot != clear.slot);
         waiting.push((clear, open_lists));
         self.count.store(waiting.len(), Relaxed);
@@ -104,7 +124,7 @@ mod tests {
     #[test]
     fn only_the_slots_of_ended_views_the_card_is_done_with_are_taken_off_the_title_threads() {
         let pending = Pending::default();
-        let clear = |slot, started, ended| Clear { slot, key: 7, started, ended };
+        let clear = |slot, started, ended| Clear { slot, key: 7, shown: 0, started, ended };
         for clear in [clear(1, 4, true), clear(2, 4, false), clear(3, 5, true)] {
             pending.decide(clear, Weak::new());
         }
@@ -116,10 +136,37 @@ mod tests {
     }
 
     #[test]
+    fn looking_again_at_a_slot_of_an_ended_view_does_not_start_its_wait_over() {
+        let pending = Pending::default();
+        let clear = |started| Clear { slot: 1, key: 7, shown: 9, started, ended: true };
+        let looked = |clear, finished| {
+            pending.decide(clear, Weak::new());
+            pending.due_ended(finished)
+        };
+        assert!(looked(clear(4), 0).is_empty() && looked(clear(60), 3).is_empty());
+        assert_eq!(looked(clear(126), 28), [clear(4)], "the card is always behind the lists sent since");
+        assert!(looked(clear(211), 78).is_empty(), "one that was taken waits anew");
+        assert_eq!(looked(clear(212), 211), [clear(211)]);
+    }
+
+    #[test]
+    fn a_slot_used_again_waits_for_what_it_shows_now() {
+        let old = Clear { slot: 1, key: 7, shown: 9, started: 4, ended: true };
+        let others = [Clear { key: 8, ..old }, Clear { shown: 10, ..old }, Clear { ended: false, ..old }];
+        for new in others.map(|other| Clear { started: 60, ..other }) {
+            let pending = Pending::default();
+            pending.decide(old, Weak::new());
+            pending.decide(new, Weak::new());
+            assert!(pending.due(59).is_empty(), "{new:?} may be named by all that was sent since");
+            assert_eq!(pending.due(60), [new]);
+        }
+    }
+
+    #[test]
     fn a_slot_waits_for_the_lists_open_when_it_was_decided_too() {
         let pending = Pending::default();
         let open_lists = std::sync::Arc::new(());
-        let clear = Clear { slot: 1, key: 7, started: 4, ended: true };
+        let clear = Clear { slot: 1, key: 7, shown: 9, started: 4, ended: true };
         pending.decide(clear, std::sync::Arc::downgrade(&open_lists));
         assert!(pending.due_ended(9).is_empty() && pending.due(9).is_empty());
         drop(open_lists);

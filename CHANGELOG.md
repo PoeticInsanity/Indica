@@ -234,6 +234,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
   minutes on the road came to need. `COROQ_UPLOAD_HEAPS_STOCK=4` gives the former number.
+- **Upscaling and frame generation:** After a change of mode, a card that was behind the game kept the old render targets
+  longer than it needed them: each time Coroq looked at one, its wait started over, for all that had been sent to the
+  card by then. A target now waits for the card once (`COROQ_ENDED_SLOT_WAITS_ONCE=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

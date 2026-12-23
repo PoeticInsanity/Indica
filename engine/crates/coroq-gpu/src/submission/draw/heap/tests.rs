@@ -15,6 +15,8 @@ use crate::submission::frame::begun_for_test;
 use crate::submission::queue::host_queues::GRAPHICS;
 use crate::submission::{descriptor as title, list};
 
+mod old_slots;
+
 const PART: usize = 64 << 10;
 const PARTS: usize = 8;
 #[cfg(feature = "diagnostics")]
