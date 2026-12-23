@@ -30,6 +30,7 @@ pub(crate) mod phone_exposure;
 pub(crate) mod pieces;
 pub(crate) mod pool_full;
 pub(crate) mod pool_walk;
+pub(crate) mod population_watch;
 pub(crate) mod prompts;
 pub(crate) mod rain;
 pub(crate) mod record_pools;

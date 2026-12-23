@@ -47,10 +47,22 @@ impl Record {
     }
 }
 
-pub(super) fn assert_holds(rva: usize, bytes: &[u8]) {
+fn kept() -> Option<&'static Record> {
     static IMAGE: OnceLock<Option<Record>> = OnceLock::new();
-    if let Some(image) = IMAGE.get_or_init(|| record(BUILD)) {
+    IMAGE.get_or_init(|| record(BUILD)).as_ref()
+}
+
+pub(super) fn assert_holds(rva: usize, bytes: &[u8]) {
+    if let Some(image) = kept() {
         assert_eq!(image.at(rva, bytes.len()), Some(bytes), "title+{rva:#x}");
+    }
+}
+
+pub(super) fn assert_aims(places: &[(usize, usize, usize)]) {
+    let Some(image) = kept() else { return };
+    for &(address, field, after) in places {
+        let distance = image.at(field, 4).unwrap_or_else(|| panic!("no code at title+{field:#x}"));
+        assert_eq!(aims_at(field, distance, 0, after), address, "title+{field:#x} aims elsewhere than at title+{address:#x}");
     }
 }
 

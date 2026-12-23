@@ -24,6 +24,7 @@ use scratch::Scratch;
 mod stats;
 mod store;
 mod stream_error;
+pub mod watch;
 
 use read::QueuedRead;
 use stats::{Phase, Served, SubmitTime};
@@ -2226,8 +2227,10 @@ extern "system" fn submit(this: QueuePtr) {
     let mut lanes = scheduler.lock();
     let added = lanes.submit(id);
     let wake = lanes.wakes_for(added);
+    let watched = watch::kind(&lanes, id);
     drop(lanes);
     scheduler.wake_reads(wake);
+    watch::submitted(watched, added);
 }
 
 extern "system" fn close(this: QueuePtr) {

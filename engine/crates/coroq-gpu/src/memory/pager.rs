@@ -1500,6 +1500,10 @@ static FRAME: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
 static BREACHES: AtomicU64 = AtomicU64::new(0);
 static COMMITTED: AtomicU64 = AtomicU64::new(0);
 
+pub fn warm_bytes() -> u64 {
+    warm::BYTES.load(Relaxed)
+}
+
 pub(crate) fn committed() -> u64 {
     COMMITTED.load(Relaxed)
 }

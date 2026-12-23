@@ -321,6 +321,10 @@ impl Mips {
 
 static MIPS: RwLock<Option<Mips>> = RwLock::new(None);
 
+pub fn changes() -> [u64; 2] {
+    returns::changes()
+}
+
 pub(crate) fn session_counts() -> Option<(usize, usize, u64, usize)> {
     let counts = |mips: &Option<Mips>| {
         mips.as_ref().map_or((0, 0, 0, 0), |m| {

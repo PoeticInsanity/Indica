@@ -69,6 +69,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for: the call of the game it waits in, the name or the table awaited and the part that gives it, the longest waits
   first, with their times. The line of the lighting ends with the time from its first part's start to its last one's
   end.
+- **Diagnostics:** `COROQ_POPULATION_WATCH=1` writes one line a second on what lets the game bring vehicles in or keeps
+  them out: the conditions it checks, the vehicle models it has loaded and wants, the memory it counts for them, its
+  texture jobs, and the reads waiting and running in each group of its storage queues. The game's memory is only read,
+  in the one build whose addresses are known. Off by default, and nothing is read then.
 
 ### Changed
 

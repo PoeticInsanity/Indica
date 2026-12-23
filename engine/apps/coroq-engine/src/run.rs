@@ -258,6 +258,7 @@ pub fn run(
     }
     crate::hooks::exposure::install(&hash, &image);
     crate::hooks::density::install(&hash, image.base());
+    crate::hooks::population_watch::install(&hash, image.base());
     crate::hooks::model_check::install(&hash, image.base());
     crate::hooks::mixer_lock::install(&hash, image.base());
     crate::hooks::audio_start::install(&hash, image.base());

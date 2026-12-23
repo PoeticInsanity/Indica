@@ -69,6 +69,10 @@ pub(super) fn returned_dropped() {
     COUNTS[RETURNED_DROPPED].fetch_add(1, Relaxed);
 }
 
+pub(super) fn changes() -> [u64; 2] {
+    [FOUND, NOT_FOUND].map(|k| COUNTS[k].load(Relaxed))
+}
+
 pub(super) fn report() {
     static SAID: Mutex<Option<(Instant, [u64; 4])>> = Mutex::new(None);
     let now: [u64; 4] = std::array::from_fn(|i| COUNTS[i].load(Relaxed));
