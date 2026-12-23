@@ -752,6 +752,28 @@ fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
 }
 
 #[test]
+fn each_scale_of_the_title_says_the_size_it_renders() {
+    let _card = Shown::on(Tier::Rtx40);
+    let mut s = menu();
+    put(&mut s, "upscaler", Some("off"));
+    put(&mut s, "scaling_mode", Some("3/4"));
+    let scale = setting(&s, "scaling_mode");
+    set_title_output([3440, 1440]);
+    nav::go_to(&mut s, scale);
+    let mut told = Vec::new();
+    for passage in view::sheet(&s).help.passages {
+        if let Passage::Pair { name, value, picked } = passage {
+            told.push((name, value, picked));
+        }
+    }
+    let line = |name: &str, value: &str, picked: bool| (name.to_owned(), value.to_owned(), picked);
+    assert_eq!(told.len(), 11, "{told:?}");
+    assert_eq!(told[..3], [line("1/2", "1728 \u{d7} 720", false), line("2/3", "2304 \u{d7} 960", false), line("3/4", "2592 \u{d7} 1088", true)]);
+    assert_eq!(told[10], line("1/1", "3440 \u{d7} 1440", false));
+    set_title_output([0, 0]);
+}
+
+#[test]
 fn more_than_four_names_open_as_a_list_and_no_figures_do() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();

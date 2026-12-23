@@ -460,7 +460,7 @@ pub(in crate::settings::menu) struct Part {
 pub(in crate::settings::menu) fn parts(s: &State, item: Item) -> Vec<Part> {
     match item {
         Item::Together(at) => words::members(s, at).into_iter().map(|(name, value)| Part { name, value, picked: false }).collect(),
-        Item::Setting(i) if s.opts[i].def.target == Target::UpscalerScale => {
+        Item::Setting(i) if s.opts[i].def.target == Target::UpscalerScale || s.opts[i].def.key == "scaling_mode" => {
             let now = choices::choices(s, item).and_then(|c| c.now);
             let all = choices::offered(s, i);
             let part = |(k, &entry): (usize, &Entry)| {
