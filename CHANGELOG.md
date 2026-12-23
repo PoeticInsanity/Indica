@@ -516,6 +516,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ahead, the second reads a count already replaced by a smaller one, and puts its marks on objects instead of after
   them: up to 16 objects of a level are missing for one picture. No wrong picture was ever seen. The two halves now wait
   for each other (`COROQ_HALVES_MEET=0`).
+- **Shaders:** On NVIDIA and AMD cards, a value that is not a number gives 1 where a shader takes its minimum with one,
+  then its maximum with zero, as on the console. The card's driver gave 0. None of the 134 shaders of the game that
+  weigh most does it.
 
 ## [1.4.2] - 2026-12-23
 
