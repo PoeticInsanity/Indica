@@ -14,6 +14,7 @@ internal static class ProfileRemovalChecks {
         .Select(f => Path.Combine(Environment.GetFolderPath(f),ProductNames.Product)).ToArray();
     static string scene = "start";
     static int scenes;
+    static readonly List<string> links = new List<string>();
 
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("profileRemoval (" + scene + "): " + what); }
     static bool IsReal(string path) { return Real.Any(real => Files.Within(path,real) || Files.Within(real,path)); }
@@ -22,6 +23,12 @@ internal static class ProfileRemovalChecks {
             .ToDictionary(f => f,f => Convert.ToBase64String(File.ReadAllBytes(Path.Combine(folder,f))),StringComparer.OrdinalIgnoreCase);
     }
     static bool Same(Dictionary<string,string> a,Dictionary<string,string> b) { return a.Count == b.Count && a.All(p => b.ContainsKey(p.Key) && b[p.Key] == p.Value); }
+    static bool Junction(string link,string target) { if (!CliPromiseChecks.Junction(link,target)) return false; links.Add(link); return true; }
+    static void Tidy(string root) {
+        foreach (string link in links.Where(Directory.Exists)) Directory.Delete(link);
+        links.Clear();
+        foreach (string file in Directory.GetFiles(root,"*",SearchOption.AllDirectories)) File.SetAttributes(file,FileAttributes.Normal);
+    }
     static long Size(string folder) { return Directory.GetFiles(folder,"*",SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length); }
     static void Put(string file,int size) {
         Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -113,7 +120,7 @@ internal static class ProfileRemovalChecks {
         var pc = new Pc(root,"links").Fill();
         string skins = Path.Combine(pc.Root,"Skins"), store = Path.Combine(pc.Root,"Store"), cache = Path.Combine(pc.Near,"cache-2");
         Put(Path.Combine(skins,"a.dds"),900); Put(Path.Combine(store,"b.bin"),900);
-        if (!CliPromiseChecks.Junction(Path.Combine(pc.Near,"mods","skins"),skins) || !CliPromiseChecks.Junction(cache,store)) { Console.WriteLine("profileRemoval: no junction made here (mklink /J): those cases not run"); return; }
+        if (!Junction(Path.Combine(pc.Near,"mods","skins"),skins) || !Junction(cache,store)) { Console.WriteLine("profileRemoval: no junction made here (mklink /J): those cases not run"); return; }
         var outside = State(skins); var stored = State(store); var mods = State(Path.Combine(pc.Near,"mods"));
         var found = pc.Look();
         string kept = @"Chosen:L\Coroq\cache-2 Chosen:L\Coroq\mods";
@@ -127,7 +134,7 @@ internal static class ProfileRemovalChecks {
             pc = new Pc(root,parent ? "the profile behind a link" : "our folder behind a link").Fill();
             string link = parent ? pc.Local : pc.Near, away = Path.Combine(pc.Root,"Ailleurs");
             Directory.Move(link,away);
-            Need(CliPromiseChecks.Junction(link,away),"a junction");
+            Need(Junction(link,away),"a junction");
             var real = State(away);
             found = pc.Look();
             found.Run(() => false,pc.Take);
@@ -211,7 +218,8 @@ internal static class ProfileRemovalChecks {
 
     internal static void Run(string root) {
         Need(Real.All(IsReal) && IsReal(Path.Combine(Real[0],"settings")) && IsReal(Path.GetDirectoryName(Real[1])) && !IsReal(root),"the guard against the real folders");
-        Everything(root); Nothing(root); Refused(root); Links(root); Chosen(root); SavesInACache(root); Untouched(root); InUse(root); Bin(root);
+        try { Everything(root); Nothing(root); Refused(root); Links(root); Chosen(root); SavesInACache(root); Untouched(root); InUse(root); Bin(root); }
+        finally { Tidy(root); }
         Console.WriteLine("profileRemoval: " + scenes + " profiles: settings and saves to the Recycle Bin or left whole, the cache erased, never a link followed nor a folder the player chose, nothing while Coroq is open: OK");
     }
 }

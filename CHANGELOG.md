@@ -10,16 +10,29 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
-- **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
-  graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
-  anything at all. It shows where memory is asked for and never used.
-- **Engine and performance:** `COROQ_LISTS_NOTED=1`, off by default and still being measured: what the game records for its
-  lighting is only noted by its own thread, and other threads of the engine carry it out, several command lists at once.
-  The picture waits for that one thread, and most of its time is the engine's. The other threads of the game work as before
-  (`all`: every list; `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out).
-- **Engine and performance:** `COROQ_LISTS_OPENED_LATE=1`, off by default and still being measured: a command list the
-  game resets is opened for the card's driver by the engine's thread that writes its commands, no longer by the game's
-  own thread, and a list the game closes empty is not opened at all. It takes turns in a measured run (`COROQ_TURNS`).
+- **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
+  `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
+  `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
+- **Diagnostics:** When the queue that shows the pictures stops, `COROQ_CARD_HELD` also says what moved in the card's
+  memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
+  which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
+  takes no picture.
+- **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
+  FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`normal`:
+  at the priority of the other queues). The pictures are the same. The card is expected to spend less time on each image,
+  on Radeon cards above all. The log gives the time these pictures take there, and `COROQ_TURNS=COROQ_FSR_FG_ASYNC:7`
+  compares both in one run. Not on an RX 9000, whose generated pictures AMD's own swap chain makes.
+- **Upscaling and frame generation:** `COROQ_NR_ASYNC=1`, for trials on the cards that offer DLSS 5's neural rendering:
+  its model runs on a compute queue of its own, beside the game's next image instead of ahead of it, and DLSS frame
+  generation makes its picture right behind it, on a graphics queue of its own. The pictures are the same. More images
+  per second are expected, and each one some milliseconds later on the screen. It asks for hardware-accelerated GPU
+  scheduling; where Windows or the driver refuses, everything stays on the game's queue and the log says why.
+  `COROQ_TURNS=COROQ_NR_ASYNC:8f` compares both in one run. Off for everyone.
+- **Upscaling and frame generation:** `COROQ_FG_WAIT_BY_PICTURES=1`, for trials with generated pictures: the game's next
+  image waits only until the screen has taken the two pictures it writes over, and no longer until it has taken the last
+  one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.
+- **Diagnostics:** When the card is held behind the screen, the line of `COROQ_CARD_HELD=<milliseconds>` also says which
+  list last read the pictures the game's next image writes over.
 - **Engine and performance:** `COROQ_JOB_DOOR=2`, off by default and still being measured, lets up to two of the threads
   of the game's update stay up for 50 microseconds when they run out of work, and asks them first when work comes. In the
   city, seven times out of ten a thread is called back within that time, and the update waits while Windows wakes it.
@@ -35,6 +48,22 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   does it with the thread that mixes the game's sound, which takes seven milliseconds of processor an image ahead of
   every other thread. `any` instead of `other` lets them run on the two domains, and both switches take turns in a
   measured run (`COROQ_TURNS`). `COROQ_LAYER_THREADS_ON=any` lets the engine's own threads run on the two domains too.
+- **Engine and performance:** `COROQ_LISTS_NOTED=1`, off by default and still being measured: what the game records for its
+  lighting is only noted by its own thread, and other threads of the engine carry it out, several command lists at once.
+  The picture waits for that one thread, and most of its time is the engine's. The other threads of the game work as before
+  (`all`: every list; `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out).
+- **Engine and performance:** `COROQ_LISTS_OPENED_LATE=1`, off by default and still being measured: a command list the
+  game resets is opened for the card's driver by the engine's thread that writes its commands, no longer by the game's
+  own thread, and a list the game closes empty is not opened at all. It takes turns in a measured run (`COROQ_TURNS`).
+- **Engine and performance:** `COROQ_DLSS_START_AHEAD=1`, off by default and still being measured, for NVIDIA cards:
+  NVIDIA's DLSS library starts beside the game, where the game waited for it to be ready, about three seconds at every
+  launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch
+  after an update of Coroq, of the driver or of the DLSS files waits as before, as does one with MFG Unlocker loaded or
+  with frame generation on and the upscaler off, and any launch once two of them stopped while the library started.
+- **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
+  earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
+  quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
+  where the world's start waits for them.
 - **Engine and performance:** `COROQ_KEEP_WORLD_LOAD=behind`, off by default and still being measured, for the start of
   the world: the shader pipelines the game creates there and no earlier run drew are made after all the others, by a
   quarter of the engine's workers at most, and the game no longer waits for them before the world. On a processor with
@@ -55,13 +84,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the world: the copies the card needs of the game's buffers are made while the game loads them, 64 every 16 ms at most
   on a thread of low priority. They stay under 256 MB, about what the first picture of a world takes, and stop on a card
   or a PC short of memory. That picture had to make nearly all of them at once, and waited for them.
-- **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
-  earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
-  quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
-  where the world's start waits for them.
 - **Diagnostics:** `COROQ_BENCH_MENU_S=<seconds>`, for tests, keeps the benchmark at the game's menu until that many
   seconds after the engine gives it back its input, as a player who clicks would, so that a run measures the start of
   the world a player sees. Unset, the benchmark leaves the menu at once, as before.
+- **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
+  graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
+  anything at all. It shows where memory is asked for and never used.
+- **Diagnostics:** `COROQ_NR_TIMING=1` says every minute, in the log, what the card spends on DLSS 5's model and on the
+  engine's own two passes around it, with the lights given back and without.
 - **Diagnostics:** `COROQ_FRAME_RECORD=<folder>`, for tests only: the engine writes a few real frames of the benchmark to
   that folder, with their ray tracing, checks what it wrote against the memory and says in the log when it has finished.
   `COROQ_FRAME_RECORD_AT` is when (`2:-4`, four seconds before the flight over zone 2; `@<frame>`),
@@ -85,36 +115,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one. `COROQ_LOCK_WAITS=1` counts the waits to send up what a new copy holds.
 - **Diagnostics:** The log tells how long the game takes to ask for its shader pipelines at the start, about 60,000 in a
   row, on how many of its threads, and how much of that time the engine takes.
-- **Engine and performance:** `COROQ_DLSS_START_AHEAD=1`, off by default and still being measured, for NVIDIA cards:
-  NVIDIA's DLSS library starts beside the game, where the game waited for it to be ready, about three seconds at every
-  launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch
-  after an update of Coroq, of the driver or of the DLSS files waits as before, as does one with MFG Unlocker loaded or
-  with frame generation on and the upscaler off, and any launch once two of them stopped while the library started.
-- **Diagnostics:** `COROQ_NR_TIMING=1` says every minute, in the log, what the card spends on DLSS 5's model and on the
-  engine's own two passes around it, with the lights given back and without.
-- **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
-  FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`normal`:
-  at the priority of the other queues). The pictures are the same. The card is expected to spend less time on each image,
-  on Radeon cards above all. The log gives the time these pictures take there, and `COROQ_TURNS=COROQ_FSR_FG_ASYNC:7`
-  compares both in one run. Not on an RX 9000, whose generated pictures AMD's own swap chain makes.
-- **Upscaling and frame generation:** `COROQ_NR_ASYNC=1`, for trials on the cards that offer DLSS 5's neural rendering:
-  its model runs on a compute queue of its own, beside the game's next image instead of ahead of it, and DLSS frame
-  generation makes its picture right behind it, on a graphics queue of its own. The pictures are the same. More images
-  per second are expected, and each one some milliseconds later on the screen. It asks for hardware-accelerated GPU
-  scheduling; where Windows or the driver refuses, everything stays on the game's queue and the log says why.
-  `COROQ_TURNS=COROQ_NR_ASYNC:8f` compares both in one run. Off for everyone.
-- **Upscaling and frame generation:** `COROQ_FG_WAIT_BY_PICTURES=1`, for trials with generated pictures: the game's next
-  image waits only until the screen has taken the two pictures it writes over, and no longer until it has taken the last
-  one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.
-- **Diagnostics:** When the card is held behind the screen, the line of `COROQ_CARD_HELD=<milliseconds>` also says which
-  list last read the pictures the game's next image writes over.
-- **Diagnostics:** When the queue that shows the pictures stops, `COROQ_CARD_HELD` also says what moved in the card's
-  memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
-  which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
-  takes no picture.
-- **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
-  `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
-  `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
 - **Diagnostics:** With ray tracing on, the log says how long the card's driver takes to record the first structure of
   each kind. A driver may make programs of its own there, and this tells whether the preparation did it ahead.
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
@@ -136,15 +136,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **Engine and performance:** While the launch picture stays up, the game's own pictures behind it, which nobody sees
-  yet, are held to 120 a second. They are empty, and went by at 600 to 1,000 a second for several seconds, for nothing
-  (`COROQ_LAUNCH_PACE=0`: as before).
-- **Memory and streaming:** `COROQ_UPLOADS_LEAVE_FULL_CARD=1`, off by default until it has been played, does the same
-  on a card under 9 GB, but only once it has been full for 5 seconds in a row and the PC has the room, 512 MB of its
-  memory left free. Nothing changes where the driver leaves that memory in the PC.
 - **Memory and streaming:** On a PC of 24 GB of memory or less, the game's programs of earlier runs are read where they
   lie in their file instead of being copied in memory: about 200 MB less all along the game, and twice that as it
   starts. Windows may let these pages go when memory runs short (`COROQ_SHADER_FILE_MAPPED=0`: copied, as before).
+- **Memory and streaming:** `COROQ_UPLOADS_LEAVE_FULL_CARD=1`, off by default until it has been played, does the same
+  on a card under 9 GB, but only once it has been full for 5 seconds in a row and the PC has the room, 512 MB of its
+  memory left free. Nothing changes where the driver leaves that memory in the PC.
+- **Engine and performance:** While the launch picture stays up, the game's own pictures behind it, which nobody sees
+  yet, are held to 120 a second. They are empty, and went by at 600 to 1,000 a second for several seconds, for nothing
+  (`COROQ_LAUNCH_PACE=0`: as before).
 - **Engine and performance:** On AMD cards, the preparation of the shaders now ends with a few small ray-tracing
   structures of the kinds the game builds. AMD's driver makes programs of its own the first time an application builds
   one, and the game waited for them: 2.7 seconds in a trial on the graphics chip inside a Ryzen processor, on a busy PC.
@@ -176,9 +176,73 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **In-game menu:** "Loading the world", full screen or as a small sign, leaves once the world is right: two seconds in a
+  row without tiles in the picture, the shaders made, most of the world's structures there, and three seconds at least
+  after the game's first picture. It also waited for a calm that a living city hardly ever has, and stayed 17 to 25
+  seconds in four games out of five (`COROQ_CURTAIN_CLEAN=0`: as before).
 - **In-game menu:** Going from a mode of the upscaler to a percentage that draws the same size, such as Quality to 67 %
   at 1440p, no longer makes the game build its render targets again, which stops the picture for a moment
   (`COROQ_SAME_SIZE_NO_RESET=0`: as before).
+- **In-game menu:** A double click on the left half of "Quit game", or on "Restart", closed the game before its question
+  could be read: the answer had come up under the mouse. One in a list could change the row under it. The second press of
+  a double click is now lost when something else has come under the mouse (`COROQ_F10_SECOND_PRESS=0`: as before).
+- **Launcher:** Exporting all the photos of the phone said "Photos exported" even when some could not be read and were
+  left out. It now says how many.
+- **Launcher:** A double click on Play started the game, then opened its log over it. The second press of a double click
+  is now lost when something else has come under the mouse: another page, a question, a button that changed. Enter kept
+  down no longer answers the question it has just opened. The same goes for Coroq Setup.
+- **Game (saves):** Five rare cases of a save of the first layout that another program holds, or that the disk has no
+  room for: a new save could fail as that program let go, a save deleted in the game could come back, what was left of
+  the old folder stayed on the disk, each held folder made the list of saves wait 1.5 s more, and the log did not say why
+  a save was missing.
+- **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
+  did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
+  A save that cannot be read is said in the log.
+- **Upscaling and frame generation:** On an RTX 50 whose memory had no room for DLSS Ray Reconstruction at the first
+  start, NVIDIA's driver compiled it in play, the first time it was used. A small one is now made once during the
+  loading, so that the driver compiles it there (`COROQ_DLSS_AHEAD_SMALL=0`: as before).
+- **Upscaling and frame generation:** With F10 open, only the first change of mode made frame generation's part ready for
+  the new size. After a second one, that part was made once the menu had closed, and the picture stopped again for a
+  quarter of a second. Each change makes it now, whether the menu is open or not.
+- **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
+  given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
+  part of frame generation was begun. It goes on a thread of its own now.
+- **Upscaling and frame generation:** The first picture after a change of mode was made from what the game had ready for
+  the former size: washed out, or zoomed in. The picture on the screen now stays until the first one made for the new
+  size, for three pictures at the most, with DLSS, FSR, XeSS, no upscaling and the game's own scale alike
+  (`COROQ_FIRST_PICTURE_GUARD=0`: as before).
+- **Upscaling and frame generation:** That first picture, which nobody sees, goes on without the upscaler while its parts
+  are being made for the new size. The game's thread waited for all of them, frame generation's included, before it sent
+  a picture nothing would show (`COROQ_FIRST_PICTURE_GOES_ON=0`: it waits).
+- **Upscaling and frame generation:** During a change of mode, the game's threads waited for Windows to give each new
+  render target its memory: 0.2 to 1 second in all for the one that sends the picture. They go on now, and the card's
+  queues wait for that memory before the first work that can use it. NVIDIA's new parts wait for theirs once, at the
+  end, instead of piece by piece (`COROQ_TEXTURES_READY_LATER=0`: as before).
+- **AMD:** On a Radeon RX 9000 that generates frames with FSR, the picture no longer stops while FSR gets its generator
+  ready, when the world appears and after a change of mode. The generator is made beside the pictures, which are shown
+  as the game draws them until it is there. The log says how long it took, a time no such card has measured for us yet
+  (`COROQ_FSR_CONTEXT_APART=0`: made between two pictures, as before).
+- **Launcher:** The window that opens once a report is saved from the shortcut says so in its title, with the file
+  under it. The title was the path of the file, cut in two.
+- **Launcher:** In a narrow window, the long names of a comparison of runs, the 1 % low of each place and the title of
+  the blind comparison go to a second line. They ended in dots, in Russian above all.
+- **Engine and performance:** A shader pipeline made while the world loads, then drawn for the first time, is
+  remembered like any other, and is ready before its first draw at the next start. It was forgotten, and could be made
+  at that draw instead.
+- **Performance panel and in-game menu:** While the card was busy, one drawing of F9 or F10 took up to 160 ms and held
+  the picture as long. The memory of their text, shapes and glass was made as they were drawn. It is now made ahead, and
+  kept while they show (`COROQ_OVERLAY_MEMORY_AHEAD=0`: as before).
+- **Engine and performance:** Two more searches for the ground under a character could end the game when the list of
+  contacts was gone while its count was not. They now answer as for an empty list (`COROQ_ENTITY_FAULT=1`: as before).
+- **Diagnostics:** With a `settings.ini` first written by 1.3.0 or an older version, the log warned at every start of a
+  setting that is gone. It no longer does.
+- **Diagnostics:** Lines of the log that came back as warnings in every normal game, or on every full card, are plain
+  lines now: a warning is worth a look again.
+- **Diagnostics:** When the engine drops a draw or a dispatch whose numbers come from the card, the log says what it
+  lacked. Without ray tracing, the ones left out on purpose are no longer a warning.
+- **Engine and performance:** When one of the game's scripts read a field of an object that is not there, its whole call
+  ended, as it did through an empty pointer before 1.4.1. The read now gives 0 there too, and the script goes on
+  (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
 - **Engine and performance:** When one of the game's scripts copied a block out of an object that is not there, or into
   one, the game stopped: the fault came in Windows' own copy function, where the engine did not look for a script. The
   block read is now full of zeros and the script goes on. A block written ends that script call, as any other write
@@ -224,50 +288,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   made it (`COROQ_DLSS_NR_LIGHTS=0`: its answer as it is).
 - **Diagnostics:** Each time Windows' figure of the card's memory trembled by a few megabytes, the log said the whole
   budget again, over ten times in some seconds and for up to two fifths of its lines. It says it when it really changes.
-- **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
-  did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
-  A save that cannot be read is said in the log.
-- **Launcher:** Exporting all the photos of the phone said "Photos exported" even when some could not be read and were
-  left out. It now says how many.
-- **Launcher:** A double click on Play started the game, then opened its log over it. The second press of a double click
-  is now lost when something else has come under the mouse: another page, a question, a button that changed. Enter kept
-  down no longer answers the question it has just opened. The same goes for Coroq Setup.
-- **Game (saves):** Five rare cases of a save of the first layout that another program holds, or that the disk has no
-  room for: a new save could fail as that program let go, a save deleted in the game could come back, what was left of
-  the old folder stayed on the disk, each held folder made the list of saves wait 1.5 s more, and the log did not say why
-  a save was missing.
-- **Performance panel and in-game menu:** While the card was busy, one drawing of F9 or F10 took up to 160 ms and held
-  the picture as long. The memory of their text, shapes and glass was made as they were drawn. It is now made ahead, and
-  kept while they show (`COROQ_OVERLAY_MEMORY_AHEAD=0`: as before).
-- **Engine and performance:** Two more searches for the ground under a character could end the game when the list of
-  contacts was gone while its count was not. They now answer as for an empty list (`COROQ_ENTITY_FAULT=1`: as before).
-- **Diagnostics:** With a `settings.ini` first written by 1.3.0 or an older version, the log warned at every start of a
-  setting that is gone. It no longer does.
-- **Diagnostics:** Lines of the log that came back as warnings in every normal game, or on every full card, are plain
-  lines now: a warning is worth a look again.
-- **Diagnostics:** When the engine drops a draw or a dispatch whose numbers come from the card, the log says what it
-  lacked. Without ray tracing, the ones left out on purpose are no longer a warning.
-- **Engine and performance:** When one of the game's scripts read a field of an object that is not there, its whole call
-  ended, as it did through an empty pointer before 1.4.1. The read now gives 0 there too, and the script goes on
-  (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
-- **Engine and performance:** A shader pipeline made while the world loads, then drawn for the first time, is
-  remembered like any other, and is ready before its first draw at the next start. It was forgotten, and could be made
-  at that draw instead.
-- **Launcher:** The window that opens once a report is saved from the shortcut says so in its title, with the file
-  under it. The title was the path of the file, cut in two.
-- **Launcher:** In a narrow window, the long names of a comparison of runs, the 1 % low of each place and the title of
-  the blind comparison go to a second line. They ended in dots, in Russian above all.
-- **In-game menu:** "Loading the world", full screen or as a small sign, leaves once the world is right: two seconds in a
-  row without tiles in the picture, the shaders made, most of the world's structures there, and three seconds at least
-  after the game's first picture. It also waited for a calm that a living city hardly ever has, and stayed 17 to 25
-  seconds in four games out of five (`COROQ_CURTAIN_CLEAN=0`: as before).
-- **In-game menu:** A double click on the left half of "Quit game", or on "Restart", closed the game before its question
-  could be read: the answer had come up under the mouse. One in a list could change the row under it. The second press of
-  a double click is now lost when something else has come under the mouse (`COROQ_F10_SECOND_PRESS=0`: as before).
-- **AMD:** On a Radeon RX 9000 that generates frames with FSR, the picture no longer stops while FSR gets its generator
-  ready, when the world appears and after a change of mode. The generator is made beside the pictures, which are shown
-  as the game draws them until it is there. The log says how long it took, a time no such card has measured for us yet
-  (`COROQ_FSR_CONTEXT_APART=0`: made between two pictures, as before).
 - **Upscaling and frame generation:** The views of the old render targets that a change of mode leaves behind go once the
   card is done with every list the game had recorded by then, those it had not sent yet included. Only the sent ones were
   waited for, so a list sent later could have read black through such a view; none was open in the eight changes measured
@@ -284,26 +304,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for a list that the game had opened after letting it go. Where the card has no room for both, they now wait only for
   the lists open at that moment, and leave before the new ones come. Windows moved other programs' memory to the PC's
   to make that room, and a new target then took up to 0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: never, `=1`: always).
-- **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
-  given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
-  part of frame generation was begun. It goes on a thread of its own now.
-- **Upscaling and frame generation:** The first picture after a change of mode was made from what the game had ready for
-  the former size: washed out, or zoomed in. The picture on the screen now stays until the first one made for the new
-  size, for three pictures at the most, with DLSS, FSR, XeSS, no upscaling and the game's own scale alike
-  (`COROQ_FIRST_PICTURE_GUARD=0`: as before).
-- **Upscaling and frame generation:** That first picture, which nobody sees, goes on without the upscaler while its parts
-  are being made for the new size. The game's thread waited for all of them, frame generation's included, before it sent
-  a picture nothing would show (`COROQ_FIRST_PICTURE_GOES_ON=0`: it waits).
-- **Upscaling and frame generation:** During a change of mode, the game's threads waited for Windows to give each new
-  render target its memory: 0.2 to 1 second in all for the one that sends the picture. They go on now, and the card's
-  queues wait for that memory before the first work that can use it. NVIDIA's new parts wait for theirs once, at the
-  end, instead of piece by piece (`COROQ_TEXTURES_READY_LATER=0`: as before).
-- **Upscaling and frame generation:** With F10 open, only the first change of mode made frame generation's part ready for
-  the new size. After a second one, that part was made once the menu had closed, and the picture stopped again for a
-  quarter of a second. Each change makes it now, whether the menu is open or not.
-- **Upscaling and frame generation:** On an RTX 50 whose memory had no room for DLSS Ray Reconstruction at the first
-  start, NVIDIA's driver compiled it in play, the first time it was used. A small one is now made once during the
-  loading, so that the driver compiles it there (`COROQ_DLSS_AHEAD_SMALL=0`: as before).
 
 ## [1.4.1] - 2026-12-23
 
