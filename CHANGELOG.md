@@ -150,6 +150,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
   show, read where the game works it out. It had none, so a reflection passed for something painted on the water, which
   slides and blurs as the camera moves (`COROQ_RR_HIT_WATER=0`: no distance on the water, as before).
+- **Engine and performance:** The game starts sooner: before it makes the game's tables larger, the engine searches the
+  game's code for everything that names them, which took 0.8 to 1 second at every start. It now looks at 32 places at
+  a time instead of one and finds the same places, in a seventh of the time on the game's own code.
 - **Upscaling and frame generation:** DLSS 5 plans the memory that its model was measured to take on a GeForce RTX 5080:
   270 MB at 1080p, 387 at 1440p, 720 at 4K, about 150 less than before at each size. It fits a little more often on a
   card that is nearly full, and the launcher shows the right figure (`COROQ_DLSS_NR_SPARE_MB=150`: about as before).
