@@ -400,6 +400,11 @@ mod tests {
         law.held = 1;
         law.period([pace(20_000, 900_000, -900_000)]);
         assert_eq!(law.wanted, FIRST_SPARE_US + (MOST_IDLE_US - IDLE_US) / 4);
+        for (updates, wanted) in [(7, FIRST_SPARE_US + (900 - IDLE_US) / 4), (8, FIRST_SPARE_US)] {
+            let mut law = Law { held: 1 << updates, ..Law::new(IDLE_US) };
+            law.period([pace(20_000, 900, 0)]);
+            assert_eq!(law.wanted, wanted, "the last wait was {updates} updates ago");
+        }
         for _ in 0..1_000 {
             law.period([pace(20_000, 0, 0)]);
         }
