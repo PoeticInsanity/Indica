@@ -43,10 +43,11 @@ pub(crate) enum Queue {
     Compute = 1,
     Copy = 2,
     Scatter = 3,
-    Other = 4,
+    Present = 4,
+    Other = 5,
 }
 
-const QUEUES: usize = 5;
+const QUEUES: usize = 6;
 
 impl Queue {
     const ALL: [Queue; QUEUES] = [
@@ -54,6 +55,7 @@ impl Queue {
         Queue::Compute,
         Queue::Copy,
         Queue::Scatter,
+        Queue::Present,
         Queue::Other,
     ];
 
@@ -63,6 +65,7 @@ impl Queue {
             Queue::Compute => "the host compute queue",
             Queue::Copy => "the copy queue",
             Queue::Scatter => "the scatter queue",
+            Queue::Present => "the present queue",
             Queue::Other => "another queue",
         }
     }
@@ -75,10 +78,11 @@ pub(crate) enum Fence {
     Copy = 2,
     Scatter = 3,
     Tiles = 4,
-    Other = 5,
+    Present = 5,
+    Other = 6,
 }
 
-const FENCES: usize = 6;
+const FENCES: usize = 7;
 
 impl Fence {
     const ALL: [Fence; FENCES] = [
@@ -87,6 +91,7 @@ impl Fence {
         Fence::Copy,
         Fence::Scatter,
         Fence::Tiles,
+        Fence::Present,
         Fence::Other,
     ];
 
@@ -97,6 +102,7 @@ impl Fence {
             Fence::Copy => "the copy queue's fence",
             Fence::Scatter => "the scatter queue's fence",
             Fence::Tiles => "the tile mappings' fence",
+            Fence::Present => "the present queue's fence",
             Fence::Other => "another fence",
         }
     }
@@ -184,6 +190,8 @@ fn queue_of(host: &Host, queue: &ID3D12CommandQueue) -> Queue {
         Queue::Copy
     } else if super::copy_queue::scatter_raw().is_some_and(|(q, _)| q == raw) {
         Queue::Scatter
+    } else if super::swap_chain_queue().is_some_and(|q| q.queue.as_raw() as usize == raw) {
+        Queue::Present
     } else {
         Queue::Other
     }
@@ -201,6 +209,8 @@ fn fence_of(host: &Host, fence: &ID3D12Fence) -> Fence {
         Fence::Tiles
     } else if super::copy_queue::scatter_raw().is_some_and(|(_, f)| f == raw) {
         Fence::Scatter
+    } else if super::swap_chain_queue().is_some_and(|q| q.fence.as_raw() as usize == raw) {
+        Fence::Present
     } else {
         Fence::Other
     }
@@ -223,18 +233,20 @@ pub(crate) fn tiles(queue: &ID3D12CommandQueue, unmap: bool, calls: u32, regions
     trail().tiles.push(note);
 }
 
-pub(super) fn signal(host: &Host, queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) {
+pub(super) fn signal(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) {
     if !on() {
         return;
     }
+    let Some(host) = super::made() else { return };
     let note = note(host, fence, value);
     trail().signals[queue_of(host, queue) as usize] = Some(note);
 }
 
-pub(super) fn wait(host: &Host, queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) {
+pub(super) fn wait(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) {
     if !on() {
         return;
     }
+    let Some(host) = super::made() else { return };
     let note = note(host, fence, value);
     trail().waits[queue_of(host, queue) as usize] = Some(note);
 }

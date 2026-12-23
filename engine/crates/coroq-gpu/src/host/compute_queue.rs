@@ -174,6 +174,7 @@ impl ComputeQueue {
                     self.queue.Signal(&self.outgoing, value)?;
                     owner.Wait(&self.outgoing, value)?;
                 }
+                super::queue_trail::wait(owner, &self.outgoing, value);
             } else {
                 crate::host::queue_lock::serial(|| unsafe { owner.ExecuteCommandLists(run) });
             }

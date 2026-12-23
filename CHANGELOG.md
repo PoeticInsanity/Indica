@@ -226,6 +226,8 @@ flights, the city went from 54 to 59 images per second and the fast road from 47
 
 ### Added
 
+- **Diagnostics:** When the graphics card is lost, the report also gives the queue that presents the pictures: its last
+  signal, its last wait and where its fence stood, and what the game's queue was told to wait for from it.
 - **Launcher:** Settings › This PC says when wire fences, foliage and some surfaces are still missing on the card, as on
   an Intel Arc A380 or A750, which cannot run the programs that draw them. The diagnostic report says it too.
 - **Launcher:** When FSR 4 is chosen on a Radeon card before the RX 9000 and the game stops before the world, or within

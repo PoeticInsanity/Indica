@@ -903,7 +903,7 @@ impl Host {
         let queues = self.queues.iter().chain([&self.copy_queue]).chain(copy_queue::scatter_made());
         queues.fold(true, |all, queue| {
             let waits = unsafe { queue.Wait(fence, value) }.is_ok();
-            queue_trail::wait(self, queue, fence, value);
+            queue_trail::wait(queue, fence, value);
             all && waits
         })
     }

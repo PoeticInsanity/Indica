@@ -242,13 +242,13 @@ impl Call {
                     }
                     finish_failure(Some(host), format!("{failed} ({e})"), None, &[], super::mesh_trail::Scope::Flights(&[]));
                 }
-                super::queue_trail::signal(host, &on, &fence, value);
+                super::queue_trail::signal(&on, &fence, value);
             }
             Call::Wait { on, fence, value, failed } => {
                 if let Err(e) = unsafe { on.Wait(&fence, value) } {
                     fail_hr(e.code(), format_args!("{failed} ({e})"));
                 }
-                super::queue_trail::wait(host, &on, &fence, value);
+                super::queue_trail::wait(&on, &fence, value);
             }
             Call::ClockWait { queue, value } => host.clock_wait(queue, value),
             Call::CardSent(queue, mark) => host.card_mark_now(queue, mark),
@@ -291,10 +291,8 @@ pub(super) fn signal(on: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64, f
     }
     drain(Why::Call);
     let signalled = unsafe { on.Signal(fence, value) };
-    if signalled.is_ok()
-        && let Some(host) = super::made()
-    {
-        super::queue_trail::signal(host, on, fence, value);
+    if signalled.is_ok() {
+        super::queue_trail::signal(on, fence, value);
     }
     signalled
 }

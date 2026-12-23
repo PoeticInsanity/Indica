@@ -204,6 +204,7 @@ impl PresentQueue {
             for &(fence, value) in after {
                 if fence.GetCompletedValue() < value {
                     self.queue.Wait(fence, value)?;
+                    queue_trail::wait(&self.queue, fence, value);
                 }
             }
             crate::host::queue_lock::serial_apart(generated, || self.queue.ExecuteCommandLists(&[Some(list)]));
@@ -213,6 +214,7 @@ impl PresentQueue {
             self.queue.Signal(&self.fence, *sent + 1)?;
         }
         *sent += 1;
+        queue_trail::signal(&self.queue, &self.fence, *sent);
         drain::signalled(drain::Queue::Present, &self.fence, *sent);
         Ok(*sent)
     }
@@ -222,6 +224,7 @@ impl PresentQueue {
         unsafe {
             if fence.GetCompletedValue() < value {
                 self.queue.Wait(fence, value)?;
+                queue_trail::wait(&self.queue, fence, value);
             }
         }
         Ok(())
@@ -237,6 +240,7 @@ impl PresentQueue {
         unsafe {
             if fence.GetCompletedValue() < value {
                 self.graphics.Wait(fence, value)?;
+                queue_trail::wait(&self.graphics, fence, value);
             }
         }
         Ok(())
