@@ -92,6 +92,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
   refusal says why. Your file is copied, never moved or changed, and DLSS 5 can be turned on without restarting the
   launcher. The row no longer shows a memory cost while DLSS 5 cannot run.
+- **Launcher:** The PC checks say when the RAM runs in single channel, which halves the speed at which the processor
+  reads it: a PC with a single memory stick, or two sticks in neighboring slots. The row says what to do. It stays
+  silent when the motherboard does not name its slots clearly, and when the memory is soldered.
 - **Launcher:** When the game stops without a report of its own, the launcher looks for the calls of that run in
   `crashes.log`, which the engine writes even when its memory is damaged, and names the module that found the damage.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).

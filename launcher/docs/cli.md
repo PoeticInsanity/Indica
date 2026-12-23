@@ -141,7 +141,8 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
 - `doctor` gives one `check` line a check: `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
   (what to do, when there is something to do). The checks are those of Settings › This PC: the card (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
-  driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the paging file, the disks of the
+  driver and its age, the memory, whether it runs below its rated speed (XMP/EXPO) and whether it runs in single
+  channel, the paging file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
   GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan, Windows' power mode and the battery, the main screen's refresh rate and,
   with two graphics cards, the one it is plugged into, programs known to

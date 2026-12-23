@@ -15,6 +15,8 @@ namespace Coroq {
 internal sealed class PcFacts {
     internal int? TdrLevel, TdrDelay;
     internal int RamConfigured, RamRated;
+    internal int RamSticks;
+    internal RamLayout RamLayout;
     internal string BoardMaker, BoardModel, SystemMaker, BiosDate;
     internal string Firmware;
     internal int CpuFeatures = -1;
@@ -34,7 +36,7 @@ internal sealed class PcFacts {
     internal const int HagsUnknown = 0, HagsUnsupported = 1, HagsOff = 2, HagsOn = 3;
 
     internal static PcFacts Sample() {
-        var f = new PcFacts { TdrLevel = null, TdrDelay = null, RamConfigured = 6000, RamRated = 6000, BoardMaker = "ASUSTeK COMPUTER INC.",
+        var f = new PcFacts { TdrLevel = null, TdrDelay = null, RamConfigured = 6000, RamRated = 6000, RamSticks = 2, RamLayout = RamLayout.Apart, BoardMaker = "ASUSTeK COMPUTER INC.",
             BoardModel = "ROG STRIX X670E-E", BiosDate = "08/14/2025", Firmware = "uefi", CpuFeatures = PcReadiness.AllFeatures, GameMode = true,
             Hags = HagsOn, RuntimeMissing = new string[0] };
         return f;
@@ -58,6 +60,7 @@ internal static class PcReadiness {
         var f = new PcFacts();
         Try(delegate { ReadTdr(f); });
         Try(delegate { int configured, rated; if (RamSpeed(Smbios(),out configured,out rated)) { f.RamConfigured = configured; f.RamRated = rated; } });
+        Try(delegate { ReadSticks(f,Smbios(),hardware == null ? null : hardware.ram); });
         Try(delegate { ReadBoard(f); });
         Try(delegate { f.CpuFeatures = CpuFeatures(); });
         Try(delegate { f.GameMode = GameModeOn(); });
@@ -146,6 +149,11 @@ internal static class PcReadiness {
         if (bestConfigured > 0) { configured = bestConfigured; rated = bestRated; return true; }
         if (anyConfigured > 0) { configured = anyConfigured; rated = anyRated; return true; }
         return false;
+    }
+    internal static void ReadSticks(PcFacts f,byte[] table,long? seen) {
+        var sticks = RamSticks.Read(table);
+        f.RamSticks = sticks == null ? 0 : sticks.Count;
+        f.RamLayout = RamSticks.Of(sticks,seen ?? 0);
     }
     internal static bool RamBelowRated(int configured,int rated) { return configured > 0 && rated > 0 && configured + 200 < rated; }
 
@@ -471,6 +479,10 @@ internal static class PcReadiness {
             rows.Add(Warn("vcRuntime","\uE7B8",l.T("checkVcRuntime"),l.T("vcRuntimeMissing",l.Series(f.RuntimeMissing)),l.T("adviceVcRuntime")));
         if (RamBelowRated(f.RamConfigured,f.RamRated))
             rows.Add(Warn("ramSpeed","\uE964",l.T("checkRamSpeed"),l.T("ramSpeedValue",f.RamConfigured,f.RamRated),l.T("adviceRamSpeed")));
+        if (f.RamLayout == RamLayout.OneStick)
+            rows.Add(Warn("ramSticks","\uE964",l.T("checkRamSticks"),l.T("ramOneStick"),l.T("adviceRamOneStick")));
+        else if (f.RamLayout == RamLayout.OneChannel)
+            rows.Add(Warn("ramSticks","\uE964",l.T("checkRamSticks"),l.T("ramOneChannel",f.RamSticks),l.T("adviceRamOneChannel")));
         if (f.TdrLevel.HasValue && f.TdrLevel.Value == 0)
             rows.Add(Warn("tdr","\uE7F4",l.T("checkTdr"),l.T("tdrOff"),l.T("adviceTdrOff")));
         else if (f.TdrDelay.HasValue && f.TdrDelay.Value < 2)
@@ -516,6 +528,8 @@ internal static class PcReadiness {
         Func<int?,string> n = v => v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : "default";
         text.Append("gpu timeout    TdrLevel ").Append(n(f.TdrLevel)).Append(", TdrDelay ").Append(n(f.TdrDelay)).Append('\n');
         text.Append("memory speed   ").Append(f.RamConfigured > 0 ? f.RamConfigured + " of " + f.RamRated + " MT/s" : "unknown").Append('\n');
+        text.Append("memory sticks  ").Append(f.RamSticks == 0 ? "unknown" : f.RamSticks.ToString(CultureInfo.InvariantCulture)
+            + (f.RamLayout == RamLayout.Unknown ? "" : f.RamLayout == RamLayout.Apart ? ", several channels" : ", single channel")).Append('\n');
         text.Append("firmware       ").Append(f.Firmware ?? "unknown").Append(", board ").Append(BoardVendor(f.BoardMaker,f.SystemMaker))
             .Append(", BIOS year ").Append(BiosYear(f.BiosDate).HasValue ? BiosYear(f.BiosDate).Value.ToString(CultureInfo.InvariantCulture) : "unknown").Append('\n');
         var missing = MissingFeatures(f.CpuFeatures);

@@ -14,6 +14,72 @@ internal static class PcReadinessChecks {
         t[0x20] = (byte)configured; t[0x21] = (byte)(configured >> 8);
         return t;
     }
+    static byte[] Stick(string slot,string bank,int megabytes = 16384,int form = RamSticks.Dimm,int kind = RamSticks.Ddr4) {
+        var t = new byte[0x28];
+        t[0] = 17; t[1] = 0x28; t[0x0E] = (byte)form; t[0x12] = (byte)kind;
+        int size = megabytes < 0x7FFF ? megabytes : 0x7FFF;
+        t[0x0C] = (byte)size; t[0x0D] = (byte)(size >> 8);
+        if (size == 0x7FFF) BitConverter.GetBytes(megabytes).CopyTo(t,0x1C);
+        var texts = new[]{ slot, bank }.Where(text => text.Length > 0).ToArray();
+        t[0x10] = (byte)(slot.Length > 0 ? 1 : 0); t[0x11] = (byte)(bank.Length > 0 ? texts.Length : 0);
+        return t.Concat(System.Text.Encoding.ASCII.GetBytes(texts.Length == 0 ? "\0\0" : String.Join("\0",texts) + "\0\0")).ToArray();
+    }
+    static byte[] Table(params byte[][] rows) {
+        var other = new byte[]{ 4, 6, 1, 0, 1, 2, (byte)'C', (byte)'P', (byte)'U', 0, 0 };
+        return other.Concat(rows.SelectMany(row => row)).Concat(new byte[]{ 127, 4, 2, 0, 0, 0 }).ToArray();
+    }
+    static void Sticks(Action<bool,string> need) {
+        const long gib = 1L << 30;
+        Func<long,byte[][],RamLayout> of = (seen,rows) => RamSticks.Of(RamSticks.Read(Table(rows)),seen);
+        Action<RamLayout,string,byte[][]> told = (want,what,rows) => {
+            foreach (var order in new[]{ rows, rows.Reverse().ToArray() }) {
+                var got = of(8 * gib,order);
+                need(got == want,"memory sticks, " + what + ": " + got + " instead of " + want);
+            }
+        };
+        Func<string,string,string,string,byte[][]> pair = (slotA,bankA,slotB,bankB) => new[]{ Stick(slotA,bankA), Stick(slotB,bankB) };
+        var free = Stick("DIMM 1","P0 CHANNEL B",0,2,2);
+        told(RamLayout.OneStick,"one of two slots",new[]{ Stick("DIMM 0","P0 CHANNEL A"), free });
+        told(RamLayout.OneStick,"one stick whose slot has no name",new[]{ Stick("","") });
+        told(RamLayout.OneStick,"one stick of a laptop",new[]{ Stick("ChannelA-DIMM0","BANK 0",16384,RamSticks.SoDimm,RamSticks.Ddr5) });
+        told(RamLayout.OneStick,"one stick of 48 GB",new[]{ Stick("DIMMA2","P0 CHANNEL A",49152,RamSticks.Dimm,RamSticks.Ddr5) });
+        foreach (var apart in new[]{ pair("DIMMA2","P0 CHANNEL A","DIMMB2","P0 CHANNEL B"), pair("DIMM 1","P0 CHANNEL A","DIMM 1","P0 CHANNEL B"),
+            pair("ChannelA-DIMM0","BANK 0","ChannelB-DIMM0","BANK 2"), pair("Controller0-ChannelA-DIMM1","BANK 0","Controller1-ChannelA-DIMM1","BANK 0"),
+            pair("Controller0-DIMMA2","BANK 0","Controller1-DIMMB2","BANK 0"), pair("DIMM_A2","BANK 1","DIMM_B2","BANK 3"), pair("DIMM 0","P0 CHANNEL A","DIMM 1","P1 CHANNEL A") })
+            told(RamLayout.Apart,"two channels",apart);
+        told(RamLayout.Apart,"four sticks",new[]{ Stick("DIMM_A1","BANK 0"), Stick("DIMM_A2","BANK 1"), Stick("DIMM_B1","BANK 2"), Stick("DIMM_B2","BANK 3") });
+        foreach (var together in new[]{ pair("DIMM 0","P0 CHANNEL A","DIMM 1","P0 CHANNEL A"), pair("DIMM_A1","BANK 0","DIMM_A2","BANK 1"), pair("DIMMB1","P0 CHANNEL B","DIMMB2","P0 CHANNEL B"),
+            pair("ChannelB-DIMM0","BANK 2","ChannelB-DIMM1","BANK 3"), pair("Controller0_ChannelA_DIMM0","","Controller0_ChannelA_DIMM1","") })
+            told(RamLayout.OneChannel,"two sticks side by side",together);
+        foreach (var unsure in new[]{ pair("DIMM1","","DIMM2",""), pair("DIMM A","","DIMM B",""), pair("Bottom-Slot 1(left)","BANK 0","Bottom-Slot 2(right)","BANK 1"), pair("A1","","A2",""),
+            pair("DIMM 0","P0 CHANNEL A","DIMM 0","P0 CHANNEL A"), pair("CHASSIS A1","","CHASSIS A2",""), pair("A1_DIMM0","A1_BANK0","A1_DIMM1","A1_BANK1") })
+            told(RamLayout.Unknown,"slots that do not say their channel",unsure);
+        told(RamLayout.Apart,"banks of two channels under one name",pair("DIMM_A1","BANK 0","DIMM_A2","BANK 2"));
+        told(RamLayout.Unknown,"the two slots of a laptop under one name",new[]{ Stick("DIMM_A1","",8192,RamSticks.SoDimm), Stick("DIMM_A2","",8192,RamSticks.SoDimm) });
+        told(RamLayout.Unknown,"soldered memory",new[]{ Stick("DIMM 0","P0 CHANNEL A",16384,0x0B,0x23) });
+        told(RamLayout.Unknown,"soldered memory beside a stick",new[]{ Stick("DIMM 0","P0 CHANNEL A",8192,0x0B), Stick("DIMM 0","P0 CHANNEL B",8192,RamSticks.SoDimm) });
+        told(RamLayout.Unknown,"a virtual machine",new[]{ Stick("DIMM 0","",16384,RamSticks.Dimm,7) });
+        need(of(17 * gib,new[]{ Stick("DIMM 0","P0 CHANNEL A") }) == RamLayout.Unknown && of(0,new[]{ Stick("DIMM 0","P0 CHANNEL A") }) == RamLayout.Unknown,
+            "memory sticks: Windows sees more memory than the table tells, or its size is not read");
+        var whole = Table(Stick("DIMM_A2",""),Stick("DIMM_B2",""));
+        need(RamSticks.Read(whole).Count == 2 && RamSticks.Read(whole.Take(whole.Length - 8).ToArray()) == null && RamSticks.Read(null) == null && RamSticks.Read(new byte[]{ 17, 2 }) == null,
+            "memory sticks: a table cut short says nothing");
+        var unknown = Stick("DIMM_B2",""); unknown[0x0C] = 0xFF; unknown[0x0D] = 0xFF;
+        need(RamSticks.Read(Table(Stick("DIMM_A2",""),unknown)) == null,"memory sticks: a stick of unknown size leaves the whole table out");
+        need(RamSticks.Read(Table(Stick("DIMM_A2","",49152),free)).Single().Bytes == 48 * gib && RamSticks.Read(Table()).Count == 0,"memory sticks: their size, and no stick");
+
+        Func<byte[][],PcFacts> facts = rows => { var f = new PcFacts(); PcReadiness.ReadSticks(f,Table(rows),8 * gib); return f; };
+        var one = facts(new[]{ Stick("DIMM_A2","BANK 1") }); var side = facts(pair("DIMM_A1","BANK 0","DIMM_A2","BANK 1")); var well = facts(pair("DIMM_A2","BANK 1","DIMM_B2","BANK 3"));
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            Func<PcFacts,HardwareCheck> row = f => PcReadiness.Rows(f,l,null,null,new string[0]).SingleOrDefault();
+            need(row(one).Key == "ramSticks" && row(one).State == CheckState.Warn && row(one).Value == l.T("ramOneStick") && row(one).Advice == l.T("adviceRamOneStick"),"one memory stick is told in " + code);
+            need(row(side).Key == "ramSticks" && row(side).State == CheckState.Warn && row(side).Value.Contains("2") && row(side).Advice == l.T("adviceRamOneChannel"),"two sticks on one channel are told in " + code);
+            need(row(well) == null && row(facts(pair("DIMM1","","DIMM2",""))) == null,"two channels, or channels not told: no row in " + code);
+        }
+        need(PcReadiness.Report(one,null,null).Contains("memory sticks  1, single channel\n") && PcReadiness.Report(side,null,null).Contains("memory sticks  2, single channel\n")
+            && PcReadiness.Report(well,null,null).Contains("memory sticks  2, several channels\n") && PcReadiness.Report(new PcFacts(),null,null).Contains("memory sticks  unknown\n"),"the report tells the sticks");
+    }
     static Gpu Chip(int vendor,int device,string name,bool shared) {
         return new Gpu { vendor = vendor, device = device, name = name, uma = shared, vram = (shared ? 512L << 20 : 8L << 30), fl12 = true, sm66 = true, mesh = true, bindless = true,
             root11 = true, barriers = true };
@@ -176,10 +242,11 @@ internal static class PcReadinessChecks {
             && powerLine(new PcFacts { PowerMode = PowerMode.EnergySaver, OnBattery = true }) == "on battery, Windows' power mode energy saver","the report says the power mode");
         need(PowerMode.Probe == null && (PowerMode.Now() == null || PowerMode.Word(PowerMode.Now()) != null) && PowerMode.Word(null) == null && PowerMode.Word(9) == null,
             "Windows' own power mode is read, or not known");
+        Sticks(need);
         TwoCards(need);
         var screens = DisplayColor.Links().Where(k => PcReadiness.Technology(k.Technology) != null).ToList();
         need(screens.Count == 0 || screens.Any(k => k.PreferredHz > 0),"a screen on a cable tells the refresh rate it prefers");
-        Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, power mode, display and live scheduling rows; BIOS steps by board maker");
+        Console.WriteLine("pcReadiness: memory speed and sticks, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, power mode, display and live scheduling rows; BIOS steps by board maker");
     }
 }
 }

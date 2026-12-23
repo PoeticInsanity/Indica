@@ -222,7 +222,7 @@ Consent: the player is asked in Coroq.
 | `get_recommendations` | The settings advised for this PC, each change with its reason (`from`, `to`, `reason`, `why`). | read | no |
 | `apply_recommendations` | Writes the advice into the game's settings, after a backup. | write | yes |
 | `estimate_vram` | The video memory a game's settings ask for on this card, with `settings` tried on a copy. | read | no |
-| `get_pc_checks` | This PC's checks (ReBAR, memory speed, the driver's timeout, the disks, conflicting software, Game Mode, power plan and mode, refresh rate, driver age, Common Controls, VC++…), each with its fix. | read | no |
+| `get_pc_checks` | This PC's checks (ReBAR, memory speed and sticks, the driver's timeout, the disks, conflicting software, Game Mode, power plan and mode, refresh rate, driver age, Common Controls, VC++…), each with its fix. | read | no |
 | `list_crashes` | The engine's crash reports: cause, faulting module, summary. | read | no |
 | `get_crash` | One crash report: cause, faulting module, exception, the known fix, the report's lines (masked). | read | no |
 | `get_logs` | The end of `launcher.log` or `engine.log` (`source`, `tail` up to 2000 lines), masked. | read | no |
