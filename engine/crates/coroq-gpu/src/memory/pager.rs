@@ -1629,6 +1629,12 @@ pub(crate) fn give_up_kept() -> u64 {
     done
 }
 
+static GIVING: Mutex<()> = Mutex::new(());
+
+fn giving() -> std::sync::MutexGuard<'static, ()> {
+    GIVING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn decommit_marked(pages: &[(usize, usize)]) -> (u64, Vec<(usize, usize)>) {
     decommit_where(pages, |_, _| true)
 }
@@ -1646,6 +1652,7 @@ fn decommit_where(
             refused.push((a, b));
             continue;
         }
+        let _held = giving();
         if unsafe { VirtualFree(a as *mut _, b - a, MEM_DECOMMIT) } == 0 {
             refused.push((a, b));
             continue;
@@ -1666,11 +1673,14 @@ fn decommit_where(
     (decommitted, refused)
 }
 
-fn there(at: usize) -> bool {
-    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_READWRITE, VirtualQuery};
+fn open_if_there(at: usize, write: bool) -> Option<bool> {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_READONLY, PAGE_READWRITE, VirtualQuery,
+    };
     let mut m = MEMORY_BASIC_INFORMATION::default();
     let told = unsafe { VirtualQuery(at as *const _, &mut m, size_of::<MEMORY_BASIC_INFORMATION>()) } != 0;
-    told && m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE
+    let open = m.Protect == PAGE_READWRITE || !write && m.Protect == PAGE_READONLY;
+    (told && m.State == MEM_COMMIT).then_some(open)
 }
 
 fn install_handler() {
@@ -1689,18 +1699,28 @@ fn install_handler() {
             return EXCEPTION_CONTINUE_SEARCH;
         }
         let Some((word, bit)) = mark(at) else { return EXCEPTION_CONTINUE_SEARCH };
-        if word.load(Relaxed) & bit == 0 {
-            return if there(at) { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH };
-        }
+        let not_given = || word.load(Relaxed) & bit == 0;
+        let on = |open: bool| if open { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH };
         let page = at & !(SMALL - 1);
         for tries in 0..50 {
-            if !unsafe { VirtualAlloc(page as *const _, SMALL, MEM_COMMIT, PAGE_READWRITE) }.is_null() {
-                if word.fetch_and(!bit, Relaxed) & bit != 0 {
-                    GIVEN[NOW].fetch_sub(SMALL as u64, Relaxed);
-                    GIVEN[FAULTS].fetch_add(1, Relaxed);
-                    COMMITTED.fetch_add(SMALL as u64, Relaxed);
+            if not_given()
+                && let Some(open) = open_if_there(at, what == 1)
+            {
+                return on(open);
+            }
+            {
+                let _held = giving();
+                if not_given() {
+                    return on(open_if_there(at, what == 1).unwrap_or(false));
                 }
-                return EXCEPTION_CONTINUE_EXECUTION;
+                if !unsafe { VirtualAlloc(page as *const _, SMALL, MEM_COMMIT, PAGE_READWRITE) }.is_null() {
+                    if word.fetch_and(!bit, Relaxed) & bit != 0 {
+                        GIVEN[NOW].fetch_sub(SMALL as u64, Relaxed);
+                        GIVEN[FAULTS].fetch_add(1, Relaxed);
+                        COMMITTED.fetch_add(SMALL as u64, Relaxed);
+                    }
+                    return EXCEPTION_CONTINUE_EXECUTION;
+                }
             }
             if tries == 0 {
                 crate::memory::commit::wake();
@@ -1931,10 +1951,12 @@ mod kept_tests {
     }
 
     #[test]
-    fn a_page_given_back_comes_back_for_every_thread_that_reads_it_at_once() {
+    fn a_page_given_back_comes_back_for_every_thread_that_reads_it_even_as_it_goes() {
         use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
-        use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
-        const NAME: &str = "a_page_given_back_comes_back_for_every_thread_that_reads_it_at_once";
+        use windows_sys::Win32::System::Memory::{
+            MEM_RESERVE, PAGE_READONLY, PAGE_READWRITE, VirtualAlloc, VirtualProtect,
+        };
+        const NAME: &str = "a_page_given_back_comes_back_for_every_thread_that_reads_it_even_as_it_goes";
         const RESERVED: usize = 64 << 20;
         const LEN: usize = 16 * PAGE;
         if !is_the_child() {
@@ -1944,19 +1966,35 @@ mod kept_tests {
         let base = unsafe { VirtualAlloc(std::ptr::null(), RESERVED, MEM_RESERVE, PAGE_READWRITE) } as usize;
         super::open(base, RESERVED);
         let at = super::a_block(LEN as u64);
+        let committed = super::committed();
+        let read = || {
+            let zero = |page: usize| unsafe { (page as *const u8).read_volatile() } == 0;
+            assert!((at..at + LEN).step_by(super::SMALL).all(zero));
+        };
+        let give = || assert_eq!(super::give_up(&[(at, at + LEN)]), (LEN as u64, Vec::new()));
         for _ in 0..200 {
-            assert_eq!(super::give_up(&[(at, at + LEN)]), (LEN as u64, Vec::new()));
-            let start = std::sync::Barrier::new(4);
+            give();
+            let start = std::sync::Barrier::new(5);
             std::thread::scope(|scope| {
                 for _ in 0..4 {
                     scope.spawn(|| {
                         start.wait();
-                        let read = |page: usize| unsafe { (page as *const u8).read_volatile() };
-                        assert!((at..at + LEN).step_by(super::SMALL).all(|page| read(page) == 0));
+                        (0..8).for_each(|_| read());
                     });
                 }
+                start.wait();
+                (0..8).for_each(|_| give());
             });
+            read();
+            assert_eq!((super::given()[super::NOW], super::committed()), (0, committed));
         }
+        let open = || [false, true].map(|write| super::open_if_there(at, write));
+        assert_eq!(open(), [Some(true), Some(true)]);
+        let mut old = 0;
+        assert_ne!(unsafe { VirtualProtect(at as *const _, LEN, PAGE_READONLY, &mut old) }, 0);
+        assert_eq!(open(), [Some(true), Some(false)], "a page the write tracking holds is there to read");
+        give();
+        assert_eq!(open(), [None, None]);
     }
 
     #[test]
