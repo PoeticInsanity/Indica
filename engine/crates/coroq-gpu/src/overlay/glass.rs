@@ -12,6 +12,7 @@ use windows::core::s;
 use super::design::{self, Tone, tokens};
 use super::panel::draw::{Rect, Rgba};
 use super::panel::gpu::{Buffer, made_here, memory_ahead};
+use super::step;
 use crate::host::{Host, compile, transition};
 
 const SHADER: &str = r#"
@@ -310,6 +311,7 @@ fn serves(made: [u64; 2], wanted: [u64; 2]) -> bool {
 }
 
 fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, Arc<Buffer>)> {
+    let _step = step("the memory of its glass");
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     if memory_ahead() {
@@ -411,6 +413,7 @@ pub(crate) fn prepare(
         return None;
     }
     let (code, bpp) = layout(format)?;
+    let _step = step("the list of its glass");
     let kit = kit(host)?;
     let blur = panes.iter().map(|p| p.blur).fold(0.0f32, f32::max).max(1.0);
     let reach = (3.0 * blur).ceil() + FACTOR as f32;
@@ -502,9 +505,14 @@ pub(crate) fn prepare(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::{Sender, channel};
+
+    use windows::Win32::Graphics::Direct3D::ID3DDestructionNotifier;
+    use windows::core::Interface;
+
     use super::*;
     use crate::overlay::panel::gpu::made_since;
-    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+    use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
 
     fn wanted(width: u64, height: u64) -> [u64; 2] {
         [(width * 4).next_multiple_of(256) * height, width.div_ceil(4) * height.div_ceil(4) * 8]
@@ -584,5 +592,55 @@ mod tests {
         });
         assert!(beside, "never its three buffers beside the other one: {} glasses", glasses.len());
         drop((committed, glasses));
+    }
+
+    type By = Sender<Option<String>>;
+
+    const SLOW: Duration = Duration::from_millis(300);
+
+    unsafe extern "system" fn taken_back_slowly(told: *mut std::ffi::c_void) {
+        std::thread::sleep(SLOW);
+        let _ = unsafe { &*told.cast::<By>() }.send(std::thread::current().name().map(str::to_owned));
+    }
+
+    #[test]
+    fn a_card_slow_to_take_memory_back_does_not_hold_the_picture() {
+        const NAME: &str = "a_card_slow_to_take_memory_back_does_not_hold_the_picture";
+        const SWITCH: &str = "COROQ_OVERLAY_MEMORY_BACK";
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), NAME, true);
+            let before = a_process_for(module_path!(), NAME, true).env(SWITCH, "0").output().expect("a process");
+            let said = String::from_utf8_lossy(&before.stdout);
+            assert!(before.status.success() && said.contains("1 passed"), "{said}");
+            return print!("{said}");
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let apart = std::env::var_os(SWITCH).is_none();
+        let (tell, told) = channel();
+        let tell: &'static By = Box::leak(Box::new(tell));
+        let [menu, simple] = [wanted(1384, 862), wanted(188, 187)];
+        let closed = |[grab, side]: [u64; 2]| {
+            let (grab, a, b) = take(host, grab, side).expect("a glass");
+            for buffer in [&grab, &a, &b] {
+                let watched: ID3DDestructionNotifier = buffer.resource().cast().expect("a notifier");
+                let tell = (&raw const *tell).cast();
+                unsafe { watched.RegisterDestructionCallback(Some(taken_back_slowly), tell) }.expect("told");
+            }
+        };
+        let held = |way: &str, next: &dyn Fn()| {
+            aged();
+            let began = Instant::now();
+            next();
+            let held = began.elapsed();
+            let by: Vec<_> = (0..3).map(|_| told.recv_timeout(100 * SLOW).expect("given back")).collect();
+            let ms = held.as_secs_f64() * 1e3;
+            println!("{way}: the presenting thread held {ms:.1} ms, the memory given back by {by:?}");
+            assert_eq!(held < SLOW, apart);
+            assert!(by.iter().all(|by| (by.as_deref() == Some("coroq-overlay")) == apart));
+        };
+        closed(menu);
+        held("the panel drawn after the menu", &|| closed(simple));
+        held("nothing shown", &rest);
     }
 }

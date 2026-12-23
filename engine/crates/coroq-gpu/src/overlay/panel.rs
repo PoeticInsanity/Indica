@@ -115,6 +115,7 @@ impl Fonts {
     }
 
     pub(super) fn at(&mut self, scale: f32) -> Option<Glyphs> {
+        let _step = super::step("its glyphs");
         let script = crate::presentation::window::script();
         let want = (scale, script, font::asked());
         if let Some((at, receive)) = &self.building {
@@ -248,6 +249,7 @@ pub(super) fn record(
     if bench && super::bench::apart() {
         return None;
     }
+    let waited = super::step("the wait for its state");
     let mut held = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let st = held.get_or_insert_with(|| State {
         fonts: Fonts::default(),
@@ -268,6 +270,7 @@ pub(super) fn record(
     });
     let now = super::now();
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
+    drop(waited);
     let Some(painter) = painter(&mut making, format) else {
         super::BLENDING.store(!matches!(*making, Making::Failed), Relaxed);
         return None;
@@ -367,6 +370,7 @@ pub(super) fn record(
         let look = bench.then(super::bench::look).flatten();
         let said = bench.then(|| look.as_ref().map_or_else(super::bench::said, |l| l.said.clone()));
         let (rect, graph) = super::design::night(night, || {
+            let _step = super::step("its layout");
             ui::corner(
                 out,
                 &ui::Inputs {
@@ -424,6 +428,7 @@ pub(super) fn record(
         out.fade = fade;
         let top = &mut st.graph_top;
         super::design::night(night, || {
+            let _step = super::step("its graph");
             perf::with_frames(|f| figures::graph(out, &font, &f.times, at.rect, &at.guides, top, at.bare))
         });
         if out.quads() > 0 {

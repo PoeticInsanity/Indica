@@ -304,6 +304,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   menu was closed. It is now made as soon as the choice is applied, while the menu is still open, and along with the new
   mode when both change at once. Closing the menu without `Apply` gives the choice then, so the wait still comes there.
   `COROQ_FG_UNDER_MENU=0` goes back.
+- **Performance panel and in-game menu:** The memory that F9, F10 and the signs no longer use goes back to the card on a
+  thread of its own, not on the one that shows the picture (`COROQ_OVERLAY_MEMORY_BACK=0`: as before). When one of their
+  drawings holds the picture for 20 milliseconds or more, the log now says at which step.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few

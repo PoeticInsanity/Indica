@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
@@ -13,6 +14,7 @@ use windows::core::s;
 
 use super::super::glass::{self, Backdrop};
 use super::super::menu::font::Font;
+use super::super::{memory, step};
 use super::draw::Rect;
 use crate::host::{Host, compile, root_signature_from_params, transition};
 use crate::memory::host_pools::Pool;
@@ -258,6 +260,7 @@ pub(in crate::overlay) fn made_since() -> [u64; 3] {
 }
 
 pub(in crate::overlay) fn made_here<T>(make: impl FnOnce() -> T) -> T {
+    let _step = step("memory made");
     let began = Instant::now();
     let made = make();
     let ns = began.elapsed().as_nanos() as u64;
@@ -289,12 +292,13 @@ impl Arena {
         let bytes = bytes.max(1).next_multiple_of(PIECE_STEP);
         let at = self.free.lock().unwrap_or_else(|e| e.into_inner()).take(bytes)?;
         let mapped = unsafe { self.mapped.add(at as usize) };
-        Some(Buffer { resource: self.resource.clone(), mapped, bytes, piece: Some((self.clone(), at)) })
+        let resource = ManuallyDrop::new(self.resource.clone());
+        Some(Buffer { resource, mapped, bytes, piece: Some((self.clone(), at)) })
     }
 }
 
 pub(crate) struct Buffer {
-    resource: ID3D12Resource,
+    resource: ManuallyDrop<ID3D12Resource>,
     mapped: *mut u8,
     bytes: u64,
     piece: Option<(Arc<Arena>, u64)>,
@@ -302,8 +306,10 @@ pub(crate) struct Buffer {
 
 impl Drop for Buffer {
     fn drop(&mut self) {
-        if let Some((arena, at)) = &self.piece {
-            arena.free.lock().unwrap_or_else(|e| e.into_inner()).give(*at, self.bytes);
+        let resource = unsafe { ManuallyDrop::take(&mut self.resource) };
+        match &self.piece {
+            Some((arena, at)) => arena.free.lock().unwrap_or_else(|e| e.into_inner()).give(*at, self.bytes),
+            None => memory::give_back(resource),
         }
     }
 }
@@ -312,9 +318,13 @@ unsafe impl Send for Buffer {}
 unsafe impl Sync for Buffer {}
 
 impl Buffer {
+    fn whole(resource: ID3D12Resource, mapped: *mut u8, bytes: u64) -> Buffer {
+        Buffer { resource: ManuallyDrop::new(resource), mapped, bytes, piece: None }
+    }
+
     fn new(host: &Host, bytes: u64) -> Option<Buffer> {
         let (resource, mapped) = host.upload_for_long(Pool::Upload, bytes)?;
-        Some(Buffer { resource, mapped, bytes, piece: None })
+        Some(Buffer::whole(resource, mapped, bytes))
     }
 
     pub(in crate::overlay) fn card(host: &Host, bytes: u64) -> Option<Buffer> {
@@ -329,7 +339,7 @@ impl Buffer {
                 flags,
             )
         {
-            return Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes, piece: None });
+            return Some(Buffer::whole(resource, std::ptr::null_mut(), bytes));
         }
         let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
         let desc = D3D12_RESOURCE_DESC {
@@ -352,7 +362,7 @@ impl Buffer {
         }
         let resource = made?;
         crate::memory::host_pools::committed(Pool::Diagnostics, &heap, &resource);
-        Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes, piece: None })
+        Some(Buffer::whole(resource, std::ptr::null_mut(), bytes))
     }
 
     pub(in crate::overlay) fn address(&self) -> u64 {
@@ -424,6 +434,7 @@ impl Painter {
             ],
         )?;
         let arena = memory_ahead().then(|| Arena::new(host)).flatten();
+        memory::ready();
         Ok(Painter { root, vs, ps, pipelines: Vec::new(), arena, pool: Vec::new() })
     }
 
@@ -431,6 +442,7 @@ impl Painter {
         if let Some((_, p)) = self.pipelines.iter().find(|(f, _)| *f == format.0) {
             return p.clone();
         }
+        let _step = step("its pipeline");
         let made = crate::presentation::planes::make_pipeline(&host.device, &self.root, format, true, &self.vs, &self.ps)
             .map_err(|e| tracing::warn!(error = %e, format = format.0, "overlay: no painter pipeline for this format"))
             .ok();
@@ -439,6 +451,7 @@ impl Painter {
     }
 
     pub(crate) fn upload<T: Copy>(&mut self, host: &Host, items: &[T]) -> Option<Arc<Buffer>> {
+        let _step = step("the memory of its shapes");
         let bytes = size_of_val(items) as u64;
         let buffer = match self.arena.as_ref().and_then(|arena| arena.cut(bytes)) {
             Some(piece) => Arc::new(piece),
@@ -490,6 +503,7 @@ impl Painter {
         quads: &[(&Buffer, usize)],
         behind: Option<&Backdrop>,
     ) {
+        let _step = step("the list of its shapes");
         let (mode, white) = crate::presentation::hdr::painting(format);
         let look = glass::look();
         let pane = glass::pane();
