@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod ahead;
+pub(crate) mod change;
 mod continuity;
 pub mod dlss;
 #[cfg(any(feature = "diagnostics", test))]

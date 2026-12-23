@@ -64,7 +64,9 @@ pub(super) fn place(
         Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES,
     };
     let mut heap: Option<ID3D12Heap> = None;
+    let started = crate::host::create_times::start();
     unsafe { device.CreateHeap(&request, &mut heap) }.ok()?;
+    crate::host::create_times::end(crate::host::create_times::Kind::TextureOwn, started);
     let heap = heap?;
     let mut made: Option<ID3D12Resource> = None;
     unsafe {

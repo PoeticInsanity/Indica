@@ -10,19 +10,22 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 pub(crate) enum Kind {
     TextureHeap = 0,
     TextureOwn,
+    TextureCommitted,
     CopiesBuffer,
     CopiesHeap,
 }
 
-const KINDS: usize = 4;
+const KINDS: usize = 5;
 
 impl Kind {
-    const ALL: [Kind; KINDS] = [Kind::TextureHeap, Kind::TextureOwn, Kind::CopiesBuffer, Kind::CopiesHeap];
+    const ALL: [Kind; KINDS] =
+        [Kind::TextureHeap, Kind::TextureOwn, Kind::TextureCommitted, Kind::CopiesBuffer, Kind::CopiesHeap];
 
     fn name(self) -> &'static str {
         match self {
             Kind::TextureHeap => "texture pool heaps",
             Kind::TextureOwn => "heaps of one texture",
+            Kind::TextureCommitted => "committed textures",
             Kind::CopiesBuffer => "copies' committed buffers",
             Kind::CopiesHeap => "copies' fresh heaps",
         }

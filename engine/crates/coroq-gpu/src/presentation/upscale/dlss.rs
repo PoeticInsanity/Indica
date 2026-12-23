@@ -1149,6 +1149,9 @@ pub fn resetting() {
             scale,
             "upscaler: the settings' choice taken at the title's frame reset"
         );
+        if was != NOT_TAKEN {
+            super::change::begins();
+        }
         crate::memory::card_budget::upscaler_changed();
         memory_around_change();
     }

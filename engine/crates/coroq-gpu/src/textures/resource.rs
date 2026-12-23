@@ -2794,6 +2794,7 @@ fn host_texture(
             return Ok(Some(resource));
         }
         let _zone = coroq_telemetry::zone!("host texture: CreateCommittedResource3");
+        let started = crate::host::create_times::start();
         let made = unsafe {
             device.CreateCommittedResource3(
                 &heap,
@@ -2806,6 +2807,7 @@ fn host_texture(
                 &mut texture,
             )
         };
+        crate::host::create_times::end(crate::host::create_times::Kind::TextureCommitted, started);
         made.map(|()| texture)
     };
     let mut made = make(&casts);

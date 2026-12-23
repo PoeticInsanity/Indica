@@ -301,6 +301,7 @@ impl Meter {
             us
         });
         self.spikes.frame(interval, now, spike_figures());
+        crate::presentation::upscale::change::presented(interval, now);
         if self.reading.is_none_or(|r| now.duration_since(r.at) >= READING_EVERY) {
             self.reading = Some(CpuReading::now());
         }
