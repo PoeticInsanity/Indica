@@ -14,6 +14,9 @@ use super::{Context, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order,
 use crate::host::Host;
 use crate::presentation::upscale::{ngx_lock, recovery, rr};
 
+#[cfg(test)]
+mod on_card;
+
 const PATIENCE: Duration = Duration::from_millis(500);
 const LOOKS_EVERY: Duration = Duration::from_millis(1);
 const COMPILED_WITHIN: Duration = Duration::from_secs(2);
