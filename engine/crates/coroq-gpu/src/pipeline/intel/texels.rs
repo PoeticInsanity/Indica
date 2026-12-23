@@ -8,6 +8,8 @@ use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+use crate::host::card_as;
+
 use super::super::amd::pictures::{CLEARED, Pictures, Resources, SIDE, Targets, bytecode, made_with, part, state};
 
 const STARTED: [u32; 4] = [0x8000_0000, 7, 0, 0];
@@ -181,11 +183,14 @@ fn a_rewritten_texel_maximum_keeps_what_the_atomic_keeps() {
     let _alone = crate::host::software_device_alone();
     let pictures = Pictures::new();
     let table = Table::new(&pictures);
+    let native = card_as::sheet().is_none_or(card_as::tests::has_typed_atomics);
 
     let [atomic, rewritten] = [false, true].map(strands);
     assert!(asks(&atomic, ATOMICS_64) && !asks(&rewritten, ATOMICS_64 | IN_ORDER));
-    let [expected, got] = [&atomic, &rewritten].map(|s| table.dispatched(s));
-    assert_eq!(expected, got);
+    let got = table.dispatched(&rewritten);
+    if native {
+        assert_eq!(table.dispatched(&atomic), got);
+    }
     let started = [STARTED[0], STARTED[1]];
     let mut kept = 0;
     for (at, &texel) in got.iter().enumerate() {
@@ -201,8 +206,10 @@ fn a_rewritten_texel_maximum_keeps_what_the_atomic_keeps() {
     assert!(asks(&atomic, ATOMICS_64) && !asks(&atomic, IN_ORDER));
     assert!(!asks(&rewritten, ATOMICS_64) && asks(&rewritten, IN_ORDER));
     let mut layers: Vec<(f32, f32)> = (0..24u32).map(|n| (n * 7 % 24) as f32 / 1e6).map(|d| (0.25 - 5.0 * d, 0.75 + 7.0 * d)).collect();
-    let [expected, got] = [&atomic, &rewritten].map(|s| table.drawn(s, &layers).0);
-    assert_eq!(expected, got);
+    let got = table.drawn(&rewritten, &layers).0;
+    if native {
+        assert_eq!(table.drawn(&atomic, &layers).0, got);
+    }
     assert_ne!(got, table.drawn(&rewritten, &layers[23..]).0, "the last layer alone");
     layers.reverse();
     assert_eq!(got, table.drawn(&rewritten, &layers).0, "the order of the layers");
@@ -210,7 +217,7 @@ fn a_rewritten_texel_maximum_keeps_what_the_atomic_keeps() {
     let [atomic, rewritten] = [false, true].map(|rewritten| layer(rewritten, &LAYER_READ));
     assert!(asks(&atomic, ATOMICS_64) && !asks(&rewritten, ATOMICS_64) && asks(&rewritten, IN_ORDER));
     let shown = |texel: [u32; 2]| texel.map(|v| (v as f32).to_bits());
-    for shader in [&atomic, &rewritten] {
+    for shader in [&rewritten, &atomic].into_iter().take(1 + usize::from(native)) {
         assert!(table.drawn(shader, &layers[..1]).1.iter().all(|&seen| seen == shown(started)));
     }
     let (all, seen) = table.drawn(&rewritten, &layers);
