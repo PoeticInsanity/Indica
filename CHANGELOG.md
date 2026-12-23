@@ -28,10 +28,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
   the lighting is whole, and on a processor whose cores run two threads. The log says how many frames had it and for how
   long.
-- **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
-  waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the card or
-  the pace, with its time and the share of the pictures it held. With a path instead of 1, every event goes to that file
-  too.
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
   seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
   a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
@@ -41,6 +37,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.
+- **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
+  waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the picture
+  before on the card, the card or the pace, with its time and the share of the pictures it held. With a path instead of
+  1, every event goes to that file too.
 
 ## [1.4.0] - 2026-12-23
 
