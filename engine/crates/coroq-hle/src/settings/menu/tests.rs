@@ -72,6 +72,19 @@ pub(super) fn that_waits(s: &State) -> Item {
 }
 
 #[test]
+fn only_the_page_of_the_panel_leaves_room_for_a_sample_of_it() {
+    let mut s = menu();
+    for (page, &label) in table().pages.iter().enumerate() {
+        turned_to(&mut s, page);
+        assert_eq!(view::sheet(&s).sets_panel, label == "menu.tab.overlay", "{label}");
+    }
+    let page = table().pages.iter().position(|&label| label == "menu.tab.overlay").unwrap();
+    turned_to(&mut s, page);
+    press(&mut s, FIND);
+    assert!(s.menu.search.is_some() && !view::sheet(&s).sets_panel);
+}
+
+#[test]
 fn down_goes_through_every_row_then_to_quit_and_back_to_the_first() {
     for page in 0..table().pages.len() {
         let mut s = menu();

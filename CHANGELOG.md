@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **In-game menu:** F10 looks the same whether the F9 panel is on the screen or not. The panel was drawn under the menu:
+  its figures showed through it and moved twice a second, and the menu cut it in two. It now stays beside F10 where it
+  fits whole, gives way until F10 is closed where it does not, and is shown in small on the Overlay page while you set
+  it (`COROQ_PANEL_BESIDE_MENU=0`: as before).
 
 ## [1.3.2] - 2026-12-23
 

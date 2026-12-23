@@ -457,6 +457,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
         bar,
         list: list(s, &laid),
         see_game: m.see && focus.is_some(),
+        sets_panel: searching.is_none() && table.pages[m.page] == "menu.tab.overlay",
     }
 }
 

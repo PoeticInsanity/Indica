@@ -45,6 +45,7 @@ pub(in crate::overlay) enum Place {
     Corner(usize),
     TopCentre,
     BottomCentre,
+    Foot([i32; 2]),
 }
 
 impl Place {
@@ -57,24 +58,27 @@ impl Place {
     }
 
     pub(in crate::overlay) fn centred(self) -> bool {
-        !matches!(self, Place::Corner(_))
+        matches!(self, Place::TopCentre | Place::BottomCentre)
     }
 
     fn low(self) -> bool {
         match self {
             Place::Corner(n) => n & 2 != 0,
             Place::TopCentre => false,
-            Place::BottomCentre => true,
+            Place::BottomCentre | Place::Foot(_) => true,
         }
     }
 
-    fn rect(self, size: [f32; 2], screen: [u32; 2], s: f32, slide: f32) -> Rect {
+    pub(in crate::overlay) fn rect(self, size: [f32; 2], screen: [u32; 2], s: f32, slide: f32) -> Rect {
         let ([width, height], [screen_width, screen_height]) = (size.map(f32::round), screen.map(|v| v as f32));
+        if let Place::Foot([left, bottom]) = self {
+            return Rect::new(left as f32, (bottom as f32 - height + slide).round(), width, height);
+        }
         let margin = MARGIN * s;
         let x = match self {
             Place::Corner(n) if n & 1 != 0 => screen_width - margin - width,
             Place::Corner(_) => margin,
-            Place::TopCentre | Place::BottomCentre => (screen_width - width) / 2.0,
+            Place::TopCentre | Place::BottomCentre | Place::Foot(_) => (screen_width - width) / 2.0,
         };
         let y = if self.low() { screen_height - margin - height + slide } else { margin - slide };
         Rect::new(x.round(), y.round(), width, height)
@@ -253,7 +257,8 @@ pub(in crate::overlay) fn corner(out: &mut DrawList, i: &Inputs) -> (Rect, Optio
         out.outline_glyphs(start, s);
     }
     if opacity > 0.0 {
-        kit::pane(out, start, r, if i.view == View::Band { band::RADIUS } else { RADIUS }, s, opacity);
+        let pane = if matches!(i.place, Place::Foot(_)) { kit::inlay } else { kit::pane };
+        pane(out, start, r, if i.view == View::Band { band::RADIUS } else { RADIUS }, s, opacity);
     }
     out.fade = 1.0;
     let graph = graph.map(|at| GraphAt { rect: Rect::new(at.rect.x + r.x, at.rect.y + r.y, at.rect.w, at.rect.h), ..at });
@@ -414,6 +419,19 @@ pub(super) mod tests {
         }
         let [w, h] = size(0b111_1111);
         assert!(w < width / 2.0 && h < full / 2.0);
+    }
+
+    #[test]
+    fn a_sample_stands_on_the_foot_of_its_room() {
+        let font = font::build(0.41, Script::Latin, font::Set::Panel).unwrap();
+        for view in [View::Simple, View::Advanced] {
+            for state in State::ALL {
+                let (_, r) = drawn(&font, "de", state, view, |i| i.place = Place::Foot([1318, 884]));
+                let [width, height] = FIRST_UNITS[view as usize];
+                assert_eq!([r.x, r.bottom()], [1318.0, 884.0], "{state:?} {view:?}");
+                assert!(r.w <= width * 0.41 + 1.0 && r.h < 1.3 * height * 0.41, "{state:?} {view:?}: {r:?}");
+            }
+        }
     }
 
     #[test]

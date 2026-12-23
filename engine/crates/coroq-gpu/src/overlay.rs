@@ -27,7 +27,7 @@ pub use crate::presentation::display::{fullscreen, toggle_fullscreen};
 pub use crate::host::menu_pointer;
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 static WHEEL: AtomicI32 = AtomicI32::new(0);
 
@@ -115,6 +115,15 @@ fn panel_scale() -> f32 {
 
 pub fn bench_runs() -> bool {
     bench::enabled()
+}
+
+fn panel_beside_menu() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var("COROQ_PANEL_BESIDE_MENU").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(on, "overlay: the performance panel stands beside the settings menu or gives way to it (COROQ_PANEL_BESIDE_MENU, =0 the menu is drawn over it)");
+        on
+    });
+    *ON
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,8 +245,9 @@ fn drawn(
     if curtain::drawn() {
         kept.extend(curtain::record_curtain(host, list, back, format, [width, height]).unwrap_or_default());
     }
-    if corner_shown() {
-        kept.extend(panel::record(host, list, back, format, [width, height]).unwrap_or_default());
+    let beside = menu_visible() && panel_beside_menu();
+    if corner_shown() && !beside {
+        kept.extend(panel::record(host, list, back, format, [width, height], None).unwrap_or_default());
     }
     if SHOWN[Place::Bench as usize].load(Ordering::Acquire) {
         kept.extend(bench::record(host, list, back, format, [width, height]).unwrap_or_default());
@@ -245,8 +255,15 @@ fn drawn(
     if SHOWN[Place::Sign as usize].load(Ordering::Acquire) {
         kept.extend(signs::record(host, list, back, format, [width, height]).unwrap_or_default());
     }
-    if menu_visible() {
-        kept.extend(menu::record(host, list, back, format, [width, height]).unwrap_or_default());
+    let mut stand = None;
+    if menu_visible()
+        && let Some(drawn) = menu::record(host, list, back, format, [width, height])
+    {
+        kept.extend(drawn.kept);
+        stand = Some(drawn.stand);
+    }
+    if corner_shown() && beside {
+        kept.extend(panel::record(host, list, back, format, [width, height], stand.as_ref()).unwrap_or_default());
     }
     (!kept.is_empty()).then_some(Kept { _buffers: kept })
 }

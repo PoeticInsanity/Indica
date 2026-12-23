@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod beside;
 pub(super) mod draw;
 pub(crate) mod facts;
 #[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
@@ -22,9 +23,11 @@ use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
+use super::menu::Stand;
 use super::menu::font::{self, Font};
 use super::{figures, perf};
 use crate::presentation::window::Script;
+use beside::Standing;
 use draw::DrawList;
 use gpu::{Buffer, Painter};
 use system::Sample;
@@ -36,6 +39,7 @@ const FAST_FROM: f32 = 90.0;
 const FAST_UNTIL: f32 = 80.0;
 const FADE_FROM_HIDDEN: f32 = 0.0;
 const FADE_FROM_OTHER_VIEW: f32 = 0.55;
+const KEPT: usize = 3;
 
 pub(super) enum Making {
     Not,
@@ -114,7 +118,7 @@ impl Fonts {
             match receive.try_recv() {
                 Ok(Ok(glyphs)) => {
                     self.have.push(glyphs);
-                    if self.have.len() > 2 {
+                    if self.have.len() > KEPT {
                         self.have.remove(0);
                     }
                     self.building = None;
@@ -181,18 +185,34 @@ struct Laid {
     panes: Vec<super::glass::Pane>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stands {
+    Away,
+    Place,
+    Sample,
+}
+
 struct State {
     fonts: Fonts,
     view: Option<View>,
+    stands: Stands,
     changed: Option<Instant>,
+    moved: Option<Instant>,
+    waits: bool,
     fade_from: f32,
     graph_top: f32,
     fast: bool,
     units: [[f32; 2]; 3],
+    sampled: [f32; 3],
     widest: ui::band::Widest,
     laid: Option<Laid>,
     layout: DrawList,
     graph: DrawList,
+}
+
+fn risen(since: Duration) -> [f32; 2] {
+    let t = (since.as_secs_f32() / FADE.as_secs_f32()).min(1.0);
+    [t, 1.0 - (1.0 - t).powi(3)]
 }
 
 fn turns_fast(fast: bool, rate: f32) -> bool {
@@ -207,6 +227,7 @@ pub(super) fn record(
     back: &ID3D12Resource,
     format: DXGI_FORMAT,
     size: [u32; 2],
+    menu: Option<&Stand>,
 ) -> Option<Vec<Arc<Buffer>>> {
     let bench = super::bench_runs();
     if bench && super::bench::apart() {
@@ -216,11 +237,15 @@ pub(super) fn record(
     let st = held.get_or_insert_with(|| State {
         fonts: Fonts::default(),
         view: None,
+        stands: Stands::Away,
         changed: None,
+        moved: None,
+        waits: false,
         fade_from: FADE_FROM_HIDDEN,
         graph_top: 0.0,
         fast: false,
         units: ui::FIRST_UNITS,
+        sampled: ui::FIRST_UNITS.map(|[_, height]| height),
         widest: ui::band::Widest::default(),
         laid: None,
         layout: DrawList::new(),
@@ -246,16 +271,46 @@ pub(super) fn record(
     let factor = super::panel_scale();
     let wanted = scale::requested(size, sample.dpi, factor).clamp(0.5, 4.0);
     let unit = |view: View| st.units[view as usize];
-    let view = if perf::advanced() {
+    let mut view = if perf::advanced() {
         View::Advanced
     } else if asked.centred() && scale::holds(size, wanted, unit(View::Band)[0]) {
         View::Band
     } else {
         View::Simple
     };
-    let place = if bench || view == View::Band { asked } else { corner };
-    let scale = if view == View::Band { wanted } else { scale::scale_for(size, sample.dpi, factor, unit(view)) };
+    let mut place = if bench || view == View::Band { asked } else { corner };
+    let mut scale = if view == View::Band { wanted } else { scale::scale_for(size, sample.dpi, factor, unit(view)) };
+    let (mut stands, mut area, mut room, mut share) = (Stands::Place, None, None, 1.0);
+    if let Some(menu) = menu {
+        let whole = place.rect(unit(view).map(|side| side * scale), size, scale, 0.0);
+        match beside::standing(&whole, size, scale, menu) {
+            Standing::Place(free) => area = Some(free),
+            Standing::Sample(within) => {
+                view = if view == View::Band { View::Simple } else { view };
+                let [width, _] = ui::FIRST_UNITS[view as usize];
+                match beside::sample_scale(&within, width, st.sampled[view as usize], scale) {
+                    Some(small) => {
+                        place = Place::Foot([within.x, within.bottom()].map(|side| side as i32));
+                        (stands, scale, room, share) = (Stands::Sample, small, Some(within), menu.share);
+                    }
+                    None => stands = Stands::Away,
+                }
+            }
+            Standing::Away => stands = Stands::Away,
+        }
+    }
+    if stands != st.stands {
+        (st.stands, st.moved, st.waits) = (stands, Some(now), true);
+    }
+    if stands == Stands::Away {
+        return None;
+    }
     let (font, atlas) = st.fonts.at(scale)?;
+    if font.scale != scale && (st.waits || stands == Stands::Sample) {
+        st.moved = Some(now);
+        return None;
+    }
+    st.waits = false;
     let pipeline = painter.pipeline(host, format)?;
     if st.view != Some(view) {
         st.fade_from = if st.view.is_none() { FADE_FROM_HIDDEN } else { FADE_FROM_OTHER_VIEW };
@@ -264,9 +319,10 @@ pub(super) fn record(
         st.widest = ui::band::Widest::default();
     }
     let since = st.changed.map_or(KEY_FOR, |at| now.duration_since(at));
-    let t = (since.as_secs_f32() / FADE.as_secs_f32()).min(1.0);
-    let ease = 1.0 - (1.0 - t).powi(3);
-    let fade = st.fade_from + (1.0 - st.fade_from) * ease;
+    let [t, ease] = risen(since);
+    let [came, there] = risen(st.moved.map_or(FADE, |at| now.duration_since(at)));
+    let fade = (st.fade_from + (1.0 - st.fade_from) * ease).min(there) * share;
+    let ease = ease.min(there);
     st.fast = turns_fast(st.fast, sample.timing.fps);
     let background = if view == View::Advanced || bench { &super::OPACITY } else { &super::SIMPLE_OPACITY };
     let percent = background.load(Relaxed);
@@ -281,7 +337,7 @@ pub(super) fn record(
         opacity: percent,
         place,
         bench: bench.then(super::bench::revision),
-        fading: t < 1.0,
+        fading: t.min(came) < 1.0 || share < 1.0,
         theme: super::design::theme_key(),
     };
     let stale = st
@@ -316,8 +372,12 @@ pub(super) fn record(
                 },
             )
         });
-        super::signs::places::panel_stands(rect);
-        st.units[view as usize] = [rect.w / font.scale, rect.h / font.scale];
+        if stands == Stands::Sample {
+            st.sampled[view as usize] = rect.h / font.scale;
+        } else {
+            super::signs::places::panel_stands(rect);
+            st.units[view as usize] = [rect.w / font.scale, rect.h / font.scale];
+        }
         let quads = out.quads();
         st.laid = painter.upload(host, &out.verts).map(|buffer| Laid {
             key,
@@ -328,6 +388,15 @@ pub(super) fn record(
             graph,
             panes: out.panes.clone(),
         });
+        let whole = place.rect([rect.w, rect.h], size, font.scale, 0.0);
+        let holds = match (menu, room) {
+            (_, Some(room)) => whole.h <= room.h,
+            (Some(menu), None) => matches!(beside::standing(&whole, size, font.scale, menu), Standing::Place(_)),
+            (None, None) => true,
+        };
+        if !holds {
+            return None;
+        }
     }
     let laid = st.laid.as_ref()?;
     let mut graph = None;
@@ -349,7 +418,7 @@ pub(super) fn record(
     }
     let behind = super::design::night(night, || {
         let behind = super::glass::prepare(host, list, back, format, size, &laid.panes);
-        painter.draw(host, list, back, format, size, &pipeline, &atlas, &font, &quads, behind.as_ref());
+        painter.draw_within(host, list, back, format, size, area, &pipeline, &atlas, &font, &quads, behind.as_ref());
         behind
     });
     let mut kept = vec![atlas, laid.buffer.clone()];
@@ -360,7 +429,11 @@ pub(super) fn record(
 
 #[cfg(feature = "overlay-shot")]
 pub(super) fn settled() -> bool {
-    STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|st| st.laid.is_some() && st.fonts.idle())
+    STATE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|st| st.stands == Stands::Away && st.moved.is_some() || st.laid.is_some() && st.fonts.idle())
 }
 
 #[cfg(feature = "overlay-shot")]
