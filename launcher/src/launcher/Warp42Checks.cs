@@ -146,11 +146,11 @@ internal sealed partial class Shell {
             need(shell.demoGraphics.Field("frame_warp_reach") == null && shell.demoGraphics.Field("frame_warp_edges") == null,code + ": 1.9 and mirror back to no key");
             shell.RowChoose("frame_warp",0);
             need(shell.demoGraphics.Field("frame_warp") == null && shown().SequenceEqual(warp.Take(1)),code + ": off again: no key, the two hidden");
-            build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
+            build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
             need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 
             foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086}, {"NVIDIA GeForce GTX 1660 SUPER",0x10de} }) {
-                var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":30}");
+                var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"auto\",\"frame_warp\":true,\"frame_warp_reach\":30}");
                 build(file,card.Key,card.Value);
                 need(shown().SequenceEqual(warp) && warp.All(k => shell.RowNow(k).Free) && row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[4],
                     code + " " + card.Key + ": the three rows, free, as on a GeForce RTX (" + String.Join(",",shown()) + ")");
