@@ -4,11 +4,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 using System.Xml;
 using System.Xml.Linq;
+using Microsoft.Win32.SafeHandles;
 
 namespace Coroq {
 internal sealed class Problem : Exception {
@@ -38,11 +40,32 @@ internal static class Files {
     internal static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }; } }
     internal static string Unique(string parent) { return Path.Combine(parent, ".coroq-" + Guid.NewGuid().ToString("N")); }
     static readonly int[] PublishWaits = {25,50,100,200,400};
-    internal static Action<string,string> ReplaceStep = delegate(string temp,string path) { File.Replace(temp,path,null,true); };
+    internal static Action<string,string> ReplaceStep = Swap;
     internal static int Fallbacks;
-    [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint = "MoveFileExW",CharSet = System.Runtime.InteropServices.CharSet.Unicode,SetLastError = true)]
+    [DllImport("kernel32.dll",EntryPoint = "MoveFileExW",CharSet = CharSet.Unicode,SetLastError = true)]
     static extern bool MoveFileEx(string from,string to,int flags);
+    [DllImport("kernel32.dll",EntryPoint = "CreateFileW",CharSet = CharSet.Unicode,SetLastError = true)]
+    static extern SafeFileHandle OpenFile(string file,int access,FileShare share,IntPtr security,FileMode mode,int flags,IntPtr template);
+    [DllImport("kernel32.dll",SetLastError = true)]
+    static extern bool SetFileInformationByHandle(SafeFileHandle file,int kind,byte[] value,int size);
     internal static bool Over(string from,string to) { return MoveFileEx(from,to,0x1 | 0x8); }
+    static readonly int[] NoSwap = {1,50,87,120,124};
+    internal static int Swapped(string from,string to) {
+        const int renameOrSynchronize = 0x110000, renameInfo = 22, name = 20;
+        byte[] value = new byte[name + Encoding.Unicode.GetByteCount(to) + 2];
+        value[0] = 0x1 | 0x2;
+        BitConverter.GetBytes(value.Length - name - 2).CopyTo(value,16);
+        Encoding.Unicode.GetBytes(to,0,to.Length,value,name);
+        using (var file = OpenFile(from,renameOrSynchronize,FileShare.ReadWrite | FileShare.Delete,IntPtr.Zero,FileMode.Open,0,IntPtr.Zero))
+            return !file.IsInvalid && SetFileInformationByHandle(file,renameInfo,value,value.Length) ? 0 : Marshal.GetLastWin32Error();
+    }
+    static void Swap(string temp,string path) {
+        if (Environment.GetEnvironmentVariable("COROQ_FILE_SWAP") == "0") { File.Replace(temp,path,null,true); return; }
+        int error = Swapped(temp,path);
+        if (error == 0) return;
+        if (NoSwap.Contains(error)) { if (Over(temp,path)) return; error = Marshal.GetLastWin32Error(); }
+        throw new IOException(new System.ComponentModel.Win32Exception(error).Message,unchecked((int)0x80070000) | error);
+    }
     internal static void Publish(string temp, string path) {
         for (int attempt = 0; ; attempt++) {
             try {
