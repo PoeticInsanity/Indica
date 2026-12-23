@@ -97,6 +97,7 @@ mod tests {
 
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::core::Interface;
 
     use super::*;
     use crate::host::Host;
@@ -194,5 +195,55 @@ mod tests {
         assert!(most[0] <= 4 && most[1] <= 64 << 20, "{most:?}");
         assert!(began.elapsed() < Duration::from_millis(50));
         until("the card has it all back", || glass::held() == [0; 2]);
+    }
+
+    #[test]
+    fn a_glass_lent_again_waits_for_the_drawing_before_it() {
+        const NAME: &str = "a_glass_lent_again_waits_for_the_drawing_before_it";
+        const LENT: usize = 4;
+        if !is_the_child() {
+            let checked = a_process_for(module_path!(), NAME, true).env("COROQ_D3D12_DEBUG", "1").output().expect("a process");
+            let said = String::from_utf8_lossy(&checked.stdout);
+            assert!(checked.status.success() && said.contains("1 passed"), "{said}");
+            return print!("{said}");
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        if host.device.cast::<ID3D12InfoQueue>().is_err() {
+            return println!("no debug layer on this PC: the states of the glass are not checked");
+        }
+        let said = || {
+            host.log_messages();
+            crate::host::debug_layer::messages()
+        };
+        let screen = screen(host);
+        overlay::show_menu(menu::Sheet { opening: 1, ..menu::Sheet::default() });
+        let kept = RefCell::new(Vec::new());
+        let drawn = |times: usize| {
+            let list = host.new_list().expect("a list");
+            for _ in 0..times {
+                kept.borrow_mut().extend(overlay::record(host, &list.list, &screen, FORMAT, SIZE[0], SIZE[1], false));
+            }
+            list.close();
+            list
+        };
+        until("the letters of the menu are drawn", || {
+            host.execute(&[&drawn(1)]);
+            !kept.borrow().is_empty()
+        });
+        host.execute(&[&drawn(2 * LENT + 1)]);
+        let [one, other] = [LENT, LENT].map(drawn);
+        host.execute(&[&one, &other]);
+        let lists: Vec<_> = (0..2 * LENT).map(|_| drawn(1)).collect();
+        lists.iter().for_each(|list| _ = host.execute_own(list));
+        until("the card draws", || crate::host::finished() >= crate::host::started());
+        assert_eq!(kept.borrow().len(), 1 + 2 * LENT + 1 + 2 * LENT + 2 * LENT);
+        assert_eq!(glass::held()[0] as usize, LENT, "all of them lent again");
+        assert_eq!(said(), 0, "messages of Direct3D's debug layer");
+        let wrong = host.new_list().expect("a list");
+        for to in [D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE] {
+            unsafe { wrong.list.ResourceBarrier(&[crate::host::transition(&screen, D3D12_RESOURCE_STATE_COPY_DEST, to)]) };
+        }
+        assert_eq!(said(), 1, "the debug layer looks at nothing");
     }
 }
