@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::diag::turns::Turns;
 use crate::host::frame_time::{Pace, recent};
-use crate::presentation::low_latency::{self, OwnWait};
+use crate::presentation::low_latency::{self, By, InUse, OwnWait, Row};
 
 const WORKS: usize = 4;
 const IDLE_US: i64 = 150;
@@ -144,6 +144,13 @@ pub(super) fn line(ticks: u64) {
     let (work, idle, spare) = (mean(&WORK_US), mean(&IDLE_SUM_US), mean(&SPARE_SUM_US));
     let (waited, waited_us) = (WAITED.swap(0, Relaxed), WAITED_US.swap(0, Relaxed));
     if AT_WORK.swap(0, Relaxed) == 0 && low_latency::own_wait() == OwnWait::Generating {
+        if let Some(maker @ InUse { by: By::Maker(Row::AntiLag | Row::Xell), .. }) = low_latency::in_use() {
+            tracing::info!(
+                "low latency, the maker's own wait ({}): over {images} images the card worked {work:.1} ms, was without work \
+                 {idle:.2} ms, and the list that came last was there {spare:.1} ms before the card asked for it",
+                maker.name(),
+            );
+        }
         return;
     }
     tracing::info!(
