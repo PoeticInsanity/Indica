@@ -369,6 +369,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
+- **Engine and performance:** What the game records for its lighting is only noted by its own thread, and two or three
+  threads of the engine carry it out, several command lists at once. The picture waited for that one thread, and most of
+  its time was the engine's. It needs eight fast cores with two threads each: smaller processors record as before until it
+  has been measured on them. On a processor with two L3 domains those threads run on the one the game does not use. The
+  log says whether it acts (`COROQ_LISTS_NOTED=0`: as before, `1`: on every processor, `all`: every list of the game;
+  `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out; `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's
+  threads).
 - **Memory and streaming:** When the game asks for more than the card has, Windows now moves the ray tracing structures
   and the render targets out last on every card, as it already did on cards under 7 GB. Read from the PC's memory, the
   structures slow down every ray. From 7 GB up, they could leave as readily as the copies of the game's memory, which

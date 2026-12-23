@@ -4,7 +4,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::super::{efficient_of, on_this_pc, ranked_cpu_sets, usable};
+use super::super::{efficient_of, fast_of, on_this_pc, ranked_cpu_sets, usable};
 use super::*;
 use crate::platform::thread_policy::{HybridTopology, hybrid_topology};
 
@@ -99,24 +99,34 @@ fn the_layer_reads_the_cores_of_that_processor_alone() {
     );
 }
 
+fn sets(word: &str) -> Vec<CpuSet> {
+    let posed = simulated(word);
+    (0..32u8)
+        .map(|index| CpuSet {
+            id: 256 + u32::from(index),
+            group: 0,
+            index,
+            core: index & !1,
+            class: 0,
+            cache: index & 16,
+            parked: false,
+            rank: 0,
+        })
+        .filter_map(|set| posed.set(set))
+        .collect()
+}
+
+#[test]
+fn the_processors_of_the_fast_cores_are_counted() {
+    let whole = ["4c8t", "6c12t", "8c8t", "8c16t", "6p8e20t", "8p8e24t", "8p8e16t", "16c32t"];
+    assert_eq!(whole.map(|word| fast_of(&sets(word), 0, &[])), [8, 12, 8, 16, 12, 16, 8, 32].map(Some));
+    assert_eq!(fast_of(&sets("16c32t"), 0xFFF, &[]), Some(12));
+    assert_eq!(fast_of(&sets("16c32t"), 0, &[256, 257, 258]), Some(3));
+    assert_eq!(fast_of(&[], 0, &[]), None);
+}
+
 #[test]
 fn background_work_prefers_the_efficient_cores_of_that_processor() {
-    let sets = |word: &str| -> Vec<CpuSet> {
-        let posed = simulated(word);
-        (0..32u8)
-            .map(|index| CpuSet {
-                id: 256 + u32::from(index),
-                group: 0,
-                index,
-                core: index & !1,
-                class: 0,
-                cache: index & 16,
-                parked: false,
-                rank: 0,
-            })
-            .filter_map(|set| posed.set(set))
-            .collect()
-    };
     let small = sets("4c8t");
     assert_eq!(small.iter().map(|set| set.index).collect::<Vec<_>>(), (16..24).collect::<Vec<_>>());
     assert_eq!(efficient_of(&small, 0x00FF_0000, &[]), None);

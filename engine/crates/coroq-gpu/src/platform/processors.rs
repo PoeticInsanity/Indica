@@ -206,6 +206,20 @@ pub(crate) fn efficient_of(sets: &[CpuSet], mask: usize, defaults: &[u32]) -> Op
     (efficient.len() >= 2).then_some(efficient)
 }
 
+pub(crate) fn fast_of(sets: &[CpuSet], mask: usize, defaults: &[u32]) -> Option<usize> {
+    let ours = || sets.iter().filter(|s| s.allowed(mask, defaults));
+    let fastest = ours().map(|s| s.class).max()?;
+    Some(ours().filter(|s| s.class == fastest).count())
+}
+
+pub(crate) fn fast() -> usize {
+    static FAST: OnceLock<usize> = OnceLock::new();
+    *FAST.get_or_init(|| {
+        let mask = affinity().map_or(0, |(process, _)| process);
+        fast_of(&system_cpu_sets(), mask, &default_cpu_set_ids().unwrap_or_default()).unwrap_or_else(usable)
+    })
+}
+
 pub(crate) fn offload_of(sets: &[CpuSet], mask: usize, defaults: &[u32], offload: u64) -> Option<Vec<u32>> {
     if offload == 0 || sets.iter().any(|s| s.group != 0) {
         return None;

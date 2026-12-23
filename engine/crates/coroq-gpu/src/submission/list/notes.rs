@@ -19,6 +19,7 @@ use std::time::Instant;
 use super::List;
 use crate::device::object::This;
 use crate::diag::turns::Turns;
+use crate::platform::processors;
 use counts::{N, add};
 pub(crate) use ends::Place;
 use tape::Tape;
@@ -31,6 +32,8 @@ const TAKEN: u32 = 2;
 const SPINS: u32 = 2000;
 const LOOK_AGAIN_MS: u32 = 1;
 const NO_FLAGS: u32 = !0x3F;
+const LIGHTING: u32 = 1;
+const ROOM_FROM: usize = 16;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Which {
@@ -40,8 +43,9 @@ enum Which {
 }
 
 impl Which {
-    fn asked(value: &str) -> Which {
+    fn asked(value: &str, fast: usize) -> Which {
         match value.trim() {
+            "" if fast >= ROOM_FROM => Which::Phases(vec![LIGHTING]),
             "" | "0" => Which::None,
             "all" => Which::Every,
             phases => phases.split(',').map(|phase| phase.trim().parse()).collect::<Result<_, _>>().map_or(Which::None, Which::Phases),
@@ -57,16 +61,18 @@ impl Which {
 fn which() -> &'static Which {
     static WHICH: OnceLock<Which> = OnceLock::new();
     WHICH.get_or_init(|| {
-        let which = Which::asked(&std::env::var("COROQ_LISTS_NOTED").unwrap_or_default());
+        let fast = processors::fast();
+        let which = Which::asked(&std::env::var("COROQ_LISTS_NOTED").unwrap_or_default(), fast);
         let on = which != Which::None;
         tracing::info!(
             on,
             ?which,
+            fast,
             translators = if on { translators::count_for(which == Which::Every) } else { 0 },
             each = translators::each(),
             few = translators::few(),
             "command lists: the title's calls are {} (COROQ_LISTS_NOTED: 0 none noted, 1 those of the lighting, which is phase 1, \
-             1,11 those of these phases, all every list)",
+             the default where the fast cores have {ROOM_FROM} logical processors or more, 1,11 those of these phases, all every list)",
             if on { "noted by the thread that makes them and carried out by others" } else { "carried out by the thread that makes them" }
         );
         which
@@ -618,10 +624,18 @@ mod tests {
 
     #[test]
     fn the_phases_whose_lists_are_noted_are_read_from_the_switch() {
-        assert_eq!(["", "0", " 0 ", "yes", "1,"].map(Which::asked), [const { Which::None }; 5]);
-        assert_eq!(Which::asked("1"), Which::Phases(vec![1]));
-        assert_eq!(Which::asked("1, 11"), Which::Phases(vec![1, 11]));
-        assert_eq!(Which::asked("all"), Which::Every);
+        for fast in [12, 16] {
+            assert_eq!(["0", " 0 ", "off", "yes", "1,"].map(|value| Which::asked(value, fast)), [const { Which::None }; 5]);
+            assert_eq!(Which::asked("1", fast), Which::Phases(vec![LIGHTING]));
+            assert_eq!(Which::asked("1, 11", fast), Which::Phases(vec![1, 11]));
+            assert_eq!(Which::asked("all", fast), Which::Every);
+        }
+    }
+
+    #[test]
+    fn the_lighting_is_noted_by_default_where_the_fast_cores_have_sixteen_processors() {
+        let noted = |fast| Which::asked(" ", fast) == Which::Phases(vec![LIGHTING]);
+        assert_eq!([1, 8, 12, 15, 16, 24, 32].map(noted), [false, false, false, false, true, true, true]);
     }
 
     #[test]
@@ -865,10 +879,10 @@ mod tests {
 
     #[test]
     fn a_phase_is_found_by_the_name_it_was_recorded_with() {
-        let phases = Which::asked("1,11");
+        let phases = Which::asked("1,11", 0);
         let names = ["phase 1: lighting", "phase 11", "phase 12: hair", "phase x", "lighting", "phase 1"];
         assert_eq!(names.map(|name| phases.names(Some(name))), [true, true, false, false, false, true]);
-        assert!(!phases.names(None) && ["all", "0"].iter().all(|which| !Which::asked(which).names(Some("phase 1"))));
+        assert!(!phases.names(None) && ["all", "0"].iter().all(|which| !Which::asked(which, 0).names(Some("phase 1"))));
     }
 
     #[test]

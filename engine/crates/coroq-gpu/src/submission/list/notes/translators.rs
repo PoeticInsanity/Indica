@@ -111,7 +111,7 @@ fn start() -> usize {
 
 fn apart_of(asked: &str, other: usize) -> usize {
     match asked.trim() {
-        "other" => other,
+        "" | "other" => other,
         mask => mask.strip_prefix("0x").and_then(|digits| usize::from_str_radix(digits, 16).ok()).unwrap_or(0),
     }
 }
@@ -126,7 +126,8 @@ fn apart() -> usize {
             %asked,
             processors = format_args!("{apart:#x}"),
             "command lists: the threads that carry out the title's calls run {} (COROQ_LIST_TRANSLATORS_ON: other, the \
-             processors of the other L3 domain where there are two; 0x..., these processors)",
+             processors of the other L3 domain where there are two, the default; frame, where the other frame threads do; \
+             0x..., these processors)",
             if apart == 0 { "where the other frame threads do" } else { "on processors of their own" }
         );
         apart
@@ -200,7 +201,8 @@ mod tests {
 
     #[test]
     fn the_processors_of_the_threads_are_read_from_the_switch() {
-        assert_eq!(["", "frame", "0", "0xzz"].map(|asked| apart_of(asked, 0xFF00)), [0; 4]);
-        assert_eq!([apart_of("other", 0xFF00), apart_of("other", 0), apart_of(" 0xf0 ", 0xFF00)], [0xFF00, 0, 0xF0]);
+        assert_eq!(["frame", "0", "0xzz"].map(|asked| apart_of(asked, 0xFF00)), [0; 3]);
+        assert_eq!(["", "other"].map(|asked| apart_of(asked, 0xFF00)), [0xFF00; 2]);
+        assert_eq!([apart_of("other", 0), apart_of(" 0xf0 ", 0xFF00)], [0, 0xF0]);
     }
 }

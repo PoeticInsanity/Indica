@@ -41,9 +41,9 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     child.args(["--exact", &format!("tape::tests::{test}"), "--nocapture", "--test-threads=1"]);
     child.env(ROLE, role).env(FOLDER, folder).env("COROQ_D3D12_DEBUG", "1").env("COROQ_SHADER_REPLACE", &replacements);
     child.env("COROQ_NV_TARGET_HEAPS", "0");
-    if let Some(noted) = noted_in(role) {
-        child.env("COROQ_LISTS_NOTED", noted.lists).env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1");
-        child.env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
+    child.env("COROQ_LISTS_NOTED", noted_in(role).map_or("0", |noted| noted.lists));
+    if noted_in(role).is_some() {
+        child.env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1").env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
     }
     match std::env::var(CARD) {
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
