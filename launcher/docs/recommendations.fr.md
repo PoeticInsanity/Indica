@@ -4,7 +4,7 @@
 
 Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y revenir.
 
-**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-dun-jeu) · [Ce que règle Équilibré](#ce-que-règle-équilibré) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-léchelle-et-génération-dimages)
+**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-d-un-jeu) · [Ce que règle Équilibré](#ce-que-règle-équilibré) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-l-échelle-et-génération-d-images)
 
 ## Ce que choisit le lanceur
 
@@ -34,8 +34,8 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 | Paramètre | Sur ce PC |
 | --- | --- |
 | **Mise à l'échelle** | DLSS sur une carte NVIDIA RTX, XeSS sur une carte Intel qui l'accepte, FSR sur les autres |
-| **Mode de mise à l'échelle** | D'après la cadence de base, [plus bas](#mode-de-mise-à-léchelle-et-génération-dimages) |
-| **Génération d'images** | Désactivée, ou ×2 quand une mesure sur ce PC la demande, [plus bas](#mode-de-mise-à-léchelle-et-génération-dimages) |
+| **Mode de mise à l'échelle** | D'après la cadence de base, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
+| **Génération d'images** | Désactivée, ou ×2 quand une mesure sur ce PC la demande, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
 | **NVIDIA Reflex**, ou l'option de latence propre à la carte | Activé |
 | **Lancer de rayons** | Activé avec une carte DXR 1.1, désactivé sur une Intel Arc |
 | **Détail des textures** | **Complet** dès 12 Go de mémoire vidéo, **1 niveau en moins** dès 8 Go, **2 niveaux en moins** en dessous. Une carte de 8 Go reste à **1 niveau en moins** |

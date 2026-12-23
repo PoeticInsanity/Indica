@@ -8,7 +8,7 @@ sur lequel un script peut compter.
 
 English: [cli.md](cli.md)
 
-**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-quil-affiche-json---json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
+**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-qu-il-affiche-json-json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
 
 ## Utilisation
 
@@ -73,7 +73,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | Les captures d’un passage (voir [Captures](#captures)). |
 | `coroq-cli stop [--json]` | Arrête la tâche de l’agent IA en cours : elle se termine par le code 5. |
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | Une page du `frames.csv` du passage (1000 lignes au plus), et l’endroit où la suivante commence. |
-| `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne)). |
+| `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne)). |
 | `coroq-cli stop-game [--json]` | Arrête le jeu en cours, comme Échap puis Quitter. Le joueur l’autorise d’abord. |
 | `coroq-cli recommend <game> [--apply] [--json]` | Les paramètres conseillés pour ce PC, chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
 | `coroq-cli settings set <game> key=value... [--json]` | Change quelques paramètres du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\` ; `key=default` en remet un à son défaut. Le joueur l’autorise d’abord. |
@@ -111,7 +111,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 
 ## Sortie : texte, JSON, tableau, CSV
 
-- Du texte par défaut ; `--json` (ou `--format json`) donne un objet JSON par ligne (voir [Ce qu’il affiche](#ce-quil-affiche-json---json)).
+- Du texte par défaut ; `--json` (ou `--format json`) donne un objet JSON par ligne (voir [Ce qu’il affiche](#ce-qu-il-affiche-json-json)).
 - `--format table` affiche les éléments d’une lecture en colonnes alignées (une colonne par clé, les longues cellules
   coupées à 48 caractères), puis sa ligne de résultat ; `--format csv` les affiche en CSV (une ligne d’en-tête, puis une
   ligne par élément, les cellules entre guillemets si elles contiennent une virgule ou un guillemet) et rien d’autre.

@@ -7,7 +7,7 @@ library, shaders, games and benchmark, with text or JSON output and an exit code
 
 Français : [cli.fr.md](cli.fr.md)
 
-**On this page:** [Usage](#usage) · [Commands and options](#commands-and-options) · [Output: text, JSON, table, CSV](#output-text-json-table-csv) · [While a game runs](#while-a-game-runs) · [This PC, crashes and logs](#this-pc-crashes-and-logs) · [Changes: settings, saves, mods, shaders, keys](#changes-settings-saves-mods-shaders-keys) · [Offline release notes](#offline-release-notes) · [Exit codes](#exit-codes) · [Errors and reasons](#errors-and-reasons) · [What it prints: JSON (`--json`)](#what-it-prints-json---json) · [The settings the command line knows](#the-settings-the-command-line-knows) · [Sweep: which settings change performance](#sweep-which-settings-change-performance) · [Matrix: several settings in one job](#matrix-several-settings-in-one-job) · [Results](#results) · [Captures](#captures) · [AI agents](#ai-agents) · [Files](#files) · [Examples](#examples) · [See also](#see-also)
+**On this page:** [Usage](#usage) · [Commands and options](#commands-and-options) · [Output: text, JSON, table, CSV](#output-text-json-table-csv) · [While a game runs](#while-a-game-runs) · [This PC, crashes and logs](#this-pc-crashes-and-logs) · [Changes: settings, saves, mods, shaders, keys](#changes-settings-saves-mods-shaders-keys) · [Offline release notes](#offline-release-notes) · [Exit codes](#exit-codes) · [Errors and reasons](#errors-and-reasons) · [What it prints: JSON (`--json`)](#what-it-prints-json-json) · [The settings the command line knows](#the-settings-the-command-line-knows) · [Sweep: which settings change performance](#sweep-which-settings-change-performance) · [Matrix: several settings in one job](#matrix-several-settings-in-one-job) · [Results](#results) · [Captures](#captures) · [AI agents](#ai-agents) · [Files](#files) · [Examples](#examples) · [See also](#see-also)
 
 ## Usage
 
@@ -107,7 +107,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 
 ## Output: text, JSON, table, CSV
 
-- Text by default; `--json` (or `--format json`) gives one JSON object a line (see [What it prints](#what-it-prints-json---json)).
+- Text by default; `--json` (or `--format json`) gives one JSON object a line (see [What it prints](#what-it-prints-json-json)).
 - `--format table` prints a read's items as aligned columns (one column a key, long cells cut at 48 characters), then
   its result line; `--format csv` prints them as CSV (a header line, then one line an item, cells quoted when they
   hold a comma or a quote) and nothing else. Both are for reads only: `list`, `results list`, `sessions list`,

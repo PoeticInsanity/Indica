@@ -4,7 +4,7 @@
 
 Where a game's settings files are, how the launcher and the in-game menu share them, and what each key of `graphics.json` means.
 
-**On this page:** [In short](#in-short) · [Where the files are](#where-the-files-are) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphicsjson)
+**On this page:** [In short](#in-short) · [Where the files are](#where-the-files-are) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphics-json)
 
 For players. French version: `settings.fr.md`.
 

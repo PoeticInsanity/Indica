@@ -4,7 +4,7 @@
 
 Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistrer un rapport à partager si vous le souhaitez.
 
-**Sur cette page :** [Où sont les journaux](#où-sont-les-journaux) · [Ce que garde le lanceur](#ce-que-garde-le-lanceur) · [Fenêtre du journal](#fenêtre-du-journal) · [« Le jeu s'est arrêté »](#-le-jeu-sest-arrêté-) · [Le rapport de plantage](#le-rapport-de-plantage) · [Signaler un problème](#signaler-un-problème)
+**Sur cette page :** [Où sont les journaux](#où-sont-les-journaux) · [Ce que garde le lanceur](#ce-que-garde-le-lanceur) · [Fenêtre du journal](#fenêtre-du-journal) · [« Le jeu s'est arrêté »](#le-jeu-s-est-arrêté) · [Le rapport de plantage](#le-rapport-de-plantage) · [Signaler un problème](#signaler-un-problème)
 
 ## Où sont les journaux
 

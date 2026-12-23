@@ -4,7 +4,7 @@
 
 Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et le HDR, la caméra et les effets d'écran.
 
-**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Calibrage HDR du jeu](#calibrage-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-décran)
+**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Calibrage HDR du jeu](#calibrage-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-d-écran)
 
 ## Écran
 
@@ -17,7 +17,7 @@ Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et l
 | **Interface ultra-large** | Où se placent le HUD et les menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
 | **Autoriser le tearing** | Activé : le rafraîchissement variable (VRR) peut fonctionner. Désactivé : les images attendent l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
 
-Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par **Mise à l'échelle**, dans [Graphismes](f10-graphics.fr.md#mise-à-léchelle).
+Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par **Mise à l'échelle**, dans [Graphismes](f10-graphics.fr.md#mise-à-l-échelle).
 
 ## Luminosité et couleurs
 

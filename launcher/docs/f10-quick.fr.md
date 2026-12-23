@@ -41,8 +41,8 @@ Ce sont des lignes des autres pages, montrées une deuxième fois : un changemen
 | **Résolution** | La taille de l'image envoyée à l'écran | [Affichage](f10-display.fr.md) |
 | **Limite de FPS** | Les FPS affichés à ne pas dépasser | [Graphismes](f10-graphics.fr.md#fps-et-latence) |
 | **La limite porte sur** | Les images affichées ou les images rendues | [Graphismes](f10-graphics.fr.md#fps-et-latence) |
-| **Mise à l'échelle** | Moins de pixels à dessiner, puis une image reconstruite : le plus gros gain de FPS | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
-| **Mode de mise à l'échelle** | Plus bas : plus rapide, image plus douce | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
+| **Mise à l'échelle** | Moins de pixels à dessiner, puis une image reconstruite : le plus gros gain de FPS | [Graphismes](f10-graphics.fr.md#mise-à-l-échelle) |
+| **Mode de mise à l'échelle** | Plus bas : plus rapide, image plus douce | [Graphismes](f10-graphics.fr.md#mise-à-l-échelle) |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu | [Graphismes](f10-graphics.fr.md#fps-et-latence) |
 | **Lancer de rayons** | Ombres, reflets et lumière indirecte par rayons | [Graphismes](f10-graphics.fr.md#éclairage) |
 | **Détail des textures** | Un ou deux niveaux en moins quand la mémoire vidéo manque | [Graphismes](f10-graphics.fr.md#détails) |

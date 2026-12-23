@@ -4,7 +4,7 @@
 
 How the release engine is built with its profile, and how to record that profile again.
 
-**On this page:** [Tools](#tools) · [Before recording](#before-recording) · [Recording in one go](#recording-in-one-go) · [Scenes](#scenes) · [Step by step](#step-by-step) · [The engine's switches](#the-engines-switches) · [Optimized build and gates](#optimized-build-and-gates) · [Troubleshooting](#troubleshooting)
+**On this page:** [Tools](#tools) · [Before recording](#before-recording) · [Recording in one go](#recording-in-one-go) · [Scenes](#scenes) · [Step by step](#step-by-step) · [The engine's switches](#the-engine-s-switches) · [Optimized build and gates](#optimized-build-and-gates) · [Troubleshooting](#troubleshooting)
 
 The release engine is built with profile-guided optimization (PGO): LLVM lays out and inlines the code by what an
 instrumented build of the same engine counted while the game was played. A release built without a matching profile

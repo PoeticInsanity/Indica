@@ -4,7 +4,7 @@
 
 Know what the NVIDIA driver profile sets for the engine, how it is kept in place, and what Repair fixes.
 
-**On this page:** [The profile](#the-profile) · [Before each game](#before-each-game) · [The engine in another profile](#the-engine-in-another-profile) · [Repair](#repair) · [The driver's shader cache file](#the-drivers-shader-cache-file) · [Without an NVIDIA card](#without-an-nvidia-card)
+**On this page:** [The profile](#the-profile) · [Before each game](#before-each-game) · [The engine in another profile](#the-engine-in-another-profile) · [Repair](#repair) · [The driver's shader cache file](#the-driver-s-shader-cache-file) · [Without an NVIDIA card](#without-an-nvidia-card)
 
 ## The profile
 

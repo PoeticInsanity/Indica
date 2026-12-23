@@ -4,7 +4,7 @@
 
 How the game is drawn: what to change for speed, for a finer picture, or when video memory runs short.
 
-**On this page:** [Upscaling](#upscaling) · [Frame rate and latency](#frame-rate-and-latency) · [Lighting](#lighting) · [Detail](#detail) · [Advanced upscaling](#advanced-upscaling) · [Advanced frame generation](#advanced-frame-generation) · [Advanced ray tracing](#advanced-ray-tracing) · [The game's own settings](#the-games-own-settings) · [Frame pacing](#frame-pacing) · [Memory](#memory) · [Other game settings](#other-game-settings)
+**On this page:** [Upscaling](#upscaling) · [Frame rate and latency](#frame-rate-and-latency) · [Lighting](#lighting) · [Detail](#detail) · [Advanced upscaling](#advanced-upscaling) · [Advanced frame generation](#advanced-frame-generation) · [Advanced ray tracing](#advanced-ray-tracing) · [The game's own settings](#the-game-s-own-settings) · [Frame pacing](#frame-pacing) · [Memory](#memory) · [Other game settings](#other-game-settings)
 
 At the right of the title, two sizes: what the game draws, then what reaches the screen, for example 1707 × 960 → 2560 × 1440.
 

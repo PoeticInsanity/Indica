@@ -4,7 +4,7 @@
 
 La langue, la console, les contenus additionnels, le processeur, et de quoi relancer le jeu.
 
-**Sur cette page :** [L'essentiel](#lessentiel) · [Contenus additionnels](#contenus-additionnels) · [Processeur et compatibilité](#processeur-et-compatibilité) · [À propos](#à-propos)
+**Sur cette page :** [L'essentiel](#l-essentiel) · [Contenus additionnels](#contenus-additionnels) · [Processeur et compatibilité](#processeur-et-compatibilité) · [À propos](#à-propos)
 
 ## L'essentiel
 

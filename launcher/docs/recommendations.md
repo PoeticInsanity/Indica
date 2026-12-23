@@ -4,7 +4,7 @@
 
 What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-game-s-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
 ## What the launcher chooses
 

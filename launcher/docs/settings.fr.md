@@ -4,7 +4,7 @@
 
 Où sont les fichiers de paramètres d'un jeu, comment le lanceur et le menu en jeu les partagent, et ce que veut dire chaque clé de `graphics.json`.
 
-**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphicsjson)
+**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphics-json)
 
 Pour les joueurs. Version anglaise : `settings.md`.
 

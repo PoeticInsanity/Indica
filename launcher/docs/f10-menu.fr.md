@@ -4,7 +4,7 @@
 
 Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une ligne, et savoir quand un changement s'applique.
 
-**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un paramètre](#trouver-un-paramètre) · [Quand un changement s'applique](#quand-un-changement-sapplique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
+**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un paramètre](#trouver-un-paramètre) · [Quand un changement s'applique](#quand-un-changement-s-applique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
 
 ## Les pages
 

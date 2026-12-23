@@ -4,7 +4,7 @@
 
 Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les parties passées.
 
-**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures](#captures) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-sarrête)
+**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures](#captures) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-s-arrête)
 
 ## En direct
 

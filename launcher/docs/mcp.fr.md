@@ -4,7 +4,7 @@
 
 Connecter un client d’IA à Coroq avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
 
-**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-cest) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
+**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-c-est) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
 
 English: [mcp.md](mcp.md)
 
@@ -26,7 +26,7 @@ coroq-cli mcp --print-config cursor
 Clients : `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `zed`,
 `continue`, `generic` (voir [Installer](#installer)).
 
-Le serveur répond en JSON-RPC sur la sortie standard (voir [Ce que c’est](#ce-que-cest)). Un outil en échec rend le
+Le serveur répond en JSON-RPC sur la sortie standard (voir [Ce que c’est](#ce-que-c-est)). Un outil en échec rend le
 code de sortie du lanceur (voir [Erreurs](#erreurs)).
 
 ## Ce que c’est

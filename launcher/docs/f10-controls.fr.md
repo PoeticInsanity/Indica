@@ -4,7 +4,7 @@
 
 Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 
-**Sur cette page :** [L'essentiel](#lessentiel) · [Touches du clavier](#touches-du-clavier) · [Souris](#souris) · [Véhicules et direction](#véhicules-et-direction) · [Sticks](#sticks) · [DualSense et voyants](#dualsense-et-voyants) · [Boutons de la manette](#boutons-de-la-manette)
+**Sur cette page :** [L'essentiel](#l-essentiel) · [Touches du clavier](#touches-du-clavier) · [Souris](#souris) · [Véhicules et direction](#véhicules-et-direction) · [Sticks](#sticks) · [DualSense et voyants](#dualsense-et-voyants) · [Boutons de la manette](#boutons-de-la-manette)
 
 ## L'essentiel
 

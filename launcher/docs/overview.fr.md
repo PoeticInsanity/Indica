@@ -4,7 +4,7 @@
 
 Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aide quand quelque chose ne va pas.
 
-**Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-laide)
+**Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-l-aide)
 
 > [!NOTE]
 > Coroq ne contient aucun jeu. Il lance seulement un jeu que vous possédez, installé depuis votre propre copie légale. Coroq ne fournit, ne télécharge ni ne modifie aucun fichier de jeu.
