@@ -94,6 +94,7 @@ pub(crate) fn stand() -> Option<Stand> {
 
 const FADE_IN: f32 = 0.25;
 const FADE_OUT: f32 = 0.3;
+const MENU_GRACE: Duration = Duration::from_secs(3);
 const LOADING_GRACE: Duration = Duration::from_secs(25);
 const MAX_FREE_WAIT: Duration = Duration::from_secs(90);
 const MIN_FRAME: Duration = Duration::from_millis(12);
@@ -376,10 +377,8 @@ fn run() -> Result<()> {
             Some("the title shows a scene")
         } else if stays_for_driver_cache(cache, free_for) {
             None
-        } else if prepared && crate::pipeline::held_once() {
-            Some("the pipelines are made, the menu shows")
-        } else if prepared && prepared_for >= LOADING_GRACE {
-            Some("the pipelines are made, the title loads")
+        } else if prepared && let Some(why) = pipelines_made(crate::pipeline::held_once(), prepared_for) {
+            Some(why)
         } else if free_for >= MAX_FREE_WAIT {
             Some("the longest wait")
         } else {
@@ -442,9 +441,36 @@ fn run() -> Result<()> {
     Ok(())
 }
 
+fn pipelines_made(menu_was_held: bool, since: Duration) -> Option<&'static str> {
+    if menu_was_held && since >= MENU_GRACE {
+        Some("the pipelines are made, the menu shows")
+    } else if since >= LOADING_GRACE {
+        Some("the pipelines are made, the title loads")
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_gives_the_menu_time_to_show_once_the_pipelines_are_made() {
+        let after = Duration::from_secs;
+        let menu = Some("the pipelines are made, the menu shows");
+        let loads = Some("the pipelines are made, the title loads");
+        for (menu_was_held, since, why) in [
+            (true, after(0), None),
+            (true, after(2), None),
+            (true, MENU_GRACE, menu),
+            (true, after(60), menu),
+            (false, MENU_GRACE, None),
+            (false, LOADING_GRACE, loads),
+        ] {
+            assert_eq!(pipelines_made(menu_was_held, since), why, "{menu_was_held} {since:?}");
+        }
+    }
 
     #[test]
     fn the_window_stays_until_the_driver_has_opened_its_cache() {

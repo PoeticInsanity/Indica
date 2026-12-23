@@ -145,7 +145,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before).
 - **Engine and performance:** The name of each shader pipeline of earlier runs is worked out once at the start, where it
   was two or three times, a second each. The pipelines the world waits for are made after that work, so they are ready
-  sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way.
+  sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way. Coroq's
+  launch window still stays up to three seconds after them for a menu that is not on the screen yet.
 
 ### Fixed
 
