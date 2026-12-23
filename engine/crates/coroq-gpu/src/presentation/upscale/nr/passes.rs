@@ -1,10 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::LazyLock;
+
 use super::choices::PASSES_MOST;
 use crate::memory::card_budget::{Figures, vram_model};
 
 const MARGIN: u64 = 256 << 20;
+const LOADING_TAKES: u64 = 230 << 20;
+const SPARE_MOST_MB: u64 = 4096;
 const ONE_PASS_UP_TO: u64 = 8 << 30;
 const SETTLES_FOR: u64 = 300;
 
@@ -16,13 +20,22 @@ pub(super) fn surface_bytes(size: [u32; 2]) -> u64 {
     pixels(size).saturating_mul(4)
 }
 
-fn feature_bytes(work: [u32; 2]) -> u64 {
-    (vram_model::model().neural_pass_mib(pixels(work) as f64) as u64) << 20
+fn spare_of(value: Option<&str>) -> u64 {
+    value.and_then(|mb| mb.trim().parse::<u64>().ok()).unwrap_or(0).min(SPARE_MOST_MB) << 20
+}
+
+fn spare() -> u64 {
+    static SPARE: LazyLock<u64> = LazyLock::new(|| spare_of(std::env::var("COROQ_DLSS_NR_SPARE_MB").ok().as_deref()));
+    *SPARE
+}
+
+pub(super) fn feature_bytes(work: [u32; 2]) -> u64 {
+    ((vram_model::model().neural_pass_mib(pixels(work) as f64) as u64) << 20) + spare()
 }
 
 pub(super) fn plausible(work: [u32; 2], measured: u64) -> u64 {
     let planned = feature_bytes(work);
-    measured.clamp(planned / 4, planned + planned / 2)
+    measured.clamp(planned / 4, planned + planned / 2 + LOADING_TAKES)
 }
 
 pub(super) fn surfaces_bytes(work: [u32; 2], passes: u32) -> u64 {
@@ -156,8 +169,24 @@ mod tests {
         for (work, took) in measured {
             assert_eq!(plausible(work, took * MB), took * MB, "what an RTX 5080 gave, on the card and in commit");
         }
-        assert_eq!(plausible(WORK, 5 << 30), feature_bytes(WORK) * 3 / 2);
+        assert_eq!(plausible(WORK, 5 << 30), feature_bytes(WORK) * 3 / 2 + LOADING_TAKES);
         assert_eq!(plausible(WORK, 0), feature_bytes(WORK) / 4, "the game gave more back than the model took");
+    }
+
+    #[test]
+    fn the_plan_follows_what_the_model_took_at_each_size() {
+        let measured = [([1280, 720], 187), ([1920, 1080], 269), (WORK, 384), ([3840, 2160], 705)];
+        for (work, took) in measured {
+            let planned = vram_model::model().neural_pass_mib(pixels(work) as f64) as u64;
+            assert!((took..=took + 16).contains(&planned), "{work:?}: {planned} MB for {took} MB on an RTX 5080");
+        }
+    }
+
+    #[test]
+    fn more_can_be_planned_for_a_card_that_takes_more() {
+        for (value, mb) in [(None, 0), (Some(""), 0), (Some("no"), 0), (Some(" 150 "), 150), (Some("99999"), SPARE_MOST_MB)] {
+            assert_eq!(spare_of(value), mb << 20, "{value:?}");
+        }
     }
 
     #[test]

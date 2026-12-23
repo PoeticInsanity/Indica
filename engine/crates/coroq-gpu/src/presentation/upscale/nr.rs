@@ -1756,6 +1756,7 @@ impl State {
             card_ms = took.card.as_millis() as u64,
             others_waited_ms = ngx_lock::longest_wait().as_millis() as u64,
             ahead = self.quiet.lasts(),
+            planned_mb = passes::feature_bytes(order.made.work) >> 20,
             "DLSS 5 neural rendering: a pass is made"
         );
     }

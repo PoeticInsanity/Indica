@@ -13,7 +13,7 @@
   },
   "rr": [310, 490], "int8_discount": 30, "feature_rate": 45,
   "fg": [290, 340, 390], "alternate_generator": 45,
-  "neural_base": 260, "neural_rate": 160,
+  "neural_base": 120, "neural_rate": 150,
   "warp": 310, "warp_with_fg": 90, "warp_rate": 25,
   "stream_divisor": 2, "stream_cap_mib": 3600,
   "stream_wine_divisor": 3, "stream_wine_cap_mib": 3000,

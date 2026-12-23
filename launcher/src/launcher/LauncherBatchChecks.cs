@@ -439,7 +439,7 @@ internal static class LauncherBatchChecks {
             var fit = VramFit.Measure(card("NVIDIA GeForce RTX 5080",gb,"series-x",1920,1080),one);
             return fit.Costs[fit.Parts.IndexOf("neural_rendering")];
         };
-        need(neural(16,1,1) == 420 && neural(16,0.5,1) == 300 && neural(16,1,3) == 1260 && neural(8,1,3) == 420,
+        need(neural(16,1,1) == 270 && neural(16,0.5,1) == 158 && neural(16,1,3) == 810 && neural(8,1,3) == 270,
             "DLSS 5 by its working size and passes, one pass on 8 GB");
         var rtx50 = new Gpu { name = "NVIDIA GeForce RTX 5080", vendor = 0x10de };
         var nrSettings = GraphicsSettings.Defaults();
