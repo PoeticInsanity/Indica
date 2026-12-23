@@ -184,14 +184,15 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
     player.count_calls(false);
     [&mut passes, &mut phases].into_iter().flat_map(Parts::values_mut).for_each(|loops| loops.resize(turns, 0.0));
     match turns / size {
+        0 if asked.unsent => println!("turns: none, and no picture to compare"),
         0 => println!("turns: none, the pictures alone are compared"),
         1 => println!("turns: one round of {size} loops, each switch on and off: nothing is measured"),
         rounds => println!("turns: {rounds} rounds of {size} loops of {frames} frames, the first round not counted"),
     }
     for (n, switch) in asked.turns.iter().enumerate().filter(|_| turns > size) {
         println!("{switch}, a frame:");
-        for (name, loops) in TIMES.iter().zip(&times) {
-            println!("  {name}: {}", Gap::of(&loops[size..], switches, n));
+        for (at, name) in asked.times() {
+            println!("  {name}: {}", Gap::of(&times[at][size..], switches, n));
         }
         if asked.calls {
             by_part("the processor, by phase of the game", &phases, switches, n);
@@ -199,6 +200,10 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         if asked.passes {
             by_part("the card, by pass", &passes, switches, n);
         }
+    }
+    if asked.unsent {
+        println!("nothing was sent to the card: there is no picture to compare");
+        return Ok(());
     }
     alike(asked, player)
 }

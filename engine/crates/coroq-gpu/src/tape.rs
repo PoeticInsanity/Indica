@@ -16,7 +16,7 @@ mod taps;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 pub use clock::{counter_for, give_counter};
 pub use crate::host::alone::Sends;
@@ -183,6 +183,17 @@ pub(crate) fn holds_the_title() -> bool {
 
 pub fn sends() -> Option<Sends> {
     crate::host::alone::sends()
+}
+
+static NOTHING_SENT: AtomicBool = AtomicBool::new(false);
+
+pub fn send_nothing(on: bool) {
+    NOTHING_SENT.store(on, Relaxed);
+}
+
+#[inline]
+pub(crate) fn nothing_sent() -> bool {
+    NOTHING_SENT.load(Relaxed)
 }
 
 static WITHOUT: AtomicU64 = AtomicU64::new(0);

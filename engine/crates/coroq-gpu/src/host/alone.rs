@@ -316,6 +316,9 @@ pub(super) fn sent(
     lists: &[Option<ID3D12CommandList>],
     mut send: impl FnMut(&[Option<ID3D12CommandList>]),
 ) {
+    if crate::tape::nothing_sent() {
+        return;
+    }
     whole();
     let Some(limit) = limit() else { return send(lists) };
     for one in lists.chunks(1) {

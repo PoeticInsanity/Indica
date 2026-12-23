@@ -157,9 +157,10 @@ struct Noted {
 
 const A_PHASE: Noted = Noted { role: "play with the lists of a phase noted", lists: "1", in_a_pass: 3..=5 };
 const EVERY_LIST: Noted = Noted { role: "play with every list noted", lists: "all", in_a_pass: 24..=28 };
+const NO_LIST_SENT: Noted = Noted { role: "make every list and send none", ..EVERY_LIST };
 
 fn noted_in(role: &str) -> Option<Noted> {
-    [A_PHASE, EVERY_LIST].into_iter().find(|noted| noted.role == role)
+    [A_PHASE, EVERY_LIST, NO_LIST_SENT].into_iter().find(|noted| noted.role == role)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -394,6 +395,39 @@ fn made(folder: &Path) {
     assert!(pipelines > 0 && signatures > 0);
 }
 
+fn sent_nothing(folder: &Path) {
+    use crate::submission::list::notes::for_test::begun;
+    a_card();
+    super::send_nothing(true);
+    Player::read_pictures(false);
+    let mut player = Player::open(folder, None).expect("a recording");
+    player.prepare().expect("ready");
+    let mut calls = Vec::new();
+    for pass in 0..PASSES {
+        if pass > 0 {
+            super::turn(u32::from(pass == TURNED_OFF));
+            println!("again: {:?}", player.again(false).expect("back at the start"));
+        }
+        let before = begun();
+        for frame in 0..player.frames() {
+            let played = player.frame(frame).expect("played");
+            println!("pass {pass}, frame {frame}: {} calls, {:?} of {:?}", played.calls, played.cpu, played.whole);
+            assert!(played.card.is_none() && played.planes.iter().all(|plane| plane.played.is_none()), "something was sent");
+            calls.push(played.calls);
+        }
+        let (lists, expected) = (begun() - before, if pass == TURNED_OFF { 0..=0 } else { NO_LIST_SENT.in_a_pass });
+        assert!(expected.contains(&lists), "pass {pass}: {lists} lists noted");
+    }
+    let a_pass = player.frames();
+    assert!(calls[0] > 0 && calls.chunks(a_pass).all(|pass| pass == &calls[..a_pass]), "{calls:?}");
+    assert!(player.skipped().is_empty(), "{:?}", player.skipped());
+    super::send_nothing(false);
+    let tables = player.compared(a_pass).expect("the recorded tables");
+    let textures = tables.iter().find(|table| table.table == "textures on the card").expect("the textures");
+    println!("nothing was sent: {textures:?}");
+    assert!(textures.different > textures.same, "{textures:?}");
+}
+
 const SHORT_OF_MEMORY: [(&str, [u64; 2]); 2] =
     [("record with no memory for the photograph", [u64::MAX, 0]), ("record with no memory for a frame", [0, u64::MAX])];
 const CUT_SHORT: &str = "play what was cut short";
@@ -431,6 +465,7 @@ fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
         }
         Some((role, folder)) if role == NO_TRIANGLES => refused(&folder),
         Some((role, folder)) if role == PIPELINES => made(&folder),
+        Some((role, folder)) if role == NO_LIST_SENT.role => sent_nothing(&folder),
         Some((role, folder)) => {
             let alike = role.starts_with("play");
             let noted = noted_in(&role).map_or(0..=0, |noted| noted.in_a_pass);
@@ -483,6 +518,7 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         for noted in [A_PHASE, EVERY_LIST] {
             without_a_fault(&played_by_a_process_of_its_own(TEST, noted.role, folder));
         }
+        played_by_a_process_of_its_own(TEST, NO_LIST_SENT.role, folder);
         for (kind, name) in [(Kind::Held, "buffers"), (Kind::Pieces, "geometry"), (Kind::Card, "textures")] {
             let without = altered(folder, name, |of, bytes| (of != kind).then_some(bytes));
             played_by_a_process_of_its_own(TEST, &format!("without the card's {name}"), &without);
@@ -516,6 +552,7 @@ fn what_the_title_traces_is_traced_again() {
         assert_eq!(structures.len() as u64, 1 + frames(Has::Rays));
         assert!(structures.iter().all(|names| names.len() >= rays::STANDING && names.contains(&top)), "{top:x} of {structures:x?}");
         alike_once(Has::Rays, || played_by_a_process_of_its_own(TEST, EVERY_LIST.role, folder));
+        played_by_a_process_of_its_own(TEST, NO_LIST_SENT.role, folder);
         let without = altered(folder, "triangles", |of, bytes| (of != Kind::Positions).then_some(bytes));
         played_by_a_process_of_its_own(TEST, NO_TRIANGLES, &without);
     });

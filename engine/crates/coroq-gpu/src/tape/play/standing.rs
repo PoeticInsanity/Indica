@@ -228,6 +228,9 @@ impl Player {
     }
 
     pub(super) fn contents(&mut self, frame: u64, wanted: impl Fn(u64) -> bool) -> Result<[u64; 2]> {
+        if crate::tape::nothing_sent() {
+            return Ok([0; 2]);
+        }
         let host = crate::host::host().context("no card")?;
         let mut giver = Giver::new(host).context("no room for what the card held")?;
         let wanted = |c: &&Chunk| c.b == frame && wanted(c.a) && (!self.filled.contains(&c.a) || self.over.contains(&c.a));

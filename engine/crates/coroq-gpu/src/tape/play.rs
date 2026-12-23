@@ -441,7 +441,7 @@ impl Player {
         let cpu = began.elapsed().saturating_sub(self.turns.taken() + self.waited);
         notes::all_done();
         ensure!(crate::host::idle(), "the card did not end the frame");
-        let (whole, card) = (began.elapsed(), since_the_last());
+        let (whole, card) = (began.elapsed(), since_the_last().filter(|_| !super::nothing_sent()));
         let reads = self.compares_reads.then(reads::ended).flatten();
         self.turns.at_the_end();
         let (mut played, mut planes) = (pictures(), BTreeMap::new());

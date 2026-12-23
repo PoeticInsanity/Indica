@@ -32,6 +32,9 @@ pub(crate) struct Asked {
     #[arg(help = "Send the card short pieces, one at a time, and stop at the first that runs longer than this (in milliseconds)")]
     #[arg(long, value_name = "MS")]
     short: Option<u64>,
+    #[arg(help = "Make the title's lists and send the card none of them: the processor's time alone, and no picture")]
+    #[arg(long, conflicts_with_all = ["short", "against", "deep", "whole", "passes", "tables", "reads", "pipelines"])]
+    unsent: bool,
     #[arg(help = "Write each frame's picture to this folder: as a PNG file to look at, and as it is for --against")]
     #[arg(long, value_name = "FOLDER")]
     out: Option<PathBuf>,
@@ -157,7 +160,7 @@ impl Asked {
     }
 
     fn safe(&self, work: &str, frames: usize) -> Result<()> {
-        if self.warp || self.short.is_some() {
+        if self.warp || self.unsent || self.short.is_some() {
             return Ok(());
         }
         let text = std::fs::read_to_string(self.proof()?).unwrap_or_default();
@@ -304,6 +307,18 @@ fn milliseconds(time: Duration) -> f64 {
 }
 
 const TIMES: [&str; 3] = ["processor", "card", "to the card's end"];
+const UNSENT: [(usize, &str); 2] = [(0, "processor"), (2, "until every list is made")];
+
+impl Asked {
+    fn times(&self) -> Vec<(usize, &'static str)> {
+        if self.unsent { UNSENT.to_vec() } else { TIMES.into_iter().enumerate().collect() }
+    }
+
+    fn in_words(&self, of: impl Fn(usize) -> f64) -> String {
+        let each: Vec<String> = self.times().into_iter().map(|(at, name)| format!("{name} {:.2} ms", of(at))).collect();
+        each.join(", ")
+    }
+}
 
 fn times_of(frame: &Played) -> [f64; 3] {
     [Some(frame.cpu), frame.card.map(|card| card.busy), Some(frame.whole)].map(|time| time.map_or(f64::NAN, milliseconds))
@@ -397,8 +412,8 @@ fn told(name: &str, times: Vec<f64>) {
     println!("  {name}: {middle:.2} ms in the middle, {low:.2} to {high:.2} without the ends");
 }
 
-fn all_told(times: &[[f64; 3]]) {
-    for (at, name) in TIMES.into_iter().enumerate() {
+fn all_told(asked: &Asked, times: &[[f64; 3]]) {
+    for (at, name) in asked.times() {
         told(name, times.iter().map(|times| times[at]).collect());
     }
 }
@@ -425,13 +440,13 @@ fn looped(asked: &Asked, player: &mut Player) -> Result<()> {
     println!("over {} loops:", asked.loops);
     for (n, times) in times.iter().enumerate() {
         println!("frame {}", n + 1);
-        all_told(times);
+        all_told(asked, times);
     }
     let turns: Vec<[f64; 3]> = (0..asked.loops as usize)
         .map(|turn| std::array::from_fn(|at| times.iter().map(|times| times[turn][at]).sum::<f64>() / times.len() as f64))
         .collect();
     println!("a frame of a loop");
-    all_told(&turns);
+    all_told(asked, &turns);
     Ok(())
 }
 
@@ -439,6 +454,8 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
     let began = std::time::Instant::now();
     let settings = settings_in(std::env::vars_os());
     let read = Surroundings::read(&asked.recording)?;
+    tape::send_nothing(asked.unsent);
+    Player::read_pictures(!asked.unsent);
     if asked.pipelines {
         let mut player = Player::for_the_pipelines(&asked.recording, asked.frames)?;
         asked.started(&read)?;
@@ -468,15 +485,14 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
     for n in 0..player.frames() {
         let frame = player.frame(n)?;
         let all = times_of(&frame);
-        let [processor, card, whole] = all;
-        println!(
-            "frame {}: {} calls, processor {processor:.2} ms, card {card:.2} ms, to the card's end {whole:.2} ms; \
-             {} of {} descriptors put right",
-            frame.frame, frame.calls, frame.slots[1], frame.slots[0]
-        );
+        let [slots, right] = frame.slots;
+        let took = asked.in_words(|at| all[at]);
+        println!("frame {}: {} calls, {took}; {right} of {slots} descriptors put right", frame.frame, frame.calls);
         sends(&format!("frame {}", frame.frame));
         went_without(&mut without, &format!("frame {}", frame.frame));
-        pictures(asked, &frame)?;
+        if !asked.unsent {
+            pictures(asked, &frame)?;
+        }
         frame.reads.iter().for_each(|all| reads(&player, all));
         deep(asked, &player, frame.frame)?;
         tables(asked, &player, n + 1)?;
@@ -485,8 +501,7 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
     ensure!(!times.is_empty(), "the recording has no frame");
     let settled = &times[usize::from(times.len() > 1)..];
     let mean = |at: usize| settled.iter().map(|time| time[at]).sum::<f64>() / settled.len() as f64;
-    let means: Vec<String> = TIMES.iter().enumerate().map(|(at, name)| format!("{name} {:.2} ms", mean(at))).collect();
-    println!("a frame: {}, over {} frames", means.join(", "), settled.len());
+    println!("a frame: {}, over {} frames", asked.in_words(mean), settled.len());
     if !asked.turns.is_empty() {
         turns::taken(asked, &mut player)?;
     } else if asked.loops > 0 {
@@ -554,6 +569,7 @@ mod tests {
         assert!(asked(None, None).safe("b", 1).is_err(), "each engine, its settings and the driver have their own proof");
         assert!(asked(Some("1002:73ff"), None).safe("a", 1).is_err(), "each card has its own proof");
         assert!(Asked { warp: true, ..asked(None, None) }.safe("b", 12).is_ok());
+        assert!(Asked { unsent: true, ..looped(None, false) }.safe("b", 12).is_ok(), "the card is sent nothing");
         assert_eq!(this_engine().expect("read").len(), 64);
         std::fs::remove_dir_all(&recording).expect("taken away");
     }
