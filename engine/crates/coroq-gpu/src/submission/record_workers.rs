@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering:
 use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+use crate::platform::processors::apart;
+
 type Job = Box<dyn FnOnce() + Send>;
 
 pub(crate) struct Workers {
@@ -160,6 +162,8 @@ impl Pool {
                             ready.idle -= 1;
                         }
                     };
+                    apart::settle();
+                    BEGAN[usize::from(apart::beside_the_title())].fetch_add(1, Relaxed);
                     job();
                 }
             });
@@ -363,6 +367,7 @@ pub(crate) fn workers() -> &'static Workers {
 static RECORDED: AtomicU64 = AtomicU64::new(0);
 static MIXED: AtomicU64 = AtomicU64::new(0);
 static RECORD_NS: AtomicU64 = AtomicU64::new(0);
+static BEGAN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 static JOIN_NS: AtomicU64 = AtomicU64::new(0);
 static INLINE: AtomicU64 = AtomicU64::new(0);
 static BEGUN: AtomicU64 = AtomicU64::new(0);
@@ -460,6 +465,7 @@ pub(crate) fn log(frames: f64) {
         let closed = CLOSED.swap(0, Relaxed);
         let worker = WORKER_COMMANDS.swap(0, Relaxed);
         let inline = INLINE_COMMANDS.swap(0, Relaxed);
+        let [elsewhere, beside] = BEGAN.each_ref().map(|n| n.swap(0, Relaxed));
         let share = |part: u64, whole: u64| if whole == 0 { 0.0 } else { part as f64 / whole as f64 };
         let (lock_waits, lock_ms, lock_outside) = crate::host::queue_lock::take(frames);
         tracing::info!(target: "coroq_gpu::host",
@@ -475,6 +481,8 @@ pub(crate) fn log(frames: f64) {
             command_share = share(worker, worker + inline),
             inline_jobs_per_frame = per(&INLINE),
             record_ms_per_frame = ms(&RECORD_NS),
+            jobs_per_frame = (elsewhere + beside) as f64 / frames,
+            beside_the_title = share(beside, elsewhere + beside),
             sync_ms_per_frame = ms(&SYNC_NS),
             submit_join_ms_per_frame = ms(&JOIN_NS),
             helped_per_frame = per(&HELPED),

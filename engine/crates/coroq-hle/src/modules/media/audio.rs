@@ -1471,6 +1471,7 @@ fn notify_decoder_thread(index: u32) {
                     let lead_wait = lead_wait_on();
                     loop {
                         task.retry();
+                        coroq_gpu::platform::processors::apart::settle();
                         let pass = xma().pump(&mut busy, worker, workers);
                         match decoder_wait(pass, lead_wait, stream_workers().is_some()) {
                             Some(wait) => std::thread::park_timeout(wait),

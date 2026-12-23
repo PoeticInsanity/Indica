@@ -343,6 +343,7 @@ fn run_line() {
     loop {
         let chained = frame_chain::mark();
         LINE.take(&mut batch, spin(), &mut idle);
+        crate::platform::processors::apart::settle();
         frame_chain::waited(chained, frame_chain::key::LINED);
         let Some(host) = host() else {
             fail(format_args!("the submissions' calls to the card's queues have no device"));

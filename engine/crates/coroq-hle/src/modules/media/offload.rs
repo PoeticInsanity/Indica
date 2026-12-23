@@ -247,6 +247,7 @@ impl Pool {
                 }
             };
             task.retry();
+            coroq_gpu::platform::processors::apart::settle();
             if lane.run_one() {
                 lock(&self.ready).push_back(lane);
                 self.wake.notify_one();

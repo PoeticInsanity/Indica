@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 pub mod alone;
+pub mod apart;
 pub mod cpu_as;
 pub mod power;
 mod diagnostic;
@@ -220,6 +221,10 @@ static OFFLOAD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 
 pub fn set_offload(mask: u64) {
     OFFLOAD.store(mask, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn offload() -> u64 {
+    OFFLOAD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 static HYBRID: OnceLock<(usize, usize)> = OnceLock::new();

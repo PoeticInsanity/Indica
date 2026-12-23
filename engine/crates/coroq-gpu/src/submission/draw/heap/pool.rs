@@ -129,6 +129,7 @@ impl Pool {
             if id >= job.workers {
                 continue;
             }
+            crate::platform::processors::apart::settle();
             let span = frame_chain::span(frame_chain::Kind::HeapPass);
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { (job.call)(job.data) }));
             drop(span);

@@ -1,0 +1,96 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::Cell;
+use std::sync::OnceLock;
+
+use windows_sys::Win32::System::Threading::{GetCurrentProcessorNumber, GetCurrentThread, SetThreadAffinityMask};
+
+use crate::diag::turns::Turns;
+
+const SWITCH: &str = "COROQ_LAYER_THREADS_ON";
+
+thread_local! {
+    static LEFT: Cell<usize> = const { Cell::new(0) };
+}
+
+fn apart_of(asked: &str, other: usize) -> usize {
+    match asked.trim() {
+        "other" => other,
+        mask => mask.strip_prefix("0x").and_then(|digits| usize::from_str_radix(digits, 16).ok()).unwrap_or(0),
+    }
+}
+
+fn move_to(mask: usize) -> usize {
+    unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) }
+}
+
+fn settle_on(apart: usize) {
+    match (apart != 0, LEFT.get()) {
+        (true, 0) => LEFT.set(move_to(apart)),
+        (false, left) if left != 0 => {
+            move_to(left);
+            LEFT.set(0);
+        }
+        _ => {}
+    }
+}
+
+fn apart() -> usize {
+    static APART: OnceLock<usize> = OnceLock::new();
+    *APART.get_or_init(|| {
+        let asked = std::env::var(SWITCH).unwrap_or_default();
+        let apart = apart_of(&asked, super::offload() as usize);
+        tracing::info!(
+            %asked,
+            processors = format_args!("{apart:#x}"),
+            "thread placement: the layer's threads that record for the card, send, land, look through the heap and decode \
+             the sound {} ({SWITCH}: other, the processors of the other L3 domain where there are two; 0x..., these \
+             processors)",
+            if apart == 0 { "run where they did" } else { "run apart from the title's" }
+        );
+        apart
+    })
+}
+
+pub fn settle() {
+    static TURNS: Turns = Turns::of(SWITCH);
+    let apart = apart();
+    settle_on(if apart != 0 && TURNS.on() { apart } else { 0 });
+}
+
+pub(crate) fn beside_the_title() -> bool {
+    let here = unsafe { GetCurrentProcessorNumber() };
+    here >= 64 || super::offload() >> here & 1 == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apart_of, move_to, settle_on};
+
+    #[test]
+    fn the_processors_are_read_from_the_switch() {
+        assert_eq!(["", "frame", "0", "0xzz"].map(|asked| apart_of(asked, 0xFF00)), [0; 4]);
+        assert_eq!([apart_of("other", 0xFF00), apart_of("other", 0), apart_of(" 0xf0 ", 0xFF00)], [0xFF00, 0, 0xF0]);
+    }
+
+    #[test]
+    fn a_thread_goes_apart_and_comes_back_where_it_was() {
+        std::thread::spawn(|| {
+            let whole = move_to(1);
+            move_to(whole);
+            let apart = 1 << whole.trailing_zeros();
+            let now = || {
+                let mask = move_to(whole);
+                move_to(mask);
+                mask
+            };
+            for asked in [0, apart, apart, 0, 0, apart, 0] {
+                settle_on(asked);
+                assert_eq!(now(), if asked == 0 { whole } else { asked });
+            }
+        })
+        .join()
+        .unwrap();
+    }
+}

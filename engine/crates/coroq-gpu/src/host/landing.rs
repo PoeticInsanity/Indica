@@ -14,6 +14,7 @@ use super::objects::bury;
 pub(super) mod priority;
 use super::present::presents_landed;
 use super::submit::{COPY_BACK, FINISHED, wait_card};
+use crate::platform::processors::apart;
 
 pub(super) mod declarations;
 mod progress;
@@ -36,6 +37,7 @@ fn recycle_retired_lists() {
             }
             std::mem::swap(&mut landed, &mut line.landed);
         }
+        apart::settle();
         let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Land);
         for Landed { at, lists, order, bench } in landed.drain(..) {
             crate::submission::list::recycle(lists, &order);
@@ -99,6 +101,7 @@ fn relay_worker() {
     let mut fetch: Option<RelayFetch> = None;
     let mut progress = progress::Progress::from_env();
     loop {
+        apart::settle();
         let next = {
             let mut line = line();
             loop {
