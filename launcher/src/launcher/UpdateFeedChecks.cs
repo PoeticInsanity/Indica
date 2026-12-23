@@ -1096,6 +1096,12 @@ internal sealed partial class Shell {
             "the full archive after a small one: its own size, no time left yet: " + shell.FeedAmount(began.AddSeconds(6)));
         shell.FeedProgress(newer,100L << 20,400L << 20,began.AddSeconds(15));
         need(shell.FeedAmount(began.AddSeconds(15)) == shell.T("updateAmountLeft",shell.Size(100L << 20),shell.Size(400L << 20),shell.Duration(30)),"the full archive after a small one: the time left at its own pace: " + shell.FeedAmount(began.AddSeconds(15)));
+        long size = 400L << 20, got = 100L << 20;
+        shell.FeedEnded(); shell.feedRunning = true; shell.feedAsked = true;
+        shell.FeedProgress(newer,0,size,began);
+        shell.FeedProgress(newer,got,size,began.AddSeconds(10));
+        for (int i = 11; i <= 100; i++) shell.FeedProgress(newer,got += 40 << 10,size,began.AddSeconds(i));
+        need(shell.FeedAmount(began.AddSeconds(100)) == shell.T("updateAmountLeft",shell.Size(got),shell.Size(size),shell.Duration((size - got) / 40960.0)),"a download that became slow: the time left at the pace of now: " + shell.FeedAmount(began.AddSeconds(100)));
         shell.feedAsked = false;
         now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 30L << 20 });
         need(!shell.feedRunning && !now.Ending && button("updateDownload").IsEnabled,"ended: Download offered");

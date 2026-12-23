@@ -22,7 +22,7 @@ internal sealed class FeedView {
 }
 
 internal sealed partial class Shell {
-    internal const double FeedPace = 2;
+    internal const double FeedPace = 2, FeedSpan = 30;
     internal DispatcherTimer feedTimer, feedWait;
     internal DateTime feedLast = DateTime.MinValue, feedNext;
     internal bool feedRunning;
@@ -34,8 +34,8 @@ internal sealed partial class Shell {
     internal Action feedPaint;
     internal FeedView demoFeed;
     string feedVersion, feedShown, feedPlayed;
-    long feedGot, feedSize, feedFrom;
-    DateTime feedBegan;
+    long feedGot, feedSize, feedFrom, feedMid;
+    DateTime feedBegan, feedHalf;
     int feedTurn;
     bool feedAgain;
     volatile bool feedClosed, feedStop, feedAsked, feedManual;
@@ -126,7 +126,8 @@ internal sealed partial class Shell {
     }
     internal void FeedProgress(string version,long got,long size,DateTime now) {
         if (!feedRunning || feedStop) return;
-        if (feedVersion != version || feedSize != size) { feedVersion = version; feedFrom = got; feedBegan = now; }
+        if (feedVersion != version || feedSize != size) { feedVersion = version; feedFrom = feedMid = got; feedBegan = feedHalf = now; }
+        if ((now - feedHalf).TotalSeconds >= FeedSpan) { feedFrom = feedMid; feedBegan = feedHalf; feedMid = got; feedHalf = now; }
         feedGot = got; feedSize = size;
         if (!feedAsked && !FeedAlone) FeedHold(); else FeedRefresh();
     }
