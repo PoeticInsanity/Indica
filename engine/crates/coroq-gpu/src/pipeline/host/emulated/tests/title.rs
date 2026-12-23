@@ -12,7 +12,7 @@ use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
 use coroq_shader::HwStage;
 
-use crate::host::card_as::tests::{missing, that_are};
+use crate::host::card_as::tests::{has_doubles, has_typed_atomics, missing, that_are};
 use crate::host::vendor_profile::{AMD, INTEL, NVIDIA};
 
 pub(super) const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
@@ -28,7 +28,7 @@ pub(super) fn as_the_card_asked_for() -> u32 {
         "nvidia" => (NVIDIA, Vendor::Nvidia, 32, true, false),
         "amd" => (AMD, Vendor::Amd, 64, true, true),
         "intel" => (INTEL, Vendor::Intel, 32, false, false),
-        other => panic!("{CARD}={other} is none of nvidia, amd, intel"),
+        word => return as_on(word),
     };
     emit::set_host_vendor(vendor);
     emit::set_host_max_wave(lanes);
@@ -36,6 +36,24 @@ pub(super) fn as_the_card_asked_for() -> u32 {
     emit::set_host_native_half(halves);
     println!("as on a card of {asked}");
     id
+}
+
+fn as_on(word: &str) -> u32 {
+    let Some(sheet) = that_are(|sheet| sheet.word == word).pop() else {
+        panic!("{CARD}={word} is none of nvidia, amd, intel, nor a card with a sheet");
+    };
+    let [least, most] = sheet.offer.waves;
+    assert!(crate::host::without_device());
+    crate::host::vendor_profile::settle((sheet.vendor, sheet.device));
+    emit::set_host_max_wave(most);
+    crate::pipeline::amd::set_wave_lanes(least, most);
+    emit::set_host_doubles(has_doubles(sheet));
+    emit::set_host_vendor(Vendor::from_pci(sheet.vendor));
+    crate::pipeline::amd::configure(sheet.vendor, sheet.device);
+    crate::pipeline::intel::configure(sheet.vendor, has_typed_atomics(sheet));
+    emit::set_host_native_half(sheet.vendor == AMD);
+    println!("as on a {word}: AMD profile {:?}", emit::amd_profile());
+    sheet.vendor
 }
 
 fn cards_without(form: Form) -> &'static [&'static str] {
