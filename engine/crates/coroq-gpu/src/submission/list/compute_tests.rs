@@ -357,6 +357,7 @@ fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host
     for name in switches {
         unsafe { std::env::set_var(name, "1") };
     }
+    unsafe { std::env::set_var("COROQ_GPU_MARKERS", "0") };
     crate::host::install_warp();
     let host = crate::host::host().expect("the host");
     match host.device.cast::<ID3D12InfoQueue1>() {
