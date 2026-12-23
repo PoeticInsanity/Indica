@@ -107,11 +107,14 @@ The highest release above the running version wins; a tag that is not exactly `v
 ignored. From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the
 forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`,
 then the zip itself, beside it or, when the branch does not hold it, at
-`releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is resumed if it was cut and refused over 4 GiB. It must
-match that SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and
-installed programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher
-keeps the file list it built from the zip beside the staged files; the version kept for **Go back** is checked against
-it.
+`releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is refused over 4 GiB. It must match that SHA-256, its
+entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed programs keep
+their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the file list it built
+from the zip beside the staged files; the version kept for **Go back** is checked against it.
+
+A download may take as long as it needs, and one that was cut goes on where it stopped. The launcher asks again in the
+same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come, and otherwise goes on at the next
+check. It does the same for a download the player asked for while automatic ones are off.
 
 The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt`,
 `coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.

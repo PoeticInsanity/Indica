@@ -107,12 +107,14 @@ internal static class UpdateFeedChecks {
         readonly string root = Updater.RootForTests;
         readonly Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.Ordinal);
         readonly Func<UpdateStore,string,bool> helper = UpdateFeed.HelperProbe;
+        readonly TimeSpan[] rests = UpdateHttp.Rests;
         internal Saved() {
+            UpdateHttp.Rests = new TimeSpan[0];
             foreach (string n in new[]{ UpdateSource.Variable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
                 variables[n] = Environment.GetEnvironmentVariable(n);
         }
         public void Dispose() {
-            Updater.RootForTests = root; UpdateFeed.HelperProbe = helper;
+            Updater.RootForTests = root; UpdateFeed.HelperProbe = helper; UpdateHttp.Rests = rests;
             foreach (var pair in variables) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
         }
     }
@@ -465,12 +467,13 @@ internal static class UpdateFeedChecks {
             }
             Reasons(root);
             Waits(root);
+            Slow(root);
             Choices(root);
             UpdateSmallChecks.Run(Path.Combine(root,"small"));
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
             "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
-            "a check stopped by a game picked up again after it, a server that asks to wait left alone until the time it gives");
+            "a check stopped by a game picked up again after it, a server that asks to wait left alone until the time it gives, a download that was cut going on in the same check as long as it moves");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, or from its page when the branch does not hold it, checked, " +
@@ -558,6 +561,52 @@ internal static class UpdateFeedChecks {
                 r = check();
                 Need(r.Outcome == UpdateFeed.Staged && r.Version == newer,"a server that asked to wait at " + name + ", after the time it gave: " + Said(r));
             }
+        }
+    }
+    static void Slow(string root) {
+        var body = new byte[5 << 20];
+        new Random(9).NextBytes(body);
+        string file = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"feed-slow")).FullName,"slow.zip"), part = file + ".part";
+        int asked = 0;
+        Func<int,Answer> turn = null, cut = bytes => { var a = Answer.Bytes(body); a.Cut = bytes; return a; }, refused = status => new Answer { Status = status, Body = new byte[0] };
+        using (var server = new Server(a => turn(asked++))) {
+            Func<Func<bool>,string> take = stop => {
+                asked = 0; server.Forget();
+                try { UpdateHttp.Download(new Uri(server.Prefix + "slow.zip"),file,UpdateFeed.MostPackage,server.Holds,server.Holds,null,stop); return "all"; }
+                catch (UpdateHttp.Failure e) { return e.Kind == "network" || e.Kind == "short" ? "cut" : e.Kind == "status" ? e.Message : e.Kind; }
+            };
+            Action<string,int,string> need = (what,requests,end) => {
+                long had = File.Exists(part) ? new FileInfo(part).Length : 0;
+                string got = take(null);
+                var from = server.Seen.Select(r => r.Range == null ? 0 : Int64.Parse(r.Range.Substring(6).TrimEnd('-'),CultureInfo.InvariantCulture)).ToList();
+                Need(got == end && asked == requests && from[0] == had && from.Zip(from.Skip(1),(x,y) => x < y || (x == y && x > 0)).All(x => x),what + ": " + got + ", " + asked + " requests, from " + String.Join(", ",from) + " with " + had);
+                if (end != "all") { Need(!File.Exists(file) && new FileInfo(part).Length >= from.Last(),what + ": what was here is gone"); return; }
+                Need(File.ReadAllBytes(file).SequenceEqual(body) && !File.Exists(part),what + ": not the file of the server");
+                File.Delete(file);
+            };
+            UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray();
+            turn = n => cut(n < 4 ? 1200000 : -1);
+            need("a download cut every 1.2 MB",5,"all");
+            turn = n => n == 0 ? cut(3000000) : n == 1 ? refused(502) : cut(n == 2 ? 0 : -1);
+            need("a download cut, then two requests that give nothing",4,"all");
+            turn = n => cut(200000);
+            need("a download cut every 200 KB",4,"cut");
+            turn = n => refused(502);
+            need("a download that gives nothing",1,"HTTP 502");
+            turn = n => n == 0 ? cut(1200000) : refused(502);
+            need("a download cut, then nothing any more",4,"HTTP 502");
+            foreach (int status in new[]{ 429,503,404 }) {
+                turn = n => n == 0 ? cut(100000) : refused(status);
+                need("a download cut, then HTTP " + status,2,"HTTP " + status);
+            }
+            UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMinutes(1),3).ToArray();
+            turn = n => cut(100000);
+            var watch = Stopwatch.StartNew();
+            string stopped = take(() => watch.Elapsed.TotalSeconds > 2);
+            Need(stopped == "stopped" && asked == 1 && watch.Elapsed.TotalSeconds < 20,"stopped between two requests: " + stopped + ", " + asked + " requests, " + watch.Elapsed);
+            UpdateHttp.Rests = new TimeSpan[0];
+            turn = n => cut(-1);
+            need("a download gone on with later",1,"all");
         }
     }
     static void Choices(string root) {
@@ -1002,6 +1051,24 @@ internal sealed partial class Shell {
         shell.feedRunning = true; shell.feedAsked = true; shell.feedHeld = null;
         shell.FeedProgress(newer,10L << 20,50L << 20,DateTime.UtcNow);
         need(shell.FeedNow().Phase == FeedPhase.Downloading,"a download the player asked for goes on, whatever the setting");
+        shell.prefs.updateChecks = shell.prefs.updateDownload = false;
+        Action<bool,string> ticks = (more,what) => {
+            int before = shell.feedChecks;
+            shell.feedTimer.Interval = TimeSpan.FromMilliseconds(1);
+            Pump(() => shell.feedChecks > before,more ? 15000 : 500);
+            Pump(() => !shell.feedRunning,15000);
+            need(shell.feedChecks == before + (more ? 1 : 0) && shell.feedTimer.Interval > TimeSpan.FromMinutes(9),what + ": " + (shell.feedChecks - before) + " checks, the next one in " + shell.feedTimer.Interval);
+        };
+        foreach (bool changed in new[]{ true,false }) {
+            shell.feedAsked = shell.feedRunning = true;
+            now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = UpdateFeed.Crowded, Version = newer, Have = 10L << 20 });
+            need(now.Phase == FeedPhase.Available && now.Line == String.Join(" ",shell.T("updateWhy.crowded"),shell.T("updateAgain",Locale.Clock(shell.feedNext.AddSeconds(59).ToLocalTime())),shell.T("updatePartly",shell.Size(10L << 20))),"a download the player asked for, cut: the launcher goes on by itself, and says when (" + now.Line + ")");
+            if (changed) { shell.TakeFeedChoice(2); ticks(false,"a download the player asked for, cut, then Do not check"); continue; }
+            ticks(true,"a download the player asked for, cut: gone on with by itself");
+            need(shell.feedReady == newer && !shell.feedAsked,"a download the player asked for, cut: there in the end");
+            shell.feedReady = null;
+            ticks(false,"a download the player asked for, ended: automatic checks are still off");
+        }
         shell.FeedEnded();
         shell.prefs.updateChecks = checks; shell.prefs.updateDownload = download; shell.feedHeld = null;
 

@@ -275,6 +275,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** When the release page is in high demand, "Check now" says so, and at what time the launcher tries again.
   It said that the server had a problem of its own. The launcher waits for as long as the page asks to, and no longer
   takes the whole update because the small one was refused that way.
+- **Launcher:** On a slow or unstable connection, an update that was cut goes on by itself a few seconds later. It waited
+  for the next check, up to ten minutes, and one you had asked for yourself stopped there.
 - **Launcher and in-game menu:** A name and its value are written as the language does in the message of a repair, of
   a configuration kept from the benchmark, in a copied benchmark and in the note of a suspended frame generation:
   French kept no space before the colon, and Chinese had the English one.

@@ -230,12 +230,36 @@ internal static class UpdateHttp {
         }
     }
 
+    internal const long Step = 1 << 20;
+    internal static TimeSpan[] Rests = { TimeSpan.FromSeconds(5),TimeSpan.FromSeconds(15),TimeSpan.FromSeconds(45) };
+    internal static bool Passing(Failure e) {
+        return e.Kind == "network" || e.Kind == "timeout" || e.Kind == "short" || (e.Kind == "status" && e.Status >= 500);
+    }
+    static long Held(string part) { return File.Exists(part) ? new FileInfo(part).Length : 0; }
+    static void Rest(TimeSpan time,Func<bool> stop) {
+        for (var watch = Stopwatch.StartNew(); watch.Elapsed < time; Thread.Sleep(50))
+            if (stop != null && stop()) throw new Failure("stopped",0,"stopped");
+    }
+
     internal static bool Resumed;
     internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room = null) {
         string part = file + ".part";
         Files.NoLinks(part);
-        long have = File.Exists(part) ? new FileInfo(part).Length : 0;
-        if (have >= most) { File.Delete(part); have = 0; }
+        if (Held(part) >= most) File.Delete(part);
+        long begun = Held(part), step = begun;
+        for (int missed = 0; ; missed++) {
+            try { Bring(url,file,part,most,allowed,redirect,progress,stop,room); return; }
+            catch (Failure e) {
+                long have = Held(part);
+                if (have <= begun || !Passing(e) || UpdateFeed.CauseOf(e) == UpdateFeed.Crowded) throw;
+                if (have - step >= Step) { step = have; missed = 0; }
+                if (missed >= Rests.Length) throw;
+            }
+            Rest(Rests[missed],stop);
+        }
+    }
+    static void Bring(Uri url,string file,string part,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room) {
+        long have = Held(part);
         Resumed = false;
         for (int attempt = 0; ; attempt++) {
             long from = have, total;
@@ -268,7 +292,7 @@ internal static class UpdateHttp {
                         if (progress != null) progress(from + written,total);
                     }
                 }
-                have = new FileInfo(part).Length;
+                have = Held(part);
                 if (total >= 0 && have != total) throw new Failure("short",code,have.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture) + " bytes");
                 if (have == 0) throw new Failure("short",code,"empty");
             }
@@ -529,7 +553,7 @@ internal static class UpdateFeed {
     }
     static bool Later(string zip,UpdateHttp.Failure e,bool moved) {
         if (CauseOf(e) == Crowded) return true;
-        if (e.Kind != "network" && e.Kind != "timeout" && e.Kind != "short" && !(e.Kind == "status" && e.Status >= 500)) return false;
+        if (!UpdateHttp.Passing(e)) return false;
         string mark = zip + ".missed";
         if (moved) { Drop(mark); return true; }
         if (File.Exists(mark)) return false;

@@ -54,7 +54,7 @@ internal sealed partial class Shell {
     void FeedStart() {
         if (demo || CliRun != null || !FeedOn) return;
         feedTimer = new DispatcherTimer();
-        feedTimer.Tick += delegate { Guard(delegate { FeedPlan(); if (prefs.updateChecks) FeedCheck(false); if (!feedRunning) FeedRefresh(); }); };
+        feedTimer.Tick += delegate { Guard(delegate { FeedPlan(); if (prefs.updateChecks || feedAsked) FeedCheck(false); if (!feedRunning) FeedRefresh(); }); };
         FeedPlan();
         Activated += delegate { Guard(FeedFocus); };
         Closed += delegate { feedClosed = true; if (feedTimer != null) feedTimer.Stop(); if (feedWait != null) feedWait.Stop(); };
@@ -83,7 +83,7 @@ internal sealed partial class Shell {
     }
     void FeedFocus() {
         bool crowded = feedResult != null && feedResult.Cause == UpdateFeed.Crowded;
-        if (prefs.updateChecks && DateTime.UtcNow - feedLast >= (crowded ? UpdateFeed.Every : UpdateFeed.Refocus)) FeedCheck(false);
+        if ((prefs.updateChecks || feedAsked) && DateTime.UtcNow - feedLast >= (crowded ? UpdateFeed.Every : UpdateFeed.Refocus)) FeedCheck(false);
     }
     void FeedCheck(bool manual,bool download = false) {
         if (demo || CliRun != null || !UpdateFeed.Enabled || (!manual && !download && UpdateWork.Busy)) return;
@@ -140,6 +140,7 @@ internal sealed partial class Shell {
         bool asked = feedAsked && !feedStop, again = feedAgain && FeedAlone && r.Cause == null;
         manual |= feedManual;
         FeedEnded();
+        feedAsked = asked && r.Outcome == UpdateFeed.Unreachable;
         if (r.Outcome == UpdateFeed.Busy) { FeedRefresh(); return; }
         feedResult = r;
         if (r.Cause == UpdateFeed.Crowded) FeedPlan(r.Until);
@@ -193,7 +194,7 @@ internal sealed partial class Shell {
         if (choice == 0) feedHeld = null;
         if (demo) return;
         Persist();
-        if (!feedRunning) { if (more) FeedCheck(false); }
+        if (!feedRunning) { feedAsked = false; if (more) FeedCheck(false); }
         else if (choice == 0) feedAgain = true;
         else if (!feedAsked) FeedHold();
     }
@@ -235,7 +236,7 @@ internal sealed partial class Shell {
                 return Stuck(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
             case UpdateFeed.Unreachable:
                 string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
-                if (r.Cause == UpdateFeed.Crowded) why = Follow(why,T((r.Version == null ? prefs.updateChecks : FeedAlone) ? "updateAgain" : "updateAgainYourself",Locale.Clock(feedNext.AddSeconds(59).ToLocalTime())));
+                if (r.Cause == UpdateFeed.Crowded) why = Follow(why,T(feedAsked || (r.Version == null ? prefs.updateChecks : FeedAlone) ? "updateAgain" : "updateAgainYourself",Locale.Clock(feedNext.AddSeconds(59).ToLocalTime())));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;
                 var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Have > 0 ? Follow(why,FeedHave(r.Have)) : why)
                     : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(why,T("updateKeeps",Product.Version)));
