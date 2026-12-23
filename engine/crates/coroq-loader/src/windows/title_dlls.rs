@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 
-use super::{LoadedImage, load};
+use super::{LoadedImage, load, store};
 
 pub fn load_title_dlls(
     main: &coroq_image::Image,
@@ -73,7 +73,7 @@ impl Mapper<'_> {
         let shown = path.display();
         let bytes = std::fs::read(&path).with_context(|| format!("reading {shown}"))?;
         let prepared = crate::prepare(&bytes).with_context(|| format!("preparing {shown}"))?;
-        let image = load(&prepared, self.cache_dir).with_context(|| format!("loading {shown}"))?;
+        let image = store(prepared, self.cache_dir).and_then(load).with_context(|| format!("loading {shown}"))?;
         let needs: Vec<String> = imported_dlls(&image.info).map(str::to_owned).collect();
         Ok(Some(Open { name, image, needs: needs.into_iter() }))
     }

@@ -15,6 +15,33 @@ use coroq_loader::LoadedImage;
 use crate::{Console, Unimplemented};
 use loader_lock::LoaderLock;
 
+const IMAGES: &str = "images";
+
+fn beside<T: Send + 'static>(name: &str, work: impl Fn() -> T + Clone + Send + 'static) -> impl FnOnce() -> T {
+    let thread = std::thread::Builder::new().name(name.to_owned()).spawn(work.clone());
+    move || match thread {
+        Ok(thread) => thread.join().unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
+        Err(_) => work(),
+    }
+}
+
+fn stored_title(exe: &Path, cfg: &coroq_base::Config) -> Result<coroq_loader::StoredImage> {
+    let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
+    let mut prepared = coroq_loader::prepare(&original)?;
+    drop(original);
+    if prepared.original_hash.to_hex().as_str() == gi_ultra::BUILD {
+        let start = prepared.info.rva_to_file_offset(gi_ultra::TABLE);
+        let end = prepared.info.rva_to_file_offset(gi_ultra::TABLE + gi_ultra::SIZE as u32 - 1);
+        let table = start.zip(end).and_then(|(lo, hi)| prepared.bytes.get_mut(lo as usize..=hi as usize));
+        if table.is_some_and(gi_ultra::repair) {
+            tracing::info!("reflections: finite Ultra GI reflection ranges in the prepared image");
+        } else {
+            tracing::warn!("reflections: the GI range table is not the expected one, its ranges left as they are");
+        }
+    }
+    coroq_loader::store(prepared, &cfg.cache_subdir(IMAGES)?)
+}
+
 pub fn run(
     exe: &Path,
     unimplemented: Unimplemented,
@@ -42,6 +69,12 @@ pub fn run(
     coroq_hle::modules::system::lifecycle::wait_for_previous();
     if execute {
         coroq_hle::modules::system::xmem::hold_low_memory_before_device();
+    }
+    let title = {
+        let (exe, cfg) = (exe.to_owned(), cfg.clone());
+        beside("title image", move || stored_title(&exe, &cfg))
+    };
+    if execute {
         crate::mfg_unlocker::before_device();
         crate::preflight::check(crate::preflight::For::Run);
         coroq_hle::tape::start();
@@ -64,35 +97,22 @@ pub fn run(
     if execute {
         coroq_hle::modules::system::lifecycle::start_window(exe)?;
     }
-    let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
-    let mut prepared = coroq_loader::prepare(&original)?;
-    let hash = prepared.original_hash.to_hex();
+    let stored = title()?;
+    let original_hash = stored.original_hash;
+    let hash = original_hash.to_hex();
     match coroq_game::identify_build(&hash) {
         Some(build) => println!("build          {} ({hash})", build.label),
         None => println!("build          unknown ({hash})"),
     }
-    if hash.as_str() == gi_ultra::BUILD {
-        let start = prepared.info.rva_to_file_offset(gi_ultra::TABLE);
-        let end = prepared.info.rva_to_file_offset(gi_ultra::TABLE + gi_ultra::SIZE as u32 - 1);
-        let table = start.zip(end).and_then(|(lo, hi)| prepared.bytes.get_mut(lo as usize..=hi as usize));
-        if table.is_some_and(gi_ultra::repair) {
-            tracing::info!("reflections: finite Ultra GI reflection ranges in the prepared image");
-        } else {
-            tracing::warn!("reflections: the GI range table is not the expected one, its ranges left as they are");
-        }
-    }
-
-    let images = cfg.cache_subdir("images")?;
+    let images = cfg.cache_subdir(IMAGES)?;
     coroq_hle::modules::graphics::d3d12x::use_shader_cache(cfg.store_subdir(coroq_base::store::TRANSLATIONS)?);
     coroq_hle::modules::graphics::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
     coroq_hle::textures::mips::init_stream_diagnostics();
     coroq_hle::modules::storage::dstorage::use_cache(cfg.cache_subdir("dstorage")?);
-    let image = coroq_loader::load(&prepared, &images)?;
-    if let Some(heartbeat) = coroq_loader::watchdog_heartbeat(image.base(), &prepared.original_hash) {
+    let image = coroq_loader::load(stored)?;
+    if let Some(heartbeat) = coroq_loader::watchdog_heartbeat(image.base(), &original_hash) {
         coroq_hle::modules::graphics::d3d12x::feed_watchdog_at(heartbeat);
     }
-    drop(prepared);
-    drop(original);
     coroq_hle::runtime::set_main_image(image.base());
     coroq_hle::runtime::set_image_path(image.base(), exe);
     coroq_hle::modules::system::kernel::set_title_args(exe, title_args);
@@ -714,4 +734,25 @@ fn attach_in_order(fresh: &[(String, LoadedImage)]) -> Option<(usize, anyhow::Er
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_goes_on_beside_gives_its_answer_or_its_failure_where_it_is_asked_for() {
+        let here = std::thread::current().id();
+        let answer = beside("beside", move || (std::thread::current().id() != here, Err::<(), _>("refused")));
+        assert_eq!(answer(), (true, Err("refused")));
+        let ends = beside("beside", || -> u32 { panic!("the work ends here") });
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(ends)).is_err());
+    }
+
+    #[test]
+    fn a_title_that_does_not_read_is_named_as_before() {
+        let (cfg, missing) = (coroq_base::Config::default(), std::path::PathBuf::from("no-such-folder/no-such-title.exe"));
+        let said = format!("{:#}", stored_title(&missing, &cfg).unwrap_err());
+        assert!(said.starts_with("reading no-such-folder/no-such-title.exe: "), "{said}");
+    }
 }

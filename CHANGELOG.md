@@ -98,6 +98,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   threads at once. They find the same places in the same order; on a test program with the game's file, the ones before
   the first frame go from about a quarter of a second to a tenth. The one for the game's thread-local variables
   also looks at 32 places at a time, which takes it from 157 ms to 7.
+- **Engine and performance:** The game's program is read, made ready and compared with the copy Windows loads while the
+  graphics card is being opened, about a tenth of a second of work that waited for it. What comes out of it and what it
+  refuses are the same.
 
 ### Fixed
 

@@ -79,7 +79,7 @@ pub use tls::{title_tls_block, title_tls_index};
 #[cfg(feature = "diagnostics")]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
 pub use windows::{
-    BindReport, LoadedImage, MissingImport, WithTitleDlls, load, load_title_dll, load_title_dlls,
+    BindReport, LoadedImage, MissingImport, StoredImage, WithTitleDlls, load, load_title_dll, load_title_dlls, store,
 };
 
 pub const DLL_PROCESS_ATTACH: u32 = 1;
