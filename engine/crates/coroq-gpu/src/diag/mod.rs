@@ -55,6 +55,7 @@ pub(crate) mod texture_faults;
 #[cfg(feature = "diagnostics")]
 pub(crate) mod title_writers;
 pub(crate) mod translated_loops;
+pub mod turns;
 pub(crate) mod ui_image;
 pub mod unclean_end;
 pub(crate) mod view_targets;

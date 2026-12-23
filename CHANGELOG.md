@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
   does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
+- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
+  and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part.
 
 ## [1.4.0] - 2026-12-23
 
