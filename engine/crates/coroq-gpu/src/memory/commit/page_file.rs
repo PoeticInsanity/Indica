@@ -14,11 +14,16 @@ const STEP_MB: u64 = 4096;
 const STEP_LEAST_MB: u64 = 1024;
 const FOR_OTHERS_MB: u64 = 4096;
 const WINDOWS_KEEPS_PERCENT: u64 = 80;
-const AFTER_REFUSAL: Duration = Duration::from_secs(60);
+const AFTER_REFUSAL: Duration = Duration::from_secs(2);
 const AFTER_SHRINK: Duration = Duration::from_secs(5);
+const WAIT_MOST: Duration = Duration::from_secs(16 * 60);
+const WHILE_STUCK: Duration = Duration::from_secs(60);
 const SOON: Duration = Duration::from_secs(10);
-const DOUBLED_MOST: u32 = 4;
-const START_MB: u64 = 16 * 1024;
+const DOUBLED_MOST: u32 = 9;
+const HALVED_MOST: u32 = 4;
+const START_LEAST_MB: u64 = 16 * 1024;
+const START_MOST_MB: u64 = 28 * 1024;
+const START_TRIES: u32 = 3;
 const PART_MB: u64 = 1024;
 
 fn on() -> bool {
@@ -45,8 +50,8 @@ fn on_for(asked: Option<&str>, simulated: bool) -> bool {
     !simulated && asked.is_none_or(|v| v.trim() != "0")
 }
 
-fn start_mb_for(asked: Option<&str>) -> u64 {
-    asked.and_then(|v| v.trim().parse().ok()).unwrap_or(START_MB)
+fn start_mb_for(asked: Option<&str>, ram_mb: u64) -> u64 {
+    asked.and_then(|v| v.trim().parse().ok()).unwrap_or(ram_mb.clamp(START_LEAST_MB, START_MOST_MB))
 }
 
 fn kept_mb(room: &Room) -> u64 {
@@ -64,7 +69,7 @@ fn low(room: &Room, pc_limit_mb: u64) -> bool {
 
 fn ask_mb(room: &Room, growth_mb: u64, setbacks: u32) -> Option<u64> {
     let goal = (low_mb(room) + STEP_MB).min(kept_mb(room));
-    let step = goal.saturating_sub(room.margin_mb) >> setbacks.min(DOUBLED_MOST);
+    let step = goal.saturating_sub(room.margin_mb) >> setbacks.min(HALVED_MOST);
     let step = step.max(STEP_LEAST_MB).min(growth_mb.saturating_sub(FOR_OTHERS_MB));
     (step >= STEP_LEAST_MB).then_some(room.margin_mb + step)
 }
@@ -141,7 +146,7 @@ impl Pace {
         match ask_mb(room, growth_mb, self.setbacks) {
             Some(mb) => Look::Ask { mb },
             None => {
-                self.wait = Some((now + AFTER_REFUSAL, room.limit_mb));
+                self.wait = Some((now + WHILE_STUCK, room.limit_mb));
                 Look::Stuck { growth_mb }
             }
         }
@@ -152,7 +157,7 @@ impl Pace {
     }
 
     fn setback(&mut self, now: Instant, limit_mb: u64, wait: Duration) -> Duration {
-        let wait = wait * (1 << self.setbacks.min(DOUBLED_MOST));
+        let wait = (wait * (1 << self.setbacks.min(DOUBLED_MOST))).min(WAIT_MOST);
         self.setbacks += 1;
         self.wait = Some((now + wait, limit_mb));
         wait
@@ -275,20 +280,27 @@ const GROWN_MB: usize = 1;
 const REFUSED: usize = 2;
 
 fn open(pace: &mut Pace) {
-    let start_mb = start_mb_for(std::env::var("COROQ_PAGE_FILE_HOLD_MB").ok().as_deref());
+    let asked = std::env::var("COROQ_PAGE_FILE_HOLD_MB").ok();
     let known = |room: &Room| room.limit_mb != 0 && room.limit_mb == pc_limit_mb();
-    let Some(room) = (0..5).map(|_| now()).find(known) else {
-        return;
-    };
-    let growth_mb = crate::pipeline::page_file_growth_mb();
-    match opening(&room, growth_mb, start_mb) {
-        Some(Opening { ask_mb, hold_mb }) => ask_windows(pace, &room, ask_mb, hold_mb),
-        None => tracing::info!(
-            "page file: {} MB left of a commit limit of {} MB at the start, and it may grow by {growth_mb} MB: nothing \
-             is asked for the {start_mb} MB the title takes in its first seconds (COROQ_PAGE_FILE_HOLD_MB)",
-            room.margin_mb,
-            room.limit_mb
-        ),
+    for _ in 0..START_TRIES {
+        let Some(room) = (0..5).map(|_| now()).find(known) else {
+            return;
+        };
+        let start_mb = start_mb_for(asked.as_deref(), room.total_mb);
+        let growth_mb = crate::pipeline::page_file_growth_mb();
+        let Some(Opening { ask_mb, hold_mb }) = opening(&room, growth_mb, start_mb) else {
+            tracing::info!(
+                "page file: {} MB left of a commit limit of {} MB at the start, and it may grow by {growth_mb} MB: \
+                 nothing is asked for the {start_mb} MB the title takes as it starts (COROQ_PAGE_FILE_HOLD_MB)",
+                room.margin_mb,
+                room.limit_mb
+            );
+            return;
+        };
+        ask_windows(pace, &room, ask_mb, hold_mb);
+        if held_mb() != 0 {
+            return;
+        }
     }
 }
 
@@ -335,7 +347,11 @@ fn ask_windows(pace: &mut Pace, room: &Room, mb: u64, hold_mb: u64) {
     let began = Instant::now();
     let refused = ask(mb).err();
     let ms = began.elapsed().as_millis() as u64;
-    let after = now();
+    let mut after = now();
+    if refused.is_some() && after.limit_mb <= limit_mb {
+        std::thread::sleep(LOOK_EVERY);
+        after = now();
+    }
     if after.limit_mb <= limit_mb {
         let wait = match (hold_mb, refused) {
             (0, None) => pace.setback(Instant::now(), limit_mb, AFTER_SHRINK),
@@ -361,7 +377,7 @@ fn ask_windows(pace: &mut Pace, room: &Room, mb: u64, hold_mb: u64) {
         let why = if hold_mb == 0 {
             format!("under {} MB", low_mb(room))
         } else {
-            format!("and the title takes {hold_mb} MB in its first seconds")
+            format!("and the title takes {hold_mb} MB as it starts")
         };
         tracing::info!(
             ms,
@@ -397,6 +413,7 @@ mod tests {
     use super::*;
 
     const ROOMY_MB: u64 = 48 * 1024;
+    const START_MB: u64 = START_LEAST_MB;
 
     fn room_of(limit_mb: u64, committed_mb: u64) -> Room {
         Room { margin_mb: limit_mb.saturating_sub(committed_mb), committed_mb, limit_mb, ..Room::UNKNOWN }
@@ -466,14 +483,14 @@ mod tests {
         let mut pace = Pace::default();
         let look = |pace: &mut Pace, s| pace.look(at(s), &room, 90_532, || ROOMY_MB);
         let Look::Ask { mb } = look(&mut pace, 0) else { panic!("not asked") };
-        assert_eq!(pace.setback(at(0), 90_532, AFTER_REFUSAL).as_secs(), 60);
-        assert_eq!(look(&mut pace, 59), Look::Nothing);
-        let Look::Ask { mb: less } = look(&mut pace, 60) else { panic!("not asked again") };
+        assert_eq!(pace.setback(at(0), 90_532, AFTER_REFUSAL).as_secs(), 2);
+        assert_eq!(look(&mut pace, 1), Look::Nothing);
+        let Look::Ask { mb: less } = look(&mut pace, 2) else { panic!("not asked again") };
         assert_eq!(less - room.margin_mb, (mb - room.margin_mb) / 2);
-        let waits: Vec<_> = (0..6).map(|n| pace.setback(at(60 + n), 90_532, AFTER_REFUSAL).as_secs()).collect();
-        assert_eq!(waits, [120, 240, 480, 960, 960, 960]);
-        assert_eq!(look(&mut pace, 1_000), Look::Nothing);
-        assert!(matches!(look(&mut pace, 1_025), Look::Ask { .. }));
+        let waits: Vec<_> = (0..10).map(|n| pace.setback(at(2 + n), 90_532, AFTER_REFUSAL).as_secs()).collect();
+        assert_eq!(waits, [4, 8, 16, 32, 64, 128, 256, 512, 960, 960]);
+        assert_eq!(look(&mut pace, 970), Look::Nothing);
+        assert!(matches!(look(&mut pace, 971), Look::Ask { .. }));
     }
 
     #[test]
@@ -518,7 +535,9 @@ mod tests {
         assert_eq!(at(18_400, 8_000, 6_000, START_MB), Some((12_304, 11 * PART_MB)));
         assert_eq!(at(18_400, 8_000, 5_000, START_MB), None);
         assert_eq!(at(18_400, 8_000, ROOMY_MB, 0), None);
-        assert_eq!([None, Some("0"), Some(" 8192 "), Some("on")].map(start_mb_for), [START_MB, 0, 8_192, START_MB]);
+        let asked = [None, Some("0"), Some(" 8192 "), Some("on")].map(|asked| start_mb_for(asked, 15_800));
+        assert_eq!(asked, [START_MB, 0, 8_192, START_MB]);
+        assert_eq!([0, 24_000, 32_600, 62_884].map(|ram| start_mb_for(None, ram)), [START_MB, 24_000, 28_672, 28_672]);
     }
 
     #[test]
@@ -671,6 +690,12 @@ mod tests {
                 assert!(played.left_mb >= room::saving_mb(played.limit_mb).max(4_096), "{least_mb}: {played:?}");
             }
         }
+        for pc in [(40_000, 12_000), (90_532, 62_672)].map(Pc::new) {
+            for ask_ms in [400, 1_500, 3_000] {
+                let whole = played(Pc { start_mb: START_MOST_MB, ask_ms, ..pc }, as_measured, TWO_MINUTES);
+                assert!(whole.asks == 1 && whole.saving_ms == 0, "all asked for before the world: {whole:?}");
+            }
+        }
         let small = Pc::new((18_400, 8_000));
         let without = played(Pc { start_mb: 0, ..small }, as_measured, TWO_MINUTES);
         assert!(without.waited_ms > 0 && without.least_left_mb == 0, "asked for once little is left: {without:?}");
@@ -736,13 +761,14 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "holds 16 GB of this machine's commit for some seconds, as at the start of a game"]
+    #[ignore = "holds 16 to 28 GB of this machine's commit for some seconds, as at the start of a game"]
     fn windows_keeps_the_page_file_while_the_start_is_held() {
         use windows_sys::Win32::System::Memory::{
             MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
         };
         const HALF_GB: usize = 512 << 20;
         let (before, began, mut pace) = (now(), Instant::now(), Pace::default());
+        let start_mb = start_mb_for(None, before.total_mb) / PART_MB * PART_MB;
         open(&mut pace);
         println!("{} MB left of {} MB", before.margin_mb, before.limit_mb);
         let Some((_, opened)) = pace.grown else {
@@ -753,9 +779,9 @@ mod tests {
         println!("{:?} later: {}", began.elapsed(), line(opened));
         std::thread::sleep(Duration::from_secs(3));
         println!("three seconds later: {}", line(now()));
-        assert!(held_mb() == START_MB && now().limit_mb + PART_MB > opened.limit_mb, "Windows took it back");
+        assert!(held_mb() == start_mb && now().limit_mb + PART_MB > opened.limit_mb, "Windows took it back");
         let (mut title, mut least_mb) = (Vec::new(), u64::MAX);
-        while held_mb() > 0 && title.len() < 48 {
+        while held_mb() > 0 && title.len() < 72 {
             let taken = unsafe { VirtualAlloc(std::ptr::null(), HALF_GB, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
             assert!(!taken.is_null());
             title.push(taken);
