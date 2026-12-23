@@ -613,6 +613,7 @@ pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
         match (item, default_of(s, item)) {
             (_, Some(one)) => change.join(one),
             (Item::Display, _) => return choose(s, item, 1),
+            (Item::KeyContext, _) if items.len() > 1 => {}
             (Item::Measure | Item::KeyContext, _) => return choose(s, item, 0),
             _ => others.push(item),
         }

@@ -453,6 +453,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   by number only, as before.
 - **Launcher:** With two or more displays, the Display list shows the name of each one, usually its brand and model, and
   "Built-in display" for a laptop's own screen. Most of them were called "Generic PnP Monitor", as in Windows.
+- **In-game menu:** With the Keyboard keys group selected, Delete on the keyboard or Y on a controller now resets the
+  keys shown there, as in the other groups. It did nothing before.
 - **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card that
   cannot start the games. They stood right under the reason it cannot. For a chip such as the Radeon 780M, it says
   integrated graphics instead of 1 GiB of video memory.

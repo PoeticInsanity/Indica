@@ -491,3 +491,32 @@ fn the_settings_before_a_preset() {
 fn the_settings_before_a_preset_come_back_from_the_list() {
     child("the_settings_before_a_preset");
 }
+
+fn group_of(item: &str) -> usize {
+    placement::table().groups.iter().position(|group| group.rows.contains(&item)).unwrap()
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn the_keys_of_a_whole_group() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, "[keys]\nX = \"G\"\n\n[on_foot]\nwalk_scale = 0.7\n");
+    let changed = |bench: &Bench| {
+        let (now, first) = (profile::current(), profile_text::Profile::default());
+        assert!(bench.s.menu.note.is_none(), "{:?}", bench.s.menu.note);
+        [now.keys != first.keys, now.on_foot != first.on_foot]
+    };
+    assert_eq!(changed(&bench), [true; 2]);
+    let all = placement::inside(&bench.s, group_of("keys.context"));
+    assert!(all.contains(&Item::KeyContext));
+    assert!(pick::reset(&mut bench.s, &all));
+    assert_eq!(changed(&bench), [false; 2]);
+}
+
+#[test]
+fn a_whole_group_of_keys_goes_back_to_its_defaults() {
+    child("the_keys_of_a_whole_group");
+}
