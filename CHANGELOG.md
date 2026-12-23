@@ -437,6 +437,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in its Saves tab, even when a game started here since is newer. They were left out without a word. The launcher shows
   the progress and the date on both sides, and lets you keep the newer saves or take them all. Yours are copied first.
 - **Launcher:** The question asked before an import names the save here that it replaces. It named the one coming in.
+- **Launcher:** Saves left on this PC are found in more places: a `Coroq-data` or `Kelvaroq-data` folder on any disk, as
+  after Windows was installed again, the folder and the profiles that the settings of Kelvaroq or damaged settings of
+  Coroq still name, one folder deeper on each disk, and removable disks. A folder with thousands of others no longer
+  ends the search before the next disk.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Stutters", which was "Hitches", counts only the frames twice as long as the ones around them,

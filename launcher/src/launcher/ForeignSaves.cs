@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal sealed class ForeignSource {
@@ -19,7 +20,7 @@ internal sealed class ForeignSource {
 
 internal static class ForeignSaves {
     internal static bool Enabled { get { return Product.Enabled("COROQ_FOREIGN_SAVES"); } }
-    const int VisitLimit = 6000;
+    const int VisitLimit = 8000, WidthLimit = 400, Levels = 3, DeepMs = 10000;
     static readonly string[] Skipped = {"Windows","Program Files","Program Files (x86)","ProgramData","$Recycle.Bin","System Volume Information",
         "Recovery","PerfLogs","AppData","node_modules",".git","Microsoft","Packages","Temp"};
 
@@ -28,12 +29,13 @@ internal static class ForeignSaves {
         try { return (d.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0; }
         catch (Exception e) { if (e is IOException || e is UnauthorizedAccessException) return true; throw; }
     }
-    static IEnumerable<string> Children(string folder,ref int visits) {
+    static IEnumerable<string> Children(string folder,ref int visits,int most = VisitLimit) {
         var list = new List<string>();
         if (visits > VisitLimit) return list;
+        int seen = 0;
         try {
             foreach (var d in new DirectoryInfo(folder).EnumerateDirectories()) {
-                if (++visits > VisitLimit) break;
+                if (++visits > VisitLimit || ++seen > most) break;
                 if (Hidden(d) || Skipped.Any(s => String.Equals(s,d.Name,StringComparison.OrdinalIgnoreCase))) continue;
                 list.Add(d.FullName);
             }
@@ -48,27 +50,61 @@ internal static class ForeignSaves {
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return false;
     }
-    internal static List<string> Candidates(IEnumerable<string> apps,IEnumerable<string> places) {
+    internal static List<string> Candidates(IEnumerable<string> apps,IEnumerable<string> places,IEnumerable<string> named = null) {
         var found = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int visits = 0;
         Action<string> data = folder => { if (seen.Add(folder) && Looks(folder)) found.Add(folder); };
         Action<string> consider = folder => data(Path.Combine(folder,"data"));
+        foreach (var folder in named ?? new string[0]) { data(folder); consider(folder); }
         foreach (var app in apps.Where(a => !String.IsNullOrEmpty(a) && Directory.Exists(a)))
             foreach (var child in Children(app,ref visits)) {
-                consider(child); data(child);
-                foreach (var named in Pointers(child)) { data(named); consider(named); }
+                consider(child); data(child); data(Path.Combine(child,"data-2"));
+                foreach (var pointed in Pointers(child)) { data(pointed); consider(pointed); }
                 if (String.Equals(Path.GetFileName(child),"Programs",StringComparison.OrdinalIgnoreCase))
                     foreach (var program in Children(child,ref visits)) consider(program);
+                string profiles = Path.Combine(child,"profiles");
+                if (Directory.Exists(profiles)) foreach (var profile in Children(profiles,ref visits)) consider(profile);
             }
-        foreach (var place in places.Where(p => !String.IsNullOrEmpty(p) && Directory.Exists(p))) {
-            consider(place);
-            foreach (var child in Children(place,ref visits)) {
-                consider(child);
-                foreach (var grand in Children(child,ref visits)) consider(grand);
-            }
+        var next = new Queue<KeyValuePair<string,int>>(places.Where(p => !String.IsNullOrEmpty(p) && Directory.Exists(p)).Select(p => new KeyValuePair<string,int>(p,0)));
+        var walked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        visits = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (next.Count > 0) {
+            var place = next.Dequeue();
+            if (!walked.Add(place.Key.TrimEnd('\\'))) continue;
+            consider(place.Key);
+            if (place.Key.EndsWith("data",StringComparison.OrdinalIgnoreCase)) data(place.Key);
+            foreach (var pointed in Pointers(place.Key)) { data(pointed); consider(pointed); }
+            if (place.Value < Levels - 1 || place.Value < Levels && clock.ElapsedMilliseconds < DeepMs) foreach (var child in Children(place.Key,ref visits,WidthLimit)) next.Enqueue(new KeyValuePair<string,int>(child,place.Value + 1));
         }
         return found;
+    }
+    static readonly Regex Folders = new Regex("\"(data|folder|dataDir)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){4,1024}\")",RegexOptions.CultureInvariant);
+    static IEnumerable<string> Named(string file,int most,string tail) {
+        var list = new List<string>();
+        try {
+            if (!File.Exists(file) || new FileInfo(file).Length > most) return list;
+            foreach (Match m in Folders.Matches(File.ReadAllText(file,Encoding.UTF8))) {
+                bool profile = m.Groups[1].Value == "folder";
+                if (profile && tail == null) continue;
+                try { string path = Files.Full(Files.Json.Deserialize<string>(m.Groups[2].Value)); list.Add(profile ? Path.Combine(path,tail) : path); }
+                catch (Exception e) { if (!(e is Problem || e is ArgumentException || e is InvalidOperationException || e is NotSupportedException || e is PathTooLongException)) throw; }
+            }
+        } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
+        return list;
+    }
+    internal static List<string> Named(string roaming) {
+        var list = new List<string>();
+        if (String.IsNullOrEmpty(roaming)) return list;
+        foreach (string tool in new[]{ KelvaroqImport.Tool,ProductNames.Product }) {
+            string folder = Path.Combine(roaming,tool);
+            try {
+                if (!Directory.Exists(folder)) continue;
+                foreach (string file in Directory.GetFiles(folder,"settings*").OrderByDescending(f => File.GetLastWriteTimeUtc(f)).Take(8)) list.AddRange(Named(file,4 << 20,"data"));
+            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
+        }
+        return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
     internal static List<string> Pointers(string folder) {
         var list = new List<string>();
@@ -88,6 +124,7 @@ internal static class ForeignSaves {
                     if (eq > 0 && String.Equals(line.Substring(0,eq).Trim(),"data_dir",StringComparison.OrdinalIgnoreCase)) take(line.Substring(eq + 1));
                 }
             }
+            list.AddRange(Named(Path.Combine(folder,"launcher-config.json"),65536,null));
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return list;
     }
@@ -114,7 +151,7 @@ internal static class ForeignSaves {
         }
         try {
             foreach (var drive in DriveInfo.GetDrives())
-                if (drive.DriveType == DriveType.Fixed && drive.IsReady) places.Add(drive.RootDirectory.FullName);
+                if ((drive.DriveType == DriveType.Fixed || drive.DriveType == DriveType.Removable) && drive.IsReady) places.Add(drive.RootDirectory.FullName);
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
         return places.Where(p => !String.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -131,6 +168,14 @@ internal static class ForeignSaves {
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException)) throw; }
         return SaveFiles.Shown(Path.GetFileName(install.TrimEnd('\\')));
     }
+    internal static string Called(string data) {
+        string own = Path.GetFileName(data), install = Path.GetDirectoryName(data);
+        if (!own.StartsWith("data",StringComparison.OrdinalIgnoreCase)) return SaveFiles.Shown(own);
+        if (install == null || Path.GetFileName(install).Length == 0) return SaveFiles.Shown(data);
+        string holder = Path.GetDirectoryName(install), held = holder == null ? "" : Path.GetFileName(holder);
+        if (String.Equals(held,"profiles",StringComparison.OrdinalIgnoreCase)) return NameOf(Path.GetDirectoryName(holder));
+        return held.EndsWith("-profiles",StringComparison.OrdinalIgnoreCase) ? SaveFiles.Shown(held) : NameOf(install);
+    }
     internal static List<string> Ours(Preferences prefs,string home,string history) {
         var list = new List<string>();
         Action<string> add = p => { try { if (!String.IsNullOrEmpty(p)) list.Add(Files.Full(p)); } catch (Problem) {} };
@@ -143,8 +188,8 @@ internal static class ForeignSaves {
         try {
             plan = SaveFiles.Plan(new[]{data},true,active,game);
             var all = SaveFiles.List(data,true).Where(s => !s.Damaged).ToList();
-            var source = new ForeignSource { Data = data, Install = Path.GetDirectoryName(data), Slots = all.Count };
-            source.Name = NameOf(source.Install);
+            var source = new ForeignSource { Data = data, Install = Path.GetFileName(data).StartsWith("data",StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(data) : data, Slots = all.Count };
+            source.Name = Called(data);
             var newest = all.OrderByDescending(s => s.Saved ?? s.Time).FirstOrDefault();
             if (newest != null) { source.Newest = newest.Saved ?? newest.Time; source.Progress = all.Select(s => s.Progress).Max(); }
             source.Settings = plan.Storage.Any(f => Files.Names.Equals(Path.GetFileName(f.Key),"settings.xml"));
@@ -196,12 +241,16 @@ internal static class ForeignSaves {
             } catch (Exception e) { if (!(e is Problem || e is IOException || e is UnauthorizedAccessException)) throw; fresh++; }
         }
     }
+    static bool Taken(string data,List<string> ours) {
+        string holder = Path.GetDirectoryName(Path.GetDirectoryName(data)), here = KelvaroqImport.Repoint(data,Product.Local,Product.Roaming);
+        return holder != null && String.Equals(Path.GetFileName(holder),"profiles",StringComparison.OrdinalIgnoreCase) && ours.Contains(here,Files.Names);
+    }
     internal static List<ForeignSource> Find(List<string> ours,string active,IEnumerable<string> games,string game = null) {
         var sources = new List<ForeignSource>();
-        foreach (var data in Candidates(Apps(),Places(games))) {
+        foreach (var data in Candidates(Apps(),Places(games),Named(Product.Roaming))) {
             string full;
             try { full = Files.Full(data); } catch (Problem) { continue; }
-            if (ours.Any(o => Files.Within(full,o) || Files.Within(o,full))) continue;
+            if (ours.Any(o => Files.Within(full,o) || Files.Within(o,full)) || Taken(full,ours)) continue;
             var source = Read(full,active,game);
             if (source != null && source.Slots > 0) sources.Add(source);
         }

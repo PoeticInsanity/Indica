@@ -33,15 +33,26 @@ internal static class LauncherToolsChecks {
         Directory.CreateDirectory(Path.Combine(apps,"pointer"));
         File.WriteAllText(Path.Combine(apps,"pointer","launcher.ini"),"zoom=1\ndata_dir=" + pointed + "\n");
         Directory.CreateDirectory(Path.Combine(apps,"nothing","data","cache"));
-        Directory.CreateDirectory(Path.Combine(desk,"deep","a","b","data",TitleId,"saves"));
+        Directory.CreateDirectory(Path.Combine(desk,"deep","a","b","c","data",TitleId,"saves"));
+        string games = Path.Combine(root,"Disk","Games","Runners","runner","data"), named = Path.Combine(root,"Disk","Coroq-data"), profile = Path.Combine(apps,KelvaroqImport.Tool,"profiles","0123456789ab","data"),
+            aside = Path.Combine(root,"Other disk","Our saves"), moved = Path.Combine(root,"Other disk","Moved saves"), cut = Path.Combine(root,"Other disk","Saves of cut settings"), json = Path.Combine(root,"Other disk","Named in json");
+        foreach (string folder in new[]{ games,named,profile,aside,Path.Combine(moved,"data"),cut,json }) Emulator(folder,50);
         Emulator(p.data,40);
+        string roaming = Path.Combine(root,"Roaming");
+        Directory.CreateDirectory(Path.Combine(roaming,KelvaroqImport.Tool)); Directory.CreateDirectory(Path.Combine(roaming,ProductNames.Product)); Directory.CreateDirectory(Path.Combine(apps,"json"));
+        File.WriteAllText(Path.Combine(roaming,KelvaroqImport.Tool,"settings"),new Preferences { data = aside, profiles = new List<PlayerProfile> { new PlayerProfile { id = "0123456789ab", name = "Two", folder = moved } } }.Snapshot());
+        string whole = new Preferences { data = cut }.Snapshot();
+        File.WriteAllText(Path.Combine(roaming,ProductNames.Product,"settings.unreadable-20261223-210000"),whole.Substring(0,whole.IndexOf("\"data\"",StringComparison.Ordinal) + 20 + Files.Json.Serialize(cut).Length));
+        File.WriteAllText(Path.Combine(apps,"json","launcher-config.json"),"{\"paths\":{\"dataDir\":" + Files.Json.Serialize(json) + ",\"folder\":\"C:\\\\\"}}");
 
-        var found = ForeignSaves.Candidates(new[]{apps},new[]{desk});
+        var found = ForeignSaves.Candidates(new[]{apps},new[]{desk,Path.Combine(root,"Disk")},ForeignSaves.Named(roaming));
+        foreach (string folder in new[]{ games,named,profile,aside,Path.Combine(moved,"data"),cut,json }) Need(found.Contains(folder,Files.Names),"not found: " + folder.Substring(root.Length));
+        Need(ForeignSaves.Read(named,p.ActiveData).Name == "Coroq-data" && ForeignSaves.Read(profile,p.ActiveData).Name == KelvaroqImport.Tool && ForeignSaves.Read(games,p.ActiveData).Name == "runner","the folder said by a name the player knows");
         Need(found.Any(f => Files.Names.Equals(f,appData)),"an application folder's data folder (" + String.Join(", ",found) + ")");
         Need(found.Any(f => Files.Names.Equals(f,portableData)),"a portable copy's data folder on the desktop");
         Need(found.Any(f => Files.Names.Equals(Files.Full(f),Files.Full(pointed))),"the folder launcher.ini names");
         Need(!found.Any(f => f.IndexOf("nothing",StringComparison.OrdinalIgnoreCase) >= 0),"a data folder without saves");
-        Need(!found.Any(f => f.IndexOf("deep",StringComparison.OrdinalIgnoreCase) >= 0),"three levels down is not looked at");
+        Need(!found.Any(f => f.IndexOf("deep",StringComparison.OrdinalIgnoreCase) >= 0),"four levels down is not looked at");
         Need(ForeignSaves.NameOf(portable) == "Portable runner v0.6.2","the name from BUILD.txt (" + ForeignSaves.NameOf(portable) + ")");
         Need(ForeignSaves.NameOf(appData.Substring(0,appData.Length - 5)) == "other-runner","the folder's name without BUILD.txt");
 
@@ -80,7 +91,7 @@ internal static class LauncherToolsChecks {
         var after = ForeignSaves.Read(portableData,p.ActiveData);
         Need(after != null && after.Fresh == 0,"nothing more to bring once imported");
         Need(SaveFiles.List(p.ActiveData).Count(s => !s.Damaged) == 2,"two saves here after the import");
-        Console.WriteLine("launcherTools foreignSaves: application, portable and named folders found; ours, empty and too deep ones left out; plan, newer-here count, backup first, settings copied, nothing left to bring");
+        Console.WriteLine("launcherTools foreignSaves: application, portable and named folders found, those of a disk and those old settings name too; ours, empty and too deep ones left out; plan, newer-here count, backup first, settings copied, nothing left to bring");
     }
 
     internal static void Sessions(string root) {
