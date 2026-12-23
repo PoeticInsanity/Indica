@@ -40,6 +40,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_LIST_TRANSLATORS_ON` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and
   `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives
   the number of each frame, from which the turns follow.
+- **Engine and performance:** `COROQ_KEEP_WORLD_LOAD=behind`, off by default and still being measured, for the start of
+  the world: the shader pipelines the game creates there and no earlier run drew are made after all the others, by a
+  quarter of the engine's workers at most, and the game no longer waits for them before the world. On a processor with
+  twelve threads or fewer they are left until the world is drawn.
 
 ### Changed
 

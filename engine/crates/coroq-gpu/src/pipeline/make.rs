@@ -351,6 +351,13 @@ impl Pending {
         }
     }
 
+    fn kept_unseen(&self) -> bool {
+        self.asked.load(Ordering::SeqCst) == 0
+            && !self.slow.load(Ordering::Relaxed)
+            && !self.noted_recent.load(Ordering::SeqCst)
+            && self.waiters.load(Ordering::SeqCst) == 0
+    }
+
     fn feeds_calls(&self) -> bool {
         self.computes() && !self.shaders.iter().any(|s| unwritten::writes_none(&s.hash))
     }
@@ -556,13 +563,14 @@ fn goes_without(p: &Pending) {
 pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     let frame = crate::submission::frame::current();
     if !p.noted_recent.load(Ordering::Relaxed)
-        && !p.noted_recent.swap(true, Ordering::Relaxed)
+        && !p.noted_recent.swap(true, Ordering::SeqCst)
         && !p.live
     {
         recent::noted(p);
         if p.world.load(Ordering::Relaxed) {
             drawn::note(p);
             super::manifest::session::asked(&p.key, None);
+            world_load::drawn(p.finished());
         }
         if let Some(base) = &p.base
             && super::created::note_quad_at_first_draw()
@@ -1162,7 +1170,8 @@ fn busy_line() {
         let queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
         let others = queue.ahead.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
         let slow = queue.ahead_slow.values().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
-        (others + slow) as u64
+        let behind = queue.behind.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
+        (others + slow + behind) as u64
     };
     let report = busy::Report {
         over,
@@ -1367,7 +1376,9 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
         && p.asked.compare_exchange(u64::MAX, 0, Ordering::Relaxed, Ordering::Relaxed).is_ok();
     if world {
         p.world.store(true, Ordering::Relaxed);
-        queue(&p);
+        if !(world_load::behind() && background::takes_behind(&p)) {
+            queue(&p);
+        }
         return p;
     }
     if !p.warmed.load(Ordering::Relaxed) && (!launcher_ready() || !warm_skip::skips(&p)) {
@@ -1543,6 +1554,37 @@ mod background {
             }
         }
         true
+    }
+
+    pub(super) fn takes_behind(p: &Arc<Pending>) -> bool {
+        if p.shaders.is_empty() || super::super::skipped_shader(&p.shaders).is_some() || !super::workers() {
+            return false;
+        }
+        if QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push_behind(p) {
+            AVAILABLE.notify_one();
+        }
+        true
+    }
+
+    const FEW_PROCESSORS: usize = 12;
+
+    pub(super) fn behind_at_once() -> usize {
+        behind_limit(
+            super::ahead::at_once(),
+            super::logical() <= FEW_PROCESSORS,
+            crate::diag::capture::world_shown(),
+            crate::platform::compat::active(),
+        )
+    }
+
+    pub(super) fn behind_limit(quarter: usize, few_processors: bool, world_shown: bool, compat: bool) -> usize {
+        if few_processors && !world_shown {
+            0
+        } else if compat {
+            quarter.min(2)
+        } else {
+            quarter
+        }
     }
 
     static PHASES_BUILT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1980,6 +2022,7 @@ struct Queue {
     slow_seq: u64,
     ahead: VecDeque<Arc<Pending>>,
     nearby: VecDeque<Arc<Pending>>,
+    behind: VecDeque<Arc<Pending>>,
     ahead_now: usize,
     ahead_slow: std::collections::BTreeMap<(std::cmp::Reverse<u64>, u64), Arc<Pending>>,
     translating: std::collections::BTreeMap<usize, u32>,
@@ -2023,6 +2066,7 @@ impl Queue {
             slow_seq: 0,
             ahead: VecDeque::new(),
             nearby: VecDeque::new(),
+            behind: VecDeque::new(),
             ahead_now: 0,
             ahead_slow: std::collections::BTreeMap::new(),
             translating: std::collections::BTreeMap::new(),
@@ -2117,16 +2161,34 @@ impl Queue {
         true
     }
 
+    fn push_behind(&mut self, p: &Arc<Pending>) -> bool {
+        if p.queue_state.load(Ordering::Relaxed) != NOT_QUEUED || p.finished() {
+            return false;
+        }
+        p.queue_state.store(AHEAD, Ordering::Relaxed);
+        self.behind.push_back(p.clone());
+        true
+    }
+
     fn has_work(&self) -> bool {
         !(self.requested.is_empty()
             && self.slow.is_empty()
             && self.queued.is_empty()
             && self.nearby.is_empty()
             && self.ahead.is_empty()
-            && self.ahead_slow.is_empty())
+            && self.ahead_slow.is_empty()
+            && self.behind.is_empty())
     }
 
     fn pop(&mut self) -> Option<(Arc<Pending>, bool)> {
+        self.pop_within(background::at_once, background::behind_at_once)
+    }
+
+    fn pop_within(
+        &mut self,
+        background: impl FnOnce() -> usize,
+        behind: impl FnOnce() -> usize,
+    ) -> Option<(Arc<Pending>, bool)> {
         let requested = std::iter::from_fn(|| self.requested.pop_front())
             .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
             .or_else(|| {
@@ -2138,10 +2200,15 @@ impl Queue {
             p.queue_state.store(MAKING, Ordering::Relaxed);
             return Some((p, false));
         }
-        if self.ahead_now >= background::at_once() {
-            return None;
-        }
-        let p = std::iter::from_fn(|| self.nearby.pop_front())
+        let p = if self.ahead_now < background() { self.pop_background() } else { None };
+        let p = p.or_else(|| self.pop_behind(behind))?;
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        self.ahead_now += 1;
+        Some((p, true))
+    }
+
+    fn pop_background(&mut self) -> Option<Arc<Pending>> {
+        std::iter::from_fn(|| self.nearby.pop_front())
             .find(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD)
             .or_else(|| {
                 std::iter::from_fn(|| self.ahead_slow.pop_first().map(|(_, p)| p))
@@ -2149,10 +2216,17 @@ impl Queue {
             })
             .or_else(|| {
                 std::iter::from_fn(|| self.ahead.pop_front()).find(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD)
-            })?;
-        p.queue_state.store(MAKING, Ordering::Relaxed);
-        self.ahead_now += 1;
-        Some((p, true))
+            })
+    }
+
+    fn pop_behind(&mut self, at_once: impl FnOnce() -> usize) -> Option<Arc<Pending>> {
+        while self.behind.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != AHEAD) {
+            self.behind.pop_front();
+        }
+        if self.behind.is_empty() || self.ahead_now >= at_once() {
+            return None;
+        }
+        self.behind.pop_front()
     }
 
     fn pop_requested(&mut self) -> Option<Arc<Pending>> {
@@ -2187,6 +2261,11 @@ impl Queue {
             self.ahead_now -= 1;
         }
         let asked = p.asked.load(Ordering::Relaxed) != u64::MAX;
+        if ahead && p.kept_unseen() {
+            p.queue_state.store(AHEAD, Ordering::Relaxed);
+            self.behind.push_back(p.clone());
+            return false;
+        }
         if ahead && !asked {
             p.queue_state.store(AHEAD, Ordering::Relaxed);
             self.ahead.push_back(p.clone());
@@ -2801,7 +2880,7 @@ fn workers() -> bool {
                         let mut owner =
                             PipelineOwnerGuard::begin(p.clone(), &slots[i], i, requested, bulk_building(), &mut current_bulk);
                         owner.prepare();
-                        placement::worker_takes(&p, asked_for);
+                        placement::worker_takes(&p, asked_for && !(made_ahead && p.kept_unseen()));
                         DEMAND_WORKER.set(requested);
                         let made = p.make();
                         DEMAND_WORKER.set(false);
@@ -3697,6 +3776,7 @@ mod boost {
 
 pub(crate) fn first_draw_line() {
     drawn::line();
+    world_load::line();
     ahead::line();
     boost::line();
     busy_line();
@@ -3808,6 +3888,89 @@ mod world_drawn_tests {
             assert!(ready(&p).is_none());
             assert_eq!(drawn::noted_now(key), noted, "{key}");
         }
+    }
+}
+
+#[cfg(test)]
+mod behind_tests {
+    use super::*;
+
+    fn world(key: &str) -> Arc<Pending> {
+        let p = Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) };
+        p.asked.store(0, Ordering::Relaxed);
+        p.world.store(true, Ordering::Relaxed);
+        Arc::new(p)
+    }
+
+    fn taken(queue: &mut Queue, background: usize, behind: usize) -> Option<(String, bool)> {
+        queue.pop_within(|| background, || behind).map(|(p, ahead)| (p.key.clone(), ahead))
+    }
+
+    #[test]
+    fn those_behind_are_made_after_all_the_others_and_within_their_own_limit() {
+        let mut queue = Queue::new();
+        let (first, second, listed, compute) = (world("first"), world("second"), world("listed"), world("compute"));
+        for p in [&first, &second] {
+            assert!(queue.push_behind(p));
+            assert!(!queue.push_behind(p));
+            assert!(!p.ahead.load(Ordering::Relaxed));
+        }
+        assert_eq!(queue.push(&listed, QUEUED), Some(true));
+        assert!(queue.push_ahead(&compute));
+        assert_eq!(taken(&mut queue, 2, 1), Some(("listed".to_owned(), false)));
+        assert_eq!(taken(&mut queue, 2, 1), Some(("compute".to_owned(), true)));
+        assert_eq!(taken(&mut queue, 2, 1), None);
+        assert!(queue.has_work());
+        assert_eq!(taken(&mut queue, 0, 2), Some(("first".to_owned(), true)));
+        assert_eq!(queue.ahead_now, 2);
+        assert_eq!(taken(&mut queue, 8, 2), None);
+        assert_eq!(taken(&mut queue, 8, 3), Some(("second".to_owned(), true)));
+        assert!(!queue.has_work());
+    }
+
+    #[test]
+    fn a_draw_takes_one_from_behind_to_the_front_where_it_is_waited_for() {
+        let mut queue = Queue::new();
+        let (first, second, listed) = (world("first"), world("second"), world("listed"));
+        assert!(queue.push_behind(&first) && queue.push_behind(&second));
+        assert_eq!(queue.push(&listed, QUEUED), Some(true));
+        assert_eq!(queue.push(&second, REQUESTED), Some(true));
+        assert_eq!(taken(&mut queue, 1, 1), Some(("second".to_owned(), false)));
+        assert_eq!(taken(&mut queue, 1, 1), Some(("listed".to_owned(), false)));
+        assert_eq!(taken(&mut queue, 1, 1), Some(("first".to_owned(), true)));
+        assert_eq!(taken(&mut queue, 8, 8), None);
+        assert!(!queue.has_work());
+    }
+
+    #[test]
+    fn one_that_could_not_be_made_yet_goes_back_behind_unless_a_draw_or_the_hold_waits_for_it() {
+        let mut queue = Queue::new();
+        let p = world("again");
+        let turn = |queue: &mut Queue| {
+            assert_eq!(taken(queue, 1, 1), Some(("again".to_owned(), true)));
+            queue.restore(&p, true)
+        };
+        assert!(queue.push_behind(&p));
+        assert!(!turn(&mut queue));
+        assert_eq!((queue.ahead_now, queue.behind.len()), (0, 1));
+        p.slow.store(true, Ordering::Relaxed);
+        assert!(turn(&mut queue));
+        assert_eq!(taken(&mut queue, 1, 1), Some(("again".to_owned(), false)));
+        p.slow.store(false, Ordering::Relaxed);
+        p.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+        assert!(queue.push_behind(&p));
+        p.noted_recent.store(true, Ordering::Relaxed);
+        assert!(turn(&mut queue));
+        assert_eq!(p.queue_state.load(Ordering::Relaxed), REQUESTED);
+    }
+
+    #[test]
+    fn a_small_processor_keeps_them_until_the_world_is_drawn() {
+        use background::behind_limit;
+        assert_eq!(behind_limit(7, false, false, false), 7);
+        assert_eq!(behind_limit(2, true, false, false), 0);
+        assert_eq!(behind_limit(2, true, true, false), 2);
+        assert_eq!(behind_limit(7, false, true, true), 2);
     }
 }
 

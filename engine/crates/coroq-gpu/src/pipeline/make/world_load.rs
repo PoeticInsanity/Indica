@@ -3,14 +3,43 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
-pub(super) fn on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| asked(std::env::var("COROQ_KEEP_WORLD_LOAD").ok().as_deref()))
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mode {
+    Off,
+    WaitedFor,
+    Behind,
 }
 
-fn asked(value: Option<&str>) -> bool {
-    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+fn mode() -> Mode {
+    static MODE: OnceLock<Mode> = OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = asked(std::env::var("COROQ_KEEP_WORLD_LOAD").ok().as_deref());
+        if mode == Mode::Behind {
+            tracing::info!(
+                "pipelines: those the world's load creates and no run drew are made behind the others, a quarter of the \
+                 workers at most, and the render phases do not wait for them (COROQ_KEEP_WORLD_LOAD=behind)"
+            );
+        }
+        mode
+    })
+}
+
+pub(super) fn on() -> bool {
+    mode() != Mode::Off
+}
+
+pub(super) fn behind() -> bool {
+    mode() == Mode::Behind
+}
+
+fn asked(value: Option<&str>) -> Mode {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => Mode::Off,
+        Some("behind") => Mode::Behind,
+        _ => Mode::WaitedFor,
+    }
 }
 
 const FLOOR: usize = 256;
@@ -98,6 +127,7 @@ pub(super) fn hold_ended() {
 
 pub(super) fn phases_built() {
     PHASES_DONE.store(true, Relaxed);
+    let _ = PHASES_AT.set(Instant::now());
     if on() && HOLD_ENDED_MS.load(Relaxed) != 0 {
         tracing::info!(
             world_load_kept = KEPT.load(Relaxed),
@@ -127,8 +157,41 @@ pub(super) fn admits() -> bool {
     MARKED.fetch_update(Relaxed, Relaxed, |n| usize::try_from(n).is_ok_and(|n| n < cap).then_some(n + 1)).is_ok()
 }
 
+static PHASES_AT: OnceLock<Instant> = OnceLock::new();
+static DRAWN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
 pub(super) fn kept() {
-    KEPT.fetch_add(1, Relaxed);
+    let kept = KEPT.fetch_add(1, Relaxed) + 1;
+    if behind()
+        && kept == MARKED.load(Relaxed)
+        && let Some(phases) = PHASES_AT.get()
+    {
+        tracing::info!(
+            kept,
+            ms_after_the_phases = phases.elapsed().as_millis() as u64,
+            "pipelines: the last of the world load's pipelines made behind the others is made"
+        );
+    }
+}
+
+pub(super) fn drawn(made: bool) {
+    DRAWN[0].fetch_add(1, Relaxed);
+    DRAWN[1].fetch_add(u64::from(!made), Relaxed);
+}
+
+pub(super) fn line() {
+    static SAID: Mutex<Option<(Instant, [u64; 4])>> = Mutex::new(None);
+    let now = [MARKED.load(Relaxed), KEPT.load(Relaxed), DRAWN[0].load(Relaxed), DRAWN[1].load(Relaxed)];
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if now[0] == 0 || said.as_ref().is_some_and(|(at, last)| *last == now || at.elapsed() < Duration::from_secs(30)) {
+        return;
+    }
+    *said = Some((Instant::now(), now));
+    let [marked, kept, drawn, late] = now;
+    tracing::info!(
+        "pipelines of the world's load that no run drew: {marked} marked to keep, {kept} made; {drawn} drawn since, {late} \
+         of them not made yet at that draw (every 30 s at most when it changes)"
+    );
 }
 
 #[cfg(test)]
@@ -156,11 +219,12 @@ mod world_load_tests {
         assert!(!paused(false, 4 * GIB));
         assert!(paused(true, 6 * GIB - 1));
         assert!(!paused(true, 6 * GIB));
-        assert!(asked(None));
-        assert!(asked(Some("1")));
+        assert_eq!(asked(None), Mode::WaitedFor);
+        assert_eq!(asked(Some("1")), Mode::WaitedFor);
         for off in ["0", "off", "false", "no", " 0 "] {
-            assert!(!asked(Some(off)));
+            assert_eq!(asked(Some(off)), Mode::Off);
         }
+        assert_eq!(asked(Some(" Behind ")), Mode::Behind);
     }
 
     #[test]

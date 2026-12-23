@@ -29,7 +29,7 @@ pub(super) fn worker_takes(p: &Pending, asked: bool) {
             PREFERS.set(true);
             COUNTS[0].fetch_add(1, Ordering::Relaxed);
         }
-        if p.asked.load(Ordering::SeqCst) != u64::MAX {
+        if p.asked.load(Ordering::SeqCst) != u64::MAX && !p.kept_unseen() {
             anywhere();
         }
     } else if PREFERS.get() {
