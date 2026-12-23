@@ -1,7 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, wanted, word};
+use super::super::placement;
+use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, tell, wanted, word};
 use crate::framewarp;
 use crate::settings::bindings::{self, Context};
 use crate::settings::switches::{self, Card, SWITCHES};
@@ -21,31 +22,73 @@ use coroq_gpu::presentation::{
         rr::{self, Reason as RrReason},
     },
 };
-
-const HDR_TONE: [&str; 3] = ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness"];
+use coroq_gpu::raytracing::structures;
+use serde_json::Value;
 
 pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
-    match item {
-        Item::Setting(i) => setting(s, i),
-        Item::Together(at) => {
-            let name = super::placement::table().together[usize::from(at)].name;
-            name != "ray_tracing_quality" || !launch(s).rt_off
+    offered(s, item) && unmet(s, item).next().is_none()
+}
+
+pub(in crate::settings::menu) fn hidden(s: &State, item: Item) -> Option<String> {
+    let by = hidden_by(s, item)?;
+    let now = choices::choices(s, by)?.value().to_owned();
+    Some(tell("menu.hidden", &[&super::label(s, by), &now]))
+}
+
+pub(in crate::settings::menu) fn hidden_by(s: &State, item: Item) -> Option<Item> {
+    if !offered(s, item) {
+        return None;
+    }
+    let mut first = None;
+    for key in unmet(s, item) {
+        let by = placement::that_sets(s, key)?;
+        if !visible(s, by) {
+            hidden_by(s, by)?;
+        } else if super::reason(s, by).is_some() {
+            return None;
+        } else {
+            first = first.or(Some(by));
         }
-        Item::Sharpening => upscaler(s) != Some("off"),
-        Item::Tearing => tearing::offered(),
-        Item::WideUi => match next_shape() {
+    }
+    first
+}
+
+fn unmet(s: &State, item: Item) -> impl Iterator<Item = &'static str> {
+    let needs = item.id(s).and_then(|id| placement::table().needs.get(id));
+    needs.into_iter().flatten().filter(|(key, value)| !met(s, key, value)).map(|&(key, _)| key)
+}
+
+fn met(s: &State, key: &str, value: &Value) -> bool {
+    let off = value == "off";
+    match key {
+        "upscaler" if off => upscaler(s) == Some("off"),
+        "upscaler" if value == "auto" => upscaler(s) != Some("off"),
+        "upscaler" => upscaler(s).map_or(value == "dlss", |word| value == word),
+        "dlss_mode" => word(s, "upscaler_mode") == value.as_str(),
+        "dlss_nr" => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),
+        "ray_tracing_mode" if off => !traced(launch(s).rt_off, structures::device_tier()),
+        "ray_tracing_mode" => !launch(s).rt_off,
+        "display.hdr" => hdr_shown() != hdr::Mode::Off,
+        "display.shape" => match next_shape() {
             Shape::Own => false,
             Shape::Screen => display::screen_wide(),
             Shape::Wide21 | Shape::Wide32 => true,
         },
-        Item::HdrPeak | Item::HdrPaper | Item::HdrBlack => hdr_shown() != hdr::Mode::Off,
-        Item::DlssModel => dlss_chosen(s),
-        Item::RtOffLight => {
-            rt_off_light_visible(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier())
-        }
+        "frame_warp" => framewarp::setting(),
+        "first_person" => crate::first_person::on(),
+        "title_settings.motion_blur" => word(s, "motion_blur") != Some("off"),
+        _ => true,
+    }
+}
+
+fn offered(s: &State, item: Item) -> bool {
+    match item {
+        Item::Setting(i) => setting(s, i),
+        Item::Tearing => tearing::offered(),
+        Item::DlssModel => dlss_offered(s),
         Item::FgAuto => frame_generation_offered(),
         Item::CapFrames => (frame_generation_offered() || limited(s)) && coroq_gpu::submission::frame::cap_frames_offered(),
-        Item::DlssRr => reconstruction(s),
+        Item::DlssRr => regeneration::provider().is_some() || reconstruction_offered(s),
         Item::AntiLag => {
             !low_latency::one_row()
                 && card::amd()
@@ -53,12 +96,10 @@ pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
                     || antilag::unavailable().is_none()
                     || (antilag::reporting() && antilag::state().is_some()))
         }
-        Item::FrameWarp => card::frame_warp_visible(),
-        Item::FrameWarpReach | Item::FrameWarpEdges => card::frame_warp_visible() && framewarp::setting(),
+        Item::FrameWarp | Item::FrameWarpReach | Item::FrameWarpEdges => card::frame_warp_visible(),
         Item::DlssFgRoute => card::route_visible(),
         Item::XefgMfg => xefg_mfg_shown() && xefg_mfg_applies(word(s, "frame_generator") == Some("xess")),
         Item::MfgUnlocker => card::mfg_unlocker_visible(),
-        Item::FirstPersonFov => crate::first_person::on(),
         Item::Switch(at) => switch(s, usize::from(at)),
         Item::SimpleClose => profile_text::simple_close_enabled(),
         Item::SimpleTopCenter => profile_text::band_enabled(),
@@ -78,15 +119,10 @@ fn setting(s: &State, i: usize) -> bool {
     let key = s.opts[i].def.key;
     match key {
         "upscaler_sharpening" => false,
-        "upscaler_mode" => upscaler(s) != Some("off"),
-        "render_scale" => upscaler(s) != Some("off") && word(s, "upscaler_mode") == Some("custom"),
-        "scaling_mode" | "taa" => upscaler(s) == Some("off"),
         "frame_generator" => {
             frame_generation_offered() && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1)
         }
         "reflex" => card::latency_visible(),
-        "motion_blur_limit" | "motion_blur_scale" => word(s, "motion_blur") != Some("off"),
-        _ if HDR_TONE.contains(&key) => hdr_shown() != hdr::Mode::Off,
         _ => !locks::unread(&s.opts[i]),
     }
 }
@@ -111,22 +147,19 @@ pub(super) fn frame_generation_offered() -> bool {
 }
 
 pub(in crate::settings::menu) fn dlss_chosen(s: &State) -> bool {
-    option(s, "upscaler").is_some() && upscaler(s).is_none_or(|word| word == "dlss") && card::dlss_lock().is_none()
+    dlss_offered(s) && upscaler(s).is_none_or(|word| word == "dlss")
 }
 
-fn reconstruction(s: &State) -> bool {
-    if regeneration::provider().is_some() {
-        return dlss::applied().0 == "fsr";
-    }
-    dlss_chosen(s) && (card::preview() || !matches!(rr::locked(), Some(RrReason::NoDlss | RrReason::ModelMissing)))
+fn dlss_offered(s: &State) -> bool {
+    option(s, "upscaler").is_some() && card::dlss_lock().is_none()
+}
+
+fn reconstruction_offered(s: &State) -> bool {
+    dlss_offered(s) && (card::preview() || !matches!(rr::locked(), Some(RrReason::NoDlss | RrReason::ModelMissing)))
 }
 
 pub(super) fn hdr_shown() -> hdr::Mode {
     hdr::forced().unwrap_or_else(hdr::next_mode)
-}
-
-fn rt_off_light_visible(rt_off: bool, tier: Option<i32>) -> bool {
-    !traced(rt_off, tier)
 }
 
 fn traced(rt_off: bool, tier: Option<i32>) -> bool {
@@ -150,17 +183,14 @@ fn shapes_the_rays(key: &str) -> bool {
 fn switch(s: &State, at: usize) -> bool {
     let sw = &SWITCHES[at];
     let applies = match sw.key {
-        "fsr_version" => upscaler(s) == Some("fsr"),
-        "rr_raw_shadows" => !launch(s).rt_off && reconstruction(s) && regeneration::provider().is_none(),
-        "dolby_vision" | "dolby_vision_hold" => hdr_shown() != hdr::Mode::Off,
-        key if key.starts_with("dlss_nr_") => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),
+        "rr_raw_shadows" => reconstruction_offered(s) && regeneration::provider().is_none(),
+        key if shapes_the_rays(key) => traced(false, structures::device_tier()),
         _ => true,
     };
-    let rays = !shapes_the_rays(sw.key) || traced(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier());
-    applies && rays && offered(sw.card)
+    applies && on_the_card(sw.card)
 }
 
-fn offered(card: Card) -> bool {
+fn on_the_card(card: Card) -> bool {
     offered_on(card, card::tier().unwrap_or_else(offer::tier), nr::open_to_rtx40())
 }
 
@@ -205,11 +235,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_fallback_light_is_offered_only_without_ray_tracing() {
-        assert!(rt_off_light_visible(true, Some(11)));
-        assert!(rt_off_light_visible(false, Some(10)));
-        assert!(!rt_off_light_visible(false, Some(11)));
-        assert!(!rt_off_light_visible(false, None));
+    fn the_rays_are_traced_where_the_setting_and_the_card_allow_it() {
         assert!(!traced(true, Some(11)) && !traced(false, Some(10)) && traced(false, Some(11)) && traced(false, None));
     }
 

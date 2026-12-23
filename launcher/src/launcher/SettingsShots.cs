@@ -11,7 +11,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
-        "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
+        "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-search-hidden","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
         "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-list" };
     const string SettingShotPrefix = "game-settings-";
 
@@ -40,6 +40,7 @@ internal sealed partial class Shell {
         if (which == "nodxr") { DemoCard("AMD Radeon RX 5700 XT",0x1002,8); hardware.gpus[0].dxr = 0; }
         DemoPreset(which == "custom" ? GraphicsPresets.Quality : GraphicsPresets.Balanced);
         if (which == "nodxr") demoGraphics.RayTracingMode = "off";
+        if (which == "search-hidden") demoGraphics.Upscaler = "off";
         if (which == "custom") { demoGraphics.CrowdDensity = 60; demoGraphics.Sharpen = GraphicsSettings.Sharpens[4]; }
         if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
@@ -65,6 +66,7 @@ internal sealed partial class Shell {
                 break;
             case "search": settingsSearch.Text = "sha"; break;
             case "search-none": settingsSearch.Text = "zzzz"; break;
+            case "search-hidden": settingsSearch.Text = M("ui.render_scale"); break;
             case "binding": bindAction = 0; bindSlot = 0; RefreshSection(); ShowFold(settingPicked); break;
             case "save": AskPresetName(current); break;
             case "help": PickSetting("upscaler_mode"); break;

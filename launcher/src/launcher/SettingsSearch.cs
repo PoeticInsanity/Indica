@@ -22,7 +22,7 @@ internal sealed partial class Shell {
         for (int dot = row.Id.LastIndexOf('.'); dot > 0; dot = row.Id.LastIndexOf('.',dot - 1)) keys.Add(row.Id.Substring(0,dot));
         foreach (string id in keys.Where(k => k != row.Id).SelectMany(k => new[]{"search." + k,"search.menu." + k,"menu." + k,"panel." + k})) { texts.Add(GameMenu.Text(locale.Code,id)); texts.Add(GameMenu.Text("en",id)); }
         texts.AddRange(row.Labels.Where(l => !String.IsNullOrEmpty(l)));
-        if (row.Kind == RowKind.Act) texts.Add(row.Other);
+        if (row.Kind == RowKind.Act && row.HiddenBy == null) texts.Add(row.Other);
         if (row.Flag != null) texts.Add(row.Flag);
         foreach (var at in MenuMap.Path(part).Where(p => p.Label != null)) { texts.Add(M(at.Label)); texts.Add(GameMenu.Text("en",at.Label)); }
         var s = SwitchKeys.Find(row.Id);
@@ -30,16 +30,17 @@ internal sealed partial class Shell {
         return texts.Where(t => !String.IsNullOrEmpty(t)).ToList();
     }
     List<KeyValuePair<SettingRow,MenuPart>> FoundSettings(string query,RowsNow n) {
-        var first = new List<KeyValuePair<SettingRow,MenuPart>>(); var after = new List<KeyValuePair<SettingRow,MenuPart>>();
+        var first = new List<KeyValuePair<SettingRow,MenuPart>>(); var after = new List<KeyValuePair<SettingRow,MenuPart>>(); var hidden = new List<KeyValuePair<SettingRow,MenuPart>>();
         foreach (var part in MenuMap.Pages.SelectMany(p => p.Parts)) {
             var rows = new List<SettingRow>();
             foreach (string id in MenuMap.RowsOf(part)) AddModel(rows,id,n);
-            foreach (var row in rows) {
+            var gone = MenuMap.RowsOf(part).Where(id => MenuMap.Needs.ContainsKey(id) && rows.All(r => r.Id != id)).Select(id => HiddenRow(id,n)).Where(r => r != null).ToList();
+            foreach (var row in rows.Concat(gone)) {
                 if (!SearchMatches(query,WordsOf(row,part))) continue;
-                (SearchMatches(query,new[]{row.Label}) ? first : after).Add(new KeyValuePair<SettingRow,MenuPart>(row,part));
+                (row.HiddenBy != null ? hidden : SearchMatches(query,new[]{row.Label}) ? first : after).Add(new KeyValuePair<SettingRow,MenuPart>(row,part));
             }
         }
-        return first.Concat(after).ToList();
+        return first.Concat(after).Concat(hidden).ToList();
     }
     void FillFound() {
         var found = FoundSettings(settingsQuery,pane.Now);
@@ -52,12 +53,13 @@ internal sealed partial class Shell {
             pane.List.Children.Add(Nothing(T("search.none")));
             return;
         }
-        PlaceRows(rows,found.Select(f => f.Key).ToList(),id => PlaceWords(pane.Found[id]));
+        var places = found.ToDictionary(f => f.Key.Id,f => f.Key.HiddenBy == null ? PlaceWords(f.Value) : f.Key.Notes[0]);
+        PlaceRows(rows,found.Select(f => f.Key).ToList(),id => places[id]);
         foreach (string gone in pane.Rows.Keys.Where(id => !pane.Found.ContainsKey(id)).ToList()) pane.Rows.Remove(gone);
     }
     void LeadsHome(ShownRow row) {
         var note = row.View.Note;
-        string id = row.Id;
+        string id = row.Now.HiddenBy ?? row.Id;
         note.Cursor = Cursors.Hand; note.Background = System.Windows.Media.Brushes.Transparent; note.HorizontalAlignment = HorizontalAlignment.Left;
         note.MouseEnter += delegate { note.TextDecorations = TextDecorations.Underline; };
         note.MouseLeave += delegate { note.TextDecorations = null; };

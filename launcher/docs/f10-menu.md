@@ -58,7 +58,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 
 ## Find a setting
 
-Ctrl+F, or View on the controller, searches every page at once, folds included. Type the start of a word, in your language or in English, then select a result to go to its row. With a controller, a keyboard opens on the screen.
+Ctrl+F, or View on the controller, searches every page at once, folds included. Type the start of a word, in your language or in English, then select a result to go to its row. With a controller, a keyboard opens on the screen. A setting that another one hides comes last and says which: select it to go to that one.
 
 ## When a change applies
 

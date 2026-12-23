@@ -20,6 +20,7 @@ internal sealed class RowsNow {
     internal OutputShapes.OutputPlan Plan;
     internal VramFit.Result Fit;
     internal bool Hdr { get { return G.DisplayHdr != "off"; } }
+    internal RowsNow With(GraphicsSettings g) { var n = (RowsNow)MemberwiseClone(); n.G = g; return n; }
 }
 
 internal sealed partial class Shell {
@@ -39,21 +40,25 @@ internal sealed partial class Shell {
         var g = CurrentGraphics();
         string folder = Engine.Folder;
         var n = new RowsNow { Game = game, G = g, Edit = !g.ReadOnly, Caps = EngineCapabilities(), Nvidia = NvidiaCard(), Console = NextConsole(g), Text = OverlayText(),
-            Shape = OutputShapes.ShapeOf(g), Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g) };
+            Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g) };
         n.Width = n.Screen == null ? 0 : n.Screen.Width; n.Height = n.Screen == null ? 0 : n.Screen.Height;
         n.Dlss = (AdapterSettings.Enabled ? AdapterSettings.Rtx(SettingsGpu,n.Caps) : n.Nvidia) && (demo || Engine.HasDlss(folder));
         n.Fsr = demo || Engine.HasFsr(folder);
-        n.Upscaled = GraphicsSettings.Upscales(g.Upscaler);
-        bool offered = n.Dlss && (!AdapterSettings.Enabled || EngineOffer.Upscaler(n.Caps,"dlss").Available != false);
         n.UpscalerLocks = UpscalerLocks(n.Caps);
         n.Automatic = AutoTakes(n.UpscalerLocks);
-        n.Running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? n.Automatic : g.Upscaler;
-        n.DlssPicked = n.Running == "dlss" && (!AdapterSettings.Enabled || offered);
-        n.FsrPicked = FsrSelected(g.Upscaler,n.Automatic);
         n.Made = Offered(n.Fsr,g);
+        consoleValues = demo ? DemoConsoleValues() : game != null ? ConsoleValues.Take(TitleHome(game)) : null;
+        return Chosen(n);
+    }
+    RowsNow Chosen(RowsNow n) {
+        var g = n.G;
+        n.Shape = OutputShapes.ShapeOf(g);
+        n.Upscaled = GraphicsSettings.Upscales(g.Upscaler);
+        n.Running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? n.Automatic : g.Upscaler;
+        n.DlssPicked = n.Running == "dlss" && (!AdapterSettings.Enabled || n.Dlss && EngineOffer.Upscaler(n.Caps,"dlss").Available != false);
+        n.FsrPicked = FsrSelected(g.Upscaler,n.Automatic);
         n.Generates = g.FrameGeneration != "off";
         n.Traced = g.RayTracingMode != "off" && Traces;
-        consoleValues = demo ? DemoConsoleValues() : game != null ? ConsoleValues.Take(TitleHome(game)) : null;
         return n;
     }
     const string AntiLagRow = "anti_lag";
@@ -62,6 +67,27 @@ internal sealed partial class Shell {
     SettingRow MakeRow(string id,RowsNow n) {
         var row = RowOfId(id,n);
         return row == null || Array.IndexOf(row.Labels,M("off")) < 1 ? row : row.First(M("off"),M("on"));
+    }
+    SettingRow RowWith(string id,RowsNow n,IEnumerable<KeyValuePair<string,object>> settings) {
+        var g = GraphicsSettings.Of(n.G.Written());
+        foreach (var one in settings) g.Put(one.Key,one.Value);
+        return MakeRow(id,Chosen(n.With(g)));
+    }
+    SettingRow HiddenRow(string id,RowsNow n) {
+        Dictionary<string,object> needs;
+        if (!MenuMap.Needs.TryGetValue(id,out needs)) return null;
+        var row = RowWith(id,n,needs);
+        if (row == null) return null;
+        SettingRow first = null;
+        foreach (string key in needs.Keys.Where(k => needs.Count == 1 || RowWith(id,n,needs.Where(other => other.Key != k)) == null)) {
+            string parent = MenuMap.RowOf(key);
+            var by = MakeRow(parent,n);
+            if (by == null ? HiddenRow(parent,n) == null : by.Lock != null) return null;
+            first = first ?? by;
+        }
+        if (first == null) return null;
+        return new SettingRow(id,row.Label,row.Help,null) { Name = row.Name, Flag = row.Flag, HiddenBy = first.Id }
+            .Acts(T("settingsShow"),delegate { ShowSetting(n.Game,first.Id); }).Note(GameMenu.Format(M("menu.hidden"),first.Label,first.Value));
     }
     SettingRow RowOfId(string id,RowsNow n) {
         Func<RowsNow,SettingRow> maker;

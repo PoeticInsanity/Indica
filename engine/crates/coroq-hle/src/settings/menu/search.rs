@@ -204,17 +204,27 @@ pub(super) fn find(s: &State, query: &str) -> Vec<Item> {
     if fold(query).split_whitespace().next().is_none() {
         return Vec::new();
     }
-    let (mut first, mut then) = (Vec::new(), Vec::new());
-    for item in placement::everywhere(s) {
+    let (mut first, mut then, mut hidden) = (Vec::new(), Vec::new(), Vec::new());
+    for item in placement::all(s).filter(|&item| shown(s, item)) {
         let (labels, others) = texts(s, item);
-        if matches(query, &labels) {
-            first.push(item);
-        } else if matches(query, &[labels, others].concat()) {
-            then.push(item);
+        let named = matches(query, &labels);
+        if !named && !matches(query, &[labels, others].concat()) {
+            continue;
         }
+        let place = if !model::visible(s, item) {
+            &mut hidden
+        } else if named {
+            &mut first
+        } else {
+            &mut then
+        };
+        place.push(item);
     }
-    first.extend(then);
-    first
+    [first, then, hidden].concat()
+}
+
+pub(super) fn shown(s: &State, item: Item) -> bool {
+    model::visible(s, item) || model::hidden_by(s, item).is_some()
 }
 
 pub(super) fn typed(vk: u8, shift: bool) -> Option<char> {

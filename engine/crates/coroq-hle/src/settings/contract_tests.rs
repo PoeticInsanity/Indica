@@ -144,6 +144,24 @@ fn rows_that_set_several_give_values_the_game_has() {
 }
 
 #[test]
+fn a_row_hidden_by_another_setting_names_a_value_that_shows_it() {
+    let contract = contract();
+    let rows: BTreeSet<&str> = groups(&contract).into_iter().flat_map(|(_, group)| words(&group["rows"]).into_iter().chain(words(&group["launcher"]))).collect();
+    for (row, needs) in object(&contract["menu"]["needs"]) {
+        assert!(rows.contains(row.as_str()), "{row} has no row");
+        let keys: Vec<&String> = object(needs).keys().collect();
+        assert!(!keys.is_empty() && keys.is_sorted(), "{row}: {keys:?}");
+        for (key, value) in object(needs) {
+            let taken = match key.strip_prefix("title_settings.") {
+                Some(setting) => offers(setting, value.as_str().unwrap()),
+                None => accepts(&contract, key, value) || contract["keys"][key]["default"] == *value,
+            };
+            assert!(taken, "{row}: {key} takes no {value}");
+        }
+    }
+}
+
+#[test]
 fn every_name_of_the_table_is_written_in_every_language() {
     let contract = contract();
     let menu = &contract["menu"];

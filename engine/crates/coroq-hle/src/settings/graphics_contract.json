@@ -7,7 +7,7 @@
   "retired": ["frame_generation_pause", "title_settings.manual_mip_bias"],
   "unused": ["quality", "lod_bias", "shadows", "ray_tracing", "reflections", "volumetrics", "ambient_occlusion"],
   "menu": {
-    "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"held\" are the game settings held at \"at\" when a higher value is chosen, or at the game's own value where it says \"own\"; the variable named by \"unless\" lifts that when it is 1. \"unread\" keys are read by nobody in the game: they have no row.",
+    "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"held\" are the game settings held at \"at\" when a higher value is chosen, or at the game's own value where it says \"own\"; the variable named by \"unless\" lifts that when it is 1. \"needs\" are the rows that the value of another setting hides, each with a value of that setting that shows it. \"unread\" keys are read by nobody in the game: they have no row.",
     "pages": [
       {"page": "quick", "label": "menu.tab.quick", "icon": "sparkles", "groups": [
         {"group": "quick", "rows": ["preset"], "shortcuts": ["display.mode", "resolution", "frame_rate", "frame_rate_cap_frames", "upscaler", "upscaler_mode", "frame_generation", "ray_tracing_mode", "texture_detail", "display.hdr"]}
@@ -98,6 +98,25 @@
       "rt_local_shadows": {"at": "own", "unless": "COROQ_RT_LOCAL_SHADOWS_ABOVE_RETAIL"},
       "alpha_transmission": {"at": "own", "unless": "COROQ_THIN_LIGHT_ABOVE_RETAIL"},
       "tree_tessellation_enabled": {"at": "off", "unless": "COROQ_ALLOW_TREE_TESSELLATION"}
+    },
+    "needs": {
+      "upscaler_mode": {"upscaler": "auto"}, "upscaler_sharpening": {"upscaler": "auto"}, "render_scale": {"dlss_mode": "custom", "upscaler": "auto"},
+      "scaling_mode": {"upscaler": "off"}, "taa": {"upscaler": "off"},
+      "dlss_preset": {"upscaler": "dlss"}, "dlss_rr": {"upscaler": "dlss"}, "fsr_rr": {"upscaler": "fsr"}, "fsr_version": {"upscaler": "fsr"},
+      "dlss_nr_scale": {"dlss_nr": "on"}, "dlss_nr_passes": {"dlss_nr": "on"}, "dlss_nr_strength": {"dlss_nr": "on"}, "dlss_nr_style": {"dlss_nr": "on"},
+      "dlss_nr_detail": {"dlss_nr": "on"}, "dlss_nr_tone": {"dlss_nr": "on"}, "dlss_nr_faces": {"dlss_nr": "on"}, "dlss_nr_intensity": {"dlss_nr": "on"},
+      "dlss_nr_preset": {"dlss_nr": "on"}, "dlss_nr_auto_mask": {"dlss_nr": "on"},
+      "frame_warp_reach": {"frame_warp": true}, "frame_warp_edges": {"frame_warp": true},
+      "ray_tracing_quality": {"ray_tracing_mode": "dxr"}, "rt_hold_frames": {"ray_tracing_mode": "dxr"}, "rt_tuning": {"ray_tracing_mode": "dxr"},
+      "gi_ultra": {"ray_tracing_mode": "dxr"}, "full_reflections": {"ray_tracing_mode": "dxr"}, "rt_compact_prebuilt": {"ray_tracing_mode": "dxr"},
+      "rt_experimental": {"ray_tracing_mode": "dxr"}, "rt_probes": {"ray_tracing_mode": "dxr"}, "hair_shadows": {"ray_tracing_mode": "dxr"},
+      "rr_raw_shadows": {"ray_tracing_mode": "dxr", "upscaler": "dlss"}, "rr_reflections": {"ray_tracing_mode": "dxr", "upscaler": "dlss"},
+      "rr_model": {"ray_tracing_mode": "dxr", "upscaler": "dlss"}, "rt_off_light": {"ray_tracing_mode": "off"},
+      "display.hdr_peak": {"display.hdr": "on"}, "display.hdr_paper_white": {"display.hdr": "on"}, "display.hdr_black": {"display.hdr": "on"},
+      "hdr_peak_brightness": {"display.hdr": "on"}, "hdr_black_level": {"display.hdr": "on"}, "hdr_brightness": {"display.hdr": "on"},
+      "dolby_vision": {"display.hdr": "on"}, "dolby_vision_hold": {"display.hdr": "on"}, "hdr_refresh": {"display.hdr": "on"},
+      "display.wide_ui": {"display.shape": "21:9"}, "first_person_fov": {"first_person": true},
+      "motion_blur_limit": {"title_settings.motion_blur": "on"}, "motion_blur_scale": {"title_settings.motion_blur": "on"}
     },
     "pause": ["upscaler", "upscaler_mode", "render_scale", "frame_generation", "frame_generator"],
     "unread": ["desired_fps", "graphics_quality_preset", "texture_quality", "sharpen_intensity"]

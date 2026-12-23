@@ -791,6 +791,16 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
         check(s, "a question");
         s.menu.question = None;
     }
+    let hidden: Vec<Item> = placement::all(s).filter(|&item| model::hidden(s, item).is_some()).collect();
+    search::open(s, false);
+    for item in hidden {
+        let query = model::label(s, item);
+        if let Some(search) = s.menu.search.as_mut() {
+            (search.query, search.rows) = (query, vec![item]);
+        }
+        check(s, "a search");
+    }
+    search::leave(s);
     said
 }
 

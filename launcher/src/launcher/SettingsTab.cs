@@ -275,6 +275,7 @@ internal sealed partial class Shell {
             row.View = Entry(bench,now.Label,row.Control,row.Place,SettingMark(now));
             bench.Children.Clear();
             if (row.Place != null) LeadsHome(row);
+            if (now.HiddenBy != null) row.View.Label.Foreground = P("Muted");
         }
         string id = row.Id;
         row.View.Picked = delegate { PickSetting(id); };

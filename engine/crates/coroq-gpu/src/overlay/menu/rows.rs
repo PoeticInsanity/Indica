@@ -168,7 +168,8 @@ fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
         self::flag(p, flag, TEXT + wide.min((room - flags).max(60.)) + 10., line);
     }
     if found {
-        p.text(Style::Note, &row.under, TEXT, mid + 10., CONTROL - 16. - TEXT, c(pal.faint, 1.));
+        let end = if row.control == Control::None { CONTROL_END } else { CONTROL - 16. };
+        p.text(Style::Note, &row.under, TEXT, mid + 10., end - TEXT, c(pal.faint, 1.));
     } else if row.kind == Kind::Noted {
         p.text(Style::Note, &row.under, TEXT, y + tall - 16., CONTROL_END - TEXT, c(pal.muted, 1.));
     }

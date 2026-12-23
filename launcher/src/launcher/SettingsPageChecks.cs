@@ -125,7 +125,7 @@ internal sealed partial class Shell {
         }
 
         var en = SettingsWindow(home,"en");
-        var first = en.SearchFor("shadow");
+        var first = en.SearchFor("shadow").Where(id => en.pane.Rows[id].Now.HiddenBy == null).ToList();
         int inName = first.TakeWhile(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label})).Count(), named = first.Count(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label}));
         need(named > 4 && inName == named && first.Count > named,"those whose name matches first, then the others (" + named + " of " + first.Count + ")");
         var label = en.pane.Rows[first[0]].View.Label;
@@ -136,10 +136,31 @@ internal sealed partial class Shell {
         en.ShowSetting(en.current,"shadow_grass_shadows");
         need(en.settingsQuery.Length == 0 && en.settingPage == "graphics" && en.settingFolds.Contains("shadows") && en.pane.Rows.ContainsKey("shadow_grass_shadows") && en.settingPicked == "shadow_grass_shadows",
             "a result opened: its page, its fold open, its row picked, the search empty");
+        string upscaler = en.demoGraphics.Upscaler, mode = en.demoGraphics.DlssMode;
+        foreach (var set in new[]{ new[]{"off","upscaler"}, new[]{"dlss","upscaler_mode"} }) {
+            en.demoGraphics.Upscaler = set[0]; en.demoGraphics.DlssMode = "quality";
+            var hits = en.SearchFor(GameMenu.Label(GameMenu.Find("render_scale"),"en",false));
+            var by = en.MakeRow(set[1],en.pane.Now);
+            string why = GameMenu.Format(en.M("menu.hidden"),by.Label,by.Value);
+            need(hits.Last() == "render_scale" && en.pane.Rows["render_scale"].View.Note.Text == why,set[1] + ": the row it hides comes last and says so: " + String.Join(", ",hits));
+            en.PickSetting("render_scale");
+            need(LogicalTexts((DependencyObject)en.pane.Help.Content).Contains(why),set[1] + ": the help says it too");
+            ClickOn((Button)en.pane.Rows["render_scale"].Control);
+            need(en.settingsQuery.Length == 0 && en.settingPicked == set[1] && en.pane.Rows.ContainsKey(set[1]),"its button leads to " + set[1]);
+        }
+        en.demoGraphics.Upscaler = upscaler; en.demoGraphics.DlssMode = mode;
         en.detailsTab = "overview"; en.demoGraphics.Upscaler = "off"; en.demoGraphics.Resolution = "3840x2160";
         ClickOn(ButtonIn(en.HeavyStrip(en.current),en.T("gameSettings")));
         need(en.detailsTab == "settings" && en.settingPage == "graphics" && en.settingPicked == "upscaler" && en.pane.Rows.ContainsKey("upscaler"),"the Overview's word on a heavy picture opens the row to change");
         foreach (string key in new[]{"upscaler","upscalerMode","rayTracing","textureDetail","resolution"}) need(MenuMap.Placed(HeavyRow(key)),"a row for what makes a picture heavy: " + key);
+        en.demoGraphics.RayTracingMode = "off";
+        const int looks = 20;
+        var process = System.Diagnostics.Process.GetCurrentProcess();
+        var before = process.TotalProcessorTime;
+        for (int i = 0; i < looks; i++) en.SearchFor(i % 2 == 0 ? "render" : "shadow");
+        int search = (int)((process.TotalProcessorTime - before).TotalMilliseconds / looks);
+        need(search < 200,"a search takes less than 200 ms of processor with what upscaling and ray tracing hide: " + search + " ms");
+        en.demoGraphics.RayTracingMode = "dxr";
         en.demoGraphics.Upscaler = "dlss"; en.demoGraphics.Resolution = null;
         en.settingFolds.Clear();
         en.ShowSetting(en.current,"tex_lod_scale_lod");
@@ -149,7 +170,7 @@ internal sealed partial class Shell {
         en.SearchFor("sharpening");
         en.ChooseDrawn(en.pane.Rows["upscaler_sharpening"],3);
         need(en.demoGraphics.Sharpen == GraphicsSettings.Sharpens[3] && en.settingsQuery == "sharpening" && en.pane.Rows.ContainsKey("upscaler_sharpening"),"changed among the results, which stay");
-        Console.WriteLine("settingsPage: search: " + found + " rows found by their name with their place, in " + Locale.Codes.Length + " languages; names first, letters marked; by key, by variable, without accents; a result opens its page and folds");
+        Console.WriteLine("settingsPage: search: " + found + " rows found by their name with their place, in " + Locale.Codes.Length + " languages; names first, letters marked; by key, by variable, without accents; a result opens its page and folds; " + search + " ms a search");
     }
 
     internal static void SettingsBarChecks(string root,string home) {

@@ -58,7 +58,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 
 ## Trouver un paramètre
 
-Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
+Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran. Un paramètre masqué par un autre vient en dernier et dit lequel : sélectionnez-le pour aller à celui-là.
 
 ## Quand un changement s'applique
 

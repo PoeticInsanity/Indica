@@ -154,6 +154,7 @@ fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -
         _ => tr("menu.badge.next"),
     };
     let focused = focus == Some(at);
+    let hidden = why_hidden(s, slot);
     Row {
         at,
         key: item.key(),
@@ -162,16 +163,20 @@ fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -
         y: slot.y,
         label: model::label(s, item),
         under: match slot.kind {
-            Kind::Found => placement::path(s, item),
+            Kind::Found => hidden.clone().unwrap_or_else(|| placement::path(s, item)),
             Kind::Noted => model::line(item).unwrap_or_default(),
             _ => String::new(),
         },
         flag: model::flag(s, item),
         waits: (waits != Timing::None).then_some((waits, word)),
-        control: control(s, item, names, focused),
-        enabled: model::reason(s, item).is_none(),
+        control: if hidden.is_some() { Control::None } else { control(s, item, names, focused) },
+        enabled: hidden.is_none() && model::reason(s, item).is_none(),
         focused,
     }
+}
+
+fn why_hidden(s: &State, slot: Slot) -> Option<String> {
+    (slot.kind == Kind::Found).then(|| model::hidden(s, slot.item)).flatten()
 }
 
 pub(super) fn when(timing: Timing) -> Option<Passage> {
@@ -227,6 +232,10 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
         return Help { title: model::label(s, item), passages };
     }
     passages.extend(text(model::help(s, item)));
+    if let Some(why) = why_hidden(s, *slot) {
+        passages.push(Passage::Locked(why));
+        return Help { title: model::label(s, item), passages };
+    }
     passages.extend(model::facts(s, item).into_iter().filter_map(text));
     passages.extend(barred.map(Passage::Locked));
     if listed.is_none() || !matches!(item, Item::Setting(_)) {

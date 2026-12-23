@@ -11,6 +11,7 @@ use super::super::{
 };
 use super::placement;
 use crate::modules::input::gameinput::{Family, last_family};
+use coroq_gpu::presentation::upscale::regeneration;
 
 mod binding_help;
 pub(super) mod card;
@@ -31,7 +32,7 @@ pub(super) use choices::{Choices, Look, choices};
 pub(super) use facts::{beyond, entry_note, facts, line, parts};
 pub(super) use locks::{choice_reason, reason};
 pub(super) use timing::{timing, waits};
-pub(super) use visible::{dlss_chosen, visible};
+pub(super) use visible::{dlss_chosen, hidden, hidden_by, visible};
 pub(super) use words::{flag, help, label};
 
 pub(super) fn tr(key: &str) -> String {
@@ -185,7 +186,19 @@ impl Item {
             Item::Switch(at) => super::super::switches::SWITCHES[usize::from(at)].key,
             Item::Language => "language",
             Item::Console => "console_request",
+            Item::Sharpening => "upscaler_sharpening",
+            Item::DlssModel => "dlss_preset",
+            Item::DlssRr if regeneration::provider().is_some() => "fsr_rr",
+            Item::DlssRr => "dlss_rr",
+            Item::RtOffLight => "rt_off_light",
+            Item::WideUi => "display.wide_ui",
+            Item::HdrPeak => "display.hdr_peak",
+            Item::HdrPaper => "display.hdr_paper_white",
+            Item::HdrBlack => "display.hdr_black",
+            Item::FirstPersonFov => "first_person_fov",
             Item::FrameWarp => "frame_warp",
+            Item::FrameWarpReach => "frame_warp_reach",
+            Item::FrameWarpEdges => "frame_warp_edges",
             Item::MfgUnlocker => "mfg_unlocker",
             Item::DlssFgRoute => "dlss_fg_rtx2030",
             Item::XefgMfg => "xefg_mfg",

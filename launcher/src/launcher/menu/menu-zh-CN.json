@@ -85,6 +85,7 @@
   "menu.row.sharpening.fsr": "两种滤镜，各有 1 到 10 级。RCAS 是 FSR 自带的；NIS 会取代它，两者不会同时使用。更换滤镜在下次启动时生效。",
   "menu.mixed": "混合",
   "menu.held_at": "无论如何选择，Coroq 都保持为{0}。",
+  "menu.hidden": "“{0}”设为“{1}”时隐藏。",
   "menu.flag.experimental": "实验性",
   "menu.flag.unofficial": "非官方",
   "menu.flag.support": "供技术支持",

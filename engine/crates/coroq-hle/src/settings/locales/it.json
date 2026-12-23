@@ -85,6 +85,7 @@
   "menu.row.sharpening.fsr": "Due filtri, ciascuno da 1 a 10. RCAS è quello di FSR; NIS ne prende il posto, mai entrambi. Il cambio di filtro vale dal prossimo avvio.",
   "menu.mixed": "Misto",
   "menu.held_at": "Coroq lo tiene su {0}, qualunque sia la scelta.",
+  "menu.hidden": "Nascosto finché «{0}» è su {1}.",
   "menu.flag.experimental": "Sperimentale",
   "menu.flag.unofficial": "Non ufficiale",
   "menu.flag.support": "Per l’assistenza",

@@ -341,6 +341,47 @@ fn a_search_knows_each_maker_s_upscaler_and_generator() {
 }
 
 #[test]
+fn a_search_says_which_setting_hides_a_row_and_leads_to_it() {
+    let _card = Shown::on(Tier::Rtx50);
+    let mut s = menu();
+    let (upscaler, mode, scale) = (setting(&s, "upscaler"), setting(&s, "upscaler_mode"), setting(&s, "render_scale"));
+    put(&mut s, "upscaler_mode", Some("quality"));
+    for (upscaling, by) in [("dlss", mode), ("off", upscaler)] {
+        put(&mut s, "upscaler", Some(upscaling));
+        let query = model::label(&s, scale);
+        let rows = search::find(&s, &query);
+        assert_eq!(rows.last(), Some(&scale), "{upscaling}");
+        s.menu.search = Some(search::Search { query, rows, ..search::Search::default() });
+        (s.menu.zone, s.menu.focus) = (Zone::Page, Some(scale));
+        let now = model::choices(&s, by).unwrap().value().to_owned();
+        let why = model::tell("menu.hidden", &[&model::label(&s, by), &now]);
+        let sheet = view::sheet(&s);
+        let row = sheet.rows.iter().find(|row| row.key == scale.key()).expect("the hidden row in the results");
+        assert_eq!((&row.under, row.enabled, &row.control), (&why, false, &Control::None));
+        assert_eq!(sheet.help.passages.last(), Some(&Passage::Locked(why)));
+        let wanted = s.opts.iter().map(|o| o.wanted).collect::<Vec<_>>();
+        for act in [LEFT, RIGHT, DEFAULT, CLEAR] {
+            press(&mut s, act);
+        }
+        assert!(!s.menu.staged.waiting() && s.opts.iter().map(|o| o.wanted).eq(wanted), "{upscaling}: a hidden row keeps its value");
+        press(&mut s, CONFIRM);
+        assert_eq!((s.menu.search.is_none(), focused(&s)), (true, by), "{upscaling}");
+    }
+}
+
+#[test]
+fn a_search_leaves_out_what_the_card_does_not_offer() {
+    for (card, upscaling, listed) in [(Tier::Rtx50, "fsr", true), (Tier::Rtx50, "dlss", true), (Tier::OtherNvidia, "fsr", false), (Tier::Amd, "fsr", false)] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        put(&mut s, "upscaler", Some(upscaling));
+        let model = Item::DlssModel;
+        assert_eq!(search::find(&s, &model::label(&s, model)).contains(&model), listed, "{card:?}, {upscaling}");
+        assert_eq!(model::hidden_by(&s, model).is_some(), listed && upscaling == "fsr", "{card:?}, {upscaling}");
+    }
+}
+
+#[test]
 fn every_list_of_search_words_belongs_to_a_row() {
     let s = menu();
     let carried: Vec<String> = all_items(&s).into_iter().flat_map(|item| search::texts(&s, item).1).collect();
