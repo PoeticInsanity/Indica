@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
   `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` by seconds only. The file of
   `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
+- **Diagnostics:** With `COROQ_SUBMIT_STAGES=1`, the line of a frame spike also says what the game's submissions did in
+  that frame, stage by stage, how long they waited for the card or for a lock, and how long the thread that presents
+  really ran.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.

@@ -6,7 +6,7 @@ mod stage_times;
 use std::cell::Cell;
 
 use self::stage_times::OpenZones;
-pub use self::stage_times::log_stage_times;
+pub use self::stage_times::{StageTotals, log_stage_times, stage_totals};
 use crate::{Location, Zone};
 
 macro_rules! zone_table {
@@ -87,6 +87,12 @@ pub struct RecordGuard {
 }
 
 #[must_use]
+pub struct InnerGuard {
+    timed: Option<(Kind, std::time::Instant)>,
+    _traced: Zone,
+}
+
+#[must_use]
 pub struct ZoneGuard {
     place: Zone,
     set_aside: Option<Zone>,
@@ -161,8 +167,20 @@ impl Drop for RecordGuard {
 }
 
 #[inline]
-pub fn enter_inner_zone(kind: Kind) -> Zone {
-    zone_if_connected(|| kind.site())
+pub fn enter_inner_zone(kind: Kind) -> InnerGuard {
+    InnerGuard {
+        timed: stage_times::inner_start().map(|started| (kind, started)),
+        _traced: zone_if_connected(|| kind.site()),
+    }
+}
+
+impl Drop for InnerGuard {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some((kind, started)) = self.timed {
+            stage_times::inner_end(kind, started);
+        }
+    }
 }
 
 #[inline]

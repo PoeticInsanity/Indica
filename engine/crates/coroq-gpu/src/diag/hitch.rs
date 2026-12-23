@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
+use super::submit_zones::{StageTotals, stage_totals};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Activity {
@@ -314,6 +316,7 @@ pub(crate) struct Spikes {
     micros: [u64; ACTIVITIES],
     amount: [u64; ACTIVITIES],
     host: [u64; HOST_FIGURES],
+    stages: Option<StageTotals>,
     limit: Limit,
     minute: Minute,
 }
@@ -326,6 +329,7 @@ impl Spikes {
             micros: [0; ACTIVITIES],
             amount: [0; ACTIVITIES],
             host: [0; HOST_FIGURES],
+            stages: None,
             limit: Limit::default(),
             minute: Minute::default(),
         }
@@ -352,6 +356,8 @@ impl Spikes {
         }
         let host_deltas: [u64; HOST_FIGURES] = std::array::from_fn(|i| host[i].saturating_sub(self.host[i]));
         self.host = host;
+        let stages = stage_totals();
+        let stages_before = std::mem::replace(&mut self.stages, stages);
         let minute_since = *self.minute.since.get_or_insert(now);
         if let Some(us) = interval_us {
             let median = self.median.value;
@@ -363,7 +369,8 @@ impl Spikes {
                 self.minute.longest_us = self.minute.longest_us.max(us);
                 if self.limit.allow(now) {
                     self.minute.said += 1;
-                    let text = spike_line(us, median, crate::submission::frame::current(), &deltas, &host_deltas);
+                    let stages = stages.zip(stages_before).map(|(now, before)| now.since(&before));
+                    let text = spike_line(us, median, crate::submission::frame::current(), &deltas, &host_deltas, stages);
                     tracing::info!(target: "coroq_gpu::host", "{text}");
                 }
             }
@@ -394,7 +401,14 @@ impl Spikes {
     }
 }
 
-fn spike_line(interval_us: u32, median_us: u32, frame: u64, deltas: &[Delta; ACTIVITIES], host: &[u64; HOST_FIGURES]) -> String {
+fn spike_line(
+    interval_us: u32,
+    median_us: u32,
+    frame: u64,
+    deltas: &[Delta; ACTIVITIES],
+    host: &[u64; HOST_FIGURES],
+    stages: Option<String>,
+) -> String {
     let ms = |us: u64| us as f64 / 1e3;
     let mut text = format!(
         "frame spike: {:.1} ms between two of the title's presents (median {:.1} ms, frame {frame}); meanwhile: ",
@@ -444,6 +458,9 @@ fn spike_line(interval_us: u32, median_us: u32, frame: u64, deltas: &[Delta; ACT
     }
     if !submitting.is_empty() {
         let _ = write!(text, "; submissions: {}", submitting.join(", "));
+    }
+    if let Some(stages) = stages {
+        let _ = write!(text, "; the submissions' stages: {stages}");
     }
     let [_, _, making_now, waiting] = crate::pipeline::host_counts();
     let _ = write!(text, "; at this present, pipelines waiting to be made {waiting}, being made now {making_now}");
@@ -529,11 +546,14 @@ mod tests {
         deltas[Activity::TitleExecutes as usize] = Delta { events: 3, micros: 81_200, longest: 79_600, amount: 0 };
         deltas[Activity::MipEvacuations as usize] = Delta { events: 1, micros: 0, longest: 0, amount: 16_000_000 };
         deltas[Activity::AudioLateFills as usize] = Delta { events: 1, micros: 0, longest: 0, amount: 2 };
-        let text = spike_line(87_400, 24_100, 18_233, &deltas, &[0, 0, 3_100, 0, 0, 0]);
+        let host = [0, 0, 3_100, 0, 0, 0];
+        let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, None);
         assert!(text.starts_with(
             "frame spike: 87.4 ms between two of the title's presents (median 24.1 ms, frame 18233); meanwhile: \
              the title's execute calls 3 in 81.2 ms (longest 79.6 ms), mip evacuation passes 1 (16.0 MB), audio late \
              fills 1 (2 periods missed); submissions: preparing 3.1 ms; at this present, pipelines waiting to be made"
         ));
+        let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, Some("submit: sweep 9.0 ms".to_owned()));
+        assert!(text.contains("preparing 3.1 ms; the submissions' stages: submit: sweep 9.0 ms; at this present"));
     }
 }
