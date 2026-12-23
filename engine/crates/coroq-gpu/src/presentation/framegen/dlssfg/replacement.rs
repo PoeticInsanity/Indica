@@ -72,6 +72,14 @@ fn is_made(ahead: &Option<Ahead>, wanted: Made) -> bool {
     matches!(ahead, Some(Ahead::Made(feature)) if feature.made_for == wanted)
 }
 
+fn latest(running: Option<&Feature>, ahead: &Option<Ahead>) -> Option<Made> {
+    match (running, ahead) {
+        (Some(feature), _) => Some(feature.made_for),
+        (None, Some(Ahead::Made(feature))) => Some(feature.made_for),
+        _ => None,
+    }
+}
+
 fn outgrown(made: Made, generator: Generator, render: [u32; 2]) -> Option<Made> {
     (made.generator == generator && made.render != render).then_some(Made { render, ..made })
 }
@@ -82,9 +90,10 @@ pub(crate) fn make_for(render: [u32; 2]) {
         return;
     }
     let made = held(&PRESENTING).as_mut().and_then(|p| {
-        let made = outgrown(p.feature.as_ref()?.made_for, generator, render)?;
-        let old = p.feature.take()?;
-        p.let_feature_go(old);
+        let made = outgrown(latest(p.feature.as_deref(), &held(&AHEAD))?, generator, render)?;
+        if let Some(old) = p.feature.take() {
+            p.let_feature_go(old);
+        }
         Some(made)
     });
     if let Some(made) = made {
@@ -113,4 +122,18 @@ fn a_change_of_size_alone_asks_for_the_feature_the_next_pictures_take() {
     assert_eq!(outgrown(fsr, Generator::Fsr, native), Some(made(Generator::Fsr, native)));
     assert_eq!(outgrown(dlss, Generator::Dlss, quality), None, "the one that runs is right");
     assert_eq!(outgrown(dlss, Generator::Fsr, native), None, "another generator was chosen since");
+}
+
+#[test]
+fn a_feature_no_picture_has_taken_yet_is_made_again_for_the_next_size() {
+    let made = |render| Made { generator: Generator::Dlss, picture: (2560, 1440, 28), render, flags: 0 };
+    let feature = |render| Feature { of: super::Of::Ngx(super::NgxFeature { handle: 0, params: 0 }), made_for: made(render) };
+    let (quality, ultra, native) = ([1712, 960], [1968, 1104], [2560, 1440]);
+    let (running, waiting) = (feature(quality), Some(Ahead::Made(Arc::new(feature(ultra)))));
+    assert_eq!(latest(Some(&running), &waiting), Some(made(quality)), "the one the pictures use comes first");
+    assert_eq!(latest(None, &waiting), Some(made(ultra)), "the menu is open since the last change");
+    assert_eq!(outgrown(made(ultra), Generator::Dlss, native), Some(made(native)));
+    assert_eq!(latest(None, &Some(Ahead::Making(made(ultra)))), None, "its thread has not ended");
+    assert_eq!(latest(None, &Some(Ahead::Refused(made(ultra)))), None);
+    assert_eq!(latest(None, &None), None, "the generation has not run yet");
 }

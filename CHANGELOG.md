@@ -167,6 +167,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
   given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
   part of frame generation was begun. It goes on a thread of its own now.
+- **Upscaling and frame generation:** With F10 open, only the first change of mode made frame generation's part ready for
+  the new size. After a second one, that part was made once the menu had closed, and the picture stopped again for a
+  quarter of a second. Each change makes it now, whether the menu is open or not.
 
 ## [1.4.1] - 2026-12-23
 
