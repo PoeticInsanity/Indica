@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
 use windows::core::Interface;
 
 use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
+use super::super::super::super::memo::COUNTED_BY_EACH_DRAW;
 use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
 use super::super::super::straight::STEP_BY_STEP;
@@ -23,6 +24,7 @@ struct Way {
     asked_apart: bool,
     step_by_step: bool,
     in_a_room: bool,
+    counted_by_each: bool,
 }
 
 const NOW: Way = Way {
@@ -32,6 +34,7 @@ const NOW: Way = Way {
     asked_apart: false,
     step_by_step: false,
     in_a_room: false,
+    counted_by_each: false,
 };
 const BEFORE: Way = Way {
     read_at_a_bind: true,
@@ -40,6 +43,7 @@ const BEFORE: Way = Way {
     asked_apart: true,
     step_by_step: true,
     in_a_room: false,
+    counted_by_each: true,
 };
 
 mod bound;
@@ -52,6 +56,7 @@ impl Way {
         ONE_AFTER_THE_OTHER.set(self.one_after_the_other);
         ASKED_APART.set(self.asked_apart);
         STEP_BY_STEP.set(self.step_by_step);
+        COUNTED_BY_EACH_DRAW.set(self.counted_by_each);
     }
 }
 

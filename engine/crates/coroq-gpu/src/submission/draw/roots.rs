@@ -13,10 +13,11 @@ use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::host::compute_queue::{RootArguments, RootView as View};
 use crate::submission::descriptor::DynamicRun;
+use crate::submission::descriptor::host::HostHeap;
 
 #[cfg(feature = "diagnostics")]
 use super::UPLOAD_VIEWS;
-use super::memo::{Asker, Memo};
+use super::memo::{Asker, Memo, counted_once};
 use super::{Root, State, UploadBlock};
 
 #[cfg(test)]
@@ -59,6 +60,15 @@ impl State {
         Some((buffer.clone(), offset + into, gpu + into, block.len - into))
     }
 
+    fn root_slot(&mut self, heap: usize, host: &HostHeap) -> Option<u32> {
+        if counted_once() {
+            return self.single(heap, host);
+        }
+        let index = host.dynamic(1)?;
+        self.dynamic.push(DynamicRun::new(heap, host, index, 1));
+        Some(index)
+    }
+
     pub(super) fn root_uav(&mut self, list: &HostList, address: Option<u64>, param: u32, compute: bool, writes: bool) -> bool {
         const UAV_ALLOWED: i32 = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS.0;
         let find = |a: u64| {
@@ -92,41 +102,38 @@ impl State {
             return false;
         };
         let key = (std::ptr::from_ref(heap) as usize, address.unwrap_or(0), 0);
-        let (index, shadow) = match self.root_uav_slots.get(&key) {
-            Some((index, shadow)) => (*index, address.zip(shadow.clone())),
-            None => {
-                let shadow = address.and_then(|a| find(a).map(|s| (a, s)));
-                let Some(index) = host.dynamic(1) else {
-                    return false;
-                };
-                #[cfg(feature = "diagnostics")]
-                crate::submission::descriptor::host::drawstat::add(crate::submission::descriptor::host::drawstat::SLOTS_ROOT_UAVS, 1);
-                self.dynamic.push(DynamicRun::new(key.0, host, index, 1));
-                if let Some((a, s)) = &shadow {
-                    let offset = s.offset(*a);
-                    let bias = offset & 15;
-                    let len = s.left(*a);
-                    self.raw_uav_at_list(host, index, &s.buffer, s.direct_lease(), offset - bias, len + bias);
-                }
-                if shadow.is_none() {
-                    host.null_raw_uav_at(index);
-                    #[cfg(feature = "diagnostics")]
-                    if let Some(a) = address {
-                        use crate::submission::descriptor::host::buffer_null as w;
-                        crate::diag::null_views::path(crate::diag::null_views::BUILT_AS_ROOT);
-                        crate::diag::null_views::count_null_buffer(if crate::memory::shadow::find(a, 1).is_some() { w::NOT_WRITABLE } else { w::NO_COPY });
-                    }
-                }
-                self.root_uav_slots
-                    .insert(key, (index, shadow.as_ref().map(|(_, s)| s.clone())));
-                (index, shadow)
+        if let Some((index, shadow)) = self.root_uav_slots.get(&key) {
+            if let Some((a, s)) = address.zip(shadow.as_ref()) {
+                ready(a, s);
             }
+            unsafe { self.sent.set(list, compute, param, Arg::Table, host.gpu_handle(*index).ptr) };
+            return true;
+        }
+        let shadow = address.and_then(|a| find(a).map(|s| (a, s)));
+        let Some(index) = self.root_slot(key.0, host) else {
+            return false;
         };
+        #[cfg(feature = "diagnostics")]
+        crate::submission::descriptor::host::drawstat::add(crate::submission::descriptor::host::drawstat::SLOTS_ROOT_UAVS, 1);
+        if let Some((a, s)) = &shadow {
+            let offset = s.offset(*a);
+            let bias = offset & 15;
+            let len = s.left(*a);
+            self.raw_uav_at_list(host, index, &s.buffer, s.direct_lease(), offset - bias, len + bias);
+        } else {
+            host.null_raw_uav_at(index);
+            #[cfg(feature = "diagnostics")]
+            if let Some(a) = address {
+                use crate::submission::descriptor::host::buffer_null as w;
+                crate::diag::null_views::path(crate::diag::null_views::BUILT_AS_ROOT);
+                crate::diag::null_views::count_null_buffer(if crate::memory::shadow::find(a, 1).is_some() { w::NOT_WRITABLE } else { w::NO_COPY });
+            }
+        }
         if let Some((a, s)) = &shadow {
             ready(*a, s);
         }
-        let handle = host.gpu_handle(index);
-        unsafe { self.sent.set(list, compute, param, Arg::Table, handle.ptr) };
+        self.root_uav_slots.insert(key, (index, shadow.map(|(_, s)| s)));
+        unsafe { self.sent.set(list, compute, param, Arg::Table, host.gpu_handle(index).ptr) };
         true
     }
 
@@ -152,43 +159,43 @@ impl State {
             address.unwrap_or(0),
             biased,
         );
-        let (index, shadow) = match self.root_uav_slots.get(&key) {
-            Some((index, shadow)) => (*index, address.zip(shadow.clone())),
-            None => {
-                let Some(index) = host.dynamic(1) else {
-                    return false;
-                };
-                self.dynamic.push(DynamicRun::new(key.0, host, index, 1));
-                let bytes = address.and_then(|a| self.root_srv_bytes(list, a, biased));
-                let shadow = match bytes {
-                    Some((SrvBytes::Copy(shadow), first, len)) => {
-                        let shown = self.raw_at_list(host, index, &shadow.buffer, shadow.direct_lease(), first, len);
-                        shown.map(|()| shadow)
-                    }
-                    Some((SrvBytes::Upload(buffer), first, len)) => {
-                        self.raw_at_list(host, index, &buffer, None, first, len);
-                        None
-                    }
-                    None => {
-                        host.null_raw_at(index);
-                        None
-                    }
-                };
-                self.root_uav_slots.insert(key, (index, shadow.clone()));
-                (index, address.zip(shadow))
-            }
-        };
-        if let Some((a, s)) = &shadow {
-            refresh_srv_mirror(list, s, *a, size, s.left(*a));
+        let shows = |a: u64, s: &std::sync::Arc<crate::memory::shadow::Shadow>, index: u32| {
+            refresh_srv_mirror(list, s, a, size, s.left(a));
             if !compute && let Some(trace) = &list.mesh_trace {
                 trace.bound(list, host, (key.0, index), s, || {
-                    let (first, len) = raw_window(s.offset(*a), s.left(*a), biased)?;
-                    Some((s.gpu(*a).checked_sub(s.offset(*a) - first)?, len))
+                    let (first, len) = raw_window(s.offset(a), s.left(a), biased)?;
+                    Some((s.gpu(a).checked_sub(s.offset(a) - first)?, len))
                 });
             }
+        };
+        if let Some((index, shadow)) = self.root_uav_slots.get(&key) {
+            if let Some((a, s)) = address.zip(shadow.as_ref()) {
+                shows(a, s, *index);
+            }
+            unsafe { self.sent.set(list, compute, param, Arg::Table, host.gpu_handle(*index).ptr) };
+            return true;
         }
-        let handle = host.gpu_handle(index);
-        unsafe { self.sent.set(list, compute, param, Arg::Table, handle.ptr) };
+        let Some(index) = self.root_slot(key.0, host) else {
+            return false;
+        };
+        let shadow = match address.and_then(|a| self.root_srv_bytes(list, a, biased)) {
+            Some((SrvBytes::Copy(shadow), first, len)) => {
+                self.raw_at_list(host, index, &shadow.buffer, shadow.direct_lease(), first, len).map(|()| shadow)
+            }
+            Some((SrvBytes::Upload(buffer), first, len)) => {
+                self.raw_at_list(host, index, &buffer, None, first, len);
+                None
+            }
+            None => {
+                host.null_raw_at(index);
+                None
+            }
+        };
+        if let Some((a, s)) = address.zip(shadow.as_ref()) {
+            shows(a, s, index);
+        }
+        self.root_uav_slots.insert(key, (index, shadow));
+        unsafe { self.sent.set(list, compute, param, Arg::Table, host.gpu_handle(index).ptr) };
         true
     }
 
@@ -222,7 +229,7 @@ impl State {
                 return None;
             };
             let (offset, len) = (s.offset(address), s.left(address));
-            (SrvBytes::Copy(s.into_arc()), offset, len)
+            (SrvBytes::Copy(s.clone()), offset, len)
         };
         let Some((first, len)) = raw_window(offset, len, biased) else {
             once!(address = format_args!("{address:#x}"), "root SRV: not on 16 bytes, it reads zeros");
@@ -257,7 +264,7 @@ impl State {
                 null(buffer_null::NO_COPY);
                 return None;
             };
-            refresh_srv_mirror(list, &s, address, size, s.left(address));
+            refresh_srv_mirror(list, s, address, size, s.left(address));
             (s.gpu(address), s.offset(address))
         };
         match (biased, offset & 15) {
@@ -291,13 +298,13 @@ pub(super) fn root_view(list: &HostList, memo: &mut Memo, address: u64, size: u6
     let gpu = shadow.gpu(address);
     let ask = if size != 0 { Ask::sized(Who::RootCbv, size) } else { Ask::sizeless(Who::RootCbv) };
     if gpu % 256 == 0 {
-        crate::memory::census_paths::root(&shadow, address, size, len);
+        crate::memory::census_paths::root(shadow, address, size, len);
         shadow.refresh(list, address, len, ask);
         return Some(gpu);
     }
     if shadow.owned() {
         shadow.refresh(list, address, len, ask);
-        if let Some(gpu) = list.card_constants(&shadow, address, len) {
+        if let Some(gpu) = list.card_constants(shadow, address, len) {
             crate::host::CARD_CONSTANTS.add(6, 1);
             return Some(gpu);
         }

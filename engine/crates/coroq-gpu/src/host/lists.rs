@@ -1200,7 +1200,7 @@ impl HostList {
         first
     }
 
-    #[cfg(feature = "diagnostics")]
+    #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) fn holds_copy(&self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> bool {
         self.deferred().holds_copy(std::sync::Arc::as_ptr(shadow) as usize)
     }

@@ -6,6 +6,9 @@ use std::time::Instant;
 use windows::Win32::Graphics::Direct3D12::{ID3D12PipelineState, ID3D12RootSignature};
 
 use super::*;
+
+mod shared;
+
 use crate::submission::barriers::ORDER_ALL;
 use crate::submission::draw::title_for_test::calls::{self, Call};
 use crate::submission::draw::title_for_test::*;

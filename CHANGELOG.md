@@ -168,6 +168,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** What a command list remembers while the game records it goes back to the thread as soon as
   the list is closed, still in the processor's caches for the next one. It stayed with the list until the card had run it.
   The memory of about two frames of lists is freed as well (`COROQ_LIST_ROOM_BY_THREAD=0`).
+- **Engine and performance:** The buffers that all recording threads draw from are counted once per command list. Each
+  draw counted them, and the eight threads passed the same counter around thousands of times a frame
+  (`COROQ_SHARED_COUNTED_ONCE=0`).
 - **Memory and streaming:** On cards under 7 GB, the pictures the game draws in turn in the same memory share the card's
   memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
   them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD

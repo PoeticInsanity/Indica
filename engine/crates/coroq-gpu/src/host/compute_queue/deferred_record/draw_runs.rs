@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use windows::Win32::Graphics::Direct3D12::{ID3D12CommandSignature, ID3D12Resource};
 use windows::core::Interface;
 
 use super::{Arg, Chunk, Command, Pipe, root_arguments};
@@ -123,6 +124,21 @@ impl Look {
         (self.views, self.words) = (0, 0);
     }
 
+    fn indirect(
+        &mut self,
+        signature: &ID3D12CommandSignature,
+        records: &ID3D12Resource,
+        runs: Option<&[Execution]>,
+        stride: impl Fn(usize) -> Option<u32>,
+    ) {
+        let signature = signature.as_raw() as usize;
+        let one = if let Some([run]) = runs { run.one_record() } else { None };
+        match (one, stride(signature)) {
+            (Some(at), Some(stride)) => self.draw(Some(((signature, records.as_raw() as usize, at), u64::from(stride)))),
+            _ => self.stop(),
+        }
+    }
+
     fn command(&mut self, command: &Command, chunk: &Chunk, stride: impl Fn(usize) -> Option<u32>) {
         match command {
             Command::View(Pipe::Compute, ..)
@@ -165,17 +181,10 @@ impl Look {
             Command::Root(Pipe::Graphics, _) | Command::Pipeline(_) | Command::OwnPipeline(_) => self.set(PIPELINE),
             Command::Draw(..) | Command::DrawIndexed(..) => self.draw(None),
             Command::Indirect(signature, records, count, run) => {
-                let signature = signature.as_raw() as usize;
-                let one = match chunk.items::<Execution>(*run) {
-                    [run] if count.is_none() => run.one_record(),
-                    _ => None,
-                };
-                match (one, stride(signature)) {
-                    (Some(at), Some(stride)) => {
-                        self.draw(Some(((signature, records.as_raw() as usize, at), u64::from(stride))));
-                    }
-                    _ => self.stop(),
-                }
+                self.indirect(signature, records, count.is_none().then(|| chunk.items(*run)), stride);
+            }
+            Command::IndirectKept(signature, records, count, run) => {
+                self.indirect(signature, records, count.is_none().then(|| chunk.items(*run)), stride);
             }
             Command::Heaps(_)
             | Command::InlineHeaps(..)

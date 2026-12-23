@@ -18,7 +18,7 @@ pub(in crate::submission::draw) enum Call {
     Pipeline(usize),
     View(bool, &'static str, u32, u64),
     Words(bool, u32, u32, Vec<u32>),
-    Ran(&'static str, [u64; 5]),
+    Ran(&'static str, [u64; 6]),
     Order(Vec<[u32; 4]>),
     Closed,
 }
@@ -109,15 +109,30 @@ unsafe extern "system" fn heaps(this: *mut c_void, count: u32, heaps: *const *mu
 }
 
 unsafe extern "system" fn draw(this: *mut c_void, count: u32, instances: u32, first: u32, first_instance: u32) {
-    note(this, Call::Ran("draw", [count, instances, first, first_instance, 0].map(u64::from)));
+    note(this, Call::Ran("draw", [count, instances, first, first_instance, 0, 0].map(u64::from)));
 }
 
 unsafe extern "system" fn dispatch(this: *mut c_void, x: u32, y: u32, z: u32) {
-    note(this, Call::Ran("dispatch", [x, y, z, 0, 0].map(u64::from)));
+    note(this, Call::Ran("dispatch", [x, y, z, 0, 0, 0].map(u64::from)));
 }
 
 unsafe extern "system" fn copy(this: *mut c_void, to: *mut c_void, at: u64, from: *mut c_void, first: u64, bytes: u64) {
-    note(this, Call::Ran("copy", [to as u64, at, from as u64, first, bytes]));
+    note(this, Call::Ran("copy", [to as u64, at, from as u64, first, bytes, 0]));
+}
+
+unsafe extern "system" fn indirect(
+    this: *mut c_void,
+    signature: *mut c_void,
+    most: u32,
+    records: *mut c_void,
+    at: u64,
+    count: *mut c_void,
+    count_at: u64,
+) {
+    if !QUIET.load(Relaxed) {
+        let [records, count] = [records, count].map(super::ledger::number);
+        note(this, Call::Ran("indirect", [signature as u64, most.into(), records, at, count, count_at]));
+    }
 }
 
 unsafe extern "system" fn order(this: *mut c_void, count: u32, groups: *const D3D12_BARRIER_GROUP) {
@@ -162,6 +177,7 @@ unsafe fn keep_those(calls: *mut ID3D12GraphicsCommandList7_Vtbl) {
         (*first).DrawInstanced = draw;
         (*first).Dispatch = dispatch;
         (*first).CopyBufferRegion = copy;
+        (*first).ExecuteIndirect = indirect;
         (*first).SetPipelineState = pipeline;
         (*first).SetDescriptorHeaps = heaps;
         (*first).SetComputeRootSignature = compute_root;

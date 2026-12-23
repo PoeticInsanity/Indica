@@ -185,7 +185,7 @@ impl State {
                     SizeInBytes: size,
                     StrideInBytes: v.stride,
                 };
-                self.input_copies.push((false, shadow.into_arc(), v.address, u64::from(size)));
+                self.input_copies.push((false, shadow.clone(), v.address, u64::from(size)));
             }
             if count > 0 {
                 l.vertex_buffers(0, &views[..count]);
@@ -216,7 +216,7 @@ impl State {
                 Format: DXGI_FORMAT(v.format as i32),
             };
             l.index_buffer(&view);
-            self.input_copies.push((true, shadow.into_arc(), v.address, u64::from(size)));
+            self.input_copies.push((true, shadow.clone(), v.address, u64::from(size)));
             self.input_index = Some(index_key);
         }
         true

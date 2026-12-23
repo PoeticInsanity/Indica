@@ -39,7 +39,7 @@ impl State {
         } else {
             promoted_mirror_source(list, address, len)
         };
-        match source.shadow(|| self.memo.find(address, len, Asker::Constants).map(|f| f.into_arc())) {
+        match source.shadow(|| self.memo.find(address, len, Asker::Constants).cloned()) {
             Ok(Some(shadow)) => {
                 shadow.refresh(list, address, len, Ask::sized(Who::TableCbv, len));
                 ConstantSource::Copy(shadow)

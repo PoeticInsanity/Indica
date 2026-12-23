@@ -70,6 +70,7 @@ pub(super) enum Command {
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
     Transition(ID3D12Resource, D3D12_RESOURCE_STATES, D3D12_RESOURCE_STATES),
     Indirect(&'static ID3D12CommandSignature, ID3D12Resource, Option<ID3D12Resource>, Span),
+    IndirectKept(&'static ID3D12CommandSignature, Lent<ID3D12Resource>, Option<Lent<ID3D12Resource>>, Span),
     Call(Call),
 }
 
@@ -110,7 +111,7 @@ impl Command {
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
-            Command::Indirect(..) | Command::Call(_) => work::OTHER,
+            Command::Indirect(..) | Command::IndirectKept(..) | Command::Call(_) => work::OTHER,
         }
     }
 }
@@ -224,6 +225,11 @@ impl Chunk {
                 Indirect(signature, records, count, run) => {
                     for run in self.items::<Execution>(*run) {
                         run.record(l, signature, records, count.as_ref());
+                    }
+                }
+                IndirectKept(signature, records, count, run) => {
+                    for run in self.items::<Execution>(*run) {
+                        run.record(l, signature, records, count.as_deref());
                     }
                 }
                 Call(call) => call(l),
@@ -1255,15 +1261,37 @@ impl Recording<ID3D12GraphicsCommandList> {
         count: Option<&ID3D12Resource>,
         run: Execution,
     ) {
+        self.before_indirect(mesh);
+        if !self.capture_wide(|c| Command::Indirect(signature, records.clone(), count.cloned(), c.stash(&[run]))) {
+            run.record(self.seven(Location::caller()), signature, records, count);
+        }
+    }
+
+    #[track_caller]
+    pub(crate) fn execute_indirect_kept(
+        &self,
+        mesh: bool,
+        signature: &'static ID3D12CommandSignature,
+        records: KeptByList<ID3D12Resource>,
+        count: Option<KeptByList<ID3D12Resource>>,
+        run: Execution,
+    ) {
+        self.before_indirect(mesh);
+        let lent = |c: &mut Chunk| {
+            Command::IndirectKept(signature, records.lent(), count.map(KeptByList::lent), c.stash(&[run]))
+        };
+        if !self.capture_wide(lent) {
+            run.record(self.seven(Location::caller()), signature, records.object(), count.map(KeptByList::object));
+        }
+    }
+
+    fn before_indirect(&self, mesh: bool) {
         if mesh {
             self.mesh_ready();
         } else {
             self.park_mesh();
         }
         self.notes().call();
-        if !self.capture_wide(|c| Command::Indirect(signature, records.clone(), count.cloned(), c.stash(&[run]))) {
-            run.record(self.seven(Location::caller()), signature, records, count);
-        }
     }
 
     #[track_caller]

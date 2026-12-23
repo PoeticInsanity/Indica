@@ -16,7 +16,7 @@ use crate::host::HostList;
 use crate::pipeline::host::Named;
 use crate::submission::indirect::Bound;
 
-use super::memo::Asker;
+use super::memo::{Asker, ReadCopy};
 use super::{RECTANGLES, State};
 
 #[inline]
@@ -155,12 +155,12 @@ impl State {
             return true;
         }
         let len = u64::from(stride) * u64::from(max.max(1));
-        let Some(args) = self.memo.find(arguments, len, Asker::Indirect) else {
+        let Some(args) = self.memo.find(arguments, len, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) else {
             why("arguments outside title buffers");
             return false;
         };
         let counter = match count {
-            Some(at) => match self.memo.find(at, 4, Asker::Indirect) {
+            Some(at) => match self.memo.find(at, 4, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) {
                 Some(s) => Some((s, at)),
                 None => {
                     why("count outside title buffers");
@@ -349,7 +349,8 @@ impl State {
             list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
         }
         let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
-        list.list.execute_indirect(kind == MESH, signature, &bounded, count.map(|(b, _)| b), run);
+        let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);
+        execute(list, (kind == MESH, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
         if let Some(barrier) = order.after {
             list.list7.global_barrier(barrier);
         }
@@ -392,6 +393,22 @@ impl State {
     }
 }
 
+pub(super) fn execute(
+    list: &HostList,
+    (mesh, signature, run): (bool, &'static ID3D12CommandSignature, Execution),
+    (held, records): (Option<&ReadCopy>, &ID3D12Resource),
+    count: Option<&ReadCopy>,
+) {
+    let kept = held.and_then(ReadCopy::kept).and_then(|records| match count {
+        Some(count) => Some((records, Some(count.kept()?))),
+        None => Some((records, None)),
+    });
+    match kept {
+        Some((records, count)) => list.list.execute_indirect_kept(mesh, signature, records, count, run),
+        None => list.list.execute_indirect(mesh, signature, records, count.map(|count| &count.buffer), run),
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Execution {
     at: u64,
@@ -401,6 +418,11 @@ pub(crate) struct Execution {
 }
 
 impl Execution {
+    #[cfg(test)]
+    pub(super) fn of(at: u64, count_at: u64, max: u32) -> Self {
+        Execution { at, count_at, max, part_of: None }
+    }
+
     pub(crate) fn once(at: u64) -> Self {
         Execution { at, count_at: 0, max: 1, part_of: None }
     }
