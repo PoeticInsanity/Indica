@@ -257,7 +257,7 @@ pub(super) fn select_forms_for(
 
 pub(crate) const AMD_EXCLUDE_SWITCH: &str = "COROQ_AMD_REPLACE_EXCLUDE";
 
-pub(crate) const AMD_EXCLUDED: [&str; 1] = ["a1bf269d5b19f025"];
+pub(crate) const AMD_EXCLUDED: [&str; 2] = ["191ecaed66eea3b1", "a1bf269d5b19f025"];
 
 pub(super) fn excluded_on(value: Option<String>, vendor: u32) -> Vec<String> {
     if vendor != crate::host::vendor_profile::AMD {
@@ -1301,6 +1301,35 @@ fn amdxc_replacements_are_inlineable() {
     }
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
     assert!(check(&source) > 0);
+}
+
+#[test]
+fn only_amd_cards_leave_programs_to_their_translations() {
+    use crate::host::vendor_profile::{AMD, INTEL, NVIDIA};
+    let left_out = |value: Option<&str>, vendor| excluded_on(value.map(str::to_owned), vendor);
+    assert_eq!(left_out(None, AMD), AMD_EXCLUDED);
+    assert!(left_out(Some(" "), AMD).is_empty());
+    assert_eq!(left_out(Some("A1BF269D5B19F025, 2561af9577c47289"), AMD), ["a1bf269d5b19f025", "2561af9577c47289"]);
+    for vendor in [NVIDIA, INTEL] {
+        assert!(left_out(None, vendor).is_empty() && left_out(Some("191ecaed66eea3b1"), vendor).is_empty());
+    }
+
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace-dxil");
+    let files = ["191ecaed66eea3b1.compute.dxil", "2561af9577c47289.compute.dxil", "a1bf269d5b19f025.compute.dxil"];
+    let all: Vec<PathBuf> = files.iter().map(|name| shipped.join(name)).collect();
+    assert!(all.iter().all(|path| path.is_file()));
+    let kept = |value: Option<&str>, vendor| {
+        let mut paths = all.clone();
+        let asked = |name: &str| value.filter(|_| name == AMD_EXCLUDE_SWITCH).map(str::to_owned);
+        let withdrawn = select_forms_for(&shipped, &mut paths, asked, vendor);
+        assert_eq!(withdrawn + paths.len(), all.len());
+        paths
+    };
+    assert_eq!(kept(None, AMD), all[1..2]);
+    assert_eq!(kept(Some("a1bf269d5b19f025"), AMD), all[..2]);
+    assert_eq!(kept(Some(""), AMD), all);
+    assert_eq!(kept(None, NVIDIA), all);
+    assert_eq!(kept(None, INTEL), all);
 }
 
 #[test]

@@ -238,6 +238,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refuses are the same.
 - **Engine and performance:** The folder of the replacement shaders is read while the game's program is being loaded, where
   the game waited for the one, then for the other.
+- **Engine and performance:** On AMD cards the shadows of the sun are made by the game's own program, translated. The
+  engine ran one of its own on every card, written for NVIDIA's compiler. AMD's makes less than half the instructions
+  of the game's, with half the registers. Both give the same bits on 442,000 made-up pixels, save where a read falls
+  right between two texels, which is now rounded as on the console. Not timed on a Radeon yet
+  (`COROQ_AMD_REPLACE_EXCLUDE=a1bf269d5b19f025`: the engine's program, as before).
 - **Game (controls):** SDL, the library that reads the controllers which are neither Xbox nor PlayStation ones, starts while
   the graphics card is being opened. The game waited for it at every start, 127 to 174 ms in fifteen logs of 22 and
   23 December. It still starts when the game asks for its controllers on an RTX 20 or 30 that starts with DLSS frame
