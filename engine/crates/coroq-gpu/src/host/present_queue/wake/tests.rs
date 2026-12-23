@@ -229,6 +229,34 @@ fn a_picture_that_still_stays_is_given_more_works_and_none_is_given_after_a_seco
 }
 
 #[test]
+fn works_are_given_again_once_none_was_for_a_while() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "works_are_given_again_once_none_was_for_a_while", true);
+    }
+    unsafe { std::env::set_var("COROQ_PRESENT_QUEUE_WAKE_REST_S", "1") };
+    let mut bench = Bench::asked();
+    dlssfg::generated_by_swap_chain(1);
+    let screen = bench.behind_a_gate();
+    bench.picture().expect("a picture sent");
+    until("no more are given", || bench.watched().given_up.load(Relaxed));
+    opens(&screen);
+    until("it is counted once it left", || counted(true)[0] == 1);
+    std::thread::sleep(Duration::from_millis(1100));
+    let screen = bench.behind_a_gate();
+    bench.picture().expect("a picture sent");
+    until("the next one that stays is given a small work", || counted(true)[5] == 2);
+    opens(&screen);
+    until("it is counted too", || counted(true)[0] == 2);
+}
+
+#[test]
+fn the_rest_is_a_minute_unless_asked_and_zero_is_for_the_run() {
+    let waits = [None, Some("x"), Some(" 5 "), Some("0")].map(rest_by);
+    assert_eq!(waits, [Some(REST), Some(REST), Some(Duration::from_secs(5)), None]);
+    assert!(none_given(rest_by(None)).starts_with("for 60 s") && none_given(None).contains("started again"));
+}
+
+#[test]
 fn nothing_is_given_while_no_picture_is_generated() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "nothing_is_given_while_no_picture_is_generated", true);

@@ -738,17 +738,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory:** When the PC runs out of memory to promise, Coroq gives back what it may do without, but Windows' heap kept
   nearly all the pages it no longer used. It now lets them go: 72 of 116 MB in a trial, none before
   (`COROQ_HEAP_FREE_PAGES=0`: as before).
-- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the screen no longer stays on the same
-  picture while the next ones are ready. Now and then, the card left the picture to show waiting for 10 to 50
-  milliseconds, although nothing held it. When a picture has not left 5 milliseconds after it was sent, two other queues
-  of the same priority are now given one small work, which wakes the card's scheduler; the game's next frame never waits
-  for it. Every 200 milliseconds that the picture still stays, they are given one more; after a second, none until the
-  game is started again. On a GeForce RTX 5080 at 1440p, with DLSS and one generated picture an image, in a run that
-  took turns, no picture stayed on the card for more than 8 milliseconds with it, and ten did without it, for 11 to 38.
-  The longest time the screen kept a picture fell from 56 milliseconds to 35, for seven small works a minute, and the
-  game made as many images. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as
-  before, `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
-  compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
 - **Upscaling and frame generation:** When the engine presents what DLSS or FSR generates, nothing is generated any more
   between two images far apart: more than a tenth of a second or three times the usual interval, or a cut of the camera
   the game does not tell. The pictures made between such images could mix the two. The game's own image is shown at once
@@ -881,6 +870,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** `coroq-cli recommend` no longer advises 30 or 60 images per second to a player without a limit, or with
   a limit of 120. Its `--apply` changed nothing there, and an agent that wrote the advice in the settings itself held the
   game at that rate. It is given where it acts: with a limit of 60 or 40, or with the game's own.
+- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the screen no longer stays on the same
+  picture while the next ones are ready. Now and then, the card left the picture to show waiting for 10 to 50
+  milliseconds, although nothing held it. When a picture has not left 5 milliseconds after it was sent, two other
+  queues of the same priority are now given one small work, which wakes the card's scheduler; the game's next frame
+  never waits for it. Every 200 milliseconds that the picture still stays, they are given one more; after a second,
+  none for a minute (`COROQ_PRESENT_QUEUE_WAKE_REST_S=0`: none until the game is started again). On a GeForce RTX 5080
+  at 1440p, with DLSS and one generated picture an image, in a run that took turns, no picture stayed on the card for
+  more than 8 milliseconds with it, and ten did without it, for 11 to 38. The longest time the screen kept a picture
+  fell from 56 milliseconds to 35, for seven small works a minute, and the game made as many images. Off on AMD and
+  Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as before, `1`: on every card). The log gives
+  the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10` compares both in one run, without
+  `COROQ_CARD_HELD`, whose own small works do the same.
 - **Memory and streaming:** Keeping the game's sound at hand no longer pushes the rest of the game out of the PC's
   memory. For the sound, the engine raises the least memory that Windows leaves to the game. The most it gave with it
   was far under what the game already held. Windows then took out all that was above it, in a call of up to 2.3 seconds
