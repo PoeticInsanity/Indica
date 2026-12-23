@@ -13,7 +13,7 @@ use super::{Context, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order,
 use crate::host::Host;
 use crate::presentation::framegen::dlssfg;
 use crate::presentation::upscale::ahead::{LOOKS_EVERY, PATIENCE};
-use crate::presentation::upscale::{ngx_lock, recovery, rr};
+use crate::presentation::upscale::{first_picture, ngx_lock, recovery, rr};
 
 #[cfg(test)]
 mod on_card;
@@ -47,7 +47,11 @@ fn on_of(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn busy() -> bool {
-    used() && !ngx_lock::free_within(PATIENCE)
+    busy_past(PATIENCE)
+}
+
+fn busy_past(patience: Duration) -> bool {
+    used() && !ngx_lock::free_within(patience)
 }
 
 pub(crate) fn making() -> bool {
@@ -77,6 +81,7 @@ pub(super) fn begin(ctx: &Context) -> bool {
         if context.strong_count() > 0 {
             dlssfg::make_for(render);
         }
+        recovery::prepare();
         made
     });
     true
@@ -166,11 +171,13 @@ fn small(order: Order) -> Order {
 }
 
 pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
-    let show = |maker: &str| recovery::enabled() && ctx.recovery.meanwhile(desc, maker);
+    let unseen = first_picture::goes_on_unseen();
+    let patience = if unseen { Duration::ZERO } else { PATIENCE };
+    let show = |maker: &str| recovery::enabled() && ctx.recovery.meanwhile(desc, maker, !unseen);
     if let Some(xess) = &ctx.xess {
-        return xess.goes_on_without(|| show("Intel"));
+        return xess.goes_on_without(patience, || show("Intel"));
     }
-    if !used() || !ctx.by_dlss() || (ctx.ahead.ends_within(PATIENCE) && !busy()) {
+    if !used() || !ctx.by_dlss() || (ctx.ahead.ends_within(patience) && !busy_past(patience)) {
         return false;
     }
     let shown = show("NVIDIA");

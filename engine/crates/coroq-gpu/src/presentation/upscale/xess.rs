@@ -4,6 +4,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use windows::core::Interface;
 
@@ -16,7 +17,7 @@ mod runtime;
 
 pub(crate) use ahead::making;
 
-use crate::presentation::upscale::ahead::{Ahead, PATIENCE};
+use crate::presentation::upscale::ahead::Ahead;
 use crate::presentation::upscale::dlss::{
     FFX_AUTO_EXPOSURE, FFX_DEPTH_INVERTED, FFX_DISPLAY_RESOLUTION_MV, FFX_HDR, FFX_MV_JITTERED,
 };
@@ -513,13 +514,15 @@ impl Context {
         }
         let (flags, told) = (flags_ahead(ctx_flags, mask_on()), ahead::announce());
         self.ahead.begin(move |context| {
-            let _told = told;
-            ahead::build(flags, context).into_iter().collect()
+            let built = ahead::build(flags, context).into_iter().collect();
+            drop(told);
+            super::recovery::prepare();
+            built
         });
     }
 
-    pub(super) fn goes_on_without(&self, show: impl FnOnce() -> bool) -> bool {
-        let shown = ahead::used() && !self.ahead.ends_within(PATIENCE) && show();
+    pub(super) fn goes_on_without(&self, patience: Duration, show: impl FnOnce() -> bool) -> bool {
+        let shown = ahead::used() && !self.ahead.ends_within(patience) && show();
         if shown {
             self.ahead.went_on_without();
         }
@@ -841,6 +844,7 @@ pub(crate) fn report(frames: f64) -> String {
 #[cfg(test)]
 mod mask_tests {
     use super::*;
+    use crate::presentation::upscale::ahead::PATIENCE;
 
     #[test]
     fn a_driver_too_old_is_told_from_a_card_that_cannot() {
@@ -908,7 +912,7 @@ mod mask_tests {
     fn pictures_go_on_while_the_programs_are_built_and_then_use_them() {
         let (end, ended) = std::sync::mpsc::channel::<()>();
         let ctx = Context::new();
-        assert!(!ctx.goes_on_without(|| panic!("nothing is being built")));
+        assert!(!ctx.goes_on_without(PATIENCE, || panic!("nothing is being built")));
         assert!(!making());
         let told = ahead::announce();
         assert!(making(), "whoever looks from here on sees it coming");
@@ -917,13 +921,13 @@ mod mask_tests {
             let _ = ended.recv();
             Vec::new()
         });
-        assert!(ctx.goes_on_without(|| true), "past its first half second");
-        assert!(!ctx.goes_on_without(|| false), "one that cannot be shown without waits");
+        assert!(ctx.goes_on_without(PATIENCE, || true), "past its first half second");
+        assert!(!ctx.goes_on_without(PATIENCE, || false), "one that cannot be shown without waits");
         end.send(()).unwrap();
         while making() || !ctx.ahead.ends_within(PATIENCE) {
             std::thread::yield_now();
         }
-        assert!(!ctx.goes_on_without(|| panic!("the programs are there")));
+        assert!(!ctx.goes_on_without(PATIENCE, || panic!("the programs are there")));
     }
 
     #[test]

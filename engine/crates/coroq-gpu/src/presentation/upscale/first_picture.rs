@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
 
@@ -26,6 +26,20 @@ fn on() -> bool {
     })
 }
 
+fn goes_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FIRST_PICTURE_GOES_ON").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "upscaler: the first picture after a change of mode, which nobody sees, {} (COROQ_FIRST_PICTURE_GOES_ON: on \
+             unless 0)",
+            if on { "goes on without the upscaler while its parts are made" } else { "waits for the upscaler's parts" }
+        );
+        on
+    })
+}
+
 fn packed([width, height]: [u32; 2]) -> u64 {
     u64::from(width) << 32 | u64::from(height)
 }
@@ -36,6 +50,7 @@ struct Watch {
     drawn: AtomicU32,
     kept: AtomicU32,
     drawn_in_kept: AtomicU32,
+    unseen: AtomicBool,
 }
 
 struct Over {
@@ -54,6 +69,7 @@ impl Watch {
             drawn: AtomicU32::new(0),
             kept: AtomicU32::new(0),
             drawn_in_kept: AtomicU32::new(0),
+            unseen: AtomicBool::new(false),
         }
     }
 
@@ -63,6 +79,11 @@ impl Watch {
             count.store(0, Relaxed);
         }
         self.former.store(if former == next { SAME_SIZE } else { packed(former) }, Relaxed);
+        self.unseen.store(true, Relaxed);
+    }
+
+    fn upscales_unseen(&self) -> bool {
+        self.unseen.load(Relaxed) && self.unseen.swap(false, Relaxed)
     }
 
     #[inline]
@@ -80,6 +101,7 @@ impl Watch {
     }
 
     fn presents(&self) -> Result<(), Over> {
+        self.unseen.store(false, Relaxed);
         let (kept, drawn) = (self.kept.load(Relaxed), self.drawn.swap(0, Relaxed));
         if kept < MOST_KEPT && (kept == 0 || drawn != 0) {
             self.kept.store(kept + 1, Relaxed);
@@ -102,6 +124,10 @@ pub(super) fn begins(former: [u32; 2], next: [u32; 2]) {
     if on() {
         WATCH.begins(former, next);
     }
+}
+
+pub(super) fn goes_on_unseen() -> bool {
+    WATCH.upscales_unseen() && goes_on()
 }
 
 #[inline]
@@ -165,6 +191,18 @@ mod tests {
         watch.begins(QUALITY, QUALITY);
         assert!(stays(&watch, &[(QUALITY, QUALITY)]), "another upscaler at the same size");
         assert!(!stays(&watch, &[(QUALITY, QUALITY)]));
+    }
+
+    #[test]
+    fn only_the_picture_nobody_sees_goes_on_without_the_upscaler() {
+        let watch = Watch::new();
+        assert!(!watch.upscales_unseen(), "no change of mode");
+        watch.begins(QUALITY, NATIVE);
+        assert!(watch.upscales_unseen(), "the first after a change is never shown");
+        assert!(!watch.upscales_unseen(), "the second may be recorded before the first is presented");
+        watch.begins(NATIVE, QUALITY);
+        assert!(stays(&watch, &[]));
+        assert!(!watch.upscales_unseen(), "the first asked nothing of the upscaler: the next one is seen");
     }
 
     #[test]

@@ -20,10 +20,27 @@ fn enabled_by(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
 
+static PASS: OnceLock<pass::Pass> = OnceLock::new();
+
+fn pass_of(device: &ID3D12Device) -> Option<&'static pass::Pass> {
+    if PASS.get().is_none()
+        && let Ok(made) = pass::Pass::new(device)
+    {
+        let _ = PASS.set(made);
+    }
+    PASS.get()
+}
+
+pub(super) fn prepare() {
+    if let Some(host) = crate::host::made().filter(|_| enabled()) {
+        pass_of(&host.device);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Recovery {
     restart: AtomicBool,
-    pass: OnceLock<Option<pass::Pass>>,
+    pass: OnceLock<Option<&'static pass::Pass>>,
     recovered: OnceLock<()>,
     unavailable: OnceLock<()>,
     meanwhile: OnceLock<()>,
@@ -76,15 +93,17 @@ impl Recovery {
         }
     }
 
-    pub(super) fn meanwhile(&self, desc: *const u8, maker: &str) -> bool {
-        let shown = self.native(desc);
-        if shown {
+    pub(super) fn meanwhile(&self, desc: *const u8, maker: &str, seen: bool) -> bool {
+        let made = self.native(desc);
+        if made {
             self.restart.store(true, Ordering::Release);
+        }
+        if made && seen {
             self.meanwhile.get_or_init(|| {
                 tracing::info!("upscaler: {maker}'s runtime is making a feature; the pictures go on in the title's own colour until it is made (said once)");
             });
         }
-        shown
+        made
     }
 
     pub(super) fn native(&self, desc: *const u8) -> bool {
@@ -134,10 +153,7 @@ impl Recovery {
         target: &ID3D12Resource,
         frame: &fsr::DispatchUpscale,
     ) -> Option<pass::Held> {
-        let pass = self
-            .pass
-            .get_or_init(|| pass::Pass::new(device).ok())
-            .as_ref()?;
+        let pass = (*self.pass.get_or_init(|| pass_of(device)))?;
         pass.record(device, list, source, target, frame.render, frame.upscale)
     }
 }

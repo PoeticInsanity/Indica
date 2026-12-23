@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use windows::core::Interface;
 
 use super::*;
+use crate::presentation::upscale::ahead::PATIENCE;
 use crate::presentation::upscale::scene::{self, CASES, COLOR, Card, Case, DEPTH, OUTPUT, RENDER, Seen, TITLE_FLAGS, VECTORS};
 
 const NAME: &str = "it_draws_the_same_picture_built_ahead_or_at_the_first_picture";
