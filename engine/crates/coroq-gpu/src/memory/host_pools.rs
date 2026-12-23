@@ -198,7 +198,7 @@ pub(crate) fn prioritize(object: &impl Interface, place: Place) {
 }
 
 pub(crate) fn prioritize_structures(heap: &ID3D12Heap, place: Place) {
-    let pool = crate::memory::card_budget::six_gb::on().then_some(Pool::RayTracing);
+    let pool = crate::memory::card_budget::rays_after_buffers().then_some(Pool::RayTracing);
     prioritize_as(heap, place, pool, false);
 }
 
@@ -213,12 +213,13 @@ pub(crate) fn small_priorities() -> bool {
     })
 }
 
-fn small_priority(pool: Option<Pool>, ordinary: bool, six_gb: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
+fn set_apart(pool: Option<Pool>, ordinary: bool, small: bool, rays_after: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
     match pool {
+        Some(Pool::RayTracing) if rays_after => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
+        _ if !small => None,
         Some(Pool::Streamed) => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
         Some(Pool::Textures) if ordinary => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
-        Some(Pool::RayTracing) if six_gb => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
-        None if six_gb => None,
+        None if rays_after => None,
         None | Some(Pool::FedHeap) => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
         _ => None,
     }
@@ -227,43 +228,68 @@ fn small_priority(pool: Option<Pool>, ordinary: bool, six_gb: bool) -> Option<D3
 #[cfg(test)]
 #[test]
 fn smallcard_priorities_keep_card_heaps_above_textures() {
-    assert_eq!(small_priority(None, false, false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
-    assert_eq!(small_priority(Some(Pool::RayTracing), false, false), None);
-    for six_gb in [false, true] {
-        assert_eq!(small_priority(Some(Pool::FedHeap), false, six_gb), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
-        assert_eq!(small_priority(Some(Pool::Textures), true, six_gb), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
-        assert_eq!(small_priority(Some(Pool::Streamed), false, six_gb), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
+    assert_eq!(set_apart(None, false, true, false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+    assert_eq!(set_apart(Some(Pool::RayTracing), false, true, false), None);
+    for rays_after in [false, true] {
+        assert_eq!(set_apart(Some(Pool::FedHeap), false, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+        assert_eq!(set_apart(Some(Pool::Textures), true, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
+        assert_eq!(set_apart(Some(Pool::Streamed), false, true, rays_after), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
         for pool in [Pool::Textures, Pool::FrameGen, Pool::AliasPool] {
-            assert_eq!(small_priority(Some(pool), false, six_gb), None);
+            assert_eq!(set_apart(Some(pool), false, true, rays_after), None);
         }
     }
 }
 
 #[cfg(test)]
-pub(crate) fn under_seven_gigabytes(pool: Option<Pool>, ordinary: bool) -> u32 {
+fn given(pool: Option<Pool>, ordinary: bool, small: bool, rays_after: bool) -> u32 {
     use crate::memory::card_budget::{Kind, level_of};
-    small_priority(pool, ordinary, true).map_or_else(|| level_of(Kind::Pool(pool), true).priority(), |p| p.0 as u32)
+    set_apart(pool, ordinary, small, rays_after)
+        .map_or_else(|| level_of(Kind::Pool(pool), true).priority(), |p| p.0 as u32)
+}
+
+#[cfg(test)]
+pub(crate) fn under_seven_gigabytes(pool: Option<Pool>, ordinary: bool) -> u32 {
+    given(pool, ordinary, true, true)
 }
 
 #[cfg(test)]
 #[test]
-fn a_six_gigabyte_card_gives_up_what_the_pc_can_hold_before_what_it_cannot() {
+fn every_card_gives_up_what_the_pc_can_hold_before_what_it_cannot() {
     use crate::memory::card_budget::{Kind, Level, level_of};
-    let given = under_seven_gigabytes;
     let [cold, kept] = [Kind::ColdCopy, Kind::StreamedCold].map(|kind| level_of(kind, true).priority());
-    let (streamed, ordinary) = (given(Some(Pool::Streamed), false), given(Some(Pool::Textures), true));
-    let movable = [None, Some(Pool::Copies), Some(Pool::Geometry), Some(Pool::Bind)].map(|pool| given(pool, false));
-    let held = [Pool::Textures, Pool::AliasPool, Pool::FrameGen, Pool::FedHeap, Pool::RayTracing]
-        .map(|pool| given(Some(pool), false));
-    assert!(cold < kept && kept < streamed && streamed == ordinary);
-    assert!(movable.iter().all(|&priority| priority == Level::Middle.priority() && streamed < priority));
-    assert!(held.iter().all(|&priority| priority >= D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32));
+    let high = D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32;
+    for small in [true, false] {
+        let given = |pool, ordinary| given(pool, ordinary, small, true);
+        let streamed = given(Some(Pool::Streamed), false);
+        assert!(cold < kept && kept < streamed, "small {small}");
+        assert!(streamed < Level::Middle.priority() && Level::Middle.priority() < high);
+        for pool in [None, Some(Pool::Copies), Some(Pool::Geometry), Some(Pool::Bind)] {
+            assert_eq!(given(pool, false), Level::Middle.priority(), "small {small}, {pool:?}");
+        }
+        for pool in [Pool::RayTracing, Pool::Textures, Pool::AliasPool, Pool::FrameGen] {
+            assert_eq!(given(Some(pool), false), high, "small {small}, {pool:?}");
+        }
+    }
+    assert_eq!(given(Some(Pool::Textures), true, true, true), given(Some(Pool::Streamed), false, true, true));
+    assert_eq!(given(Some(Pool::FedHeap), false, true, true), high);
+}
+
+#[cfg(test)]
+#[test]
+fn without_the_switch_the_structures_leave_as_readily_as_the_buffers() {
+    use crate::memory::card_budget::Level;
+    let middle = Level::Middle.priority();
+    assert_eq!(given(Some(Pool::RayTracing), false, false, false), middle);
+    assert_eq!(given(None, false, false, false), middle);
+    assert_eq!(given(Some(Pool::RayTracing), false, true, false), middle);
+    assert_eq!(given(None, false, true, false), D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32);
 }
 
 fn priority_of(pool: Option<Pool>, ordinary: bool) -> D3D12_RESIDENCY_PRIORITY {
-    use crate::memory::card_budget::{Kind, LEVEL_MIDDLE, LEVEL_TOP, Level, add, level_of, levels_on, tiers_on};
-    let six_gb = crate::memory::card_budget::six_gb::on();
-    if small_priorities() && let Some(priority) = small_priority(pool, ordinary, six_gb) {
+    use crate::memory::card_budget::{
+        Kind, LEVEL_MIDDLE, LEVEL_TOP, Level, add, level_of, levels_on, rays_after_buffers, tiers_on,
+    };
+    if let Some(priority) = set_apart(pool, ordinary, small_priorities(), rays_after_buffers()) {
         return priority;
     }
     if !levels_on() {

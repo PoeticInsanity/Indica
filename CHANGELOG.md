@@ -285,6 +285,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
+- **Memory and streaming:** When the game asks for more than the card has, Windows now moves the ray tracing structures
+  and the render targets out last on every card, as it already did on cards under 7 GB. Read from the PC's memory, the
+  structures slow down every ray. From 7 GB up, they could leave as readily as the copies of the game's memory, which
+  the PC holds well (`COROQ_RESIDENCY_RAYS=0`: as before).
 - **Shaders:** The PC's other programs go before Shader Preparation, whatever its intensity: its processes have a low
   priority for the processor, the memory and the disk. So does the hidden start of the game that reads its shaders before
   a first preparation. That start, and a preparation the game waits for, had the priority of any other program

@@ -27,10 +27,10 @@ pub(crate) fn levels_on() -> bool {
             card_mb = card >> 20,
             "card memory: the residency levels {} (COROQ_CARD_RESIDENCY_LEVELS: =1 on, =0 off, unset or =auto on a card \
              of {} MB of its own or more, or a smaller one with COROQ_SIX_GB_CARD): past the card's room the system \
-             moves first the cold copies (minimum), then \
-             the streamed heaps drained (low), the streamed textures (normal), the buffers (geometry, ray tracing, the \
-             fed graphics heap, the copies, binding, the heaps of placed buffers: between normal and high), and last \
-             the targets (the texture objects, the alias pool, frame generation, the sharpening: high){}",
+             moves first the cold copies (minimum), then the streamed heaps drained (low), the streamed textures \
+             (normal), the buffers (geometry, the fed graphics heap, the copies, binding, the heaps of placed buffers: \
+             between normal and high), and last the targets (the texture objects, the alias pool, frame generation, the \
+             sharpening: high) and, with COROQ_RESIDENCY_RAYS, ray tracing{}",
             if on { "on" } else { "off" },
             rules::LEVELS_FROM >> 20,
             if crate::memory::hybrid::residency_priority() { "" } else { "; off with COROQ_RESIDENCY_PRIORITY=0" }
@@ -58,6 +58,32 @@ pub(crate) fn tiers_on() -> bool {
              residency levels{}): a streamed heap whose pieces are all kept mip textures goes low, under the heaps of \
              the textures a frame samples, and back to normal at its first live piece",
             if on { "on" } else { "off" },
+            if levels { "" } else { ", which are off" }
+        );
+        on
+    })
+}
+
+pub(crate) fn rays_after_buffers() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if let Some(&on) = ON.get() {
+        return on;
+    }
+    let levels = levels_on();
+    if LEVELS_ON.get().is_none() {
+        return false;
+    }
+    *ON.get_or_init(|| {
+        let on = levels && rules::flag_on(std::env::var("COROQ_RESIDENCY_RAYS").ok().as_deref());
+        tracing::info!(
+            on,
+            "card memory: past the card's room, the ray tracing structures leave it {} (COROQ_RESIDENCY_RAYS: =0 off, \
+             unset or =1 on with the residency levels{})",
+            if on {
+                "last, with the targets"
+            } else {
+                "as readily as the copies and the geometry"
+            },
             if levels { "" } else { ", which are off" }
         );
         on
