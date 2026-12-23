@@ -3,6 +3,7 @@
 
 pub(crate) mod adapter;
 pub(crate) mod arc;
+mod asked_device;
 pub(crate) mod batch_lifetime;
 mod behind_flights;
 mod bind_trim;
@@ -80,6 +81,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, PCWSTR, w};
+
+use asked_device::Asked;
 
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::memory::host_pools::Pool;
@@ -453,11 +456,7 @@ pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
 fn on_warp() -> windows::core::Result<Host> {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));
     assert!(HOST.get().is_none());
-    let adapter = unsafe {
-        let factory: IDXGIFactory4 =
-            CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-        factory.EnumWarpAdapter::<IDXGIAdapter1>().expect("WARP")
-    };
+    let adapter = asked_device::software().expect("WARP");
     create(|| Some(adapter))
 }
 
@@ -477,15 +476,22 @@ static HOST_ERROR: OnceLock<(i32, String)> = OnceLock::new();
 
 pub(crate) fn host() -> Option<&'static Host> {
     let host = HOST
-        .get_or_init(|| match create(adapter::choose) {
-            Ok(host) => {
-                crate::overlay::panel::system::log_settings();
-                Some(host)
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
-                let _ = HOST_ERROR.set((e.code().0, e.message()));
-                None
+        .get_or_init(|| {
+            let made = match asked_device::asked() {
+                Asked::Card => create(adapter::choose),
+                Asked::Software => asked_device::software().and_then(|warp| create(|| Some(warp))),
+                Asked::Nothing => return None,
+            };
+            match made {
+                Ok(host) => {
+                    crate::overlay::panel::system::log_settings();
+                    Some(host)
+                }
+                Err(e) => {
+                    tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
+                    let _ = HOST_ERROR.set((e.code().0, e.message()));
+                    None
+                }
             }
         })
         .as_ref();

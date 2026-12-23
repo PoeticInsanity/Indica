@@ -7,6 +7,8 @@ use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device};
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
+use super::asked_device::{self, Asked};
+
 pub(crate) mod screen;
 
 pub(crate) use screen::{display_elsewhere, display_line};
@@ -137,7 +139,7 @@ fn not_taken(wanted: Option<Pci>, actual: Option<Pci>, simulated: bool) -> Optio
 }
 
 pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
-    if let Some(desc) = actual.filter(|d| software(d)) {
+    if let Some(desc) = actual.filter(|d| software(d) && asked_device::asked() != Asked::Software) {
         tracing::error!(
             target: "coroq_gpu::host",
             "host adapter: the D3D12 device runs on Microsoft's software renderer, {}: no compatible graphics card \
@@ -172,7 +174,17 @@ pub(super) fn choose() -> Option<IDXGIAdapter1> {
 
 static CHOSEN: std::sync::OnceLock<Option<LUID>> = std::sync::OnceLock::new();
 
+#[cfg(test)]
+pub(super) fn cards_tried() -> bool {
+    CHOSEN.get().is_some()
+}
+
 pub(crate) fn device_luid() -> Option<LUID> {
+    match asked_device::asked() {
+        Asked::Card => {}
+        Asked::Software => return asked_device::software_luid(),
+        Asked::Nothing => return None,
+    }
     if let Some(luid) = *CHOSEN.get_or_init(pick) {
         return Some(luid);
     }

@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CARD_AS=<card>`, for tests only: the graphics card, or Windows' software one, answers
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
+- **Diagnostics:** `COROQ_HOST_DEVICE=0` and `COROQ_D3D12_WARP=1`, for tests only: the engine opens no graphics card, or
+  Windows' software one and no other. The log says at the start which of the two is set.
 - **Diagnostics:** On a PC with several graphics cards, `COROQ_ADAPTER` also takes one by its number, as in
   `COROQ_ADAPTER=1002:73ff`. If that card cannot run the game, the usual one is taken and the log says so. `default` still
   takes Windows' own choice.
