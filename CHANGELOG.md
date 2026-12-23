@@ -305,6 +305,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of 8 GB has room for one at best. The one before is now given back first.
 - **Upscaling and frame generation:** With the log limited to warnings (`COROQ_LOG=warn`), Ray Reconstruction was said to
   be missing on every card: NVIDIA's answer was kept only when its line went to the log.
+- **Upscaling and frame generation:** The first time DLSS ran on an RTX 50 card, the game stood still for about 14 seconds
+  at the entry into the world. NVIDIA's driver compiles Super Resolution, then Ray Reconstruction, the first time each is
+  made, and keeps them for the next starts; they were made at the first picture that needed them. They are now made
+  during the loading, on a thread of their own. If the world comes first, the loading picture stays up until they are
+  ready, and no picture waits for NVIDIA's runtime for more than half a second (`COROQ_DLSS_AHEAD=0`: made at the first
+  picture that needs them).
 - **Engine and performance:** On a laptop with two graphics chips, the engine could take the screen for one of the card
   that runs the game: Direct3D lists the screens on the card Windows picked for the program, not on the one they are
   wired to. The pictures then came from a queue of the engine's own, which such laptops can refuse at the first one, and

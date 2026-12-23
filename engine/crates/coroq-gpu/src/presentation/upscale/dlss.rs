@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod ahead;
+pub(crate) use ahead::{busy, making, used as makes_ahead};
 mod history;
 mod spare;
 pub(super) mod lighting;
@@ -2022,6 +2024,7 @@ struct Feature {
     output: [u32; 2],
     quality: i32,
     auto_exposure: bool,
+    ahead: bool,
     history: history::History,
     lighting: lighting::Filter,
     continuity: super::continuity::Continuity,
@@ -2045,15 +2048,17 @@ impl Kind {
 impl Drop for Feature {
     fn drop(&mut self) {
         let Some(ngx) = NGX.get() else { return };
-        let _held = lock();
-        unsafe {
-            let result = (ngx.release)(self.handle as *mut c_void);
-            if !succeeded(result) {
-                tracing::warn!(result = format_args!("{result:#x}"), "DLSS: a feature could not be released");
+        let (handle, params) = (self.handle, self.params);
+        super::ngx_lock::release(move || {
+            unsafe {
+                let result = (ngx.release)(handle as *mut c_void);
+                if !succeeded(result) {
+                    tracing::warn!(result = format_args!("{result:#x}"), "DLSS: a feature could not be released");
+                }
+                (ngx.destroy)(params as *mut Params);
             }
-            (ngx.destroy)(self.params as *mut Params);
-        }
-        RELEASED.fetch_add(1, Relaxed);
+            RELEASED.fetch_add(1, Relaxed);
+        });
     }
 }
 
@@ -2064,6 +2069,7 @@ struct Context {
     max_upscale: [u32; 2],
     feature: Mutex<Option<Arc<Feature>>>,
     spare: Mutex<Option<Arc<Feature>>>,
+    ahead: ahead::Ahead<Feature>,
     refused: Mutex<Option<([u32; 2], [u32; 2], bool, Kind)>>,
     dispatches: AtomicU64,
     idle: Mutex<spare::Idle>,
@@ -2081,6 +2087,10 @@ impl Context {
             (_, _, Some(_)) => "XeSS",
             _ => "DLSS",
         }
+    }
+
+    fn by_dlss(&self) -> bool {
+        self.fsr.is_none() && self.xess.is_none() && !self.spatial
     }
 }
 
@@ -2301,6 +2311,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         max_upscale: [read(desc, 0x1C), read(desc, 0x20)],
         feature: Mutex::new(None),
         spare: Mutex::new(None),
+        ahead: ahead::Ahead::default(),
         refused: Mutex::new(None),
         dispatches: AtomicU64::new(0),
         idle: Mutex::new(spare::Idle::default()),
@@ -2327,6 +2338,9 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         CONTEXT_UPSCALE.store(both(ctx.max_upscale), Relaxed);
     }
     crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
+    if ctx.by_dlss() {
+        ahead::begin(&ctx);
+    }
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
     code
 }
@@ -2394,7 +2408,7 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
     if !ctx.is_null() {
         let ctx = unsafe { &*ctx.cast::<Context>() };
         spatial = ctx.spatial;
-        dlss = ctx.fsr.is_none() && ctx.xess.is_none() && !ctx.spatial;
+        dlss = ctx.by_dlss();
         if let Some(fsr) = &ctx.fsr
             && let Some(code) = crate::presentation::upscale::fsr::query(fsr, desc)
         {
@@ -2567,17 +2581,19 @@ fn mode_word(quality: i32) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn make_feature(
-    ngx: &Ngx,
-    ctx: &Context,
-    list: *mut c_void,
+#[derive(Clone, Copy)]
+struct Order {
+    kind: Kind,
+    given: u32,
     render: [u32; 2],
     output: [u32; 2],
     quality: i32,
     auto_exposure: bool,
-    kind: Kind,
-) -> Option<Feature> {
+    ahead: bool,
+}
+
+fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
+    let Order { kind, given, render, output, quality, auto_exposure, ahead } = order;
     let _zone = coroq_telemetry::zone!("upscaler: make the feature");
     let mut params = std::ptr::null_mut();
     let result = unsafe { (ngx.allocate)(&mut params) };
@@ -2587,7 +2603,7 @@ fn make_feature(
     }
     let map = Map { params, layout: ngx.layout };
     let auto_exposure = auto_exposure && (kind == Kind::Super || crate::presentation::upscale::rr::auto_exposure_on());
-    let flags = inputs::feature_flags(ctx.flags, auto_exposure);
+    let flags = inputs::feature_flags(given, auto_exposure);
     map.set_u32(c"CreationNodeMask", 1);
     map.set_u32(c"VisibilityNodeMask", 1);
     map.set_u32(c"Width", render[0]);
@@ -2664,9 +2680,10 @@ fn make_feature(
         },
         flags = format_args!("{flags:#x}"),
         made_ms = format_args!("{made_ms:.0}"),
+        ahead,
         "DLSS: feature made"
     );
-    let history = history::History::new(kind, ctx.flags, ngx.negate_jitter);
+    let history = history::History::new(kind, given, ngx.negate_jitter);
     Some(Feature {
         handle: handle as usize,
         params: params as usize,
@@ -2675,8 +2692,9 @@ fn make_feature(
         output,
         quality,
         auto_exposure,
+        ahead,
         history,
-        lighting: lighting::Filter::new(kind, ctx.flags, ngx.negate_jitter),
+        lighting: lighting::Filter::new(kind, given, ngx.negate_jitter),
         continuity: super::continuity::Continuity::new(),
     })
 }
@@ -2719,6 +2737,11 @@ fn take_feature(
     let mut taken = Taken { feature: None, swapped: false, made_here: false, gone: Vec::new() };
     let mut slot = ctx.feature.lock().unwrap_or_else(|e| e.into_inner());
     let mut spare = ctx.spare.lock().unwrap_or_else(|e| e.into_inner());
+    for made in ctx.ahead.take() {
+        let place = if slot.as_ref().is_none_or(|f| f.kind == made.kind) { &mut *slot } else { &mut *spare };
+        let made = Arc::new(made);
+        taken.gone.extend(if fits(&made, made.kind) { place.replace(made) } else { Some(made) });
+    }
     let now = Instant::now();
     if slot.as_ref().is_some_and(|f| fits(f, kind)) {
         if kind == Kind::Super
@@ -2738,6 +2761,9 @@ fn take_feature(
         std::mem::swap(&mut *slot, &mut *spare);
         SWAPPED.fetch_add(1, Relaxed);
         ctx.idle.lock().unwrap_or_else(|e| e.into_inner()).swapped();
+        taken.gone.extend(spare.take_if(|f| {
+            f.ahead && kind == Kind::Reconstruction && (spare::hands_over_tightly(kind) || !keeps_spare(0))
+        }));
         taken.swapped = true;
         taken.feature = slot.clone();
         return taken;
@@ -2760,10 +2786,11 @@ fn take_feature(
     }
     let tight = spare::hands_over_tightly(kind);
     taken.made_here = true;
-    let made = {
+    let make = |kind| {
         let _held = lock();
-        make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, kind)
+        make_feature(ngx, list, Order { kind, given: ctx.flags, render: wanted_render, output: upscale, quality, auto_exposure, ahead: false })
     };
+    let made = make(kind);
     *refused = made.is_none().then_some(asked);
     let Some(made) = made.map(Arc::new) else {
         taken.gone.extend(slot.take());
@@ -2780,15 +2807,10 @@ fn take_feature(
         && !spare.as_ref().is_some_and(|f| fits(f, Kind::Super))
         && !ctx.idle.lock().unwrap_or_else(|e| e.into_inner()).released_within(Kind::Super, now)
         && keeps_spare(super_bytes(upscale))
+        && let Some(beside) = make(Kind::Super)
     {
-        let ahead = {
-            let _held = lock();
-            make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, Kind::Super)
-        };
-        if let Some(ahead) = ahead {
-            tracing::info!("DLSS: Super Resolution's feature made beside Ray Reconstruction's, for a hand-over without a hitch");
-            taken.gone.extend(spare.replace(Arc::new(ahead)));
-        }
+        tracing::info!("DLSS: Super Resolution's feature made beside Ray Reconstruction's, for a hand-over without a hitch");
+        taken.gone.extend(spare.replace(Arc::new(beside)));
     }
     taken.feature = Some(made);
     taken
@@ -2908,6 +2930,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
     crate::submission::list::direct_part(read::<usize>(desc, 0x10) as This, crate::submission::list::Direct::Upscaler);
+    if ahead::goes_on_without(ctx, desc) {
+        return FFX_OK;
+    }
     ctx.recovery.dispatch(
         super::recovery::enabled(),
         ctx.answered_by(),

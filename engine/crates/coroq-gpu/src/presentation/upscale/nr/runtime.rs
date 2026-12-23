@@ -4,7 +4,7 @@
 use super::unlock::{self, Way};
 use super::{Duration, Host, Instant, Map, Once, OnceLock, succeeded};
 use crate::presentation::upscale::dlss::{CreateFeature, DestroyParams, EvaluateFeature, Ngx, ReleaseFeature, lock, ngx};
-use crate::presentation::upscale::ngx_lock::lock_to_make;
+use crate::presentation::upscale::ngx_lock::{lock_to_make, release};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::os::windows::ffi::OsStringExt;
@@ -421,8 +421,10 @@ impl Parameters {
 
 impl Drop for Parameters {
     fn drop(&mut self) {
-        let _held = lock();
-        unsafe { (self.destroy)(self.map.params) };
+        let (destroy, params) = (self.destroy, self.map.params as usize);
+        release(move || unsafe {
+            destroy(params as _);
+        });
     }
 }
 
@@ -599,11 +601,13 @@ impl Drop for Feature {
         if self.handle == 0 {
             return;
         }
-        let _held = lock();
-        let result = unsafe { (self.calls.release)(self.handle as _) };
-        if !succeeded(result) {
-            tracing::warn!(result, "DLSS 5 neural rendering: feature release failed");
-        }
+        let (let_go, handle) = (self.calls.release, self.handle);
+        release(move || {
+            let result = unsafe { let_go(handle as _) };
+            if !succeeded(result) {
+                tracing::warn!(result, "DLSS 5 neural rendering: feature release failed");
+            }
+        });
     }
 }
 

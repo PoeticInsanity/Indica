@@ -490,7 +490,7 @@ fn finish() -> ! {
     ));
     let (left, waited_ms) = coroq_gpu::presentation::upscale::stop_making(Duration::from_secs(3));
     if left + waited_ms > 0 {
-        tracing::info!(left, waited_ms, "quit: no new DLSS 5 model; the one being loaded was waited for");
+        tracing::info!(left, waited_ms, "quit: no new DLSS feature or DLSS 5 model; the one being made was waited for");
     }
     coroq_gpu::presentation::window::exit_with_gpu_idle(|| {
         let (began, code, save) = *EXIT.get().unwrap_or(&(Instant::now(), 0, true));

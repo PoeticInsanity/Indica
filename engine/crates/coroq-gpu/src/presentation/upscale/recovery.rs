@@ -26,6 +26,7 @@ pub(super) struct Recovery {
     pass: OnceLock<Option<pass::Pass>>,
     recovered: OnceLock<()>,
     unavailable: OnceLock<()>,
+    meanwhile: OnceLock<()>,
 }
 
 impl Recovery {
@@ -73,6 +74,17 @@ impl Recovery {
             });
             result
         }
+    }
+
+    pub(super) fn meanwhile(&self, desc: *const u8) -> bool {
+        let shown = self.native(desc);
+        if shown {
+            self.restart.store(true, Ordering::Release);
+            self.meanwhile.get_or_init(|| {
+                tracing::info!("upscaler: NVIDIA's runtime is making a feature; the pictures go on in the title's own colour until it is made (said once)");
+            });
+        }
+        shown
     }
 
     pub(super) fn native(&self, desc: *const u8) -> bool {

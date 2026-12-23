@@ -2180,7 +2180,7 @@ fn evaluate(
         s.gap = true;
         return;
     }
-    let held_up = ngx_lock::making() && dlss::upscaler() != dlss::DLSS;
+    let held_up = if dlss::upscaler() == dlss::DLSS { dlss::busy() } else { ngx_lock::making() };
     if held_up || !slot_available(next, finished) {
         return aside(s, &BUSY);
     }

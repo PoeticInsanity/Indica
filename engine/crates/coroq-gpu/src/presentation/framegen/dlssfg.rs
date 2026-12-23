@@ -1650,17 +1650,17 @@ pub(crate) fn lists_in_flight() -> Option<(u64, usize)> {
 impl Drop for NgxFeature {
     fn drop(&mut self) {
         let Some(ngx) = crate::presentation::upscale::dlss::ngx() else { return };
-        let _held = crate::presentation::upscale::dlss::lock();
-        unsafe {
-            let result = (ngx.release)(self.handle as *mut c_void);
+        let (handle, params) = (self.handle, self.params);
+        crate::presentation::upscale::ngx_lock::release(move || unsafe {
+            let result = (ngx.release)(handle as *mut c_void);
             if succeeded(result) || !replacement::enabled() {
                 NGX_FEATURES_ALIVE.fetch_sub(1, Relaxed);
             }
             if !succeeded(result) {
                 tracing::warn!(result = format_args!("{result:#x}"), "DLSS frame generation: the feature could not be released");
             }
-            (ngx.destroy)(self.params as *mut Params);
-        }
+            (ngx.destroy)(params as *mut Params);
+        });
     }
 }
 
@@ -2323,8 +2323,11 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
 }
 
 fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: [u32; 2]) -> Option<NgxFeature> {
-    let ngx = crate::presentation::upscale::dlss::ngx()?;
-    let _held = crate::presentation::upscale::dlss::lock();
+    use crate::presentation::upscale::{dlss, ngx_lock};
+    let ngx = dlss::ngx()?;
+    let _inside = ngx_lock::enter()?;
+    let told = dlss::makes_ahead().then(ngx_lock::announce);
+    let _held = told.as_ref().map_or_else(dlss::lock, |told| told.lock());
     let mut params = std::ptr::null_mut();
     let result = unsafe { (ngx.allocate)(&mut params) };
     if !succeeded(result) || params.is_null() {
@@ -2759,6 +2762,10 @@ pub(crate) fn present(
                 return aside(p, &MAKING_AHEAD);
             }
         }
+    }
+    if generator == Generator::Dlss && crate::presentation::upscale::dlss::busy() {
+        trace.note(|d| d.decision = "making_feature");
+        return aside(p, &MAKING_AHEAD);
     }
     if let Some(card) = p.card.as_mut() {
         std::mem::swap(&mut p.pictures, &mut card.spare);
