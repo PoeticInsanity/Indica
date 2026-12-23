@@ -16,7 +16,11 @@ impl State {
         };
         let kept = match hit::view(program) {
             Some(distance) => self.reflection_hits(list, distance),
-            None => water::asked() && water::traces(program) && self.water_surface(list),
+            None if !water::asked() => false,
+            None => match hit::water_views(program) {
+                Some(views) => hit::asked_on_water() && self.water_hits(list, views),
+                None => water::traces(program) && self.water_surface(list),
+            },
         };
         if kept {
             self.after_foreign(list);
@@ -31,24 +35,32 @@ impl State {
         let Some(View::Shader(texture, _)) = self.view_read(distance) else {
             return false;
         };
-        let size = match self.view_read(hit::SIZE_VIEW) {
-            Some(View::Constant(at, len)) => hit::read_size(at, len),
-            _ => None,
-        };
-        hit::snapshot(list, texture as This, size)
+        hit::snapshot(list, texture as This, self.size_read(0))
+    }
+
+    fn water_hits(&self, list: &HostList, views: [(usize, u64); 2]) -> bool {
+        hit::snapshot_of_the_water(list, views.map(|at| self.texture_read(at)), self.size_read(hit::WATER_SIZE_AT))
     }
 
     fn water_surface(&self, list: &HostList) -> bool {
-        let texture = |at| {
-            let view = self.view_read(at)?;
-            match crate::submission::descriptor::host::placed_texture(&view).unwrap_or(view) {
-                View::Shader(texture, _) => Some(texture as This),
-                _ => None,
-            }
-        };
-        texture(water::SURFACE_VIEW)
-            .zip(texture(water::DEPTH_VIEW))
+        self.texture_read(water::SURFACE_VIEW)
+            .zip(self.texture_read(water::DEPTH_VIEW))
             .is_some_and(|(surface, depth)| water::keep(list, surface, depth))
+    }
+
+    fn size_read(&self, from: u64) -> Option<[f32; 2]> {
+        match self.view_read(hit::SIZE_VIEW)? {
+            View::Constant(at, len) => hit::read_size(at, len, from),
+            _ => None,
+        }
+    }
+
+    fn texture_read(&self, at: (usize, u64)) -> Option<This> {
+        let view = self.view_read(at)?;
+        match crate::submission::descriptor::host::placed_texture(&view).unwrap_or(view) {
+            View::Shader(texture, _) => Some(texture as This),
+            _ => None,
+        }
     }
 
     fn view_read(&self, (slot, entry): (usize, u64)) -> Option<View> {

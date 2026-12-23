@@ -19,7 +19,7 @@ pub(crate) const DEPTH_VIEW: (usize, u64) = (1, 3);
 pub(super) const KEPT_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_UINT;
 
 const LATELY: u64 = 3;
-const REFUSED_BEFORE_SAID: u32 = 120;
+pub(super) const REFUSED_BEFORE_SAID: u32 = 120;
 const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 
 pub(crate) fn traces(program: &str) -> bool {
@@ -48,6 +48,7 @@ struct Keeper {
     texture: ID3D12Resource,
     size: [u32; 2],
     frame: u64,
+    depth: usize,
 }
 
 unsafe impl Send for Keeper {}
@@ -86,15 +87,15 @@ fn texture(device: &ID3D12Device, size: [u32; 2]) -> Option<ID3D12Resource> {
     Some(made)
 }
 
-fn target(render: [u32; 2], frame: u64) -> Option<ID3D12Resource> {
+fn target(render: [u32; 2], frame: u64, depth: usize) -> Option<ID3D12Resource> {
     let mut keeper = KEEPER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(keeper) = keeper.as_mut().filter(|k| k.size == render) {
-        keeper.frame = frame;
+        (keeper.frame, keeper.depth) = (frame, depth);
         return Some(keeper.texture.clone());
     }
     let texture = texture(&crate::host::host()?.device, render)?;
     LIVE.store(true, Relaxed);
-    if let Some(old) = keeper.replace(Keeper { texture: texture.clone(), size: render, frame }) {
+    if let Some(old) = keeper.replace(Keeper { texture: texture.clone(), size: render, frame, depth }) {
         crate::host::retire(old.texture);
     }
     Some(texture)
@@ -122,7 +123,8 @@ pub(crate) fn keep(list: &HostList, surface: This, depth: This) -> bool {
         return false;
     };
     REFUSED.store(0, Relaxed);
-    let Some(target) = target(render, crate::submission::frame::current()) else { return false };
+    let depth_made = depth_copy.texture.as_raw() as usize;
+    let Some(target) = target(render, crate::submission::frame::current(), depth_made) else { return false };
     list.uses(surface, &surface_copy, NON_PIXEL_SHADER_RESOURCE.0 as u32);
     list.uses(depth, &depth_copy, NON_PIXEL_SHADER_RESOURCE.0 as u32);
     {
@@ -141,6 +143,11 @@ pub(crate) fn keep(list: &HostList, surface: This, depth: This) -> bool {
         );
     }
     true
+}
+
+pub(super) fn traced_from(depth: &ID3D12Resource) -> bool {
+    let keeper = KEEPER.lock().unwrap_or_else(|e| e.into_inner());
+    keeper.as_ref().is_some_and(|k| k.depth == depth.as_raw() as usize)
 }
 
 fn kept_lately(render: [u32; 2]) -> Option<ID3D12Resource> {

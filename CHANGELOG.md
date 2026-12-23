@@ -100,6 +100,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   cards, but its effect was measured on that NVIDIA card alone. The performance panel (F9) then names Coroq. Reflex
   stays on, and is alone again without generated frames; Anti-Lag 2 and XeLL keep their place where the driver took
   them; nothing waits when low latency is off (`COROQ_TICK_PACE=0`: as before; `1`: with or without generated frames).
+- **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
+  show, read where the game works it out. It had none, so a reflection passed for something painted on the water, which
+  slides and blurs as the camera moves (`COROQ_RR_HIT_WATER=0`: no distance on the water, as before).
 
 ### Fixed
 
