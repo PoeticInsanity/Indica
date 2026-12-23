@@ -66,11 +66,11 @@ pub(crate) fn wanted() -> bool {
 fn on_the_water() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = wanted_by(std::env::var("COROQ_RR_HIT_WATER").ok().as_deref());
+        let on = turned_on_by(std::env::var("COROQ_RR_HIT_WATER").ok().as_deref());
         tracing::info!(
             on,
             "DLSS Ray Reconstruction: the hit distance of the water's own reflections given on the water \
-             (COROQ_RR_HIT_WATER=0: none on the water)"
+             (COROQ_RR_HIT_WATER=1; none on the water when not set)"
         );
         on
     })
@@ -78,6 +78,10 @@ fn on_the_water() -> bool {
 
 fn wanted_by(value: Option<&str>) -> bool {
     value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off"))
+}
+
+fn turned_on_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -834,6 +838,12 @@ mod tests {
     fn the_guide_is_on_unless_turned_off() {
         assert!(wanted_by(None) && wanted_by(Some("1")));
         assert!(!wanted_by(Some("0")) && !wanted_by(Some(" OFF ")));
+    }
+
+    #[test]
+    fn the_distance_of_the_water_is_given_only_when_asked() {
+        assert!(!turned_on_by(None) && !turned_on_by(Some("0")) && !turned_on_by(Some("")));
+        assert!(turned_on_by(Some("1")) && turned_on_by(Some(" On ")));
     }
 
     #[test]

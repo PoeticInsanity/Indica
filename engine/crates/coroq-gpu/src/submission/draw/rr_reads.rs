@@ -209,6 +209,7 @@ mod tests {
                 true,
             );
         }
+        unsafe { std::env::set_var("COROQ_RR_HIT_WATER", "1") };
         let title = Reflections::new();
         let plain = title.run(ANOTHER);
         assert_eq!(dispatches(&plain), [RESOLVES]);
@@ -234,7 +235,7 @@ mod tests {
                 true,
             );
         }
-        unsafe { std::env::set_var("COROQ_RR_HIT_WATER", "0") };
+        unsafe { std::env::remove_var("COROQ_RR_HIT_WATER") };
         let title = Reflections::new();
         let off = title.run(WATER);
         reconstruction_on();

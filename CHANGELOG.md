@@ -160,8 +160,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   XeLL keep their place where the driver took them. As was already so for Reflex, low latency set to Off changes nothing
   to it while frames are generated (`COROQ_TICK_PACE=0`: no such wait; `1`: with or without generated frames).
 - **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
-  show, read where the game works it out. It had none, so a reflection passed for something painted on the water, which
-  slides and blurs as the camera moves (`COROQ_RR_HIT_WATER=0`: no distance on the water, as before).
+  show if `COROQ_RR_HIT_WATER=1` asks for it, read where the game works it out. It has none otherwise, as before, so a
+  reflection passes for something painted on the water, which slides and blurs as the camera moves. It stays off until
+  it has been looked at in the game.
 - **Engine and performance:** The game starts sooner: before it makes the game's tables larger, the engine searches the
   game's code for everything that names them, which took 0.8 to 1 second at every start. It now looks at 32 places at
   a time instead of one and finds the same places, in a seventh of the time on the game's own code.
