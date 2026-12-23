@@ -63,6 +63,15 @@ pub(super) fn function(query: Query, id: u32, name: &str) -> Result<*mut c_void,
     if address.is_null() { Err(format!("NVAPI has no {name}")) } else { Ok(address) }
 }
 
+pub(super) fn initialize(query: Query) -> Result<(), String> {
+    let address = function(query, 0x0150_E828, "NvAPI_Initialize")?;
+    let initialize = unsafe { std::mem::transmute::<*mut c_void, Initialize>(address) };
+    match unsafe { initialize() } {
+        0 => Ok(()),
+        status => Err(format!("NvAPI_Initialize: status {status}")),
+    }
+}
+
 pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
     let vendor = crate::host::vendor();
     if vendor != 0 && vendor != crate::host::vendor_profile::NVIDIA {
@@ -74,9 +83,7 @@ pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
 pub(super) fn calls() -> Result<Calls, String> {
     let query = interface()?;
     let entry = |id, name: &str| function(query, id, name);
-    let (initialize, calls) = unsafe {
-        let initialize =
-            std::mem::transmute::<*mut c_void, Initialize>(entry(0x0150_E828, "NvAPI_Initialize")?);
+    let calls = unsafe {
         let set_sleep_mode = std::mem::transmute::<*mut c_void, Configure>(entry(
             0xAC1C_A9E0,
             "NvAPI_D3D_SetSleepMode",
@@ -90,19 +97,8 @@ pub(super) fn calls() -> Result<Calls, String> {
         let latency = entry(0x1A58_7F9C, "NvAPI_D3D_GetLatency")
             .ok()
             .map(|address| std::mem::transmute::<*mut c_void, Latency>(address));
-        (
-            initialize,
-            Calls::Nvapi {
-                set_sleep_mode,
-                sleep,
-                marker,
-                latency,
-            },
-        )
+        Calls::Nvapi { set_sleep_mode, sleep, marker, latency }
     };
-    let status = unsafe { initialize() };
-    if status != 0 {
-        return Err(format!("NvAPI_Initialize: status {status}"));
-    }
+    initialize(query)?;
     Ok(calls)
 }

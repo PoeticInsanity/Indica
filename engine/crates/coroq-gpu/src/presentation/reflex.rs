@@ -20,6 +20,7 @@ mod driver_tests;
 pub(crate) mod flip_times;
 #[cfg(test)]
 mod left_to_ours_tests;
+pub(crate) mod flip_config;
 mod frames;
 mod min_queue;
 mod nvapi;

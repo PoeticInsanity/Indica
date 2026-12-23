@@ -5,6 +5,8 @@ use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::HRESULT;
 
+use crate::presentation::reflex::flip_config;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Timing {
     pub(super) chain_flags: DXGI_SWAP_CHAIN_FLAG,
@@ -77,12 +79,16 @@ impl SwapChain {
 
     pub(crate) unsafe fn present(&self) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
-        super::warm_release::around(|| unsafe { self.raw.Present(self.timing.interval, self.timing.present_flags) })
+        super::warm_release::around(|| unsafe {
+            flip_config::before_present();
+            self.raw.Present(self.timing.interval, self.timing.present_flags)
+        })
     }
 
     pub(super) unsafe fn present_held(&self, vblanks: u32) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
         super::warm_release::around(|| unsafe {
+            flip_config::before_present();
             self.raw.Present(super::vblanks::effective_sync(self.timing.interval, vblanks), self.timing.present_flags)
         })
     }

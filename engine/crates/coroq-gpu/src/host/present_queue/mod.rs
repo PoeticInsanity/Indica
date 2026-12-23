@@ -141,6 +141,7 @@ pub(super) fn line() {
     }
     first::line();
     wake::line();
+    crate::presentation::reflex::flip_config::line();
     let [plain, writes, outside] = COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
     if outside == 0 {
         tracing::info!(

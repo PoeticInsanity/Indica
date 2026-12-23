@@ -19,6 +19,7 @@ use super::{
 };
 use crate::diag::turns::Turns;
 use crate::host::{Host, Place, PresentQueue};
+use crate::presentation::reflex::flip_config;
 
 pub(super) const WAIT_SWITCH: &str = "COROQ_FG_WAIT_BY_PICTURES";
 
@@ -33,6 +34,7 @@ pub(super) struct Card<'queue> {
     pub(super) frame: u64,
     pub(super) reflex_frame: u64,
     start: Option<Start>,
+    spaced: Option<u64>,
 }
 
 pub(super) struct Pending {
@@ -76,6 +78,7 @@ impl<'queue> Card<'queue> {
             frame: 0,
             reflex_frame: 0,
             start: None,
+            spaced: None,
         }
     }
 
@@ -240,6 +243,7 @@ impl Presenting {
         let card = self.card.as_ref()?;
         let front = card.waiting.front()?;
         let (written, nth, last, step, by) = (front.written, front.nth, front.last, front.step, front.by);
+        let at_once = shown_at_once(card.spaced, front.frame, nth, flip_config::wanted);
         if cadence::on() {
             let made = match self.made {
                 Some((value, at)) if value == written => at,
@@ -251,7 +255,7 @@ impl Presenting {
                     now
                 }
             };
-            return Some(Next::At(cadence::due(self.cadence, made, nth, last, step, by)));
+            return Some(Next::At(if at_once { made } else { cadence::due(self.cadence, made, nth, last, step, by) }));
         }
         let generated = unsafe { self.fence.GetCompletedValue() };
         Some(match front.due {
@@ -267,7 +271,16 @@ impl Presenting {
         })
     }
 
+    fn asks_the_card_to_space(&self, pending: &Pending) -> bool {
+        cadence::on() && pending.nth == 0 && self.warp_for(&pending.pictures).is_none() && flip_config::wanted()
+    }
+
     fn show_pending(&mut self, host: &Host, pending: Pending, catch_up: bool) {
+        let asks = !catch_up && self.asks_the_card_to_space(&pending);
+        if asks {
+            let pictures = pending.last + 1;
+            flip_config::starts(flip_config::Series { pictures, lasts: pending.step * pictures });
+        }
         let probe = frame_hold::Probe::new(&pending, catch_up);
         let expected = self.card.as_ref().map(|card| card.queue).zip(pending.place);
         if let Some((queue, place)) = expected {
@@ -285,12 +298,25 @@ impl Presenting {
         if let Some((queue, place)) = expected {
             queue.gone(place);
         }
+        if pending.nth == 0
+            && let Some(card) = self.card.as_mut()
+        {
+            card.spaced = (asks && shown && flip_config::spaced()).then_some(pending.frame);
+        }
         if shown
             && matches!(pending.due, Due::First)
             && let Some(card) = self.card.as_mut()
         {
             card.start = Some(Start { frame: pending.frame, value: card.shown_at, at: None });
         }
+    }
+}
+
+fn shown_at_once(spaced: Option<u64>, frame: u64, nth: u32, wanted: impl FnOnce() -> bool) -> bool {
+    match spaced {
+        None => false,
+        Some(_) if nth == 0 => wanted(),
+        Some(of) => of == frame,
     }
 }
 
@@ -321,9 +347,11 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
                     && let Some(next) = p.card.as_mut().and_then(|card| card.waiting.pop_front())
                 {
                     let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
+                    let (frame, on_screen) = (next.frame, at + next.step * next.nth);
                     p.show_pending(host, next, false);
                     if cadence::on() {
-                        p.cadence = Cadence::shown_at(at, Instant::now());
+                        let spaced = p.card.as_ref().is_some_and(|card| card.spaced == Some(frame));
+                        p.cadence = if spaced { Cadence::shown_at(on_screen, on_screen) } else { Cadence::shown_at(at, Instant::now()) };
                     }
                 }
                 presenting
@@ -363,5 +391,21 @@ pub(super) fn reached(fence: &ID3D12Fence, value: u64, event: Option<HANDLE>) ->
             _ => std::thread::sleep(Duration::from_micros(500)),
         }
         fence.GetCompletedValue() >= value
+    }
+}
+
+#[cfg(test)]
+mod spaced_tests {
+    use super::shown_at_once;
+
+    #[test]
+    fn only_the_series_the_card_spaces_is_handed_over_at_once() {
+        let first = |spaced, wanted| shown_at_once(spaced, 7, 0, || wanted);
+        assert!(first(Some(6), true), "the series before was spaced by the card, and this one is to be");
+        assert!(!first(Some(6), false), "a turn without it");
+        assert!(!first(None, true), "nothing said yet: the engine's own time for the first picture");
+        let next = |spaced| shown_at_once(spaced, 7, 1, || panic!("the series has its answer already"));
+        assert!(next(Some(7)));
+        assert!(!next(Some(6)) && !next(None));
     }
 }

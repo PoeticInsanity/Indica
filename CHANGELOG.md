@@ -193,6 +193,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The log says each call that Windows or the driver held for 20 milliseconds or more, when memory of the
   card is made or let go and when work is sent to it: what it was, how long it took, and its thread. When the whole card
   stops, such calls end together, and the one that began first tells what stopped it.
+- **Upscaling and frame generation:** `COROQ_FG_FLIP_METERING=1`, off by default and still being measured, for NVIDIA
+  cards with the driver 570 or later: the generated pictures and the image they lead to go to the screen's queue as soon
+  as they are made, and the driver is asked to space them (`NvAPI_D3D12_SetFlipConfig`). Otherwise a thread of the
+  engine waits for the moment of each one. It still does where the driver refuses and where Windows composes the window.
+  `2` does not tell the driver how long they last together. `COROQ_TURNS=COROQ_FG_FLIP_METERING:10` compares both in
+  one run.
 - **Upscaling and frame generation:** `COROQ_FG_STREAMLINE=1`, off by default and still being measured, gives an RTX 40
   or 50 the route an RTX 20 or 30 takes with DLSS frame generation, without MFG Unlocker: Streamline presents the
   generated pictures and decides when each is shown, instead of a thread of the engine. Frame generation has to be on

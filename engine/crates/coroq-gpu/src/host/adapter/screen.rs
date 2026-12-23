@@ -82,6 +82,10 @@ pub(in crate::host) fn from_path<T>(hwnd: HWND, read: impl Fn(&DISPLAYCONFIG_PAT
         .find_map(|path| if same_device(&source_device(path)?, &device) { read(path) } else { None })
 }
 
+pub(crate) fn source(hwnd: HWND) -> Option<u32> {
+    from_path(hwnd, |path| Some(path.sourceInfo.id))
+}
+
 fn asks_paths() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("COROQ_DISPLAY_PATHS").as_deref().map(str::trim) != Ok("0"))
