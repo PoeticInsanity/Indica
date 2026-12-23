@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{
-    AsyncBlock, Attempt, HRESULT, S_OK, SUBMIT, UPDATE_LIMIT, Update, failure, saved, xasync,
+    AsyncBlock, Attempt, HRESULT, Open, S_OK, SUBMIT, UPDATE_LIMIT, Update, failure, saved, xasync,
 };
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -151,11 +151,13 @@ pub(super) fn schedule(
         dir: update.dir.clone(),
         display: update.display.clone(),
         changes: update.changes.clone(),
+        _open: Open::on(&update.dir),
     };
     let started = failure::start();
     SENT.fetch_add(1, Ordering::AcqRel);
     let job = Box::new(move || {
         let _written = Written;
+        let snapshot = snapshot;
         if status.cancelled() {
             return;
         }

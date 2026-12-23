@@ -52,14 +52,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
   without a pause, or for a second without a new picture, it is a loop and the call ends as before
   (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
-- **Game (saves):** Four rare cases of a save of the first layout that another program holds: a new save could fail as
-  that program let go, a save deleted in the game could come back, what was left of the old folder stayed on the disk,
-  and each held folder made the list of saves wait 1.5 s more.
 - **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
   did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
   A save that cannot be read is said in the log.
 - **Launcher:** Exporting all the photos of the phone said "Photos exported" even when some could not be read and were
   left out. It now says how many.
+- **Game (saves):** Five rare cases of a save of the first layout that another program holds, or that the disk has no
+  room for: a new save could fail as that program let go, a save deleted in the game could come back, what was left of
+  the old folder stayed on the disk, each held folder made the list of saves wait 1.5 s more, and the log did not say why
+  a save was missing.
 - **Performance panel and in-game menu:** While the card was busy, one drawing of F9 or F10 took up to 160 ms and held
   the picture as long. The memory of their text, shapes and glass was made as they were drawn. It is now made ahead, and
   kept while they show (`COROQ_OVERLAY_MEMORY_AHEAD=0`: as before).

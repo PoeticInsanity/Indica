@@ -4,7 +4,7 @@
 use std::ffi::c_char;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -92,6 +92,35 @@ pub(super) struct Update {
     dir: PathBuf,
     display: Option<String>,
     changes: Vec<(String, Option<Vec<u8>>)>,
+    _open: Open,
+}
+
+static OPEN_ON: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn open_folders() -> MutexGuard<'static, Vec<PathBuf>> {
+    OPEN_ON.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(super) fn open_on(dir: &Path) -> bool {
+    open_folders().iter().any(|open| open == dir)
+}
+
+struct Open(PathBuf);
+
+impl Open {
+    fn on(dir: &Path) -> Self {
+        open_folders().push(dir.to_owned());
+        Self(dir.to_owned())
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let mut folders = open_folders();
+        if let Some(at) = folders.iter().position(|open| *open == self.0) {
+            folders.swap_remove(at);
+        }
+    }
 }
 
 pub(super) enum Source<'a> {
@@ -324,6 +353,7 @@ pub(super) extern "system" fn create_update(
             dir: c.dir.clone(),
             display: text(display),
             changes: Vec::new(),
+            _open: Open::on(&c.dir),
         }),
     );
     if hr >= 0 {

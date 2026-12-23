@@ -365,6 +365,9 @@ fn migrate(root: &Path, name: &str, old: &Path, patient: &Cell<bool>) -> Option<
     static UNLISTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
     let unlisted = || UNLISTED.lock().unwrap_or_else(|e| e.into_inner());
     let late = unlisted().contains(old);
+    if late && update::open_on(&locate_container(root, name)) {
+        return None;
+    }
     let moved = convert(root, name, old, late, patient);
     if moved.is_none() {
         unlisted().insert(old.to_owned());
@@ -410,8 +413,11 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
         }
     };
     let read = |file: &Path| {
-        if late || !patient.get() {
+        if late {
             return std::fs::read(file);
+        }
+        if !patient.get() {
+            return held::retry_briefly("read_old_save", || std::fs::read(file));
         }
         let read = held::retry("read_old_save", || std::fs::read(file));
         patient.set(!read.as_ref().is_err_and(held::held));
@@ -424,7 +430,11 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
     };
     let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
     let mut foreign = false;
-    for entry in std::fs::read_dir(old).ok()? {
+    let entries = match std::fs::read_dir(old) {
+        Ok(entries) => entries,
+        Err(e) => return not_yet(old, e),
+    };
+    for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
             Err(e) => return not_yet(old, e),
@@ -463,7 +473,9 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
                 .iter()
                 .map(|(n, d)| (n.as_str(), Source::Data(d)))
                 .collect();
-            commit(&dir, 1, name, &display, &sources).ok()?;
+            if let Err(e) = commit(&dir, 1, name, &display, &sources) {
+                return not_yet(&dir, e);
+            }
         }
     }
     if foreign || late {
@@ -1397,7 +1409,41 @@ mod container_tests {
     }
 
     #[test]
-    fn several_old_containers_held_are_waited_for_once() {
+    fn an_old_container_that_cannot_be_written_anew_stays_whole_and_is_said() {
+        let root = fresh_root("old-unwritten");
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot", "old save")]);
+        let dir = locate_container(&root, "SARC 0001");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("v1.new"), b"in the way").unwrap();
+        assert!(names(&root).is_empty());
+        assert!(!first_look(&dir));
+        assert_eq!(fs::read(root.join("SARC%200001").join("slot")).unwrap(), b"old save");
+        fs::remove_file(dir.join("v1.new")).unwrap();
+        assert_eq!(names(&root), ["SARC 0001"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_second_old_container_held_for_a_moment_is_in_the_first_list() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_root("old-held-second");
+        let hold = |folder: &str| {
+            put_files(&root, &[(&format!("{folder}/.display"), "Chapter 2"), (&format!("{folder}/slot"), "old save")]);
+            fs::OpenOptions::new().read(true).share_mode(0).open(root.join(folder).join("slot")).unwrap()
+        };
+        let (first, second) = (hold("SARC%200001"), hold("SARC%200002"));
+        held::held_tests::at_wait(held::held_tests::EVERY_WAIT + 1, move || drop(second));
+        assert_eq!(names(&root), ["SARC 0002"]);
+        drop(first);
+        assert_eq!(names(&root), ["SARC 0001", "SARC 0002"]);
+        for (kept, there) in [("SARC%200001~old", true), ("SARC%200002~old", false), ("SARC%200002", false)] {
+            assert_eq!(root.join(kept).exists(), there, "{kept}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn several_old_containers_held_are_waited_for_once_then_briefly() {
         use std::os::windows::fs::OpenOptionsExt;
         let root = fresh_root("old-held-many");
         let mut other_program = Vec::new();
@@ -1408,7 +1454,7 @@ mod container_tests {
         }
         held::held_tests::waits_since_last_time();
         assert!(names(&root).is_empty());
-        assert_eq!(held::held_tests::waits_since_last_time(), held::held_tests::EVERY_WAIT);
+        assert_eq!(held::held_tests::waits_since_last_time(), held::held_tests::EVERY_WAIT + 3 * held::held_tests::BRIEF_WAITS);
         drop(other_program);
         assert_eq!(names(&root), ["SARC 0001", "SARC 0002", "SARC 0003", "SARC 0004"]);
         fs::remove_dir_all(root).unwrap();
