@@ -33,6 +33,9 @@ const MOST_SLICES: u32 = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
 const TRIANGLES: u32 = 1000;
 const FREE_GROUPS: u32 = 64;
 const LAYOUT_READ: u32 = 1;
+const STEPS: u32 = 512;
+const DRAWS_A_LONG_ONE: u32 = 128;
+const CARD: &str = "COROQ_COST_CARD";
 
 const SOURCE: &str = "
 cbuffer Words : register(b0) { uint4 words[2]; };
@@ -49,6 +52,12 @@ float4 ps() : SV_Target { return 1.0f; }
 void cs(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id + words[0].x); }
 [numthreads(64, 1, 1)]
 void other(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id ^ words[1].y); }
+[numthreads(64, 1, 1)]
+void lengthy(uint id : SV_DispatchThreadID) {
+    float4 v = float4(id & 255u, (id >> 8) & 255u, 1.0f, 2.0f) * 0.01f;
+    [loop] for (uint i = 0; i < words[0].y; i++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
+    written.Store((id & 1023u) * 4u, asuint(v.x + v.y + v.z + v.w));
+}
 ";
 
 struct Size {
@@ -68,6 +77,7 @@ struct Bench {
     draws: ID3D12PipelineState,
     groups: ID3D12PipelineState,
     others: ID3D12PipelineState,
+    long: ID3D12PipelineState,
     targets: ID3D12DescriptorHeap,
     _target: ID3D12Resource,
     depth: ID3D12Resource,
@@ -99,6 +109,10 @@ const DEPTH: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 const WRITTEN: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL, SYNC_ALL], access: [ACCESS_COMMON, ACCESS_COMMON] };
+
+fn chosen() -> u32 {
+    std::env::var(CARD).map_or(0, |place| place.parse().expect("COROQ_COST_CARD is a card's place"))
+}
 
 fn device(card: Option<u32>) -> ID3D12Device {
     unsafe {
@@ -223,7 +237,7 @@ impl Bench {
             let (vs, ps, cs) = (code(s!("vs"), s!("vs_5_1")), code(s!("ps"), s!("ps_5_1")), code(s!("cs"), s!("cs_5_1")));
             let format = DXGI_FORMAT_R8G8B8A8_UNORM;
             let draws = crate::presentation::planes::make_pipeline(&device, &root, format, false, &vs, &ps).expect("a pipeline");
-            let [groups, others] = [cs, code(s!("other"), s!("cs_5_1"))].map(|cs| {
+            let [groups, others, long] = [cs, code(s!("other"), s!("cs_5_1")), code(s!("lengthy"), s!("cs_5_1"))].map(|cs| {
                 device
                     .CreateComputePipelineState::<ID3D12PipelineState>(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
                         pRootSignature: std::mem::transmute_copy(&root),
@@ -279,6 +293,7 @@ impl Bench {
                 draws,
                 groups,
                 others,
+                long,
                 targets,
                 _target: target,
                 size,
@@ -482,6 +497,19 @@ impl Bench {
         }
     }
 
+    fn lengthy(&self, l: &ID3D12GraphicsCommandList7) {
+        let wait = waits(SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS);
+        self.ready(l, true);
+        unsafe {
+            l.SetComputeRoot32BitConstant(0, STEPS, 1);
+            l.SetPipelineState(&self.long);
+            for _ in 0..(self.size.items / DRAWS_A_LONG_ONE).max(1) {
+                l.Dispatch(2 * self.size.items, 1, 1);
+                record_global(l, wait);
+            }
+        }
+    }
+
     fn triangles(&self, l: &ID3D12GraphicsCommandList7) {
         self.state(l);
         unsafe {
@@ -556,6 +584,7 @@ impl Bench {
         let draws = self.side(graphics, &|l| self.triangles(l));
         let beside = [graphics, compute].map(|kind| self.side(kind, &|l| self.chain(l, true)));
         let [on_graphics, on_compute] = &beside;
+        let long = [graphics, compute].map(|kind| self.side(kind, &|l| self.lengthy(l)));
         [
             ("queues: a chain of a dispatch and a wait each, alone", vec![&chain]),
             ("queues: the same chain on a compute queue, alone", vec![on_compute]),
@@ -564,6 +593,9 @@ impl Bench {
             ("queues: as many draws of 1,000 small triangles, alone", vec![&draws]),
             ("queues: the draws and a chain at once, each on a graphics queue", vec![&draws, on_graphics]),
             ("queues: the draws and a chain at once, the chain on a compute queue", vec![&draws, on_compute]),
+            ("queues: long dispatches, one for 128 draws, a wait after each, alone on a compute queue", vec![&long[1]]),
+            ("queues: the draws and the long dispatches at once, each on a graphics queue", vec![&draws, &long[0]]),
+            ("queues: the draws and the long dispatches at once, these on a compute queue", vec![&draws, &long[1]]),
         ]
         .into_iter()
         .map(|(name, sides)| {
@@ -680,7 +712,7 @@ impl Bench {
         }) / f64::from(self.size.items)
     }
 
-    fn one_queue(&self) -> [(&'static str, f64); 4] {
+    fn one_queue(&self) -> [(&'static str, f64); 6] {
         let chain = |l: &ID3D12GraphicsCommandList7| self.chain(l, true);
         let free = |l: &ID3D12GraphicsCommandList7| {
             self.ready(l, true);
@@ -691,6 +723,8 @@ impl Bench {
             ("one queue: the draws, a wait of all, then the chain", self.behind_draws(true, &chain)),
             ("one queue: the draws, then as many dispatches of 64 groups, no wait at all", self.behind_draws(false, &free)),
             ("one queue: the draws, a wait of all, then those dispatches", self.behind_draws(true, &free)),
+            ("one queue: the draws, then the long dispatches, no wait between them", self.behind_draws(false, &|l| self.lengthy(l))),
+            ("one queue: the draws, a wait of all, then the long dispatches", self.behind_draws(true, &|l| self.lengthy(l))),
         ]
     }
 }
@@ -848,7 +882,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(None), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 47, "{table}");
+    assert_eq!(table.lines().count(), 52, "{table}");
 }
 
 #[test]
@@ -865,7 +899,9 @@ fn a_wait_is_counted_on_its_list_and_taken_once() {
 #[test]
 #[ignore = "times the card for a few seconds, run alone with --ignored --nocapture"]
 fn what_each_thing_costs_the_card() {
-    let bench = Bench::new(device(Some(0)), Size { items: 4096, lists: 256, runs: 9, warm: Duration::from_millis(150) });
+    let card = chosen();
+    let items = if card == 0 { 4096 } else { 512 };
+    let bench = Bench::new(device(Some(card)), Size { items, lists: 256, runs: 9, warm: Duration::from_millis(150) });
     let table = table(&bench);
     let card = super::frequencies::now(unsafe { bench.device.GetAdapterLuid() });
     println!("{table}right after: {}", card.as_deref().unwrap_or("the card's frequencies were not read"));

@@ -4,7 +4,6 @@
 use super::*;
 
 const FOLDER: &str = "COROQ_COST_PROGRAMS";
-const CARD: &str = "COROQ_COST_CARD";
 const VALUES: usize = 64;
 const PAIRS: usize = VALUES * VALUES;
 const TERM: usize = VALUES;
@@ -119,31 +118,37 @@ impl Bench {
         let views: ID3D12DescriptorHeap = unsafe {
             let desc = D3D12_DESCRIPTOR_HEAP_DESC {
                 Type: kind,
-                NumDescriptors: 2,
+                NumDescriptors: 4,
                 Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
                 ..Default::default()
             };
             self.device.CreateDescriptorHeap(&desc).expect("a heap")
         };
-        let raw = D3D12_SHADER_RESOURCE_VIEW_DESC {
-            Format: DXGI_FORMAT_R32_TYPELESS,
+        let view = |format, buffer| D3D12_SHADER_RESOURCE_VIEW_DESC {
+            Format: format,
             ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
             Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-            Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                Buffer: D3D12_BUFFER_SRV { NumElements: words.len() as u32, Flags: D3D12_BUFFER_SRV_FLAG_RAW, ..Default::default() },
-            },
+            Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Buffer: buffer },
         };
+        let count = words.len() as u32;
+        let rows = D3D12_BUFFER_SRV { NumElements: count / 4, ..Default::default() };
+        let buffers = [
+            (0, view(DXGI_FORMAT_R32_TYPELESS, D3D12_BUFFER_SRV { NumElements: count, Flags: D3D12_BUFFER_SRV_FLAG_RAW, ..Default::default() })),
+            (2, view(DXGI_FORMAT_UNKNOWN, D3D12_BUFFER_SRV { StructureByteStride: 16, ..rows })),
+            (3, view(DXGI_FORMAT_R32G32B32A32_FLOAT, rows)),
+        ];
         unsafe {
-            let rows = D3D12_CONSTANT_BUFFER_VIEW_DESC {
+            let constants = D3D12_CONSTANT_BUFFER_VIEW_DESC {
                 BufferLocation: made.GetGPUVirtualAddress() + ROWS,
                 SizeInBytes: ROWS as u32,
             };
             let first = views.GetCPUDescriptorHandleForHeapStart();
-            let second = D3D12_CPU_DESCRIPTOR_HANDLE {
-                ptr: first.ptr + self.device.GetDescriptorHandleIncrementSize(kind) as usize,
-            };
-            self.device.CreateShaderResourceView(&made, Some(&raw), first);
-            self.device.CreateConstantBufferView(Some(&rows), second);
+            let step = self.device.GetDescriptorHandleIncrementSize(kind) as usize;
+            let place = |i: usize| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: first.ptr + i * step };
+            for (i, desc) in &buffers {
+                self.device.CreateShaderResourceView(&made, Some(desc), place(*i));
+            }
+            self.device.CreateConstantBufferView(Some(&constants), place(1));
         }
         Given { words: made, views }
     }
@@ -279,7 +284,7 @@ fn what_the_programs_of_a_folder_cost_the_card() {
         std::fs::read_dir(folder).expect("a folder").map(|entry| entry.expect("an entry").path()).collect();
     files.retain(|path| path.extension().is_some_and(|kind| kind == "dxil"));
     files.sort();
-    let card = std::env::var(CARD).map_or(0, |place| place.parse().expect("COROQ_COST_CARD is a card's place"));
+    let card = chosen();
     let items = if card == 0 { 16 } else { 4 };
     let bench = Bench::new(device(Some(card)), Size { items, lists: 4, runs: 9, warm: Duration::from_millis(150) });
     let all = given();
