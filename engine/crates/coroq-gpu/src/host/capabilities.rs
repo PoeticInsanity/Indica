@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::{DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIDevice};use windows::core::Interface;
 
 use super::Host;
+use crate::pipeline::intel::Texels;
 
 const TYPED: [(DXGI_FORMAT, &str); 8] = [
     (DXGI_FORMAT_R11G11B10_FLOAT, "R11G11B10_FLOAT"),
@@ -44,6 +45,16 @@ fn format_support(device: &ID3D12Device, format: DXGI_FORMAT) -> (i32, i32) {
         device.CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, (&raw mut data).cast(), size_of_val(&data) as u32)
     };
     if asked.is_ok() { (data.Support1.0, data.Support2.0) } else { (0, 0) }
+}
+
+pub(super) fn texels(device: &ID3D12Device) -> Texels {
+    let (_, uses) = format_support(device, DXGI_FORMAT_R32G32_UINT);
+    Texels {
+        typed_atomics64: super::igdext::typed_atomics64(device),
+        ordered_views: ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS)
+            .is_some_and(|o| o.ROVsSupported.as_bool()),
+        typed_reads: uses & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD.0 != 0,
+    }
 }
 
 fn shader_model(device: &ID3D12Device) -> u32 {

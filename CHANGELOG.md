@@ -464,8 +464,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Intel:** On Arc cards of the A series, the hair of people far away and many see-through surfaces are drawn. Their
   shaders keep the largest of several 64-bit values in a texture with a single instruction that these cards do not have,
   and Direct3D 12 refused every pipeline that asked for it. The value is now read, compared and written, one pixel after
-  the other in a pixel shader, and looked at again after the write in a compute shader (`COROQ_ARC_TEXEL_MAX=0`: refused
-  as before; `1`: on any card).
+  the other in a pixel shader, and looked at again after the write in a compute shader. The driver is asked first
+  whether it can do both; without them the pipelines stay refused, and the log says what is missing
+  (`COROQ_ARC_TEXEL_MAX=0`: refused as before; `1`: on any card).
 - **AMD:** The Radeon chips inside Ryzen processors and handhelds get the shader forms and the pipeline guards written for
   AMD's driver, like the Radeon cards of their generation. They ran without them. Those of the RX 7000 generation also
   keep their prepared shaders across updates, and the breakable glass is drawn before the rest on them. Those of the

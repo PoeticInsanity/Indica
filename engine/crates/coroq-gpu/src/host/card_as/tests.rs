@@ -10,6 +10,7 @@ use windows::core::Interface;
 
 use super::sheet::{Feature, Offer, SHEETS, Sheet};
 use super::*;
+use crate::pipeline::intel::Texels;
 
 const CHILD: &str = "COROQ_TEST_CARD_CHILD";
 const AT_ONCE: usize = 6;
@@ -282,6 +283,12 @@ fn direct3d_answers_and_refuses_as_the_card() {
     super::device(&device).expect("posed once");
     let offer = device::offered(&device);
     assert_eq!(offer, real.met_by(&sheet.offer));
+    let texels = Texels {
+        typed_atomics64: offer.features.has(Feature::TypedAtomics),
+        ordered_views: offer.features.has(Feature::OrderedViews),
+        typed_reads: true,
+    };
+    assert_eq!(crate::host::capabilities::texels(&device), texels, "{}", sheet.word);
     let desc = unsafe { adapter.GetDesc1() }.expect("a description");
     assert_eq!((desc.VendorId, desc.DeviceId, desc.DedicatedVideoMemory as u64), (sheet.vendor, sheet.device, sheet.own_mb << 20));
     assert_ne!(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32, 0);
