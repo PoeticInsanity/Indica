@@ -290,6 +290,25 @@ pub(crate) fn retire_apart<T: 'static>(object: T) {
     drop(if drops_apart() { handed_over(later) } else { Err(later) });
 }
 
+pub(crate) fn retire_aside<T: 'static>(object: T) {
+    if frees_aside() { retire_apart(object) } else { retire(object) }
+}
+
+fn frees_aside() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = apart_asked(std::env::var("COROQ_FREES_ASIDE").ok().as_deref());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "objects the title lets go with its targets: DLSS's own textures and the buffers the processor reads are freed on \
+             {} (COROQ_FREES_ASIDE)",
+            if on { "the thread of the drops" } else { "the title's thread" }
+        );
+        on
+    })
+}
+
 pub(super) fn queue_behind(this: u64, kept: Vec<super::list_fence::Kept>) {
     if kept.is_empty() {
         return;

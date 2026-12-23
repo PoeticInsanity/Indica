@@ -337,7 +337,7 @@ static COLORS: Mutex<Option<Ring<ID3D12Resource>>> = Mutex::new(None);
 pub(in crate::presentation::upscale::dlss) fn clear() {
     for pool in [&MASKS, &COLORS] {
         if let Some(old) = pool.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            crate::host::retire(old);
+            crate::host::retire_aside(old);
         }
     }
 }

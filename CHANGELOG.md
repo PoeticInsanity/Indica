@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** At a change of mode, NVIDIA's parts of the former mode go once the first picture of
   the new one is out, where the card has room for both. The new frame generation waited for them, some 30 ms, while the
   picture was stopped (`COROQ_OLD_PARTS_FIRST=1`: they go first).
+- **Upscaling and frame generation:** At a change of mode, the game's thread no longer frees DLSS's own textures of the
+  former mode, nor the buffers in which the game reads the water back from the card. It waited there for the driver,
+  busy with NVIDIA's new parts, some 50 ms while the picture was stopped (`COROQ_FREES_ASIDE=0`: it frees them).
 
 ## [1.4.2] - 2026-12-23
 

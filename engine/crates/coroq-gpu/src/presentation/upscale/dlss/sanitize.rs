@@ -245,7 +245,7 @@ pub(super) fn clear() {
     *STEADINESS.lock().unwrap_or_else(|e| e.into_inner()) = Steadiness::new();
     let old = std::mem::take(&mut POOL.lock().unwrap_or_else(|e| e.into_inner()).slots);
     if !old.is_empty() {
-        crate::host::retire(old);
+        crate::host::retire_aside(old);
     }
 }
 

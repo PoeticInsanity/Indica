@@ -382,7 +382,9 @@ pub(crate) fn forget(resource: usize) {
         kepts.first.retain(|(f, _)| !Arc::ptr_eq(f, &k));
         k
     };
-    release(Block { buffer: k.buffer.clone(), data: k.data, size: k.size });
+    add(RELEASED, 1);
+    add(RELEASED_BYTES, k.size);
+    crate::host::retire_aside(k);
 }
 
 pub(super) fn written(runs: &[&HostList]) -> Vec<(Arc<Kept>, Arc<HostTexture>)> {
