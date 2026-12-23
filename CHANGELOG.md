@@ -226,6 +226,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** The two ultra modes of upscaling are written the same way in English, Italian and
   Polish.
 - **Launcher:** The title of the crash message has no period, like the other titles.
+- **Launcher:** Before the first benchmark, a Radeon RX 9060 XT of 16 GB is no longer advised a sharper upscaling mode
+  than the faster RX 9070: Quality at 1440p, where the RX 9070 gets Performance. The launcher did not know that card, nor
+  the Arc A580, and took them for any card with as much memory. Both now have a figure of their own, taken from where
+  public tests rank them among the cards it knows. Your first benchmark replaces it, as before.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of

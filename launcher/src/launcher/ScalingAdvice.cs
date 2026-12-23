@@ -84,9 +84,9 @@ internal static class ScalingAdvice {
         F(@"RTX\s*3060","RTX 3060",17,Other), F(@"RTX\s*3050","RTX 3050",13,Other), F(@"RTX\s*2080\s*Ti","RTX 2080 Ti",28,Other),
         F(@"RTX\s*20[78]0","RTX 2070",23,Other), F(@"RTX\s*2060","RTX 2060",20,Other),
         F(@"GTX\s*1660","GTX 1660",15,Other), F(@"GTX\s*1060","GTX 1060",13,Other), F(@"RX\s*5[67]00","RX 5600",19,Other), F(@"Arc.*A380","Arc A380",8,Other),
-        F(@"RX\s*7700","RX 7700",22,Other), F(@"RX\s*7600","RX 7600",25,Other), F(@"RX\s*6[89][05]0","RX 6800",22,Other),
+        F(@"RX\s*9060","RX 9060",25,Other), F(@"RX\s*7700","RX 7700",22,Other), F(@"RX\s*7600","RX 7600",25,Other), F(@"RX\s*6[89][05]0","RX 6800",22,Other),
         F(@"RX\s*67[05]0","RX 6700",17,Other), F(@"RX\s*66[05]0","RX 6600",16,Other),
-        F(@"Arc.*A770","Arc A770",17,Other), F(@"Arc.*A750","Arc A750",16,Other), F(@"Arc.*B580","Arc B580",19,Other), F(@"Arc.*B570","Arc B570",17,Other),
+        F(@"Arc.*A770","Arc A770",17,Other), F(@"Arc.*A750","Arc A750",16,Other), F(@"Arc.*A580","Arc A580",15,Other), F(@"Arc.*B580","Arc B580",19,Other), F(@"Arc.*B570","Arc B570",17,Other),
     };
     static KeyValuePair<Regex,Family> F(string pattern,string name,double baseFps,double exponent) {
         return new KeyValuePair<Regex,Family>(new Regex(pattern + @"\b",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),new Family(name,baseFps,exponent));
