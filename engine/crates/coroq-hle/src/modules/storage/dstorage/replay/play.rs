@@ -106,6 +106,7 @@ enum Doing {
 
 struct Hand {
     pace: Pace,
+    rests: i32,
     current: i32,
     thread: usize,
     doing: Doing,
@@ -176,8 +177,10 @@ impl<'a> Play<'a> {
             leading += usize::from(lead);
             roles.push(Role::Hand(hands.len()));
             let thread = processors.thread(pace.base, true);
+            let rests = lock_priority(pace.base, overflow && crew.helpers > 0);
             hands.push(Hand {
                 pace,
+                rests,
                 current: pace.base,
                 thread,
                 doing: Doing::Sleeps,
@@ -456,8 +459,9 @@ impl<'a> Play<'a> {
         }
         let (pace, burst) = (self.hands[hand].pace, self.hands[hand].pace.overflow);
         let Some(job) = self.lanes.start_at(burst, frame, || now) else {
-            if self.hands[hand].current != pace.base {
-                self.set_priority(hand, pace.base);
+            let rests = self.hands[hand].rests;
+            if self.hands[hand].current != rests {
+                self.set_priority(hand, rests);
             }
             self.hands[hand].doing = Doing::Sleeps;
             self.asleep[usize::from(burst)].push_back(hand);

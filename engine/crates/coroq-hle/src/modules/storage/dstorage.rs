@@ -857,6 +857,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
                 guard: guard && guard_reader(overflow, slot, workers),
             };
             let helper = is_helper(slot, workers + burst, helpers);
+            let helped = overflow && helpers > 0;
             let name = if overflow {
                 format!("dstorage burst {i}")
             } else {
@@ -871,7 +872,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
                     if let Some(sets) = efficient {
                         select_for_current_thread(Some(sets));
                     }
-                    work(scheduler, pace, helper)
+                    work(scheduler, pace, helper, helped)
                 })
                 .is_ok();
             slot += usize::from(spawned);
@@ -1106,6 +1107,10 @@ fn asked_for(value: Option<&str>) -> bool {
 
 fn helpers_for(primary: usize, parallelism: usize, ecores: usize) -> usize {
     if ecores >= 4 { 0 } else { (parallelism / 2).saturating_sub(primary).min(HELPERS_MOST) }
+}
+
+fn lock_priority(base: i32, helped: bool) -> i32 {
+    if helped { base.max(NORMAL_PRIORITY) } else { base }
 }
 
 fn is_helper(slot: usize, crew: usize, helpers: usize) -> bool {
@@ -1511,7 +1516,7 @@ pub fn simulation_ended() {
     }
 }
 
-fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
+fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool, helped: bool) {
     static TURNS: Turns = Turns::of(HELPERS);
     let guarded = panic_guard();
     if guarded {
@@ -1520,6 +1525,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
     let burst = pace.overflow;
     let keep = protected_landing();
     let work = if burst { &scheduler.burst_work } else { &scheduler.work };
+    let at_the_lock = || lock_priority(pace.base, helped && TURNS.on());
     let (mut current, mut refused) = (pace.base, false);
     let mut lanes = scheduler.lock();
     loop {
@@ -1537,10 +1543,11 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
             scheduler.wake_all();
         }
         let Some(job) = lanes.start_as(burst, frame) else {
-            if current != pace.base && !refused {
+            let rests = at_the_lock();
+            if current != rests && !refused {
                 drop(lanes);
-                if set_priority(pace.base) {
-                    current = pace.base;
+                if set_priority(rests) {
+                    current = rests;
                 } else {
                     refused = true;
                 }
@@ -1567,11 +1574,18 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
         let read = job.read;
         let run = || {
             read.run(job.queued, job.urgent_class, || {
+                let lands = if pace.holds_escape(current) { pace.base } else { current };
+                let priority = at_the_lock();
                 current = pace.before_landing(current, keep, staging != 0, set_priority, || {
+                    let raised = lands < priority && set_priority(priority);
                     let mut lanes = scheduler.lock();
                     lanes.staged -= std::mem::take(&mut staging);
                     if std::mem::take(&mut lanes.starved) {
                         scheduler.wake_all();
+                    }
+                    drop(lanes);
+                    if raised {
+                        set_priority(lands);
                     }
                 });
             })
@@ -1584,8 +1598,9 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
         } else {
             run()
         };
-        if pace.holds_escape(current) && set_priority(pace.base) {
-            current = pace.base;
+        let priority = at_the_lock();
+        if (current < priority || pace.holds_escape(current)) && set_priority(priority) {
+            current = priority;
         }
         record::ended(job.lane, job.seq, result.is_err());
         lanes = scheduler.lock();
@@ -3165,6 +3180,14 @@ mod scheduling_tests {
         assert_eq!(rest(6, 2), [4, 5]);
         assert_eq!(rest(8, 4), [4, 5, 6, 7]);
         assert!(rest(4, 0).is_empty() && rest(16, 0).is_empty());
+    }
+
+    #[test]
+    fn a_low_worker_takes_the_lock_of_the_queues_at_normal_priority_where_helpers_run() {
+        assert_eq!([false, true].map(|helped| lock_priority(BURST_PRIORITY, helped)), [BURST_PRIORITY, NORMAL_PRIORITY]);
+        for base in [NORMAL_PRIORITY, ABOVE_NORMAL_PRIORITY] {
+            assert_eq!([false, true].map(|helped| lock_priority(base, helped)), [base; 2]);
+        }
     }
 
     #[test]
