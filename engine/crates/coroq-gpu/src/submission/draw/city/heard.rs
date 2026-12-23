@@ -442,6 +442,11 @@ pub(super) fn ran(queue: *mut c_void, lists: &[*mut c_void]) {
     if kind == D3D12_COMMAND_LIST_TYPE_COPY {
         return;
     }
+    if VIEWS.get().is_none() {
+        let mut made = MADE.lock().unwrap();
+        let made = made.get_or_insert_default();
+        return lists.iter().for_each(|list| drop(made.remove(&(*list as usize))));
+    }
     let mut ran = RAN.lock().unwrap();
     for list in lists {
         ran.push(Call { name: "list", args: vec![Word(kind.0 as u64)], seen: vec![Seen::Nothing] });
