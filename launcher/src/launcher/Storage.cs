@@ -209,10 +209,23 @@ internal static class Files {
         }
     }
     internal static void RemoveTree(string path) {
-        if (Directory.Exists(path)) {
-            foreach (string unused in Tree(path)) {}
+        if (!Directory.Exists(path)) return;
+        foreach (string unused in Tree(path)) {}
+        try { Directory.Delete(path,true); }
+        catch (Exception e) {
+            if (!(e is IOException || e is UnauthorizedAccessException) || !Unprotected(path)) throw;
             Directory.Delete(path,true);
         }
+    }
+    static bool Unprotected(string path) {
+        bool changed = false;
+        foreach (string entry in new[]{path}.Concat(Tree(path))) {
+            var flags = File.GetAttributes(entry);
+            if ((flags & FileAttributes.ReadOnly) == 0) continue;
+            File.SetAttributes(entry,flags & ~FileAttributes.ReadOnly);
+            changed = true;
+        }
+        return changed;
     }
     internal static void ValidPart(string part) {
         string stem = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();

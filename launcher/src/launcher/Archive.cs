@@ -223,20 +223,41 @@ internal static class Archives {
     internal sealed class Replacement {
         public string destination { get; set; }
         public string token { get; set; }
+        internal string Previous { get { return Beside(".previous"); } }
+        internal string Incoming { get { return Beside(".incoming"); } }
+        string Beside(string kind) { return Path.Combine(Path.GetDirectoryName(destination),".coroq-" + token + kind); }
+    }
+    internal const string MarkerFile = "replacement.json", LeftFiles = "replacement-*.json";
+    static string LeftFile(string history,Replacement r) { return Path.Combine(history,LeftFiles.Replace("*",r.token)); }
+    static Replacement Noted(string file) {
+        if (FolderPath.Enabled) Files.NoLinks(file,true);
+        var noted = Files.Json.Deserialize<Replacement>(File.ReadAllText(file));
+        Guid token;
+        if (noted == null || !Guid.TryParseExact(noted.token,"N",out token)) throw new Problem("badSettings");
+        noted.token = token.ToString("N");
+        return noted;
+    }
+    static void Clear(string note) {
+        var done = Noted(note);
+        Files.RemoveTree(done.Previous); Files.RemoveTree(done.Incoming); File.Delete(note);
+    }
+    static void Spare(Action clean) {
+        try { clean(); }
+        catch (Exception e) {
+            if (!(FolderPath.Expected(e) || e is InvalidOperationException)) throw;
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,"Saves: a folder left by saves that were replaced could not be deleted (" + Files.Reason(e) + "); the next start tries again");
+        }
     }
     internal static void Recover(string dest,string history) {
-        string marker = Path.Combine(history,"replacement.json");
-        if (!File.Exists(marker)) return;
-        if (FolderPath.Enabled) Files.NoLinks(marker,true);
-        var pending = Files.Json.Deserialize<Replacement>(File.ReadAllText(marker));
-        Guid token;
-        if (pending == null || !Files.Names.Equals(Files.Full(dest),pending.destination) ||
-            !Guid.TryParseExact(pending.token,"N",out token)) throw new Problem("badSettings");
-        string prefix = Path.Combine(Path.GetDirectoryName(dest),".coroq-" + token.ToString("N"));
-        string previous = prefix + ".previous", stage = prefix + ".incoming";
-        Files.NoLinks(dest,true); Files.NoLinks(previous,true); Files.NoLinks(stage,true);
-        if (!Directory.Exists(dest) && Directory.Exists(previous)) Directory.Move(previous,dest);
-        Files.RemoveTree(previous); Files.RemoveTree(stage); File.Delete(marker);
+        string marker = Path.Combine(history,MarkerFile);
+        if (File.Exists(marker)) {
+            var pending = Noted(marker);
+            if (!Files.Names.Equals(Files.Full(dest),pending.destination)) throw new Problem("badSettings");
+            Files.NoLinks(dest,true); Files.NoLinks(pending.Previous,true); Files.NoLinks(pending.Incoming,true);
+            if (!Directory.Exists(dest) && Directory.Exists(pending.Previous)) Updater.Retry(dest,() => Directory.Move(pending.Previous,dest));
+            Spare(() => File.Move(marker,LeftFile(history,pending)));
+        }
+        if (Directory.Exists(history)) Spare(delegate { foreach (string left in Directory.GetFiles(history,LeftFiles)) Spare(() => Clear(left)); });
     }
     internal static void Restore(string file,Preferences prefs,string history,string build) {
         Replace(prefs,history,build,stage => Inspect(file,stage));
@@ -245,30 +266,21 @@ internal static class Archives {
         Replace(prefs,history,build,stage => {});
     }
     static void Replace(Preferences prefs,string history,string build,Action<string> prepare) {
-        string dest = prefs.ActiveData, parent = Path.GetDirectoryName(dest);
+        string dest = prefs.ActiveData;
         Files.SafeRoot(dest); Files.Separate(dest,history);
         Recover(dest,history);
-        Directory.CreateDirectory(parent);
+        if (FolderPath.Enabled) Files.SafeRoot(history);
         var pending = new Replacement { destination = Files.Full(dest), token = Guid.NewGuid().ToString("N") };
-        string prefix = Path.Combine(parent,".coroq-" + pending.token);
-        string stage = prefix + ".incoming", previous = prefix + ".previous";
-        Directory.CreateDirectory(stage);
+        Directory.CreateDirectory(Path.GetDirectoryName(pending.destination));
+        Files.WriteAtomic(LeftFile(history,pending),Files.Json.Serialize(pending));
         try {
-            prepare(stage);
+            Directory.CreateDirectory(pending.Incoming);
+            prepare(pending.Incoming);
             Write(dest,history,build,"beforeRestore",null);
-            string marker = Path.Combine(history,"replacement.json"), temp = Files.Unique(history);
-            try {
-                using (var stream = new FileStream(temp,FileMode.CreateNew)) {
-                    var bytes = Encoding.UTF8.GetBytes(Files.Json.Serialize(pending));
-                    stream.Write(bytes,0,bytes.Length); stream.Flush(true);
-                }
-                File.Move(temp,marker);
-            } finally { File.Delete(temp); }
-            try {
-                if (Directory.Exists(dest)) Directory.Move(dest,previous);
-                Directory.Move(stage,dest);
-            } finally { Recover(dest,history); }
-        } finally { Files.RemoveTree(stage); }
+            File.Move(LeftFile(history,pending),Path.Combine(history,MarkerFile));
+            if (Directory.Exists(dest)) Directory.Move(dest,pending.Previous);
+            Directory.Move(pending.Incoming,dest);
+        } finally { Recover(dest,history); }
         Prune(history,prefs);
     }
     internal static void Relabel(string file,string label) {

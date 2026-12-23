@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Launcher:** After a copy of the saves was restored, or the saves deleted, the launcher did not open as long as another
+  program, such as an antivirus, held one of the former files, and never again if one of them was read-only. It opens
+  now, and what could not be deleted goes at a later start.
 
 ## [1.4.2] - 2026-12-23
 

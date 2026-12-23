@@ -5418,6 +5418,9 @@ internal static class Checks {
             case "profileRemoval":
                 ProfileRemovalChecks.Run(Path.Combine(root,"profile-removal"));
                 break;
+            case "heldFolder":
+                HeldFolderChecks.Run(root);
+                break;
             case "driverCache":
                 DriverCacheChecks(root);
                 break;
