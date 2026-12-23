@@ -185,10 +185,22 @@ internal sealed partial class Shell {
                 }
                 said.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
                 if (said.DesiredSize.Width > given + 0.5) problems.Add(code + " " + size.Width + ": the bar cuts \u00ab " + said.Text + " \u00bb");
+                shell.settingPage = MenuMap.Pages[0].Id; shell.RenderPage(false);
+                for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
+                var card = shell.pane.Rows[MenuMap.Preset].View.Host;
+                Func<FrameworkElement,Rect> inCard = e => e.TransformToAncestor(card).TransformBounds(new Rect(e.RenderSize));
+                var acts = Below<Button>(card).Where(b => VisibleInLayout(b) && new[]{ shell.M("preset.revert"), shell.M("preset.save") }.Contains(NameOf(b))).ToList();
+                if (acts.Count != 2) problems.Add(code + " " + size.Width + ": " + acts.Count + " buttons on the preset, not Revert and Save");
+                foreach (var words in Below<TextBlock>(card).Where(t => VisibleInLayout(t) && t.ActualWidth > 0 && !acts.Any(b => b.IsAncestorOf(t))).ToList()) {
+                    var at = inCard(words); double shown = words.ActualWidth;
+                    if (at.Top < 5 || at.Bottom > card.ActualHeight - 5 || acts.Any(b => inCard(b).IntersectsWith(at))) problems.Add(code + " " + size.Width + ": \u00ab " + words.Text + " \u00bb does not fit the preset");
+                    words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                    if (words.TextWrapping == TextWrapping.NoWrap && words.DesiredSize.Width - words.Margin.Left - words.Margin.Right > shown + 0.5) problems.Add(code + " " + size.Width + ": the preset cuts \u00ab " + words.Text + " \u00bb");
+                }
             }
         if (rows == 0) problems.Add("no row measured");
         if (problems.Count > 0) throw new InvalidOperationException("narrowRows: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(12)));
-        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, no word cut in two, the first help and the bar of the changes whole, 5 window widths, 4 languages");
+        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, no word cut in two, the first help, the bar of the changes and the preset with its two buttons whole, 5 window widths, 4 languages");
     }
 
     internal static void SettingsLayoutChecks(string home) {

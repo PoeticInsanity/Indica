@@ -38,24 +38,26 @@ internal sealed partial class Shell {
         AutomationProperties.SetName(open,now.Label + ", " + AutomationProperties.GetName(open));
         var words = ((DockPanel)open.Content).Children.OfType<StackPanel>().First();
         if (note != null) ((TextBlock)words.Children[0]).Inlines.Add(new Run("  " + note) { FontSize = 12.5, FontWeight = FontWeights.Normal, Foreground = P("Faint") });
-        var row = new Grid();
+        var row = new PickRow { Pick = open, Words = words };
         row.Children.Add(open);
-        var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,50,0) };
-        Action<string,Action,string> act = (label,run,style) => {
-            var button = RowButton(label,run,style);
-            button.Margin = new Thickness(acts.Children.Count == 0 ? 0 : 8,0,0,0); acts.Children.Add(button);
+        Func<StackPanel> strip = () => {
+            var s = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,50,0) };
+            TextElement.SetFontFamily(s,FontFamily);
+            return s;
         };
-        if (now.Free && PresetUndoOffered(game)) act(M("preset.undo"),delegate { UndoPreset(game); },"Ghost");
+        StackPanel acts = strip(), marks = strip();
+        Action<string,Action,string,string> act = (label,run,style,icon) => {
+            Button button = RowButton(label,run,style), mark = RowButton("",run,style,icon);
+            mark.MinWidth = mark.MinHeight; mark.Padding = new Thickness(0); mark.ToolTip = label; AutomationProperties.SetName(mark,label);
+            button.Margin = mark.Margin = new Thickness(acts.Children.Count == 0 ? 0 : 8,0,0,0);
+            acts.Children.Add(button); marks.Children.Add(mark);
+        };
+        if (now.Free && PresetUndoOffered(game)) act(M("preset.undo"),delegate { UndoPreset(game); },"Ghost","undo-2");
         if (now.Free && state.Custom) {
-            act(M("preset.revert"),delegate { RevertPreset(game); },"Ghost");
-            act(M("preset.save"),delegate { AskPresetName(game); },"Button");
+            act(M("preset.revert"),delegate { RevertPreset(game); },"Ghost","undo-2");
+            act(M("preset.save"),delegate { AskPresetName(game); },"Button","save");
         }
-        if (acts.Children.Count > 0) {
-            TextElement.SetFontFamily(acts,FontFamily);
-            acts.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
-            words.Margin = new Thickness(0,0,acts.DesiredSize.Width - 36,0);
-            row.Children.Add(acts);
-        }
+        if (acts.Children.Count > 0) { row.Acts = acts; row.Marks = marks; row.Children.Add(acts); row.Children.Add(marks); }
         var view = new RowView { Host = new Border { CornerRadius = Theme.Round("field"), Margin = new Thickness(0,2,0,10), Child = row }, Paint = on => { } };
         view.Host.MouseEnter += delegate { if (view.Picked != null) view.Picked(); };
         view.Host.GotKeyboardFocus += delegate { if (view.Picked != null) view.Picked(); };

@@ -112,6 +112,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The note of the complete shaders fits on one line in Chinese.
 - **Launcher:** In a very narrow window, the name of a setting is no longer cut inside a word, as it was in Russian
   for the aspect ratio.
+- **Launcher:** In a narrow window, Revert and Save show as icons beside a changed preset when their words leave no
+  room for its name. The name was cut, or ran over the edge of its card.
 - **Setup:** In Russian, the installer writes sizes in Russian units, as the launcher does.
 - **Launcher:** Two lines of the mods page are written in full: the question that leads to a start without mods, in
   five languages, and, in French, where a script goes.

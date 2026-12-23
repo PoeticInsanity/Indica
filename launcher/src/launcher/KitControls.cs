@@ -117,6 +117,25 @@ internal sealed class RowGrid : Grid {
     }
 }
 
+internal sealed class PickRow : Grid {
+    internal Button Pick;
+    internal FrameworkElement Words, Acts, Marks;
+    static readonly Size All = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
+    protected override Size MeasureOverride(Size available) {
+        if (Acts != null) {
+            bool whole = Fits(Acts,available.Width);
+            if (!whole) Fits(Marks,available.Width);
+            Acts.Visibility = whole ? Visibility.Visible : Visibility.Collapsed; Marks.Visibility = whole ? Visibility.Collapsed : Visibility.Visible;
+        }
+        return base.MeasureOverride(available);
+    }
+    bool Fits(FrameworkElement acts,double width) {
+        acts.Visibility = Visibility.Visible; acts.Measure(All);
+        Words.Margin = new Thickness(0,Words.Margin.Top,acts.DesiredSize.Width - 36,Words.Margin.Bottom); Pick.Measure(All);
+        return Pick.DesiredSize.Width <= width;
+    }
+}
+
 internal sealed class StepControl : ContentControl {
     internal string[] Labels;
     internal int At;
@@ -226,7 +245,7 @@ internal sealed partial class Shell {
         var row = new DockPanel();
         var arrow = Icons.Draw("chevron-down",18,P("Muted")); arrow.Margin = new Thickness(14,0,0,0);
         DockPanel.SetDock(arrow,Dock.Right); row.Children.Add(arrow);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,8,0,8) };
         words.Children.Add(Words(name,14.5,19,P("Ink"),600));
         if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,12.5,16,P("Faint"),400,true));
         row.Children.Add(words);
