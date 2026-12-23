@@ -382,9 +382,9 @@ fn unchosen_scale() -> f64 {
 }
 
 fn ours(target: Target, value: Option<f64>) {
-    use coroq_gpu::presentation::reflex::{self, Mode};
+    use coroq_gpu::presentation::{low_latency, reflex::Mode};
     match target {
-        Target::Reflex => reflex::set(match value {
+        Target::Reflex => low_latency::set_level(match value {
             Some(0.0) => Mode::Off,
             Some(2.0) => Mode::Boost,
             _ => Mode::On,

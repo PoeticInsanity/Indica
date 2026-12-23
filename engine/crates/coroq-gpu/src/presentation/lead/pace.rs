@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::diag::turns::Turns;
 use crate::host::frame_time::{Pace, recent};
-use crate::presentation::reflex;
+use crate::presentation::low_latency::{self, OwnWait};
 
 const WORKS: usize = 4;
 const IDLE_US: i64 = 150;
@@ -21,6 +21,7 @@ const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
 
 static TICKS: LazyLock<Mutex<(Law, Option<Instant>)>> = LazyLock::new(|| Mutex::new((Law::new(idle_us()), None)));
+static AT_WORK: AtomicU64 = AtomicU64::new(0);
 static WAITED: AtomicU64 = AtomicU64::new(0);
 static WAITED_US: AtomicU64 = AtomicU64::new(0);
 static PACES: AtomicU64 = AtomicU64::new(0);
@@ -89,13 +90,15 @@ impl Law {
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_TICK_PACE").is_ok_and(|v| v.trim() == "1");
+        let own = low_latency::own_wait();
+        let on = own != OwnWait::Never;
         if on {
             tracing::info!(
                 idle_us = idle_us(),
-                "low latency: the engine's own wait before a game tick, which counts every list of an image and leaves \
-                 the card with work (COROQ_TICK_PACE; COROQ_TICK_PACE_IDLE_US: the time without work it lets the card \
-                 have in an image, {IDLE_US} if not said)"
+                "low latency: the engine's own wait before a game tick{}, which counts every list of an image and \
+                 leaves the card with work (COROQ_TICK_PACE; COROQ_TICK_PACE_IDLE_US: the time without work it lets \
+                 the card have in an image, {IDLE_US} if not said)",
+                if own == OwnWait::Generating { ", while the layer generates frames" } else { "" }
             );
         }
         on
@@ -114,10 +117,11 @@ pub(super) fn wait() {
     }
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (law, last) = &mut *ticks;
-    if reflex::requested() == reflex::Mode::Off || !TURNS.on() {
+    if !low_latency::own_at_work() || !TURNS.on() {
         (*law, *last) = (Law::new(idle_us()), None);
         return;
     }
+    AT_WORK.fetch_add(1, Relaxed);
     let wait = law.wait(paces, last.map(|at| at.elapsed()));
     if !wait.is_zero() {
         let _zone = coroq_telemetry::zone!("low latency: the engine's wait before the game tick");
@@ -138,12 +142,15 @@ pub(super) fn line(ticks: u64) {
     let images = PACES.swap(0, Relaxed);
     let mean = |sum: &AtomicI64| sum.swap(0, Relaxed) as f64 / 1e3 / images.max(1) as f64;
     let (work, idle, spare) = (mean(&WORK_US), mean(&IDLE_SUM_US), mean(&SPARE_SUM_US));
+    let (waited, waited_us) = (WAITED.swap(0, Relaxed), WAITED_US.swap(0, Relaxed));
+    if AT_WORK.swap(0, Relaxed) == 0 && low_latency::own_wait() == OwnWait::Generating {
+        return;
+    }
     tracing::info!(
-        "low latency, the engine's own wait: {} of {ticks} game ticks waited, {:.1} ms on average over all of them; over \
+        "low latency, the engine's own wait: {waited} of {ticks} game ticks waited, {:.1} ms on average over all of them; over \
          {images} images the card worked {work:.1} ms, was without work {idle:.2} ms, and the list that came last was \
          there {spare:.1} ms before the card asked for it",
-        WAITED.swap(0, Relaxed),
-        WAITED_US.swap(0, Relaxed) as f64 / 1e3 / ticks.max(1) as f64,
+        waited_us as f64 / 1e3 / ticks.max(1) as f64,
     );
 }
 
@@ -160,9 +167,13 @@ mod tests {
         lists: [(f64, f64); 4],
         render: f64,
         uneven: f64,
+        ahead: usize,
     }
 
-    const LOAD: Load = Load { update: 8.0, lists: [(1.0, 0.1), (2.0, 0.1), (3.0, 0.1), (11.0, 0.7)], render: 13.0, uneven: 0.0 };
+    const LOAD: Load =
+        Load { update: 8.0, lists: [(1.0, 0.1), (2.0, 0.1), (3.0, 0.1), (11.0, 0.7)], render: 13.0, uneven: 0.0, ahead: AHEAD };
+    const GENERATED: Load =
+        Load { update: 12.5, lists: [(2.0, 0.1), (5.0, 0.15), (13.0, 0.6), (16.0, 0.15)], render: 17.0, uneven: 0.0, ahead: 3 };
 
     #[derive(Default, Debug)]
     struct Course {
@@ -192,7 +203,7 @@ mod tests {
             }
             ends.push(end);
             paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (hole * 1e3) as i64, spare: (spare * 1e3) as i64 });
-            let soonest = taken.max(ends[(image + 2).saturating_sub(AHEAD + 1)]);
+            let soonest = taken.max(ends[(image + 2).saturating_sub(load.ahead + 1)]);
             let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| idle.is_some());
             let wait = law.wait(known, Some(Duration::from_secs_f64((soonest - began).max(0.0) / 1e3))).as_secs_f64() * 1e3;
             if image == images.start {
@@ -280,6 +291,16 @@ mod tests {
     }
 
     #[test]
+    fn with_generated_frames_it_takes_the_deeper_queue_away_too() {
+        for uneven in [0.0, 0.05, 0.1] {
+            let load = Load { uneven, ..GENERATED };
+            let [free, paced] = [None, Some(IDLE_US)].map(|idle| course(load, |_| 24.4, idle, 600..1_200));
+            assert!(paced.image_ms < free.image_ms * 1.01, "{uneven}: {free:?} {paced:?}");
+            assert!(paced.latency_ms < free.latency_ms - 24.4, "{uneven}: {free:?} {paced:?}");
+        }
+    }
+
+    #[test]
     fn a_longer_hole_left_to_the_card_takes_more_of_the_delay_away() {
         for uneven in [0.15, 0.3] {
             let load = Load { uneven, ..LOAD };
@@ -298,6 +319,34 @@ mod tests {
             let [free, held] = [None, Some(LONGEST_ASKED_US)].map(|idle| course(load, |_| 21.0, idle, 600..1_200));
             assert!(held.image_ms < free.image_ms + 2.5 && held.idle_ms < 2.5, "{uneven}: {free:?} {held:?}");
         }
+    }
+
+    #[test]
+    fn the_update_waits_while_the_layer_generates_frames_and_no_longer() {
+        use crate::presentation::{framegen::dlssfg::generated_by_swap_chain as generate, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), "the_update_waits_while_the_layer_generates_frames_and_no_longer", false);
+            return;
+        }
+        let waited = || {
+            let before = WAITED.load(Relaxed);
+            for _ in 0..20 {
+                recent::paced(pace(20_000, 0, 9_000));
+                wait();
+            }
+            WAITED.load(Relaxed) - before
+        };
+        low_latency::set_level(Mode::On);
+        assert_eq!(waited(), 0, "no generated frame yet");
+        generate(1);
+        let n = waited();
+        assert!((10..=15).contains(&n), "{n} waits in 20 updates");
+        generate(0);
+        assert_eq!(waited(), 0, "no generated frame any more");
+        generate(1);
+        low_latency::set_level(Mode::Off);
+        assert_eq!(waited(), 0, "low latency is off");
     }
 
     #[test]

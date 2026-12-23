@@ -69,8 +69,16 @@ pub(super) fn low_latency(card: bool) -> Value {
     };
     let reason = (row == Some(Row::Xell)).then(low_latency::xell_unavailable).flatten();
     let mut value = low_latency_value(low_latency::one_row(), row, unarmed, reason);
-    value["in_use"] = json!(low_latency::in_use().map(|now| json!({ "row": word(now.row), "boost": now.boost })));
+    value["in_use"] = json!(low_latency::in_use().map(|now| json!({ "row": user(now.by), "boost": now.boost })));
     value
+}
+
+fn user(by: coroq_gpu::presentation::low_latency::By) -> &'static str {
+    use coroq_gpu::presentation::low_latency::By;
+    match by {
+        By::Maker(row) => word(row),
+        By::Coroq => "coroq",
+    }
 }
 
 fn word(row: coroq_gpu::presentation::low_latency::Row) -> &'static str {
