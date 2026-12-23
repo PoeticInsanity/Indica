@@ -23,7 +23,7 @@ const HOOKS: &[(&str, &str)] = &[
         return structure::without_live_quads(|| translate_structured(c, native, p));
     }",
     ),
-    ("emit/mod.rs", " || amd_profile().rdna2()"),
+    ("emit/mod.rs", " || amd::asks_at_entry(hash)"),
     ("emit/bitcode/opt.rs", "mod place;"),
     ("emit/bitcode/opt.rs", "Within(usize, Box<Key>),"),
     ("emit/bitcode/opt.rs", "let bits_stay = crate::emit::lane_bits_stay();"),

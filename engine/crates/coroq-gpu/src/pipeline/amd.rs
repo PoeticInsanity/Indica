@@ -290,19 +290,25 @@ fn six_pixel_programs_never_read_their_quads_at_a_kill_unless_asked() {
     use coroq_shader::emit::{Kills, listed_kills};
     const GLASS: u64 = 0xc5d4_ff74_b695_d1f2;
     const GROUND: u64 = 0x43fc_2af1_f709_20f1;
-    let forms = |id, asked, at_entry| {
+    const CUT_OUT: u64 = 0xc10e_7d95_d826_6d2a;
+    const OWN_VIEWS: [u64; 3] = [0x35df_f737_5942_8365, 0x59b1_ba49_4f18_c894, 0xb375_6505_5f2f_7d3b];
+    let forms = |id, asked, at_entry, marked| {
         let profile = select(vendor_profile::AMD, id, |_| None).0;
-        [GLASS, GROUND, 1].map(|hash| listed_kills(hash, profile, asked, at_entry))
+        let of = |hash| listed_kills(hash, profile, asked, at_entry, marked);
+        assert_eq!(of(1), None, "{id:#06x}: a program of no list");
+        assert_eq!(OWN_VIEWS.map(of), [of(OWN_VIEWS[0]); 3], "{id:#06x}");
+        [GLASS, OWN_VIEWS[0], GROUND, CUT_OUT].map(of)
     };
     let (leave, quads) = (Some(Kills::Leave), Some(Kills::Quads));
-    for id in [0x744c, 0x7480, 0x73f0] {
-        assert_eq!(forms(id, None, true), [leave, None, None], "{id:#06x}: with the helpers asked at the entry");
-        assert_eq!(forms(id, None, false), [leave, leave, None], "{id:#06x}");
+    for id in [0x744c, 0x7480, 0x73f0, 0x73df, 0x1681] {
+        assert_eq!(forms(id, None, true, true), [None; 4], "{id:#06x}: to the end like the others");
     }
-    assert_eq!(forms(0x7550, None, false), [leave, leave, None]);
-    assert_eq!(forms(0x73df, None, true), [leave, leave, None], "RX 6000 with its other programs going on");
-    for (id, former) in [(0x744c, quads), (0x7550, quads), (0x73df, leave)] {
-        assert_eq!(forms(id, Some(" Quad-Exclusions "), true), [former, former, None], "{id:#06x}: as before");
-        assert_eq!(forms(id, Some("rdna-exclusions"), true), [None, leave, None], "{id:#06x}");
+    assert_eq!(forms(0x7550, None, true, true), [None, None, leave, leave], "RX 9000: two losses with no cause found");
+    for (id, former) in [(0x744c, quads), (0x7550, quads)] {
+        for (at_entry, marked) in [(false, true), (true, false)] {
+            assert_eq!(forms(id, None, at_entry, marked), [leave; 4], "{id:#06x}: {at_entry} {marked}");
+        }
+        assert_eq!(forms(id, Some(" Quad-Exclusions "), true, true), [former; 4], "{id:#06x}: as before");
+        assert_eq!(forms(id, Some("rdna-exclusions"), true, true), [None, leave, leave, leave], "{id:#06x}");
     }
 }

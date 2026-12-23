@@ -134,15 +134,29 @@ pub enum Kills {
     Quads,
 }
 
-pub fn listed_kills(hash: u64, profile: AmdProfile, asked: Option<&str>, helper_at_entry: bool) -> Option<Kills> {
+const OWN_VIEWS: [u64; 4] = [0x35df_f737_5942_8365, 0x59b1_ba49_4f18_c894, 0xb375_6505_5f2f_7d3b, NATIVE_GLASS];
+
+pub fn listed_kills(
+    hash: u64,
+    profile: AmdProfile,
+    asked: Option<&str>,
+    helper_at_entry: bool,
+    own_views_marked: bool,
+) -> Option<Kills> {
     let discards = RDNA_DISCARD_PROGRAMS.contains(&hash);
     let listed = discards || hash == NATIVE_GLASS;
+    let explained = !profile.dimensions() || OWN_VIEWS.contains(&hash);
     match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("rdna-exclusions") => discards.then_some(Kills::Leave),
         Some("quad-exclusions") if !profile.rdna2() => listed.then_some(Kills::Quads),
-        _ if discards && profile.rdna3() && helper_at_entry => None,
+        _ if explained && helper_at_entry && own_views_marked => None,
         _ => listed.then_some(Kills::Leave),
     }
+}
+
+pub(super) fn asks_at_entry(hash: u64) -> bool {
+    let profile = amd_profile();
+    profile.rdna2() || profile.dimensions() && OWN_VIEWS.contains(&hash)
 }
 
 pub(super) fn kills_apart(hash: u64) -> Option<Kills> {
@@ -151,7 +165,8 @@ pub(super) fn kills_apart(hash: u64) -> Option<Kills> {
     }
     static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("COROQ_KILL_EXITS").ok());
-    listed_kills(hash, amd_profile(), asked.as_deref(), super::helper_at_entry())
+    let at_entry = super::helper_at_entry_in(hash);
+    listed_kills(hash, amd_profile(), asked.as_deref(), at_entry, super::lower::nonuniform_helper())
 }
 
 const FADES: [u64; 13] = [
