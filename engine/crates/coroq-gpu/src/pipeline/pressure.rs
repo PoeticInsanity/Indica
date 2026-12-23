@@ -104,6 +104,7 @@ struct Sample {
     total: u64,
     ram: u64,
     ram_weight: u64,
+    ram_measured: bool,
     address: u64,
     margin: u64,
     growth: u64,
@@ -112,7 +113,8 @@ struct Sample {
 impl Sample {
     fn read() -> Self {
         let (room, address, ceiling) = commit::compile_room();
-        Self::from_room(room, super::make::ram_weight(), address, ceiling, paging::growth_mb)
+        let sample = Self::from_room(room, super::make::ram_weight(), address, ceiling, paging::growth_mb);
+        Self { ram_measured: super::offline::by_measure(), ..sample }
     }
 
     fn from_room(
@@ -132,6 +134,7 @@ impl Sample {
             total: room.total_mb,
             ram: room.available_mb,
             ram_weight,
+            ram_measured: false,
             address,
             margin,
             growth,
@@ -165,7 +168,8 @@ impl State {
             self.let_go += now.saturating_duration_since(before.max(at + MAX_PAUSE));
         }
         let ram = s.ram.saturating_mul(s.ram_weight);
-        let free = s.address.min(ram).min(s.margin);
+        let shared = if s.ram_measured { u64::MAX } else { ram };
+        let free = s.address.min(shared).min(s.margin);
         self.held = if self.held { free <= 3072 } else { free < 2048 };
         let (mode, slots) = if s.total == 0
             || s.margin < IMMEDIATE_MB
@@ -176,7 +180,7 @@ impl State {
             (Mode::Serial, 1)
         } else {
             let spare = s.margin.saturating_sub(RESERVE_MB);
-            let slots = (spare.min(ram).min(s.address) / MB_PER_WORKER).max(1) as usize;
+            let slots = (spare.min(shared).min(s.address) / MB_PER_WORKER).max(1) as usize;
             let cap = maximum(s.total);
             if self.held || slots < cap {
                 (Mode::Limited, slots.min(if self.held { 2 } else { cap }))
@@ -455,7 +459,26 @@ mod kept_for_draws {
     use super::*;
 
     fn sample(margin: u64, ram: u64) -> Sample {
-        Sample { total: 48 * 1024, ram, ram_weight: 1, address: 1 << 30, margin, growth: 0 }
+        Sample { total: 48 * 1024, ram, ram_weight: 1, ram_measured: false, address: 1 << 30, margin, growth: 0 }
+    }
+
+    #[test]
+    fn where_the_threads_follow_what_a_compile_takes_the_ram_only_stops_them_short_of_a_gigabyte() {
+        let now = Instant::now();
+        let slots = |ram, ram_measured| State::default().step(Sample { ram_measured, ..sample(15 * 1024, ram) }, now);
+        assert_eq!(slots(4300, false), (Mode::Limited, 8));
+        assert_eq!(slots(2500, false), (Mode::Limited, 4));
+        assert_eq!(slots(1800, false), (Mode::Limited, 2));
+        let by_margin = slots(30 * 1024, false);
+        assert_eq!(by_margin, (Mode::Limited, 22));
+        for ram in [4300, 2500, 1800, 1024] {
+            assert_eq!(slots(ram, true), by_margin, "{ram} MB free");
+        }
+        for measured in [false, true] {
+            assert_eq!(slots(1023, measured), (Mode::Serial, 1));
+        }
+        let short_of_commit = State::default().step(Sample { ram_measured: true, ..sample(5 * 1024, 4300) }, now);
+        assert_eq!(short_of_commit, (Mode::Limited, 2));
     }
 
     #[test]

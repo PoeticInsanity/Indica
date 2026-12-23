@@ -188,7 +188,8 @@ fn compile_slots(free_mb: u64) -> u64 {
 }
 
 fn free_ram_mb(room: &crate::memory::commit::Room) -> Option<u64> {
-    crate::memory::commit::physical_budgets_on().then(|| room.available_mb.saturating_mul(super::ram_weight()))
+    let counts = crate::memory::commit::physical_budgets_on() && !crate::pipeline::offline::by_measure();
+    counts.then(|| room.available_mb.saturating_mul(super::ram_weight()))
 }
 
 fn must_wait(in_flight: u64, margin_mb: u64, limit_mb: u64, ram_mb: Option<u64>) -> bool {

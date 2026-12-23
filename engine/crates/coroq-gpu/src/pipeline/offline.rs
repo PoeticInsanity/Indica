@@ -5,6 +5,7 @@ mod build_key;
 mod compact;
 mod disk_cache;
 mod drain;
+mod measured;
 mod program;
 mod reading;
 mod sources;
@@ -28,6 +29,7 @@ use anyhow::{Context, Result, ensure};
 pub use crate::host::adapter::cards_present;
 pub use build_key::installed as build_key;
 use coroq_base::logging::PRECOMPILE;
+pub use measured::{maximum, set_maximum, shared_between};
 pub use sources::Counts;
 
 static THREAD_CAP: AtomicUsize = AtomicUsize::new(0);
@@ -220,6 +222,9 @@ fn active_threads(limit: usize) -> usize {
 }
 
 fn at_work_now(started: usize) -> AtWork {
+    if measured::on() {
+        return at_work_measured(started);
+    }
     let (memory, free) = memory_allowed(started);
     let cap = THREAD_CAP.load(Ordering::Relaxed);
     let card = super::guard::card_cap();
@@ -228,6 +233,24 @@ fn at_work_now(started: usize) -> AtWork {
     let caps = crate::memory::commit::caps().map(|c| c.worker_bound(kept_now()));
     let w = under_commit(w, super::make::commit_bound(super::make::PREPARATION, caps));
     under_pressure(w, pressure::limit())
+}
+
+fn at_work_measured(started: usize) -> AtWork {
+    let cap = THREAD_CAP.load(Ordering::Relaxed);
+    let seen = measured::look(measured::Rule::now(working(cap, started)), BUSY.load(Ordering::Relaxed));
+    let uncapped = logical().saturating_sub(1).clamp(1, MAX_THREADS);
+    let w = at_work_of(seen.all, seen.half, seen.free_mb, started, cap).with_card(super::guard::card_cap(), uncapped);
+    let w = under_commit(w, super::make::commit_bound(super::make::PREPARATION, by_margin()));
+    under_pressure(w, pressure::limit())
+}
+
+pub(super) fn by_measure() -> bool {
+    super::make::preparing() && measured::on()
+}
+
+fn by_margin() -> Option<(usize, u64)> {
+    let mb = crate::memory::commit::caps()?.room.margin_mb;
+    Some(((mb / crate::memory::commit::MB_PER_WORKER).clamp(1, 64) as usize, mb))
 }
 
 fn under_pressure(w: AtWork, limit: usize) -> AtWork {
@@ -249,6 +272,23 @@ fn under_commit(w: AtWork, by_commit: Option<usize>) -> AtWork {
         Some(c) if c.max(1) < w.allowed => AtWork { allowed: c.max(1), bound: Bound::Memory, ..w },
         _ => w,
     }
+}
+
+fn measured_line(started: usize) -> String {
+    let rule = measured::Rule::now(working(THREAD_CAP.load(Ordering::Relaxed), started));
+    let seen = measured::look(rule, BUSY.load(Ordering::Relaxed));
+    let margin = by_margin().map_or(String::new(), |(threads, mb)| format!("; commit margin {mb} MB allows {threads}"));
+    format!(
+        "; {} MB a compile{}, {} MB private; every thread while {} MB stay free, half of them while {} MB do, {} \
+         processes ({}){margin}",
+        seen.each_mb,
+        if seen.measured { "" } else { " until the first ones end" },
+        private_mb(),
+        rule.kept.all_mb,
+        rule.kept.half_mb,
+        rule.processes,
+        measured::SWITCH
+    )
 }
 
 fn commit_line(allowed: usize) -> String {
@@ -309,16 +349,22 @@ fn memory_allowed(most: usize) -> (usize, u64) {
     if at.elapsed() < MEMORY_EVERY {
         return (allowed, free);
     }
-    let mut free = free_mb();
-    if free < kept_now() && super::make::emulated_mb().is_none() && working_set::try_trim() {
-        free = free_mb();
-    }
+    let free = free_or_trimmed_mb(kept_now());
     let next = memory_step(kept_now(), free, most, Some(allowed));
-    if next != allowed {
-        tracing::debug!(target: PRECOMPILE, threads = next, before = allowed, free_mb = free, "precompile: the memory free changed the threads at work");
-    }
+    say_changed(allowed, next, free);
     *now = Some((Instant::now(), next, free));
     (next, free)
+}
+
+fn free_or_trimmed_mb(kept_mb: u64) -> u64 {
+    let free = free_mb();
+    if free < kept_mb && super::make::emulated_mb().is_none() && working_set::try_trim() { free_mb() } else { free }
+}
+
+fn say_changed(before: usize, threads: usize, free_mb: u64) {
+    if threads != before {
+        tracing::debug!(target: PRECOMPILE, threads, before, free_mb, "precompile: the memory free changed the threads at work");
+    }
 }
 
 fn memory_step(kept_mb: u64, free_mb: u64, started: usize, before: Option<usize>) -> usize {
@@ -486,15 +532,17 @@ fn say_at_work(busy: usize, started: usize) {
         Some(Role::Worker { slot, .. }) => at_work_line(&w).replacen("precompile: ", &format!("precompile: worker {slot}: "), 1),
         _ => at_work_line(&w),
     };
-    tracing::info!(target: PRECOMPILE, "{line}{}", commit_line(w.allowed));
+    let memory = if measured::on() { measured_line(started) } else { commit_line(w.allowed) };
+    tracing::info!(target: PRECOMPILE, "{line}{memory}");
     if let Some(total) = super::make::emulated_mb() {
         tracing::info!(
             target: PRECOMPILE,
             "precompile: emulated memory: {} MB seen on a {total} MB PC ({} MB taken by the other programs, {} MB \
-             private to the process), {} MB really free",
+             private to the process, as many to each of the {}), {} MB really free",
             w.free_mb,
             emulated_others_mb(),
             private_mb(),
+            measured::processes(),
             available_mb()
         );
     }
@@ -515,7 +563,7 @@ fn next_allowed(allowed: usize, free_mb: u64, kept_mb: u64, per_thread_mb: u64, 
 
 fn free_mb() -> u64 {
     let emulated = super::make::emulated_mb();
-    let private = if emulated.is_some() { private_mb() } else { 0 };
+    let private = if emulated.is_some() { private_mb() * measured::processes() as u64 } else { 0 };
     seen_free(available_mb(), emulated, emulated_others_mb(), private)
 }
 
@@ -1208,8 +1256,11 @@ fn at_start() -> (u64, usize) {
     static N: OnceLock<(u64, usize)> = OnceLock::new();
     *N.get_or_init(|| {
         let (total, free) = (total_mb(), free_mb());
-        let kept = kept_now();
-        let n = threads_for_free(free, kept);
+        let (n, each, kept) = if measured::on() {
+            (measured::at_first(free), measured::first_mb(), measured::Rule::now(MAX_THREADS).kept.all_mb)
+        } else {
+            (threads_for_free(free, kept_now()), MB_PER_THREAD, kept_now())
+        };
         if super::make::emulated_mb().is_some() {
             tracing::info!(
                 target: PRECOMPILE,
@@ -1217,8 +1268,9 @@ fn at_start() -> (u64, usize) {
                 others_mb = emulated_others_mb(),
                 "precompile: a PC of {total} MB emulated (COROQ_RAM_EMULATE_MB): the memory free seen is the least of \
                  the real one and {total} MB less the other programs' {} MB (COROQ_RAM_EMULATE_OTHERS_MB) less the \
-                 process's private memory",
-                emulated_others_mb()
+                 private memory of the {} processes that make pipelines, each taken for this one",
+                emulated_others_mb(),
+                measured::processes()
             );
         }
         tracing::info!(
@@ -1226,7 +1278,7 @@ fn at_start() -> (u64, usize) {
             free_mb = free,
             total_mb = total,
             threads = n,
-            "precompile: the memory free allows this many threads ({MB_PER_THREAD} MB each, {kept} MB kept free)"
+            "precompile: the memory free allows this many threads ({each} MB each, {kept} MB kept free)"
         );
         (free, n)
     })
@@ -1236,6 +1288,26 @@ fn say_floor(started: usize) {
     static SAID: std::sync::Once = std::sync::Once::new();
     SAID.call_once(|| {
         let cap = THREAD_CAP.load(Ordering::Relaxed);
+        if measured::on() {
+            let rule = measured::Rule::now(working(cap, started));
+            tracing::info!(
+                target: PRECOMPILE,
+                cap,
+                started,
+                logical = logical(),
+                "precompile: the threads follow what a compile takes here, measured at work ({} MB until the first ones \
+                 end): every one while {} MB stay free, half of them while {} MB do, one under that; {} processes share \
+                 the memory free ({}=0: as before, one thread per {MB_PER_THREAD} MB beside {} MB kept free, in each \
+                 process)",
+                measured::first_mb(),
+                rule.kept.all_mb,
+                rule.kept.half_mb,
+                rule.processes,
+                measured::SWITCH,
+                kept_now()
+            );
+            return;
+        }
         let kept = kept_now();
         let all = maximum_all();
         let floor = floor_in_mode(FLOOR_FREE_MB, logical(), started, cap, all);
@@ -1654,6 +1726,7 @@ impl Plan {
         let paused = AtomicBool::new(false);
         let busy: &AtomicUsize = &BUSY;
         STARTED.store(threads, Ordering::Relaxed);
+        measured::begins();
         pass_begins(which.iter().map(|&i| self.jobs[i].cost));
         let mut workers = vec![created::Resolution::default(); threads];
         let walk = Instant::now();
@@ -1691,6 +1764,7 @@ impl Plan {
                             let began = Instant::now();
                             let outcome = self.attempt(&self.jobs[i], containers, resolution);
                             let took = began.elapsed();
+                            measured::ended(busy.load(Ordering::Relaxed));
                             busy.fetch_sub(1, Ordering::Release);
                             drop(permit);
                             if pressure::take_deferred() {

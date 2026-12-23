@@ -30,6 +30,7 @@ static KEPT_OUT: AtomicBool = AtomicBool::new(false);
 static QUIET: AtomicBool = AtomicBool::new(false);
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 static ASKED: AtomicUsize = AtomicUsize::new(0);
+static ALL: AtomicBool = AtomicBool::new(false);
 static CHANGE: Mutex<()> = Mutex::new(());
 static SHARE: AtomicUsize = AtomicUsize::new(1);
 
@@ -41,6 +42,7 @@ pub(crate) fn start(background: bool) -> bool {
     IN_PRECOMPILE.store(true, Relaxed);
     BACKGROUND.store(background, Relaxed);
     ASKED.store(offline::thread_cap(), Relaxed);
+    ALL.store(offline::maximum(), Relaxed);
     match switch(std::env::var(SWITCH).ok().as_deref()) {
         Switch::On => set(true),
         Switch::Off => {
@@ -52,10 +54,13 @@ pub(crate) fn start(background: bool) -> bool {
     }
 }
 
-pub(super) fn threads(n: usize) {
+pub(super) fn threads(n: usize, all: bool) {
     let _one = CHANGE.lock().unwrap_or_else(|e| e.into_inner());
     ASKED.store(n, Relaxed);
-    offline::set_thread_cap(cap(n, QUIET.load(Relaxed), logical()));
+    ALL.store(all, Relaxed);
+    let quiet = QUIET.load(Relaxed);
+    offline::set_thread_cap(cap(n, quiet, logical()));
+    offline::set_maximum(all && !quiet);
 }
 
 pub(super) fn set(on: bool) -> bool {
@@ -67,6 +72,7 @@ pub(super) fn set(on: bool) -> bool {
         let windows = below(on, BACKGROUND.load(Relaxed));
         let threads = cap(ASKED.load(Relaxed), on, logical());
         offline::set_thread_cap(threads);
+        offline::set_maximum(ALL.load(Relaxed) && !on);
         offline::set_quiet(on);
         if on {
             tracing::info!(

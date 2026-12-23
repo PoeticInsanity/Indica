@@ -153,10 +153,10 @@ fn watch_cancel() -> io::Result<()> {
                 use std::io::BufRead;
                 for line in io::stdin().lock().split(b'\n') {
                     let Ok(line) = line else { break };
-                    if let Some(n) = thread_line(&line) {
+                    if let Some((n, all)) = thread_line(&line) {
                         workers::forward_threads(n);
-                        quiet::threads(n);
-                        tracing::info!(target: PRECOMPILE, threads = n, "precompile: the launcher sets the threads that make pipelines (0: all the PC allows)");
+                        quiet::threads(n, all);
+                        tracing::info!(target: PRECOMPILE, threads = n, all, "precompile: the launcher sets the threads that make pipelines (0: all the PC allows)");
                     } else if let Some(on) = quiet::line(&line) {
                         workers::forward_quiet(on);
                         quiet::set(on);
@@ -169,14 +169,13 @@ fn watch_cancel() -> io::Result<()> {
     Ok(())
 }
 
-fn thread_line(line: &[u8]) -> Option<usize> {
-    let text = std::str::from_utf8(line).ok()?.trim();
-    let mut words = text.split_ascii_whitespace();
-    if words.next()? != "threads" {
-        return None;
+fn thread_line(line: &[u8]) -> Option<(usize, bool)> {
+    let words: Vec<&str> = std::str::from_utf8(line).ok()?.split_ascii_whitespace().collect();
+    match words[..] {
+        ["threads", n] => n.parse().ok().map(|n| (n, n == 0)),
+        ["threads", n, "all"] => n.parse().ok().map(|n| (n, true)),
+        _ => None,
     }
-    let n = words.next()?.parse().ok()?;
-    words.next().is_none().then_some(n)
 }
 
 pub(crate) fn installed_build() -> std::result::Result<BuildId, String> {
@@ -268,6 +267,8 @@ impl Chosen {
 pub(super) fn lower(threads: Option<usize>, background: bool) -> bool {
     if let Ok(Some(worker)) = workers::worker() {
         quiet::share(worker.workers);
+        offline::shared_between(worker.workers);
+        offline::set_maximum(worker.all);
     }
     let threads = threads.or_else(|| std::env::var("COROQ_PRECOMPILE_THREADS").ok().and_then(|v| v.trim().parse().ok()));
     if let Some(n) = threads.filter(|&n| n > 0) {

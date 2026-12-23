@@ -382,6 +382,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it loads: in one session 5 GB had piled up when the world appeared. All of it was then given back at once, two seconds
   after the menu was closed, which froze the picture for half a second. The panels now take the memory of a few
   pictures, whatever the game does (`COROQ_OVERLAY_RING=0`: as before).
+- **Shaders:** On a PC with 16 GB of memory, Shader Preparation in "Maximum" uses nearly every thread of the processor as
+  long as memory holds. With 3 to 5 GB free it worked with 2 to 6 threads out of 16: each of its two processes set 512 MB
+  aside for a compile, beside 3 GB for Windows, and counted all the free memory as its own. The engine now measures what
+  a compile takes while it works and shares the free memory between the processes. Every two seconds it lowers the number
+  of threads if memory falls short: all of them work while 2 GB stay free, half of them while 1.5 GB do. "Normal" and
+  "Discreet" follow the same measure, keep their own limit of threads and leave more memory free
+  (`COROQ_PRECOMPILE_MEASURED=0`: as before).
 - **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and
   slower cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
   settings need more memory than such a card has, the launcher names those that need the least, and no longer says

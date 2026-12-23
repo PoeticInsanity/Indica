@@ -18,7 +18,7 @@ use coroq_hle::modules::graphics::d3d12x::offline::{self, AtWork, Bound, Built, 
 pub(super) const WORKER_VAR: &str = "COROQ_PRECOMPILE_WORKER";
 const PROCS_VAR: &str = "COROQ_PRECOMPILE_PROCS";
 const DXCACHE_VAR: &str = "COROQ_PRECOMPILE_DISABLE_DXCACHE";
-const HEADER: &str = "coroq precompile worker 1";
+const HEADER: &str = "coroq precompile worker 2";
 const FOLDER: &str = "precompile-workers";
 const AT_WORK: &str = "precompile-at-work";
 const JOBS_PER_WORKER: usize = 16;
@@ -124,13 +124,15 @@ pub(super) struct Worker {
     pub(super) slot: usize,
     pub(super) tag: String,
     pub(super) workers: usize,
+    pub(super) all: bool,
     pub(super) disable_dxcache: bool,
     pub(super) keys: HashSet<String>,
 }
 
-fn worker_file(slot: usize, tag: &str, workers: usize, disable_dxcache: bool, keys: &[String]) -> String {
+fn worker_file(slot: usize, tag: &str, workers: usize, all: bool, disable_dxcache: bool, keys: &[String]) -> String {
     let mut text = format!(
-        "{HEADER}\nslot {slot}\ntag {tag}\nworkers {workers}\ndxcache {}\nkeys\n",
+        "{HEADER}\nslot {slot}\ntag {tag}\nworkers {workers}\nthreads {}\ndxcache {}\nkeys\n",
+        if all { "all" } else { "counted" },
         if disable_dxcache { "off" } else { "on" }
     );
     for key in keys {
@@ -149,6 +151,11 @@ fn parse_worker(text: &str) -> Option<Worker> {
     let slot = field("slot")?.parse().ok()?;
     let tag = field("tag")?;
     let workers = field("workers")?.parse::<usize>().ok()?.max(1);
+    let all = match field("threads")?.as_str() {
+        "all" => true,
+        "counted" => false,
+        _ => return None,
+    };
     let disable_dxcache = match field("dxcache")?.as_str() {
         "off" => true,
         "on" => false,
@@ -158,7 +165,7 @@ fn parse_worker(text: &str) -> Option<Worker> {
         return None;
     }
     let keys = lines.map(str::trim).filter(|k| !k.is_empty()).map(str::to_owned).collect();
-    Some(Worker { slot, tag, workers, disable_dxcache, keys })
+    Some(Worker { slot, tag, workers, all, disable_dxcache, keys })
 }
 
 pub(super) fn is_worker() -> bool {
@@ -251,8 +258,11 @@ pub(super) fn forward_threads(n: usize) {
     if procs == 0 {
         return;
     }
-    let each = if n == 0 { THREADS.load(Ordering::Relaxed) } else { n.div_ceil(procs) };
-    forward(&format!("threads {each}"));
+    forward(&threads_for_each(n, procs, THREADS.load(Ordering::Relaxed)));
+}
+
+fn threads_for_each(n: usize, procs: usize, unbounded: usize) -> String {
+    if n == 0 { format!("threads {unbounded} all") } else { format!("threads {}", n.div_ceil(procs)) }
 }
 
 pub(super) fn forward_quiet(on: bool) {
@@ -355,6 +365,7 @@ pub(super) fn run(
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
     );
     let disable_dxcache = dxcache_switch(std::env::var(DXCACHE_VAR).ok().as_deref());
+    let all = offline::maximum();
     tracing::info!(
         target: PRECOMPILE,
         procs,
@@ -382,7 +393,7 @@ pub(super) fn run(
     for (slot, keys) in shares.iter().enumerate() {
         let path = folder.join(format!("worker-{slot}.keys"));
         let tag = format!("{run}-{slot}");
-        let spawned = std::fs::write(&path, worker_file(slot, &tag, procs, disable_dxcache, keys))
+        let spawned = std::fs::write(&path, worker_file(slot, &tag, procs, all, disable_dxcache, keys))
             .and_then(|()| spawn(&path, split.threads));
         files.push(path);
         let mut child = match spawned {
@@ -576,11 +587,27 @@ mod tests {
     #[test]
     fn a_worker_reads_back_what_its_parent_wrote() {
         let keys = vec!["0123456789abcdef0123456789abcdef".to_owned(), "fedcba9876543210fedcba9876543210".to_owned()];
-        let worker = parse_worker(&worker_file(2, "77-1700000000000-2", 4, true, &keys)).unwrap();
-        assert_eq!((worker.slot, worker.tag.as_str(), worker.workers, worker.disable_dxcache), (2, "77-1700000000000-2", 4, true));
-        assert_eq!(worker.keys, keys.into_iter().collect::<HashSet<_>>());
+        for (all, disable_dxcache) in [(true, false), (false, true)] {
+            let worker = parse_worker(&worker_file(2, "77-1700000000000-2", 4, all, disable_dxcache, &keys)).unwrap();
+            assert_eq!((worker.slot, worker.tag.as_str(), worker.workers), (2, "77-1700000000000-2", 4));
+            assert_eq!((worker.all, worker.disable_dxcache), (all, disable_dxcache));
+            assert_eq!(worker.keys, keys.iter().cloned().collect::<HashSet<_>>());
+        }
         assert!(parse_worker("something else\n").is_none());
-        assert!(parse_worker(&worker_file(0, "bad tag", 1, false, &[])).is_none());
+        assert!(parse_worker(&worker_file(0, "bad tag", 1, false, false, &[])).is_none());
+    }
+
+    #[test]
+    fn a_worker_knows_maximum_from_a_count_of_as_many_threads() {
+        let told = |n| crate::precompile::thread_line(threads_for_each(n, 2, 8).as_bytes());
+        assert_eq!(told(0), Some((8, true)));
+        assert_eq!(told(16), Some((8, false)));
+        assert_eq!(told(14), Some((7, false)));
+        assert_eq!(crate::precompile::thread_line(b"threads 0\r"), Some((0, true)));
+        assert_eq!(crate::precompile::thread_line(b"threads 14\r"), Some((14, false)));
+        for other in ["threads", "threads x", "threads 8 some", "threads 8 all more", "quiet 1"] {
+            assert_eq!(crate::precompile::thread_line(other.as_bytes()), None, "{other}");
+        }
     }
 
     #[test]
