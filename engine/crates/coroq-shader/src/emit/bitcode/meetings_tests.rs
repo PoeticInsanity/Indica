@@ -269,6 +269,88 @@ fn a_join_differs_only_when_its_values_do() {
     }
 }
 
+fn evened(p: &mut Program) -> (usize, Meetings) {
+    let threads = 64;
+    let before = p.m.blocks.iter().flat_map(|b| &b.body).filter(|&&i| p.m.group_sync(i)).count();
+    let added = p.m.even_syncs(threads);
+    let found = p.m.meetings(threads);
+    assert_eq!(found.syncs, before + added);
+    let (_, preds, _) = p.m.analyze();
+    for (b, block) in p.m.blocks.iter().enumerate() {
+        for &i in &block.phis {
+            let Op::Phi(edges) = &p.m.insts[i as usize].op else { panic!("a phi") };
+            let mut from: Vec<usize> = edges.iter().map(|e| e.1).collect();
+            from.sort_unstable();
+            let mut into = preds[b].clone();
+            into.sort_unstable();
+            assert_eq!(from, into, "the ways into block {b}");
+        }
+    }
+    (added, found)
+}
+
+#[test]
+fn a_wave_that_leaves_syncs_out_is_given_as_many() {
+    let mut p = program();
+    let i32t = p.m.int(32);
+    let test = any(&mut p, 0);
+    let (under, join) = (p.m.new_block(), p.m.new_block());
+    p.m.terminate(0, Term::CondBr(test, under, join));
+    for _ in 0..4 {
+        sync(&mut p.m, under);
+    }
+    p.m.terminate(under, Term::Br(join));
+    let picked = p.m.phi(join, i32t);
+    let [x, y] = [5, 6].map(|v| p.m.i32(v));
+    p.m.set_phi(picked, vec![(x, under), (y, 0)]);
+    last_sync(&mut p, join);
+    assert_eq!(p.m.meetings(64).apart.len(), 1);
+    assert_eq!(evened(&mut p), (4, all_meet(9)));
+    assert_eq!(evened(&mut p), (0, all_meet(9)), "nothing is left to add");
+}
+
+#[test]
+fn a_wave_that_ends_is_not_held_for_the_syncs_of_the_others() {
+    let mut p = program();
+    let test = any(&mut p, 0);
+    let (gone, on) = (p.m.new_block(), p.m.new_block());
+    p.m.terminate(0, Term::CondBr(test, gone, on));
+    p.m.terminate(gone, Term::Ret);
+    sync(&mut p.m, on);
+    last_sync(&mut p, on);
+    assert_eq!(evened(&mut p), (0, Meetings { syncs: 2, ends: 1, apart: Vec::new() }));
+}
+
+#[test]
+fn a_choice_of_the_whole_group_under_one_of_a_wave_is_evened_too() {
+    let mut p = program();
+    let k0 = p.m.i32(0);
+    let cell = p.m.element(0, p.lds, k0);
+    let read = p.m.load(0, cell);
+    let whole = p.m.cmp(0, pred::NE, read, k0);
+    let own = any(&mut p, 0);
+    let (under, join) = (p.m.new_block(), p.m.new_block());
+    p.m.terminate(0, Term::CondBr(own, under, join));
+    sync(&mut p.m, under);
+    let end = sync_when(&mut p, under, whole);
+    p.m.terminate(end, Term::Br(join));
+    last_sync(&mut p, join);
+    assert_eq!(evened(&mut p), (3, all_meet(6)));
+}
+
+#[test]
+fn what_needs_no_sync_more_is_left_as_it_is() {
+    for own in [false, true] {
+        let mut p = program();
+        let i32t = p.m.int(32);
+        let most = if own { op(&mut p.m, 0, "waveReadLaneFirst.i32", WAVE_READ_FIRST, i32t, &[p.lane]) } else { p.m.i32(3) };
+        let (end, _) = turns(&mut p, 0, most, true);
+        last_sync(&mut p, end);
+        let before = p.m.meetings(64);
+        assert_eq!(evened(&mut p), (0, before), "a loop that turns with a sync, own turns {own}");
+    }
+}
+
 #[test]
 fn a_choice_before_a_loop_that_ends_the_syncs_is_still_joined() {
     let mut p = program();

@@ -1287,6 +1287,7 @@ mod tests {
         assert_eq!(super::code_rules_for(7424, 0x7c6d_ae8c_1b0c_607a).count(), 0);
         for name in [
             "COROQ_CUBE_ARRAYS",
+            "COROQ_EVEN_WAITS",
             "COROQ_GI_LOW_HISTORY",
             "COROQ_LAMP_SHADOW_FENCE",
             "COROQ_LIGHT_WORDS_SHARED",

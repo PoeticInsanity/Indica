@@ -488,6 +488,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   through an old list of lamps, and the two no longer met, which Direct3D leaves undefined. They now share the list.
   This touched pictures whose height is 1 to 4 lines past a multiple of 8, such as 1600x900 and 1680x1050; no wrong
   picture was ever seen (`COROQ_LIGHT_WORDS_SHARED=0`).
+- **Picture:** The shadow of the sun is worked out by tiles of 16 by 16 pixels, each of four bands that wait for one
+  another on NVIDIA and Intel cards. A band with nothing to do left some of its waits out. The bands then met at the
+  wrong places, and a tile could forget that it holds pixels of the nearer of two layers of depth, which can leave their
+  shadow out, by squares of 16 pixels, at the top of a shape. With made-up depths on a GeForce RTX 5080, 7% of the tiles
+  that hold such pixels were wrong, and none is now. One program of the shallow water had the same fault
+  (`COROQ_EVEN_WAITS=0`).
 
 ## [1.4.2] - 2026-12-23
 

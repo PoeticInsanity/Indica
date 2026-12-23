@@ -12,6 +12,7 @@ use super::{Bin, Module, Op, Term, V, for_each_operand, successors};
 mod tests;
 
 const CONSOLE_WAVE: u32 = 64;
+const SYNC_MODE: u32 = 1 | 8;
 const UPDATE_COUNTER: i64 = 70;
 const ATOMIC_BIN_OP: i64 = 78;
 const ATOMIC_COMPARE_EXCHANGE: i64 = 79;
@@ -99,6 +100,59 @@ impl Module {
         found
     }
 
+    pub(crate) fn even_syncs(&mut self, threads: u32) -> usize {
+        let mut added = 0;
+        for _ in 0..self.blocks.len() {
+            let Some((from, to, syncs)) = self.uneven(threads) else { break };
+            self.sync_between(from, to, syncs);
+            added += syncs;
+        }
+        added
+    }
+
+    fn uneven(&self, threads: u32) -> Option<(usize, usize, usize)> {
+        let Group { of, next, spread } = self.group(threads)?;
+        let rpo = &spread.rpo;
+        let waits = Waits::left(of, &next, rpo);
+        let fewer = |b: usize| {
+            let &[x, y] = &waits.next[b][..] else { return None };
+            let count = |to| waits.until(to, waits.ipdom[b], &mut vec![None; waits.next.len()]);
+            match (count(x), count(y)) {
+                (Count::Is(m), Count::Is(n)) if m != n => Some((b, if m < n { x } else { y }, m.abs_diff(n))),
+                _ => None,
+            }
+        };
+        rpo.iter().find_map(|&b| {
+            let (_, on) = spread.paths[b].as_ref()?;
+            let loops = |&x: &usize| on[x] && waits.of[x] != 0 && waits.turns(x, waits.ipdom[b]);
+            if waits.after(b) != Count::Apart || rpo.iter().any(loops) {
+                return None;
+            }
+            fewer(b).or_else(|| rpo.iter().rev().filter(|&&x| on[x]).find_map(|&x| fewer(x)))
+        })
+    }
+
+    fn sync_between(&mut self, from: usize, to: usize, syncs: usize) {
+        let sync = self.blocks.iter().flat_map(|b| &b.body).find_map(|&i| match &self.insts[i as usize].op {
+            Op::Call(f, args) if self.group_sync(i) => Some((*f, args[0])),
+            _ => None,
+        });
+        let (Some((f, code)), Some(Term::CondBr(c, x, y))) = (sync, self.blocks[from].term) else { return };
+        let between = self.new_block();
+        let mode = self.i32(SYNC_MODE);
+        for _ in 0..syncs {
+            self.call(between, V::Func(f), vec![code, mode]);
+        }
+        self.terminate(between, Term::Br(to));
+        for p in self.blocks[to].phis.clone() {
+            if let Op::Phi(edges) = &mut self.insts[p as usize].op {
+                edges.iter_mut().filter(|e| e.1 == from).for_each(|e| e.1 = between);
+            }
+        }
+        let [x, y] = [x, y].map(|b| if b == to { between } else { b });
+        self.terminate(from, Term::CondBr(c, x, y));
+    }
+
     fn group(&self, threads: u32) -> Option<Group<'_>> {
         let (rpo, preds, _) = self.analyze();
         let (n, count) = (self.blocks.len(), self.insts.len());
@@ -128,7 +182,7 @@ impl Module {
             for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
                 s.home[i as usize] = b;
                 if threads > CONSOLE_WAVE
-                    && let Some(value) = self.exchanged(&self.blocks[b].body, i)
+                    && let Some(value) = self.halves_traded(&self.blocks[b].body, i)
                 {
                     if let V::Inst(x) = value {
                         s.uses[x as usize].push(i);
@@ -170,7 +224,7 @@ impl Module {
         Some(Group { of, next, spread: s })
     }
 
-    fn exchanged(&self, body: &[u32], load: u32) -> Option<V> {
+    fn halves_traded(&self, body: &[u32], load: u32) -> Option<V> {
         let Op::Load(from) = self.insts[load as usize].op else { return None };
         let slot = self.place_of(from)?;
         let at = body.iter().position(|&i| i == load)?;

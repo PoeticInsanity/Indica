@@ -27,6 +27,11 @@ thread_local! {
     pub(crate) static TEST_JOIN_EDGES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+fn even_waits() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_EVEN_WAITS").map_or(true, |v| v.trim() != "0"))
+}
+
 pub fn loop_tails() -> bool {
     static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     let asked = *ASKED.get_or_init(|| match std::env::var("COROQ_LOOP_TAILS").ok().as_deref().map(str::trim) {
@@ -1429,6 +1434,10 @@ impl Shader {
         }
         if loop_tails() && self.m.duplicate_loop_tails() > 0 {
             super::fired("MV-LOOP-TAILS");
+        }
+        let group = self.host_threads().filter(|_| self.mesh.is_none()).map_or(0, |t| t.iter().product());
+        if group > 64 && self.wave_size.is_some_and(|w| w < 64) && even_waits() && self.m.even_syncs(group) > 0 {
+            super::fired("EVEN-WAITS");
         }
         self.m.single_latches();
         self.m.set_native_low_precision(self.flags & flags::NATIVE_LOW_PRECISION != 0);
