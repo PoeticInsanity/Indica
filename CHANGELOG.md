@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   cut through the middle of a line.
 - **Setup:** In Russian, the first page of the installer fits its window. It scrolled by a few pixels, with a bar
   beside it.
+- **Setup:** In Russian, the installer writes sizes in Russian units, as the launcher does.
 - **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
   did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
   A save that cannot be read is said in the log.

@@ -462,8 +462,9 @@ internal static class SetupPlaces {
         get { using (var id = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
     }
     internal static string Size(long bytes,CultureInfo culture) {
-        double v = bytes; string[] units = {"o","Ko","Mo","Go","To"}; int u = 0;
-        if (culture.TwoLetterISOLanguageName != "fr") units = new[]{"B","KB","MB","GB","TB"};
+        string language = culture.TwoLetterISOLanguageName;
+        string[] units = (language == "fr" ? "o,Ko,Mo,Go,To" : language == "ru" ? "Б,КБ,МБ,ГБ,ТБ" : "B,KB,MB,GB,TB").Split(',');
+        double v = bytes; int u = 0;
         while (v >= 1024 && u < units.Length - 1) { v /= 1024; u++; }
         return v.ToString(u >= 2 ? "0.#" : "0",culture) + " " + units[u];
     }
