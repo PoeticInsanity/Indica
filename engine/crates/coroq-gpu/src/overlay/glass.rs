@@ -292,6 +292,14 @@ impl Set {
 static POOL: Mutex<Vec<Set>> = Mutex::new(Vec::new());
 static HELD: AtomicBool = AtomicBool::new(false);
 
+fn room(bytes: u64) -> u64 {
+    (bytes + bytes / 4).next_multiple_of(64 << 10)
+}
+
+fn serves(made: [u64; 2], wanted: [u64; 2]) -> bool {
+    made.into_iter().zip(wanted).all(|(made, wanted)| (wanted..=2 * room(wanted)).contains(&made))
+}
+
 fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, Arc<Buffer>)> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
@@ -299,13 +307,12 @@ fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, 
     let fit = pool
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.free() && s.grab.bytes() >= grab && s.a.bytes() >= side && s.b.bytes() >= side)
+        .filter(|(_, s)| s.free() && serves([s.grab.bytes(), s.a.bytes()], [grab, side]))
         .min_by_key(|(_, s)| s.grab.bytes())
         .map(|(i, _)| i);
     let at = match fit {
         Some(i) => i,
         None => {
-            let room = |n: u64| (n + n / 4).next_multiple_of(64 << 10);
             let set = Set {
                 grab: Arc::new(Buffer::card(host, room(grab))?),
                 a: Arc::new(Buffer::card(host, room(side))?),
@@ -485,4 +492,26 @@ pub(crate) fn prepare(
         list.ResourceBarrier(&[transition(a.resource(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)]);
     }
     Some(Backdrop { grab, a, b, origin: [x0 as f32, y0 as f32], step: FACTOR as f32, stride: qw, size: [qw, qh] })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{room, serves};
+
+    fn wanted(width: u64, height: u64) -> [u64; 2] {
+        [(width * 4).next_multiple_of(256) * height, width.div_ceil(4) * height.div_ceil(4) * 8]
+    }
+
+    #[test]
+    fn the_memory_of_a_large_glass_is_not_lent_to_a_small_one() {
+        let [menu, advanced, simple] = [wanted(1384, 862), wanted(394, 246), wanted(188, 187)];
+        let made = |glass: [u64; 2]| glass.map(room);
+        for glass in [menu, advanced, simple] {
+            assert!(serves(made(glass), glass), "{glass:?}");
+            assert!(serves(made(glass), glass.map(|bytes| bytes * 5 / 4)), "{glass:?}: a little larger");
+            assert!(serves(made(glass), glass.map(|bytes| bytes * 3 / 4)), "{glass:?}: a little smaller");
+        }
+        assert!(!serves(made(menu), advanced) && !serves(made(menu), simple));
+        assert!(!serves(made(advanced), menu) && !serves(made(simple), advanced));
+    }
 }
