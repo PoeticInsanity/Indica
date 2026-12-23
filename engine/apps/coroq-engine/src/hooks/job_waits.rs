@@ -9,6 +9,7 @@ use windows_sys::Win32::System::Threading::{WaitOnAddress, WakeByAddressSingle};
 static EVENT_WAIT: AtomicUsize = AtomicUsize::new(0);
 static ORIG_SYSDEP_WAKE: AtomicUsize = AtomicUsize::new(0);
 static SYSDEP_FUTEX_READY: AtomicBool = AtomicBool::new(false);
+static TITLE: AtomicUsize = AtomicUsize::new(0);
 const SYSDEP_WAIT_TIMEOUT_MS: u32 = 50;
 
 fn job_futex_enabled() -> bool {
@@ -168,6 +169,22 @@ extern "system" fn sysdep_worker_wait(slot: usize) {
     }
 }
 
+extern "system" fn run_job(job: usize) -> usize {
+    type Run = extern "system" fn(usize) -> usize;
+    let run = unsafe { (job as *const usize).read() };
+    let from = frame_chain::mark();
+    let result = unsafe { std::mem::transmute::<usize, Run>(run) }(job);
+    frame_chain::job_ran(from, run.wrapping_sub(TITLE.load(Ordering::Relaxed)) as u32);
+    result
+}
+
+fn jump(first: [u8; 3], to: *const ()) -> Vec<u8> {
+    let mut stub = first.to_vec();
+    stub.extend([0xFF, 0x25, 0, 0, 0, 0]);
+    stub.extend((to as u64).to_le_bytes());
+    stub
+}
+
 pub(crate) fn install(hash: &str, base: usize) {
     let Some(sites) = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.job_waits) else {
         tracing::warn!("hook: none for this build (SysDependency waits): the title's events stay");
@@ -176,8 +193,7 @@ pub(crate) fn install(hash: &str, base: usize) {
     policy::start();
     worker_events::init(true);
     EVENT_WAIT.store(base + sites.event_wait, Ordering::Release);
-    let mut stub = vec![0x48, 0x89, 0xF1, 0xFF, 0x25, 0, 0, 0, 0];
-    stub.extend((sysdep_worker_wait as *const () as usize as u64).to_le_bytes());
+    let stub = jump([0x48, 0x89, 0xF1], sysdep_worker_wait as *const ());
     unsafe {
         if let Err(e) = coroq_loader::detour(
             base + sites.wake.rva,
@@ -196,9 +212,55 @@ pub(crate) fn install(hash: &str, base: usize) {
         }
         super::fence_wait::title_code_patched(sites.sleep_rva, sites.sleep.len());
     }
+    if let Some(us) = frame_chain::least_job_named_us() {
+        name_jobs(base, sites.run_rva, sites.run, us);
+    }
     SYSDEP_FUTEX_READY.store(true, Ordering::Release);
     tracing::info!(
         enabled = job_futex_enabled(),
         "SysDependency futex: installed (COROQ_JOB_FUTEX=0: the title's events, as before)"
     );
+}
+
+fn name_jobs(base: usize, rva: usize, code: &[u8], us: u32) {
+    TITLE.store(base, Ordering::Release);
+    if let Err(e) = unsafe { coroq_loader::call_stub(base + rva, code, &jump([0x48, 0x89, 0xD9], run_job as *const ())) } {
+        tracing::warn!("frame chain: the title's jobs have no name in the file: {e}");
+        return;
+    }
+    super::fence_wait::title_code_patched(rva, code.len());
+    tracing::info!(
+        "frame chain: the file names each of the title's jobs of {us} us or more by its function, and counts the others \
+         (COROQ_FRAME_CHAIN_JOBS_US, 0: no job)"
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Job {
+        run: extern "system" fn(usize) -> usize,
+        seen: AtomicUsize,
+    }
+
+    extern "system" fn sees_itself(job: usize) -> usize {
+        unsafe { &*(job as *const Job) }.seen.store(job, Ordering::Relaxed);
+        0x1_0000_0001
+    }
+
+    #[test]
+    fn a_job_runs_with_its_own_address_and_its_answer_comes_back() {
+        let job = Job { run: sees_itself, seen: AtomicUsize::new(0) };
+        let at = &raw const job as usize;
+        assert_eq!(run_job(at), 0x1_0000_0001);
+        assert_eq!(job.seen.load(Ordering::Relaxed), at);
+    }
+
+    #[test]
+    fn a_stub_moves_the_object_and_jumps() {
+        let stub = jump([0x48, 0x89, 0xD9], 0x1122_3344_5566_7788 as *const ());
+        assert_eq!(stub, [0x48, 0x89, 0xD9, 0xFF, 0x25, 0, 0, 0, 0, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]);
+    }
 }

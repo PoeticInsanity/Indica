@@ -7,7 +7,7 @@ use std::path::Path;
 use super::names::Role;
 use super::track::{Event, What};
 
-const MOST_BYTES: usize = 1 << 30;
+const MOST_BYTES: usize = 3 << 30;
 
 pub(super) struct Rows {
     out: std::io::BufWriter<std::fs::File>,
@@ -79,6 +79,10 @@ impl Rows {
             What::Queued => self.put(format_args!("queued,{thread},{id},{part},{from:.1},{}", e.key)),
             What::Sent => self.put(format_args!("sent,{thread},{from:.1}")),
             What::Card => self.put(format_args!("card,{part},{id},{:.1},{from:.1},{to:.1}", us(e.key as i64))),
+            What::Job => {
+                let (function, before) = (e.key as u32, (e.key >> 32) as f64 * 1e6 / hz);
+                self.put(format_args!("job,{thread},{function:x},{from:.1},{to:.1},{id},{before:.1}"));
+            }
         }
     }
 

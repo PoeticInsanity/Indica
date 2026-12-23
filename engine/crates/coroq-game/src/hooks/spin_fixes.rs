@@ -25,6 +25,8 @@ pub struct JobWaits {
     pub sleep_rva: usize,
     pub sleep: &'static [u8],
     pub event_wait: usize,
+    pub run_rva: usize,
+    pub run: &'static [u8],
 }
 
 pub(super) const SPIN_FIXES: SpinFixes = SpinFixes {
@@ -63,4 +65,6 @@ pub(super) const JOB_WAITS: JobWaits = JobWaits {
     sleep_rva: 0x221_C3B9,
     sleep: &[0x48, 0x8B, 0x4E, 0x18, 0xE8, 0x0E, 0xC1, 0xF5, 0xFD],
     event_wait: 0x17_84D0,
+    run_rva: 0x221_C297,
+    run: &[0x48, 0x89, 0xD9, 0xFF, 0x13],
 };

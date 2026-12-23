@@ -3,6 +3,7 @@ use std::sync::{Mutex, Once, OnceLock};
 use std::time::Instant;
 
 use coroq_game::task_graph::{CodeRange, TaskGraph, for_image};
+use coroq_hle::diag::frame_chain;
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, GetThreadPriority, SetThreadPriority};
 
@@ -37,6 +38,7 @@ impl Mode {
 }
 
 struct Binding {
+    title: usize,
     frame_return: usize,
     pools: usize,
     signal: unsafe extern "system" fn(usize, u32),
@@ -136,6 +138,7 @@ pub(super) fn install(hash: &str, base: usize) {
                 &ORIGINAL,
             )?;
             let binding = Binding {
+                title: base,
                 frame_return: base + table.frame_call.rva + table.frame_call.bytes.len(),
                 pools: base + table.pools,
                 signal: std::mem::transmute::<usize, unsafe extern "system" fn(usize, u32)>(
@@ -231,8 +234,9 @@ unsafe extern "system" fn finish(graph: usize, caller: usize) -> usize {
     );
     let watched = unfinished() && watch::begin(graph);
     unsafe { SetLastError(saved) };
-    let joining = coroq_hle::diag::frame_chain::span(coroq_hle::diag::frame_chain::Kind::Join);
+    let (joining, from) = (frame_chain::span(frame_chain::Kind::Join), frame_chain::mark());
     let result = run();
+    frame_chain::job_ran(from, caller.wrapping_sub(binding.title) as u32);
     drop(joining);
     if watched {
         watch::end();

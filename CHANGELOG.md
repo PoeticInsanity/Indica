@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   descriptors that changed before the first list of a frame uses them: how many it looked at, how long it waited for the
   threads that help it, and how long a submission waited for its end. The line of that pass every five seconds gives
   the longest one, and `COROQ_FRAME_CHAIN` tells it apart.
+- **Diagnostics:** The file of `COROQ_FRAME_CHAIN` names each of the game's own jobs that lasts 10 microseconds or more by
+  its function, with its thread and its time, and counts the shorter ones: it tells which of them the game's update waited
+  for (`COROQ_FRAME_CHAIN_JOBS_US=<microseconds>`, 0: no job). The file goes up to 3 GB instead of 1.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.

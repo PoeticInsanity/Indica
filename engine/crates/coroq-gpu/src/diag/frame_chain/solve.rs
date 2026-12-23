@@ -124,7 +124,7 @@ impl Record {
                         waits.push(*e);
                     }
                     What::Woke => record.wakes.entry(e.key).or_default().push((e.from, n)),
-                    What::Queued => {}
+                    What::Queued | What::Job => {}
                     What::Sent => {
                         record.senders.insert(e.from, n);
                     }

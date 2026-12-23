@@ -41,9 +41,14 @@ const UNUSED_MS: i64 = 6_000;
 const PAUSE_MS: i64 = 1_000;
 const MOST_THREADS: usize = 512;
 const SAID: usize = 14;
+const LEAST_JOB_US: u32 = 10;
 
 static ASKED: LazyLock<Option<std::ffi::OsString>> = LazyLock::new(|| asked(std::env::var_os("COROQ_FRAME_CHAIN").as_deref()));
 static ON: LazyLock<bool> = LazyLock::new(|| ASKED.is_some());
+static LEAST_JOB: LazyLock<Option<LeastJob>> = LazyLock::new(|| {
+    let us = least_job_us(std::env::var("COROQ_FRAME_CHAIN_JOBS_US").ok().as_deref())?;
+    file_asked().map(|_| LeastJob { us, ticks: i64::from(us) * frequency() / 1_000_000 })
+});
 static TRACKS: Mutex<Vec<&'static Track>> = Mutex::new(Vec::new());
 static PHASES: OnceLock<&'static [(u32, &'static str)]> = OnceLock::new();
 
@@ -52,6 +57,7 @@ thread_local! {
     static IN_PHASE: Cell<bool> = const { Cell::new(false) };
     static WAVE: Cell<Wave> = const { Cell::new(Wave { from: 0, opened: 0, waited: 0, frame: 0 }) };
     static UPDATED: Cell<i64> = const { Cell::new(0) };
+    static SHORT_JOBS: Cell<ShortJobs> = const { Cell::new(ShortJobs { many: 0, ticks: 0 }) };
 }
 
 #[derive(Clone, Copy)]
@@ -62,11 +68,38 @@ struct Wave {
     frame: u32,
 }
 
+#[derive(Clone, Copy)]
+struct LeastJob {
+    us: u32,
+    ticks: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ShortJobs {
+    many: u16,
+    ticks: u32,
+}
+
+impl ShortJobs {
+    fn and(self, took: i64) -> ShortJobs {
+        let ticks = u32::try_from(took).unwrap_or(u32::MAX);
+        ShortJobs { many: self.many.saturating_add(1), ticks: self.ticks.saturating_add(ticks) }
+    }
+}
+
+fn least_job_us(value: Option<&str>) -> Option<u32> {
+    value.and_then(|v| v.trim().parse().ok()).map_or(Some(LEAST_JOB_US), |us| (us > 0).then_some(us))
+}
+
 fn asked(value: Option<&OsStr>) -> Option<std::ffi::OsString> {
     let value = value?;
     let text = value.to_string_lossy();
     let off = ["", "0", "off", "false", "no"].iter().any(|s| text.trim().eq_ignore_ascii_case(s));
     (!off).then(|| value.to_owned())
+}
+
+fn file_asked() -> Option<&'static OsStr> {
+    ASKED.as_deref().filter(|v| v.to_string_lossy().trim() != "1")
 }
 
 #[inline]
@@ -184,6 +217,28 @@ pub fn ran(from: i64, name: Name) {
     if from != 0 {
         put(name.kind.role(), Event { what: What::Ran, name, from, to: counter(), key: 0 });
     }
+}
+
+pub fn least_job_named_us() -> Option<u32> {
+    LEAST_JOB.map(|least| least.us)
+}
+
+#[inline]
+pub fn job_ran(from: i64, function: u32) {
+    if let (Some(least), true) = (*LEAST_JOB, from != 0) {
+        put_job(from, function, least.ticks);
+    }
+}
+
+fn put_job(from: i64, function: u32, least: i64) {
+    let to = counter();
+    if to - from < least {
+        SHORT_JOBS.set(SHORT_JOBS.get().and(to - from));
+        return;
+    }
+    let before = SHORT_JOBS.take();
+    let name = Name { id: before.many, ..Name::default() };
+    put(Role::Job, Event { what: What::Job, name, from, to, key: u64::from(before.ticks) << 32 | u64::from(function) });
 }
 
 pub struct Span {
@@ -313,7 +368,7 @@ pub(crate) fn card(queue: usize, origin: Origin, sent: i64, from: i64, to: i64) 
 fn started() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let file = ASKED.as_deref().filter(|v| v.to_string_lossy().trim() != "1").and_then(|path| Rows::create(path.as_ref()));
+        let file = file_asked().and_then(|path| Rows::create(path.as_ref()));
         if let Err(e) = std::thread::Builder::new().name("coroq-frame-chain".into()).spawn(move || follow(file)) {
             tracing::warn!(error = %e, "frame chain: no thread (COROQ_FRAME_CHAIN)");
             return;
@@ -342,7 +397,9 @@ fn read_tracks(threads: &mut Vec<Read>, rows: &mut Option<Rows>) {
             if let Some(rows) = rows {
                 rows.event(n, &event);
             }
-            events.push(event);
+            if event.what != What::Job {
+                events.push(event);
+            }
         });
     }
 }

@@ -17,6 +17,7 @@ pub(super) enum What {
     Queued,
     Sent,
     Card,
+    Job,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

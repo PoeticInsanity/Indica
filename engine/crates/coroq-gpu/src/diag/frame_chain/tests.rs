@@ -577,6 +577,70 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
     assert_eq!(track.role(), Role::Render);
 }
 
+fn on_a_track(work: impl FnOnce() + Send + 'static) -> Vec<Event> {
+    let track: &'static Track = Box::leak(Box::new(Track::new()));
+    std::thread::spawn(move || {
+        TRACK.set(Some(track));
+        work();
+    })
+    .join()
+    .unwrap();
+    let mut seen = Vec::new();
+    track.take(|e| seen.push(e));
+    assert_eq!((track.role(), track.lost()), (Role::Job, 0));
+    seen
+}
+
+#[test]
+fn a_long_job_is_named_and_says_how_many_short_ones_came_before() {
+    let ms = frequency() / 1000;
+    let seen = on_a_track(move || {
+        put_job(counter() - ms, 5, 1000 * ms);
+        put_job(counter() - ms, 6, 1000 * ms);
+        put_job(counter() - 3 * ms, 7, 2 * ms);
+        put_job(counter() - 3 * ms, u32::MAX, 2 * ms);
+    });
+    let told: Vec<(What, u32, u16)> = seen.iter().map(|e| (e.what, e.key as u32, e.name.id)).collect();
+    assert_eq!(told, [(What::Job, 7, 2), (What::Job, u32::MAX, 0)]);
+    let before = (seen[0].key >> 32) as i64;
+    assert!(before >= 2 * ms && before < 1000 * ms, "{before} ticks in the two short ones");
+    assert_eq!(seen[1].key >> 32, 0);
+    assert!(seen.iter().all(|e| e.to - e.from >= 3 * ms));
+}
+
+#[test]
+fn short_jobs_never_run_over_their_counts() {
+    let many = ShortJobs { many: u16::MAX, ticks: u32::MAX - 5 };
+    assert_eq!(many.and(4), ShortJobs { many: u16::MAX, ticks: u32::MAX - 1 });
+    assert_eq!(many.and(i64::MAX), ShortJobs { many: u16::MAX, ticks: u32::MAX });
+}
+
+#[test]
+fn jobs_of_ten_microseconds_are_named_unless_told_otherwise() {
+    assert_eq!([None, Some("25"), Some(" 1 "), Some("0"), Some("many")].map(least_job_us), [Some(10), Some(25), Some(1), None, Some(10)]);
+}
+
+#[test]
+#[ignore = "times this PC's processor, run alone with --ignored --nocapture"]
+fn what_the_name_of_a_job_costs() {
+    const JOBS: u32 = 1 << 20;
+    for (said, least) in [("counted", i64::MAX), ("named", 0)] {
+        let track: &'static Track = Box::leak(Box::new(Track::new()));
+        let ns = std::thread::spawn(move || {
+            TRACK.set(Some(track));
+            let mut spent = Duration::ZERO;
+            for turn in 0..JOBS >> 11 {
+                let began = Instant::now();
+                (0..1 << 11).for_each(|job| put_job(counter(), turn ^ job, least));
+                spent += began.elapsed();
+                track.take(|_| {});
+            }
+            spent.as_secs_f64() * 1e9 / f64::from(JOBS)
+        });
+        println!("a job {said}: {:.1} ns", ns.join().unwrap());
+    }
+}
+
 #[test]
 fn the_file_holds_each_event_and_the_time_of_day() {
     let path = std::env::temp_dir().join(format!("coroq-frame-chain-{}.csv", std::process::id()));
@@ -585,6 +649,8 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     rows.event(1, &Event { what: What::Queued, name: Name::phase(1, 3), from: 5 * ms, to: 5 * ms, key: 4 });
     rows.event(0, &Event { what: What::Ran, name: Name::phase(1, 3), from: 6 * ms, to: 9 * ms, key: 12 });
     rows.event(1, &Event { what: What::Waited, name: of(Kind::Lock), from: 6 * ms, to: 7 * ms, key: 1 });
+    let job = Name { id: 3, ..Name::default() };
+    rows.event(2, &Event { what: What::Job, name: job, from: 7 * ms, to: 9 * ms, key: (ms as u64) << 32 | 0x25d_7f80 });
     rows.threads([(Role::Recording, 7), (Role::Render, 9)].into_iter());
     drop(rows);
     let text = std::fs::read_to_string(&path).unwrap();
@@ -592,10 +658,17 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
     assert_eq!(
-        lines[1..6],
-        ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "waited,1,Lock,1000.0,2000.0,1", "thread,0,Recording,7", "thread,1,Render,9"]
+        lines[1..7],
+        [
+            "queued,1,1,3,0.0,4",
+            "ran,0,Phase,1,3,1000.0,4000.0,12",
+            "waited,1,Lock,1000.0,2000.0,1",
+            "job,2,25d7f80,2000.0,4000.0,3,1000.0",
+            "thread,0,Recording,7",
+            "thread,1,Render,9"
+        ]
     );
-    let clock: Vec<&str> = lines[6].split(',').collect();
+    let clock: Vec<&str> = lines[7].split(',').collect();
     let unix: u64 = clock[2].parse().unwrap();
     let cycles: u64 = clock[3].parse().unwrap();
     assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000 && cycles > 0, "{text}");
