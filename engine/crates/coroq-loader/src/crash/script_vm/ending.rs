@@ -4,7 +4,7 @@
 use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
 use super::super::title_faults::{SCRIPT_VM, code_holds, word, writable};
-use super::program::{FRAME_BYTES, THREAD_FRAME, THREAD_FRAMES, half};
+use super::program::{FRAME_ARGUMENTS, FRAME_BYTES, THREAD_FRAME, THREAD_FRAMES, half};
 
 const THREAD_FIRST: usize = 0x50;
 const THREAD_FRAMES_END: usize = 0x58;
@@ -12,7 +12,6 @@ const THREAD_LOCALS: usize = 0x68;
 const THREAD_LOCALS_END: usize = 0x78;
 const THREAD_STACK: usize = 0x80;
 const THREAD_STACK_END: usize = 0x88;
-const FRAME_ARGUMENTS: usize = 0x10;
 const FRAME_LOCALS_BEFORE: usize = 0x20;
 const RESULTS_SLOT: usize = 0x5b0;
 const RESULT_COUNT_SLOT: usize = 0x5b8;

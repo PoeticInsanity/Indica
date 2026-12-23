@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** Going from a mode of the upscaler to a percentage that draws the same size, such as Quality to 67 %
   at 1440p, no longer makes the game build its render targets again, which stops the picture for a moment
   (`COROQ_SAME_SIZE_NO_RESET=0`: as before).
+- **Engine and performance:** When one of the game's scripts read through an empty pointer, or a field of an object that
+  is not there, its whole call ended: the game went on, but the mission it ran could stay where it was. The read now
+  gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
+  without a pause, or for a second without a new picture, it is a loop and the call ends as before
+  (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
 
 ## [1.4.1] - 2026-12-23
 

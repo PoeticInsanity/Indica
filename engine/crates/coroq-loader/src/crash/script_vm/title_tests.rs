@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Memory::{
 };
 
 use super::super::child::{Told, end};
+use super::loads::{Holder, LOADS};
 use super::running;
 use super::tests::{CALL_ENDED, CRASHED, GOES_ON, ROUND_AND_ROUND, ended_well, in_a_child, told_by_a_child};
 use crate::report::assertions::BUILD;
@@ -42,12 +43,20 @@ const KEEP: u16 = 24;
 const NUMBER: u16 = 33;
 const FIELD: u16 = 65;
 const READ_A_FIELD: u16 = 60;
+const READ_AN_OBJECT: u16 = 62;
+const WRITE_A_FIELD: u16 = 101;
 const ARGUMENTS_AND_LOCALS: u16 = 131;
 const CALL: u16 = 134;
 const ASK_THE_GAME: u16 = 139;
 const GIVE_ONE: u16 = 145;
 const IF_ZERO: u16 = 160;
 const READ: u16 = 241;
+const LOAD_SLOTS: [u16; LOADS.len()] = [
+    237, 238, 239, 240, 241, 242, 56, 57, 58, 59, 60, 62, 66, 67, 68, 69, 70, 71, 403, 404, 405, 406, 407, 408, 61, 63,
+];
+const FAR: Range<u16> = 403..409;
+const LISTS: [(u16, usize); 6] = [(382, 1), (383, 1), (384, 2), (385, 2), (386, 4), (154, 8)];
+const LIST_LENGTH: u8 = 2;
 
 fn write(at: usize, bytes: &[u8]) {
     let mut before = 0;
@@ -124,7 +133,7 @@ impl Program {
     fn add(&mut self, body: &[(u16, &[u8])]) -> u16 {
         let at = self.code.len();
         self.methods.push(at as u32);
-        self.code.extend(self.encoding.code(&[(ARGUMENTS_AND_LOCALS, &[0x10])]));
+        self.code.extend(self.encoding.code(&[(ARGUMENTS_AND_LOCALS, &[0x12])]));
         self.code.extend(self.encoding.code(body));
         at as u16
     }
@@ -167,12 +176,37 @@ impl Program {
         program.add_a_call_of(gives_the_field);
         program.add_a_call_of(asks_the_game);
         program.add_a_call_of(goes_round);
-        let faults = program.add(&[(ARGUMENT, &[]), (READ_A_FIELD, &[0x24]), (GIVE_ONE, &[])]);
+        let faults = program.add(&[
+            (ARGUMENT, &[]),
+            (NUMBER + 1, &[]),
+            (WRITE_A_FIELD, &[0x24]),
+            (NUMBER + NOTHING as u16, &[]),
+            (GIVE_ONE, &[]),
+        ]);
         program.add_a_call_of(faults);
         program.add_with_a_local_of_six(&[(ASK_THE_GAME, &action(asked_for_a_call))]);
+        program.add(&[(ARGUMENT, &[]), (READ_AN_OBJECT, &[0x10]), (READ_A_FIELD, &[0x24]), (GIVE_ONE, &[])]);
+        for (load, slot) in LOADS.iter().zip(LOAD_SLOTS) {
+            let [low, high] = offset_for(slot).to_le_bytes();
+            let operands: &[u8] = if FAR.contains(&slot) { &[low, high] } else { &[low] };
+            match load.holder {
+                Holder::Pointer => program.add(&[(ARGUMENT, &[]), (slot, &[]), (GIVE_ONE, &[])]),
+                Holder::Object => program.add(&[(ARGUMENT, &[]), (slot, operands), (GIVE_ONE, &[])]),
+                Holder::OwnObject => program.add(&[(slot, operands), (GIVE_ONE, &[])]),
+            };
+        }
+        for (slot, _) in LISTS {
+            for number in [NUMBER + 1, NUMBER + 5] {
+                program.add(&[(ARGUMENT, &[]), (number, &[]), (slot, &[]), (GIVE_ONE, &[])]);
+            }
+        }
         program.code.extend([0; 16]);
         program
     }
+}
+
+fn offset_for(slot: u16) -> u16 {
+    if FAR.contains(&slot) { 0x1230 + slot } else { slot % 0x40 }
 }
 
 #[repr(C)]
@@ -202,8 +236,11 @@ const CALLS_THE_ROUND: usize = 5;
 const FAULTS: usize = 6;
 const CALLS_THE_FAULTY: usize = 7;
 const ASKS_FOR_A_CALL: usize = 8;
+const READS_ITS_CHILD: usize = 9;
+const FIRST_LOAD: usize = 10;
+const FIRST_LIST: usize = FIRST_LOAD + LOADS.len();
 const READ_IN_THE_FIRST: u32 = 8;
-const READS_A_FIELD: usize = 0x3de6d94;
+const WRITES_A_FIELD: usize = 0x3de5f4f;
 const ASKED_AT: u32 = 7;
 const CALL_RETURNS_AT: u32 = 14;
 const ENOUGH: usize = 50;
@@ -284,12 +321,16 @@ impl Machine {
     }
 
     fn call(&mut self, method: usize, arguments: &[usize]) -> u32 {
+        self.whole(method, arguments) as u32
+    }
+
+    fn whole(&mut self, method: usize, arguments: &[usize]) -> usize {
         let method = Method { offset: self.methods[method], module: self.module.as_ptr() };
         let call: Call = unsafe { std::mem::transmute(self.base + CALL_FROM_THE_GAME) };
         let mut result = [0xa5a5_a5a5usize];
         let thread = self.thread.as_mut_ptr();
         unsafe { call(thread, &method, arguments.len() as u32, arguments.as_ptr(), result.as_mut_ptr(), 1) };
-        result[0] as u32
+        result[0]
     }
 
     fn program_at(&self, method: usize, at: u32) -> String {
@@ -339,6 +380,86 @@ fn the_title_s_interpreter_goes_on_past_an_empty_pointer_as_with_a_zero() {
     assert!(told.log.contains(&line) && !told.log.contains(CALL_ENDED), "{}", told.log);
 }
 
+fn kept(bytes: &[u8], kind: usize) -> usize {
+    let four = |value: i32| value as u32 as usize;
+    match kind {
+        0 => four((bytes[0] as i8).into()),
+        1 => bytes[0].into(),
+        2 => four(i16::from_le_bytes([bytes[0], bytes[1]]).into()),
+        3 => u16::from_le_bytes([bytes[0], bytes[1]]).into(),
+        4 => four(i32::from_le_bytes(bytes[..4].try_into().unwrap())),
+        _ => usize::from_le_bytes(bytes[..8].try_into().unwrap()),
+    }
+}
+
+fn full_of_values() -> Vec<u8> {
+    (0..0x2000u32).map(|i| 0x80 | (i * 37 % 127) as u8).collect()
+}
+
+fn cut(value: usize, kind: usize) -> usize {
+    if kind == 5 { value } else { value as u32 as usize }
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_read_past_the_end_of_a_list_gives_nothing_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let values = full_of_values();
+        let before = machine.at_rest();
+        for (kind, (slot, bytes)) in LISTS.into_iter().enumerate() {
+            let mut list = vec![0u8; 0x28];
+            (list[0x8], list[0x10]) = (LIST_LENGTH, bytes as u8);
+            list.extend(&values[..0x100]);
+            let mut read = |method: usize| cut(machine.whole(method, &[list.as_ptr() as usize]), kind);
+            let method = FIRST_LIST + 2 * kind;
+            assert_eq!(read(method), kept(&values[bytes..], kind), "{slot}");
+            assert_eq!(read(method + 1), 0, "{slot}");
+            assert_eq!(machine.at_rest(), before);
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    assert!(!told.log.contains(GOES_ON) && !told.log.contains(CALL_ENDED), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_there() {
+    let told = told_by_the_title(&[], |machine| {
+        let full = full_of_values();
+        let zeros = vec![0u8; full.len()];
+        let [some, zero] = [&full, &zeros].map(|object| object.as_ptr() as usize);
+        let before = machine.at_rest();
+        for (i, (load, slot)) in LOADS.iter().zip(LOAD_SLOTS).enumerate() {
+            let kind = if load.holder == Holder::OwnObject { 4 + (i & 1) } else { i % 6 };
+            let at = if load.holder == Holder::Pointer { 0 } else { usize::from(offset_for(slot)) + load.field() };
+            assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[some]), kind), kept(&full[at..], kind), "{slot}");
+            for nothing in [zero, EMPTY] {
+                assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[nothing]), kind), 0, "{slot}");
+                assert_eq!(machine.at_rest(), before);
+            }
+            eprintln!("expected: {GOES_ON}{at:#x}) at title+{:#x}: it got 0, ", load.reads_at());
+        }
+
+        let child = object(1234);
+        let parent = [0, 0, 0, child.as_ptr() as usize];
+        let alone = [0usize; 4];
+        for (first, number) in [(parent.as_ptr() as usize, 1234), (alone.as_ptr() as usize, 0), (EMPTY, 0)] {
+            assert_eq!(machine.call(READS_ITS_CHILD, &[first]), number);
+            assert_eq!(machine.at_rest(), before);
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), LOADS.len(), "{}", told.child.stderr);
+    for line in expected {
+        assert_eq!(told.log.matches(line).count(), 1, "{line}\n{}", told.log);
+    }
+    assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
 #[test]
 #[ignore = "runs the title's own script interpreter, from the cached image"]
 fn the_title_s_interpreter_leaves_a_script_that_goes_round_for_ever() {
@@ -383,7 +504,7 @@ fn ends_calls(machine: &mut Machine) {
 fn a_call_that_ends_gives_back_all_it_took_from_the_title_s_interpreter() {
     let Some(told) = told_by_the_title(&[], ends_calls) else { return };
     ended_well(&told);
-    let line = format!("read through an empty pointer (address 0x2c) at title+{READS_A_FIELD:#x}, in a script call");
+    let line = format!("wrote through an empty pointer (address 0x2c) at title+{WRITES_A_FIELD:#x}, in a script call");
     assert!(told.log.contains(&line), "{}", told.log);
 }
 

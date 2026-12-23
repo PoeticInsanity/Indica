@@ -17,6 +17,7 @@ pub(super) const THREAD_FRAME: usize = 0x48;
 const THREAD_CALLS: usize = 0x60;
 pub(super) const FRAME_BYTES: usize = 0x38;
 const FRAME_MODULE: usize = 0x8;
+pub(super) const FRAME_ARGUMENTS: usize = 0x10;
 const MOST_CODE: usize = 0x100_0000;
 const MOST_FRAMES: usize = 0x1_0000;
 const NAMED: usize = 6;

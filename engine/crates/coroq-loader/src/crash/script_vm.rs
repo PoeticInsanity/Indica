@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod ending;
+mod loads;
 mod program;
 mod turns;
 
@@ -12,31 +13,17 @@ use std::time::Instant;
 
 use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
-use super::title_faults::{SCRIPT_VM, code_holds, running_thread, word};
+use super::title_faults::{SCRIPT_VM, running_thread};
 use super::unwind::diagnostic_read;
 use ending::Ending;
+use loads::{LOADS, Load};
 use program::{Calls, Named, Position};
 use turns::{Turn, Turns, Where};
 
 const SWITCH: &str = "COROQ_SCRIPT_SKIP";
 const MOST_LINES: u32 = 256;
 
-const READ_AT: usize = 8;
-const JUMP_BYTES: usize = 5;
 const OPCODE_BYTES: usize = 2;
-const LOADS: [(usize, &[u8]); 6] = [
-    (0x3de440a, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x0f, 0xbe, 0x12, 0xe9, 0xc8, 0x39, 0x00, 0x00]),
-    (0x3de45d0, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x0f, 0xb6, 0x12, 0xe9, 0x02, 0x38, 0x00, 0x00]),
-    (0x3de4754, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x0f, 0xbf, 0x12, 0xe9, 0x7e, 0x36, 0x00, 0x00]),
-    (0x3de4adf, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x0f, 0xb7, 0x12, 0xe9, 0xf3, 0x32, 0x00, 0x00]),
-    (0x3de5028, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x8b, 0x12, 0xe9, 0xab, 0x2d, 0x00, 0x00]),
-    (0x3de554b, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x48, 0x8b, 0x12, 0xe9, 0xd0, 0x2d, 0x00, 0x00]),
-];
-const STORES: [(usize, &[u8]); 3] = [
-    (0x3de7de2, &[0x89, 0x51, 0xf8, 0xe9, 0x3b, 0x18, 0x00, 0x00]),
-    (0x3de832b, &[0x48, 0x89, 0x51, 0xf8, 0xe9, 0xf1, 0x12, 0x00, 0x00]),
-    (0x3de9625, &[0xc5, 0xfa, 0x7e, 0x46, 0x02, 0x4c, 0x8d, 0x7e, 0x02, 0xe9, 0x18, 0x90, 0xff, 0xff]),
-];
 
 static IMAGE: AtomicUsize = AtomicUsize::new(0);
 static SKIPS: AtomicBool = AtomicBool::new(true);
@@ -73,32 +60,17 @@ pub(super) fn image_of(rip: usize) -> Option<usize> {
     (base != 0 && SCRIPT_VM.body.contains(&rip.checked_sub(base)?)).then_some(base)
 }
 
-struct Passed {
-    at: Where,
-    resume: usize,
-}
-
 fn past_a_load(
     base: usize,
     address: usize,
     context: &CONTEXT,
     read: &impl Fn(usize, &mut [u8]) -> bool,
-) -> Option<Passed> {
+) -> Option<(&'static Load, Where)> {
     let rva = (context.Rip as usize).checked_sub(base)?;
-    let load = LOADS.iter().find(|(start, _)| start + READ_AT == rva)?;
+    let load = LOADS.iter().find(|load| load.reads_at() == rva)?;
     let thread = running_thread(&SCRIPT_VM, base, context.Rsp as usize, read)?;
-    let stack = thread.checked_add(SCRIPT_VM.stack_field)?;
-    let (top, pointer) = (context.Rcx as usize, context.Rdx as usize);
-    let its_own = pointer == address
-        && context.R13 as usize == stack
-        && word(stack, read)? == top
-        && word(top.checked_sub(8)?, read)? == pointer
-        && code_holds(base, std::slice::from_ref(load), read)
-        && code_holds(base, &STORES, read);
-    its_own.then(|| Passed {
-        at: place(thread, context),
-        resume: base + load.0 + load.1.len() - JUMP_BYTES,
-    })
+    let nothing = load.found_nothing(address, thread, context, read)? && load.is_there(base, read);
+    nothing.then(|| (load, place(thread, context)))
 }
 
 fn place(thread: usize, context: &CONTEXT) -> Where {
@@ -127,14 +99,13 @@ pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
     if !SKIPS.load(Ordering::Relaxed) {
         return false;
     }
-    let Some(passed) = past_a_load(base, address, context, &diagnostic_read) else { return false };
+    let Some((load, at)) = past_a_load(base, address, context, &diagnostic_read) else { return false };
     let rva = context.Rip as usize - base;
     let script = Position::of_the_fault(context, &diagnostic_read);
     let pictures = PICTURES.get().map(|count| count());
-    match turns(|turns, now| turns.take(passed.at, pictures, now)) {
+    match turns(|turns, now| turns.take(at, pictures, now)) {
         Turn::Skip { times } => {
-            context.Rdx = 0;
-            context.Rip = passed.resume as u64;
+            load.give_nothing(base, context);
             note(&SKIPPED, script);
             if told(times, &SKIP_LINES) {
                 tracing::warn!(
