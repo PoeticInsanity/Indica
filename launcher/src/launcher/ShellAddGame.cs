@@ -58,7 +58,7 @@ internal sealed partial class Shell {
         scene.Children.Add(words);
         dropLayer = new Border { Child = scene, IsHitTestVisible = false };
         overlay.Children.Add(dropLayer);
-        Motion.Enter(dropLayer,0,0,160);
+        Motion.Enter(dropLayer,0,0,Motion.Ms("drop"));
     }
     void DropOver() {
         if (dropLayer != null) overlay.Children.Remove(dropLayer);

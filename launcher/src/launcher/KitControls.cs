@@ -214,8 +214,8 @@ internal sealed partial class Shell {
         head.Click += delegate {
             bool on = head.IsChecked == true;
             body.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            Motion.To(turn,RotateTransform.AngleProperty,on ? 90 : 0,220);
-            if (on) Motion.Come(body,-8,570,0.3);
+            Motion.To(turn,RotateTransform.AngleProperty,on ? 90 : 0,Motion.Ms("arrow"));
+            if (on) Motion.Come(body,-8,Motion.Ms("fold"),0.3);
             paint();
             if (toggled != null) Guard(delegate { toggled(on); });
         };
@@ -334,7 +334,7 @@ internal sealed partial class Shell {
         double way = Tokens.Number("shape.switch.width") - Tokens.Number("shape.switch.knob") - 8;
         var shift = new TranslateTransform(check.IsChecked == true ? -way : way,0);
         knob.RenderTransform = shift;
-        Motion.To(shift,TranslateTransform.XProperty,0,160);
+        Motion.To(shift,TranslateTransform.XProperty,0,Motion.Ms("knob"));
     }
 
     KitTable Table(params KitColumn[] columns) { return new KitTable(this,columns); }

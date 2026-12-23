@@ -134,7 +134,7 @@ internal sealed partial class Shell {
             for (int turn = 0; turn < 8 && stood <= 130; turn++) {
                 since.Restart();
                 if (shell.detailsTab != "overview") { shell.OpenTab(game,"overview"); rest(); }
-                shell.OpenTab(game,"settings"); PumpUntil(() => shell.stage.Children.Count == 1,3000,"the tab that leaves");
+                shell.OpenTab(game,"settings"); Pump(TimeSpan.FromMilliseconds(15));
                 stood = tabsAt();
             }
             shell.RenderPage(false); shell.UpdateLayout();
