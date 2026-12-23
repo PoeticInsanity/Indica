@@ -126,8 +126,10 @@ A download may take as long as it needs, and one that was cut goes on where it s
 same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come, and otherwise goes on at the next
 check. It does the same for a download the player asked for while automatic ones are off.
 
-The address on the release's page lets the zip be an attachment of the release instead of a file in git.
-`SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+On the release's page, the zip is an external asset that leads back to the branch, never an attachment: the forge serves
+attachments from another site, and a launcher does not follow the forge there. The installer and the portable build may
+be attachments, since no launcher asks for them. `SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` stay on the
+branch. Launchers up to 1.2.9 read the branch only.
 
 ## The copy on GitHub
 
