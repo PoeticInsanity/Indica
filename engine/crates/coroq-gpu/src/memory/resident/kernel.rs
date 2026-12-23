@@ -122,10 +122,6 @@ pub(crate) fn read() -> Option<Figures> {
     if FAILED.load(Relaxed) || !on() {
         return None;
     }
-    let host = crate::host::host()?;
-    let luid = unsafe { host.device.GetAdapterLuid() };
-    let luid = luid_text(luid.HighPart, luid.LowPart);
-    let pid = std::process::id();
     let mut query = QUERY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if query.is_none() {
         *query = Query::open();
@@ -135,7 +131,18 @@ pub(crate) fn read() -> Option<Figures> {
             return None;
         }
     }
-    let q = query.as_mut()?;
+    figures(query.as_mut()?)
+}
+
+pub(crate) fn read_if_open() -> Option<Figures> {
+    figures(QUERY.try_lock().ok()?.as_mut()?)
+}
+
+fn figures(q: &mut Query) -> Option<Figures> {
+    let host = crate::host::host()?;
+    let luid = unsafe { host.device.GetAdapterLuid() };
+    let luid = luid_text(luid.HighPart, luid.LowPart);
+    let pid = std::process::id();
     if unsafe { PdhCollectQueryData(q.handle) } != 0 {
         return None;
     }

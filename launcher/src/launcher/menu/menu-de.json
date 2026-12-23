@@ -1014,6 +1014,8 @@
   "menu.sw.dlss_nr.state.ended": "In dieser Sitzung nicht verfügbar: siehe Protokoll",
   "menu.sw.dlss_nr.state.no_upscaler": "Wartet: DLSS, FSR oder XeSS nötig",
   "menu.sw.dlss_nr.state.paused": "Pausiert: Grafikspeicher voll",
+  "menu.sw.dlss_nr.state.shared": "Pausiert: Andere Programme belegen den Grafikspeicher",
+  "menu.sw.dlss_nr.state.slowed": "Pausiert: Grafikkarte gebremst (anderes Programm oder Akku)",
   "menu.sw.dlss_nr.state.no_room": "Pausiert: Windows hat zu wenig Speicher",
   "menu.sw.dlss_nr.state.no_room_by": "Wartet: Windows hat zu wenig Speicher, es fehlen noch {0}",
   "menu.sw.dlss_nr.state.not_read": "Pausiert: Bildformat",

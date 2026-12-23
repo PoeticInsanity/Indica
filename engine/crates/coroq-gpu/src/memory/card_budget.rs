@@ -14,7 +14,7 @@ mod cap_source;
 #[cfg(test)]
 mod city;
 pub(crate) mod config_fit;
-pub(crate) use cap_source::Source;
+pub(crate) use cap_source::{Source, taken_by_others};
 mod drain;
 pub(crate) mod features;
 mod gate;
@@ -326,9 +326,13 @@ pub(crate) fn last_budget() -> Option<(u64, Source)> {
         .map(|(f, source)| (f.budget, source))
 }
 
-pub(crate) fn held_for_windows() -> bool {
+pub(crate) fn held_by() -> Option<(u64, Source)> {
     let look = LOOK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    look.figures.is_some_and(|(_, source)| source == Source::Margin)
+    look.figures.map(|(f, source)| (f.budget, source))
+}
+
+pub(crate) fn held_for_windows() -> bool {
+    held_by().is_some_and(|(_, source)| source == Source::Margin)
 }
 
 pub(crate) fn figures() -> Option<Figures> {

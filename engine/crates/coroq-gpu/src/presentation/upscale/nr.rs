@@ -89,7 +89,7 @@ static FEATURES: AtomicU64 = AtomicU64::new(0);
 static NO_ROOM: AtomicBool = AtomicBool::new(false);
 static MISSING_MB: AtomicU64 = AtomicU64::new(0);
 static SHORT: AtomicU64 = AtomicU64::new(0);
-static PAUSED: AtomicBool = AtomicBool::new(false);
+static PAUSED: Mutex<Option<Short>> = Mutex::new(None);
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
 fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -104,7 +104,7 @@ fn ask(on: bool) {
         ACTIVE_SCALE.store(0, Relaxed);
         UNREAD.store(false, Relaxed);
         NO_ROOM.store(false, Relaxed);
-        PAUSED.store(false, Relaxed);
+        *held(&PAUSED) = None;
     }
 }
 
@@ -477,12 +477,14 @@ fn failure_status(why: &str) -> String {
 const NO_UPSCALER: &str = "Enable DLSS, FSR or XeSS upscaling to use Neural Rendering.";
 const NO_GUIDES: &str = "Waiting for depth and motion vectors from DLSS, FSR or XeSS.";
 const NOT_READ: &str = "This picture is not one Neural Rendering reads (8- or 10-bit SDR, or HDR10).";
-const PAUSED_TEXT: &str = "Paused while the card is short of memory.";
 
-fn no_room_text(missing_mb: u64) -> String {
-    match missing_mb {
-        0 => "Paused while Windows is short of memory.".to_owned(),
-        mb => format!("Waiting: Windows is short of memory ({mb} MB more needed)."),
+fn short_text(short: Short, missing_mb: u64) -> String {
+    match (short, missing_mb) {
+        (Short::Card, _) => "Paused while the card is short of memory.".to_owned(),
+        (Short::Others, _) => "Paused while other programs fill the card's memory.".to_owned(),
+        (Short::Slowed, _) => "Paused: the card is slowed down, by another program or on battery.".to_owned(),
+        (Short::Windows, 0) => "Paused while Windows is short of memory.".to_owned(),
+        (Short::Windows, mb) => format!("Waiting: Windows is short of memory ({mb} MB more needed)."),
     }
 }
 
@@ -496,9 +498,8 @@ struct Now<'a> {
     passes: u32,
     automatic: bool,
     unread: bool,
-    no_room: bool,
+    short: Option<Short>,
     missing_mb: u64,
-    paused: bool,
 }
 
 fn latest<R>(read: impl FnOnce(&Now) -> R) -> R {
@@ -512,9 +513,8 @@ fn latest<R>(read: impl FnOnce(&Now) -> R) -> R {
         passes: ACTIVE_PASSES.load(Relaxed),
         automatic: choices.mode == Mode::Auto,
         unread: UNREAD.load(Relaxed),
-        no_room: NO_ROOM.load(Relaxed),
+        short: held(&PAUSED).or(NO_ROOM.load(Relaxed).then_some(Short::Windows)),
         missing_mb: MISSING_MB.load(Relaxed),
-        paused: PAUSED.load(Relaxed),
     })
 }
 
@@ -529,13 +529,7 @@ fn status_of(now: &Now) -> String {
         return NO_UPSCALER.into();
     }
     if now.applied == 0.0 {
-        return if now.paused {
-            PAUSED_TEXT.into()
-        } else if now.no_room {
-            no_room_text(now.missing_mb)
-        } else {
-            NO_GUIDES.into()
-        };
+        return now.short.map_or_else(|| NO_GUIDES.into(), |short| short_text(short, now.missing_mb));
     }
     let passes = if now.passes > 1 { format!(", {} passes", now.passes) } else { String::new() };
     let mut text = format!("Active at {}{passes}.", scale_name(now.applied));
@@ -560,6 +554,8 @@ pub enum Standing {
     Ended,
     NoUpscaler,
     Paused,
+    Shared,
+    Slowed,
     NoRoom,
     NotRead,
     NoGuides,
@@ -578,6 +574,8 @@ impl Standing {
             Standing::Ended => "ended",
             Standing::NoUpscaler => "no_upscaler",
             Standing::Paused => "paused",
+            Standing::Shared => "shared",
+            Standing::Slowed => "slowed",
             Standing::NoRoom => "no_room",
             Standing::NotRead => "not_read",
             Standing::NoGuides => "no_guides",
@@ -599,14 +597,15 @@ fn standing_of(now: &Now) -> Standing {
         Standing::NoUpscaler
     } else if now.applied != 0.0 {
         Standing::Active
-    } else if now.paused {
-        Standing::Paused
-    } else if now.no_room {
-        Standing::NoRoom
-    } else if now.unread {
-        Standing::NotRead
     } else {
-        Standing::NoGuides
+        match now.short {
+            Some(Short::Card) => Standing::Paused,
+            Some(Short::Others) => Standing::Shared,
+            Some(Short::Slowed) => Standing::Slowed,
+            Some(Short::Windows) => Standing::NoRoom,
+            None if now.unread => Standing::NotRead,
+            None => Standing::NoGuides,
+        }
     }
 }
 
@@ -656,10 +655,8 @@ fn report_of(now: &Now, runtime: Option<bool>, gpu_ms: Option<f32>) -> Report {
         Some(NO_UPSCALER.to_owned())
     } else if now.applied != 0.0 {
         None
-    } else if now.paused {
-        Some(PAUSED_TEXT.to_owned())
-    } else if now.no_room {
-        Some(no_room_text(now.missing_mb))
+    } else if let Some(short) = now.short {
+        Some(short_text(short, now.missing_mb))
     } else if now.unread {
         Some(NOT_READ.to_owned())
     } else {
@@ -691,7 +688,7 @@ fn suspend() {
     ACTIVE_SCALE.store(0, Relaxed);
     UNREAD.store(false, Relaxed);
     NO_ROOM.store(false, Relaxed);
-    PAUSED.store(false, Relaxed);
+    *held(&PAUSED) = None;
 }
 
 fn give_up(why: String) {
@@ -779,6 +776,22 @@ fn usable(device: &ID3D12Device, format: DXGI_FORMAT, store: bool, sample: bool)
         && (!store
             || (support.Support1.0 & D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW.0 != 0
                 && support.Support2.0 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE.0 != 0))
+}
+
+fn slow_model(away: pace::Away, now: Short) -> Short {
+    let missing = crate::memory::resident::missing_now();
+    let short = Short::of_a_slow_model(missing, now);
+    let why = match (short, missing) {
+        (Short::Slowed, _) => "its memory is on the card, which another program or a low clock slows down".to_owned(),
+        (_, Some(bytes)) => format!("Windows has moved {} MB of the process's memory off the card", bytes >> 20),
+        (_, None) => "Windows has likely moved its memory off the card".to_owned(),
+    };
+    tracing::info!(
+        "DLSS 5 neural rendering: {:.0} ms of the card for a frame instead of {:.0}: {why}",
+        away.took_ms,
+        away.usual_ms
+    );
+    short
 }
 
 fn room_for_both(wanted: room::Wanted) -> bool {
@@ -1474,7 +1487,7 @@ impl State {
     }
 
     fn short_of_memory(&mut self, made: &Made, asked: u32) -> bool {
-        use crate::memory::card_budget::{figures, held_for_windows, pressure as card};
+        use crate::memory::card_budget::{figures, pressure as card};
         let sizes = [made.size, made.work];
         let finished = self.reap();
         let frame = crate::submission::frame::current();
@@ -1490,27 +1503,17 @@ impl State {
         let rules = pressure::rules();
         let mut watch = held(&pressure::PRESSURE);
         let shown = self.live.as_ref().filter(|live| live.used).map(|live| (live.made.work, live.passes()));
-        if let Some(away) = watch.timed(rules, shown, crate::host::frame_time::recent::last_neural()) {
-            tracing::info!(
-                "DLSS 5 neural rendering: {:.0} ms of the card for a frame instead of {:.0}: Windows has moved its \
-                 memory off the card",
-                away.took_ms,
-                away.usual_ms
-            );
-        }
+        let away = watch.timed(rules, shown, crate::host::frame_time::recent::last_neural());
         if !watch.blocked(rules, running, frame, level, memory, sizes) {
-            PAUSED.store(false, Relaxed);
+            *held(&PAUSED) = None;
             return false;
         }
-        let held_for_windows = held_for_windows();
+        let now = away.map_or_else(Short::now, |away| slow_model(away, Short::now()));
         let beside = self.next.is_some() || self.is_wanted();
         if self.live.as_ref().is_some_and(|live| live.passes() > 1 || beside) {
             watch.relent();
             drop(watch);
-            tracing::warn!(
-                "DLSS 5 neural rendering: down to one pass: {} is short of memory",
-                Short::of(held_for_windows, None, false, None).name()
-            );
+            tracing::warn!("DLSS 5 neural rendering: down to one pass: {}", now.why());
             let next = self.next.take();
             self.let_go(next);
             self.abandon();
@@ -1521,30 +1524,28 @@ impl State {
         let (waits, calm) = (watch.waits_for(rules).unwrap_or_default(), watch.calm());
         drop(watch);
         if running {
-            let short = Short::of(held_for_windows, None, false, None);
             tracing::warn!(
                 calm_frames_asked = waits,
-                "DLSS 5 neural rendering: paused, {} is short of memory: its model is taken off, and loaded again once \
-                 there is room",
-                short.name()
+                "DLSS 5 neural rendering: paused, {}: its model is taken off, and loaded again once there is room",
+                now.why()
             );
             self.retire_all();
-            let mut wait = room::Wait::new(short);
-            wait.tells(short, false);
+            let mut wait = room::Wait::new(now);
+            wait.tells(now, false);
             self.wait = Some(wait);
-            self.stand(short, None);
+            self.stand(now, None);
             return true;
         }
         let given_back = self.retiring.is_empty() && self.making.is_none();
         let wanted = made.wanted(self.budget.allowed(asked));
         let lack = given_back.then(|| room::to_make(wanted, None).err()).flatten();
         let before = self.wait.as_ref().map(|wait| wait.short);
-        self.wait_for(Short::of(held_for_windows, lack, calm, before), lack);
+        self.wait_for(Short::waiting(now, lack, calm, before), lack);
         true
     }
 
     fn stand(&self, short: Short, lack: Option<Lack>) {
-        PAUSED.store(short == Short::Card, Relaxed);
+        *held(&PAUSED) = Some(short).filter(|&short| short != Short::Windows);
         MISSING_MB.store(lack.map_or(0, |lack| lack.missing_mb()), Relaxed);
         NO_ROOM.store(short == Short::Windows, Relaxed);
     }
@@ -1562,7 +1563,7 @@ impl State {
         let figures = lack.map_or_else(String::new, |lack| {
             format!(": {}", lack.said(crate::pipeline::page_file_growth_mb()))
         });
-        tracing::warn!("DLSS 5 neural rendering: {what}, {} is short of memory{figures}; {meanwhile}", short.name());
+        tracing::warn!("DLSS 5 neural rendering: {what}, {}{figures}; {meanwhile}", short.why());
     }
 
     fn keep_passes(&mut self, passes: u32) {
@@ -2516,9 +2517,8 @@ mod tests {
             passes: 1,
             automatic: false,
             unread: false,
-            no_room: true,
+            short: Some(Short::Windows),
             missing_mb: 1193,
-            paused: false,
         };
         let text = "Waiting: Windows is short of memory (1193 MB more needed).";
         assert_eq!(status_of(&waiting), text);
@@ -2528,7 +2528,8 @@ mod tests {
         let held_down = Now { missing_mb: 0, ..waiting };
         assert_eq!(status_of(&held_down), "Paused while Windows is short of memory.");
         assert_eq!((standing_of(&held_down), report_of(&held_down, None, None).missing_mb), (Standing::NoRoom, None));
-        for other in [Now { applied: 1.0, ..waiting }, Now { paused: true, ..waiting }, Now { asked: false, ..waiting }] {
+        let full = Now { short: Some(Short::Card), ..waiting };
+        for other in [Now { applied: 1.0, ..waiting }, full, Now { asked: false, ..waiting }] {
             assert_eq!(report_of(&other, Some(true), None).missing_mb, None);
         }
         let running = Now { applied: 1.0, ..waiting };
@@ -3144,9 +3145,8 @@ mod tests {
             passes: 1,
             automatic: false,
             unread: false,
-            no_room: false,
+            short: None,
             missing_mb: 0,
-            paused: false,
         };
         assert_eq!(status_of(&off), "");
         assert_eq!(
@@ -3280,11 +3280,19 @@ mod tests {
         let reason = report_of(&long, Some(true), None).reason.unwrap();
         assert!(reason.starts_with("its pipeline was not made (the device said"));
         assert!(reason.ends_with(". Restart to retry."));
-        let paused = Now { paused: true, ..waiting };
-        assert_eq!(status_of(&paused), PAUSED_TEXT);
-        assert_eq!(standing_of(&paused), Standing::Paused);
-        assert_eq!(report_of(&paused, Some(true), None).reason.as_deref(), Some(PAUSED_TEXT));
-        for row in [NO_UPSCALER, NO_GUIDES, PAUSED_TEXT, &no_room_text(0), &no_room_text(4096)] {
+        let pauses = [
+            (Short::Card, Standing::Paused, "short of memory"),
+            (Short::Others, Standing::Shared, "other programs"),
+            (Short::Slowed, Standing::Slowed, "slowed down"),
+        ];
+        for (short, standing, said) in pauses {
+            let paused = Now { short: Some(short), unread: true, ..waiting };
+            assert_eq!(standing_of(&paused), standing);
+            assert!(status_of(&paused).contains(said), "{}", status_of(&paused));
+            assert_eq!(report_of(&paused, Some(true), None).reason, Some(status_of(&paused)));
+        }
+        let shorts = [(Short::Card, 0), (Short::Others, 0), (Short::Slowed, 0), (Short::Windows, 0), (Short::Windows, 4096)];
+        for row in shorts.map(|(short, mb)| short_text(short, mb)).iter().map(String::as_str).chain([NO_UPSCALER, NO_GUIDES]) {
             assert!(row.chars().count() <= 74, "{row}");
         }
     }

@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use super::{held, passes};
+use crate::memory::card_budget::{self, Source};
 use crate::memory::commit::{self, Room, margin};
 
 pub(super) const FIRST_MB: u64 = 4096;
@@ -107,25 +108,46 @@ pub(super) fn to_make(wanted: Wanted, gone: Option<u64>) -> Result<u64, Lack> {
     judged(commit::room_now(), wanted, *held(&LOADED), gone)
 }
 
+const OFF_THE_CARD: u64 = 64 << 20;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Short {
     Card,
+    Others,
+    Slowed,
     Windows,
 }
 
 impl Short {
-    pub(super) fn of(held_for_windows: bool, lack: Option<Lack>, calm: bool, before: Option<Short>) -> Short {
-        if held_for_windows || lack.is_some() {
+    pub(super) fn now() -> Short {
+        let (budget, source) = card_budget::held_by().unzip();
+        Self::told(source, budget.unwrap_or(0), crate::memory::ballast::effective_size())
+    }
+
+    fn told(source: Option<Source>, budget: u64, capacity: u64) -> Short {
+        if source == Some(Source::Margin) {
             Short::Windows
+        } else if card_budget::taken_by_others(source, budget, capacity) {
+            Short::Others
         } else {
-            before.filter(|_| calm).unwrap_or(Short::Card)
+            Short::Card
         }
     }
 
-    pub(super) fn name(self) -> &'static str {
+    pub(super) fn of_a_slow_model(missing: Option<u64>, now: Short) -> Short {
+        if missing.is_some_and(|bytes| bytes < OFF_THE_CARD) { Short::Slowed } else { now }
+    }
+
+    pub(super) fn waiting(now: Short, lack: Option<Lack>, calm: bool, before: Option<Short>) -> Short {
+        if now == Short::Windows || lack.is_some() { Short::Windows } else { before.filter(|_| calm).unwrap_or(now) }
+    }
+
+    pub(super) fn why(self) -> &'static str {
         match self {
-            Short::Card => "the card",
-            Short::Windows => "Windows",
+            Short::Card => "the card is short of memory",
+            Short::Others => "other programs hold the card's memory",
+            Short::Slowed => "the card is slowed down, by another program or by a low clock",
+            Short::Windows => "Windows is short of memory",
         }
     }
 }
@@ -146,6 +168,8 @@ impl Wait {
             (Short::Card, _) => 1,
             (Short::Windows, false) => 2,
             (Short::Windows, true) => 6,
+            (Short::Others, _) => 8,
+            (Short::Slowed, _) => 16,
         };
         let news = told & !self.told != 0;
         (self.short, self.told) = (short, self.told | told);
@@ -259,13 +283,30 @@ mod tests {
     #[test]
     fn a_budget_held_down_for_windows_is_not_a_full_card() {
         let lack = Some(Lack { needs_mb: 2236, margin_mb: 940, limit_mb: 90_532 });
-        assert_eq!(Short::of(true, None, false, None), Short::Windows);
-        assert_eq!(Short::of(false, lack, false, Some(Short::Card)), Short::Windows, "Windows keeps it off by itself");
-        assert_eq!(Short::of(false, None, false, Some(Short::Windows)), Short::Card);
-        for before in [Short::Card, Short::Windows] {
-            assert_eq!(Short::of(false, None, true, Some(before)), before, "calm frames are counted: the same reason");
+        let of = Short::waiting;
+        assert_eq!(of(Short::Windows, None, false, None), Short::Windows);
+        assert_eq!(of(Short::Card, lack, false, Some(Short::Card)), Short::Windows, "Windows keeps it off by itself");
+        assert_eq!(of(Short::Card, None, false, Some(Short::Windows)), Short::Card);
+        assert_eq!(of(Short::Others, None, false, Some(Short::Slowed)), Short::Others);
+        for before in [Short::Card, Short::Others, Short::Slowed, Short::Windows] {
+            assert_eq!(of(Short::Card, None, true, Some(before)), before, "calm frames are counted: the same reason");
         }
-        assert_eq!([Short::Card.name(), Short::Windows.name()], ["the card", "Windows"]);
+    }
+
+    #[test]
+    fn a_card_other_programs_fill_or_slow_down_is_not_said_to_be_full_by_the_title() {
+        const GIB: u64 = 1 << 30;
+        for source in [Some(Source::Dxgi), Some(Source::Physical), None] {
+            assert_eq!(Short::told(source, 15 * GIB, 16 * GIB), Short::Card, "{source:?}");
+            assert_eq!(Short::told(source, 9 * GIB, 16 * GIB), Short::Others, "{source:?}");
+        }
+        assert_eq!(Short::told(Some(Source::Launcher), 6 * GIB, 16 * GIB), Short::Card, "the player's own limit");
+        assert_eq!(Short::told(Some(Source::Margin), 6 * GIB, 16 * GIB), Short::Windows);
+        for now in [Short::Card, Short::Others, Short::Windows] {
+            assert_eq!(Short::of_a_slow_model(Some(0), now), Short::Slowed, "its memory is all on the card");
+            assert_eq!(Short::of_a_slow_model(Some(168 * MB), now), now, "Windows has moved some of it");
+            assert_eq!(Short::of_a_slow_model(None, now), now, "not known");
+        }
     }
 
     #[test]
@@ -277,9 +318,11 @@ mod tests {
         for _ in 0..4 {
             assert!(!wait.tells(Short::Windows, false) && !wait.tells(Short::Windows, true));
         }
-        assert!(wait.tells(Short::Card, false));
-        assert_eq!(wait.short, Short::Card);
-        for short in [Short::Windows, Short::Card, Short::Windows] {
+        for short in [Short::Card, Short::Others, Short::Slowed] {
+            assert!(wait.tells(short, false));
+            assert_eq!(wait.short, short);
+        }
+        for short in [Short::Windows, Short::Card, Short::Others, Short::Slowed, Short::Windows] {
             assert!(!wait.tells(short, short == Short::Windows));
         }
         assert_eq!(wait.short, Short::Windows);

@@ -16,7 +16,6 @@ const GAP: Duration = Duration::from_secs(2);
 const SUSTAIN: Duration = Duration::from_secs(5);
 const RECOVER: Duration = Duration::from_secs(3);
 const AGAIN: Duration = Duration::from_secs(600);
-const SHARED_AWAY: u64 = 80;
 
 pub const PREFIX: &str = "advisor.";
 
@@ -91,9 +90,7 @@ impl Advice {
         match source {
             Some(Source::Launcher) => Advice::RaiseLimit,
             Some(Source::Margin) => Advice::FreeMemory,
-            Some(Source::Dxgi | Source::Physical) | None if budget > 0 && budget * 100 < capacity * SHARED_AWAY => {
-                Advice::ClosePrograms
-            }
+            _ if card_budget::taken_by_others(source, budget, capacity) => Advice::ClosePrograms,
             Some(Source::Dxgi | Source::Physical) | None => Advice::LowerTextures,
         }
     }

@@ -570,7 +570,8 @@ mod tests {
         use crate::settings::{lang::Lang, locale};
         use nr::Standing::*;
         let states = [
-            Active, Ended, NoUpscaler, Paused, NoRoom, NotRead, NoGuides, Preparing, OtherFile, OldDriver, NotForDriver,
+            Active, Ended, NoUpscaler, Paused, Shared, Slowed, NoRoom, NotRead, NoGuides, Preparing, OtherFile, OldDriver,
+            NotForDriver,
         ];
         assert_eq!(neural_key(NextStart), None, "when it applies says it");
         let keys = states.into_iter().map(|now| neural_key(now).unwrap()).chain(["menu.sw.dlss_nr.rtx40".to_owned()]);

@@ -26,6 +26,12 @@ impl Source {
     }
 }
 
+const TAKEN_UNDER: u64 = 80;
+
+pub(crate) fn taken_by_others(source: Option<Source>, budget: u64, capacity: u64) -> bool {
+    matches!(source, None | Some(Source::Dxgi | Source::Physical)) && budget > 0 && budget * 100 < capacity * TAKEN_UNDER
+}
+
 pub(super) fn source_of(system: u64, asked: u64, margined: u64, bounded: u64) -> Source {
     if bounded < margined {
         Source::Physical

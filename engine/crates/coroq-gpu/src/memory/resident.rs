@@ -13,6 +13,11 @@ pub(crate) fn moved_out() -> u64 {
     MOVED.load(Relaxed)
 }
 
+pub(crate) fn missing_now() -> Option<u64> {
+    let [_, ours, ..] = crate::host::host()?.video_memory()?;
+    Some(kernel::moved(ours, &kernel::read_if_open()?))
+}
+
 pub(crate) fn line() {
     let Some(host) = crate::host::host() else { return };
     let Some([own, shared]) = host.video_memory_groups() else { return };

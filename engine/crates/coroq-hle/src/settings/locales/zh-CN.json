@@ -1205,6 +1205,8 @@
   "menu.sw.dlss_nr.state.ended": "本次运行不可用：请查看日志",
   "menu.sw.dlss_nr.state.no_upscaler": "等待中：需要 DLSS、FSR 或 XeSS",
   "menu.sw.dlss_nr.state.paused": "已暂停：显存已满",
+  "menu.sw.dlss_nr.state.shared": "已暂停：其他程序占用了显存",
+  "menu.sw.dlss_nr.state.slowed": "已暂停：显卡变慢（其他程序或电池供电）",
   "menu.sw.dlss_nr.state.no_room": "已暂停：Windows 内存不足",
   "menu.sw.dlss_nr.state.no_room_by": "等待中：Windows 内存不足，还需要 {0}",
   "menu.sw.dlss_nr.state.not_read": "已暂停：画面格式",

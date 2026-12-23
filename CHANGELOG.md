@@ -158,6 +158,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   It used to leave the list without a word.
 - **In-game menu:** On an RTX 40, F10 names its own row to go past two pictures, and sends to the launcher only when the
   unlock was not loaded.
+- **In-game menu:** When DLSS 5 pauses, F10 names the right cause. It said that the card's memory was full even when
+  other programs held it, or when another program or a low clock slowed the card down. Windows' counters now tell
+  whether the model's memory left the card (`COROQ_MOVED_BY_KERNEL=0`: not read, as before).
 - **In-game menu:** With upscaling off, the size of each of the game's scales is written beside it, as in the launcher.
 - **In-game menu:** A long search keeps its end in sight while it is typed, a number of megabytes stays on one line with
   its unit, and a long value is no longer cut beside a short name.

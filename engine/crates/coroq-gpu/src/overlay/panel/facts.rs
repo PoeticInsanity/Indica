@@ -7,8 +7,8 @@ use super::rates::rates;
 use super::system::{Info, Sample, Upscaler};
 use super::words::Words;
 use crate::device::console::Console;
-use crate::memory::card_budget::Source;
 use crate::memory::card_budget::pressure::Warning;
+use crate::memory::card_budget::{Source, taken_by_others};
 use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::automatic::{Reason, SUSPEND_UNDER_FPS};
 
@@ -177,8 +177,6 @@ pub(crate) struct Note {
     pub text: String,
 }
 
-const SHARED_AWAY: u64 = 80;
-
 fn memory_warning(s: &Sample) -> Option<String> {
     let notes = &s.words.notes;
     let text = match s.warning? {
@@ -188,8 +186,7 @@ fn memory_warning(s: &Sample) -> Option<String> {
             Some(Source::Margin) => &notes.memory,
             Some(Source::Dxgi | Source::Physical) | None => {
                 let budget = s.vram.map_or(0, |(_, budget)| budget);
-                let taken = budget > 0 && budget * 100 < s.vram_capacity * SHARED_AWAY;
-                if taken {
+                if taken_by_others(s.vram_source, budget, s.vram_capacity) {
                     &notes.vram_shared
                 } else if video_memory(s).is_some_and(|room| room.level == Level::Full) {
                     &notes.vram_full

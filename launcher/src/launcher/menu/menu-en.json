@@ -1014,6 +1014,8 @@
   "menu.sw.dlss_nr.state.ended": "Unavailable this session: see the log",
   "menu.sw.dlss_nr.state.no_upscaler": "Waiting: needs DLSS, FSR or XeSS",
   "menu.sw.dlss_nr.state.paused": "Paused: card memory full",
+  "menu.sw.dlss_nr.state.shared": "Paused: other programs fill the card memory",
+  "menu.sw.dlss_nr.state.slowed": "Paused: card slowed down (another program or battery)",
   "menu.sw.dlss_nr.state.no_room": "Paused: Windows is short of memory",
   "menu.sw.dlss_nr.state.no_room_by": "Waiting: Windows is short of memory, {0} more needed",
   "menu.sw.dlss_nr.state.not_read": "Paused: picture format",
