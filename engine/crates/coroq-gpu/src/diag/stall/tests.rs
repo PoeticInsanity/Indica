@@ -50,7 +50,7 @@ fn a_night_asleep(counts: bool) {
     wait(700);
     if counts {
         let since = Instant::now();
-        while ended().is_none() && since.elapsed() < Duration::from_secs(20) {
+        while ended().is_none() && since.elapsed() < Duration::from_secs(90) {
             wait(20);
         }
         assert!(ended().is_some_and(|s| s >= NIGHT_MS / 1000), "the night counts as a hang: {:?}", ended());
@@ -61,13 +61,17 @@ fn a_night_asleep(counts: bool) {
     wait(500);
     PLAYS.store(false, Relaxed);
     let since = Instant::now();
+    let mut leapt_to = 0;
     while ended().is_none() && since.elapsed() < Duration::from_secs(90) {
-        LEAPT_MS.fetch_add(1000, Relaxed);
-        wait(100);
+        if super::COARSE_CLOCK_MS.load(Relaxed) >= leapt_to {
+            LEAPT_MS.fetch_add(1000, Relaxed);
+            leapt_to = super::read_clock_ms();
+        }
+        wait(20);
     }
     let hung = ended().expect("a game that begins no frame any more is still ended");
     println!("a game that hangs after a night asleep: ended once it stood {hung} s");
-    assert!((3..200).contains(&hung), "{hung}");
+    assert!((30..200).contains(&hung), "{hung}");
 }
 
 #[test]
@@ -78,7 +82,7 @@ fn a_pc_that_slept_with_the_game_open_does_not_end_it() {
     }
     for counts in ["", "0"] {
         let output = a_process_for(module_path!(), NAME, false)
-            .envs([("COROQ_HOST_DEVICE", "0"), ("COROQ_STALL_S", "1"), ("COROQ_HANG_S", "3"), ("COROQ_STALL_AWAY", counts)])
+            .envs([("COROQ_HOST_DEVICE", "0"), ("COROQ_STALL_S", "1"), ("COROQ_HANG_S", "30"), ("COROQ_STALL_AWAY", counts)])
             .output()
             .expect("run the test in a process of its own");
         let said = String::from_utf8_lossy(&output.stdout);
