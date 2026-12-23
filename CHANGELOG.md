@@ -508,7 +508,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu and launcher:** On an AMD or Intel card, the Balanced preset named Anti-Lag 2 or XeLL although the low
   latency of these cards stays off until the player turns it on. It now names it only when it is on.
 - **Launcher and in-game menu:** With Frame Warp on, the generator shown is the one that runs. On an RTX 20 or 30, both
-  menus still named DLSS and offered ×3 and ×4, where FSR generates, at ×2.
+  menus still named DLSS and offered ×3 and ×4, where FSR generates, at ×2. XeSS does not generate with Frame Warp either:
+  it is no longer offered then, and the row says why.
 - **In-game menu and launcher:** The last line of the F9 panel named Reflex even while it paused so as not to cost frames.
   It is named only while it works, and the help of its row says that it steps aside then.
 

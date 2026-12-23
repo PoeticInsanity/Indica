@@ -51,7 +51,10 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             Target::Reflex if card::reflex_held_on(s) => said.push(tr("menu.reflex.with_fg")),
             Target::Reflex if card::latency_row() == Some(Row::AntiLag) => said.extend(anti_lag()),
             Target::FrameGeneration => generation(s, i, &mut said),
-            Target::FrameGenerator => said.extend(without_dlss(s, i)),
+            Target::FrameGenerator => {
+                said.extend(without_dlss(s, i));
+                said.extend(card::xess_warped().then(|| tell("fg.why.generator", &["XeSS", &tr("fg.why.frame_warp")])));
+            }
             _ if s.opts[i].def.key == "frame_rate" => said.extend(rates(s, i)),
             _ if s.opts[i].def.key == "hdr_peak_brightness" => said.extend(over_the_screen(s, i)),
             _ => said.extend(ceiling(s, i)),

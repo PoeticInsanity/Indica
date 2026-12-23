@@ -264,6 +264,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         Target::RenderScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
             Some(tell("upscaler.scale_held", &[&choices::percent((f64::from(dlss::most_scale()) * 100.0).round())]))
         }
+        Target::FrameGenerator if v == 3 && card::xess_warped() => Some(tr("fg.why.frame_warp")),
         Target::FrameGenerator if card::preview() => match v {
             1 => card::generator_lock(s),
             2 => (card::route_visible() && card::route_next(s)).then(|| tr("fg.route.fsr_off")),

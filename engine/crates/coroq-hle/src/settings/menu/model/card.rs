@@ -133,8 +133,16 @@ pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: su
     Some((level, level && row == Row::AntiLag && !antilag::allowed()))
 }
 
+pub(super) fn xess_warped() -> bool {
+    framewarp::setting() && !xefg::asked()
+}
+
+fn xess_picked(s: &super::State) -> Option<bool> {
+    super::word(s, "frame_generator").map(|word| word == "xess" && !xess_warped())
+}
+
 pub(super) fn reflex_held_on(s: &super::State) -> bool {
-    let xess = || super::word(s, "frame_generator").map_or_else(xefg::asked, |word| word == "xess");
+    let xess = || xess_picked(s).unwrap_or_else(xefg::asked);
     latency_row().is_none() && super::word(s, "frame_generation").is_some_and(|word| word != "off") && !xess()
 }
 
@@ -240,11 +248,10 @@ fn first_generator(card: Tier, scheduled: bool, route: bool, xess: bool) -> Gene
 
 pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<String> {
     let card = tier()?;
-    let generator = super::word(s, "frame_generator");
-    if generator == Some("fsr") {
+    if super::word(s, "frame_generator") == Some("fsr") {
         return multiplier_limit("FSR", 2, generated);
     }
-    let xess = generator.map_or_else(|| xefg::asked() || xess_first(card, framewarp::setting()), |word| word == "xess");
+    let xess = xess_picked(s).unwrap_or_else(|| xefg::asked() || xess_first(card, framewarp::setting()));
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }

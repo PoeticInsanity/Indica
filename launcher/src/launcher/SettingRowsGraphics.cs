@@ -317,9 +317,9 @@ internal sealed partial class Shell {
             {"xess",f.Available["xess"] ? null : f.EngineReason.ContainsKey("xess") ? EngineOffer.Why(f.XessOffer.ReasonId,f.EngineReason["xess"],k => T(k)) : T(f.NoXessKey)} };
         string running = asked ?? f.Generator(n.Generates ? chosen : "2x",null);
         var words = FrameGen.Asked.Where(w => why[w] == null || w == running).ToArray();
-        if (words.Length < 2 && asked == null) return null;
+        if (words.Length < 2 && asked == null && !f.XessWarped) return null;
         var row = Line(n,"frame_generator",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generator")).Locked(MenuLock(s))
-            .Segments(words.Select(w => GameMenu.Choice(w,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.FrameGenerator = words[i]; SaveGraphics(g); });
+            .Segments(words.Select(w => GameMenu.Choice(w,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.FrameGenerator = words[i]; SaveGraphics(g); }).Without(words.Select(w => why[w]).ToArray());
         string[] waits;
         if (GraphicsSettings.NextStartValues.TryGetValue("frame_generator",out waits) && waits.Contains(running)) row.When = SettingRow.Next;
         row.Set = asked != null;

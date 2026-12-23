@@ -39,6 +39,7 @@ internal sealed class FrameGen {
     internal string Xefg;
     internal bool? Intel;
     internal bool XessFirst;
+    internal bool XessWarped;
     internal bool Dlss { get { return Available["dlss"]; } }
     internal bool Fsr { get { return Available["fsr"]; } }
 
@@ -186,6 +187,8 @@ internal sealed class FrameGen {
     internal void WarpNext(bool routeOn) {
         XessFirst = false;
         if (routeOn && RouteOff) { RouteOff = false; RouteWarped = true; }
+        if (!Available["xess"]) return;
+        XessWarped = true; Available["xess"] = false; Accepts["xess"].Clear();
     }
     void RouteUpTo(string most) {
         int top = Multiplier(most);
@@ -211,7 +214,7 @@ internal sealed class FrameGen {
         if (Available["xess"] && (family || !XessOffer.Known))
             foreach (var c in XefgMfg.Multipliers) Accepts["xess"].Add(c);
     }
-    internal string NoXessKey { get { return EngineReason.ContainsKey("xess") ? "fgNotOffered" : "xessNotPackaged"; } }
+    internal string NoXessKey { get { return XessWarped ? WarpKey : EngineReason.ContainsKey("xess") ? "fgNotOffered" : "xessNotPackaged"; } }
     internal bool ExperimentalOn(string choice,string asked) {
         return Experimental(choice) || (RouteOn && Dlss && Multiplier(choice) == 2 && Generator(choice,asked) == "dlss");
     }
@@ -226,14 +229,15 @@ internal sealed class FrameGen {
         }
     }
     IEnumerable<string> AutoOrder { get { return XessFirst && Available["xess"] ? new[]{"xess","dlss","fsr"} : new[]{"dlss","fsr"}; } }
+    bool Runs(string asked) { return asked != null && Asked.Contains(asked) && !(XessWarped && asked == "xess"); }
     internal string Generator(string choice,string asked) {
-        if (asked != null && Asked.Contains(asked)) return asked;
+        if (Runs(asked)) return asked;
         foreach (var g in AutoOrder) if (Usable(g) && Accepts[g].Contains(choice)) return g;
         return Dlss ? "dlss" : XessFirst && Available["xess"] ? "xess" : "fsr";
     }
     internal string Locked(string choice,string asked) {
         if (choice == "off") return null;
-        if (asked != null && Asked.Contains(asked)) return Reason(asked,choice);
+        if (Runs(asked)) return Reason(asked,choice);
         return AutoOrder.Any(g => Reason(g,choice) == null) ? null : Reason(Generator(choice,null),choice);
     }
     internal static string NativeUpscaler(string choice,string upscaler,bool dlss,bool fsr) {

@@ -119,7 +119,8 @@ fn setting(s: &State, i: usize) -> bool {
     match key {
         "upscaler_sharpening" => false,
         "frame_generator" => {
-            frame_generation_offered() && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1)
+            frame_generation_offered()
+                && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1 || card::xess_warped())
         }
         "reflex" => card::latency_visible(),
         _ => !locks::unread(&s.opts[i]),
