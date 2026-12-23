@@ -38,6 +38,7 @@ const ONE_BY_ONE: u32 = 8;
 const IN_A_HURRY: u32 = 12;
 const UP_TO_THE_RESIZE: u32 = 3;
 const AFTER_IT: u32 = 4;
+const WITH_A_PLANE: u32 = 4;
 const STUCK: Duration = Duration::from_secs(100);
 
 fn until<T>(what: &str, mut there: impl FnMut() -> Option<T>) -> T {
@@ -104,6 +105,8 @@ struct Title {
     gate: ID3D12Fence,
     gated: u64,
     shown: [Arc<HostTexture>; 2],
+    plane: Arc<HostTexture>,
+    apart: bool,
     copies: Arc<InputCopies>,
     lists: Vec<(u64, (ID3D12CommandAllocator, ID3D12GraphicsCommandList, Vec<ID3D12Resource>))>,
 }
@@ -138,6 +141,8 @@ impl Title {
                 gate: host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
                 gated: 0,
                 shown: std::array::from_fn(|_| Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32))),
+                plane: Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32)),
+                apart: false,
                 copies: copies_for_test(1, [depth, vectors]),
                 lists: Vec::new(),
             }
@@ -248,22 +253,31 @@ impl Title {
 
     fn presents(&self, n: u32) -> bool {
         let (shown, size) = (&self.shown[n as usize % 2], self.size);
-        let mut trace = trace::Frame::begin(n.into(), size, FORMAT.0, 0);
-        present(self.host, &self.chain, (shown, None), &[], size, Layout::whole(size), (FORMAT, FORMAT), &mut trace)
+        let over: &[Over] = if self.apart { &[(&self.plane, FORMAT)] } else { &[] };
+        let mut trace = trace::Frame::begin(n.into(), size, FORMAT.0, over.len());
+        present(self.host, &self.chain, (shown, None), over, size, Layout::whole(size), (FORMAT, FORMAT), &mut trace)
     }
 
     fn frame(&mut self, n: u32, title_goes_on: bool) -> bool {
-        let (shown, copies) = (self.shown[n as usize % 2].clone(), self.copies.clone());
-        let bare = until("a picture without the interface", || {
-            if let Some(p) = held(&PRESENTING).as_mut() {
-                p.let_go_run();
-            }
-            hudless::given_for_test(&shown.texture, self.size, FORMAT)
+        let (shown, plane, copies) = (self.shown[n as usize % 2].clone(), self.plane.clone(), self.copies.clone());
+        let bare = (!self.apart).then(|| {
+            until("a picture without the interface", || {
+                if let Some(p) = held(&PRESENTING).as_mut() {
+                    p.let_go_run();
+                }
+                hudless::given_for_test(&shown.texture, self.size, FORMAT)
+            })
         });
-        let moved = STEP * n as i32;
+        let (moved, within) = (STEP * n as i32, bare.is_some());
+        let whole = |x, y| if within && interface(x, y) { u32::MAX } else { world(x - moved, y) };
+        let alone = |x, y| if interface(x, y) { u32::MAX } else { 0 };
+        let without = |x, y| world(x - moved, y);
         self.writes(&[
-            (&shown.texture, COMMON, &|x, y| if interface(x, y) { u32::MAX } else { world(x - moved, y) }),
-            (&bare.texture, hudless::REST, &|x, y| world(x - moved, y)),
+            (&shown.texture, COMMON, &whole),
+            match &bare {
+                Some(bare) => (&bare.texture, hudless::REST, &without),
+                None => (&plane.texture, COMMON, &alone),
+            },
             (&copies.depth, INPUT_REST, &depth),
             (&copies.vectors, INPUT_REST, &vectors),
         ]);
@@ -276,7 +290,12 @@ impl Title {
         }
         let generated = self.presents(n);
         if title_goes_on {
-            self.writes(&[(&shown.texture, COMMON, &noise), (&copies.depth, INPUT_REST, &noise), (&copies.vectors, INPUT_REST, &noise)]);
+            self.writes(&[
+                (&shown.texture, COMMON, &noise),
+                (&plane.texture, COMMON, &noise),
+                (&copies.depth, INPUT_REST, &noise),
+                (&copies.vectors, INPUT_REST, &noise),
+            ]);
             self.landed();
             if beside.is_some() && generated {
                 let made = held(&PRESENTING).as_ref().is_some_and(finished);
@@ -390,7 +409,8 @@ fn play() {
     PresentQueue::for_test(host).idle();
     let [width, height] = SIZE;
     unsafe { title.chain.raw.ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0)) }.expect("nothing holds its buffers");
-    for n in resized + 1..=resized + AFTER_IT {
+    for n in resized + 1..=resized + AFTER_IT + WITH_A_PLANE {
+        title.apart = n > resized + AFTER_IT;
         assert!(title.frame(n, true), "frame {n}");
         title.tells(n);
     }
@@ -425,7 +445,7 @@ fn the_same_pictures(test: &str, given: &[(&str, &str)], checked: &[(&str, &str)
         assert!(ended_well || software, "nothing more on this card");
         (queue, more, ended_well, said.lines().filter(|line| line.starts_with("picture ")).map(str::to_owned).collect::<Vec<_>>())
     });
-    assert_eq!(seen[0].3.len(), (2 + ONE_BY_ONE + AFTER_IT) as usize);
+    assert_eq!(seen[0].3.len(), (2 + ONE_BY_ONE + AFTER_IT + WITH_A_PLANE) as usize);
     for (queue, more, ended_well, pictures) in &seen {
         assert!(ended_well, "{SWITCH}={queue} {more:?}");
         assert_eq!(pictures, &seen[0].3, "{SWITCH}={queue} {more:?}");
