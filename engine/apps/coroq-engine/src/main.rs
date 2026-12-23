@@ -552,6 +552,7 @@ fn start_session(prepare: bool) {
     aslr::report();
     if !prepare {
         exit_origin::start();
+        coroq_hle::memory::commit::page_file_for_session();
     }
     coroq_hle::diag::start_memory::start();
     coroq_hle::memory::census::begin();

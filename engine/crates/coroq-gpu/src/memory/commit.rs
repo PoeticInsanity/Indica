@@ -122,6 +122,7 @@ pub(crate) use caps::physical_budgets_on;
 pub(crate) use room::{Instead, Room};
 pub(crate) use driver_work::state as driver_background_state;
 pub use driver_work::report_line as driver_background_report;
+pub use page_file::for_session as page_file_for_session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -571,6 +572,9 @@ fn say_now() -> bool {
 }
 
 fn give_back() {
+    if page_file::let_go() {
+        return;
+    }
     let (before, [pool, kept, copies], after) = give_back_parts(true);
     GIVE_BACKS.fetch_add(1, Relaxed);
     for (i, b) in [pool, kept, copies, before.saturating_sub(after)].into_iter().enumerate() {

@@ -107,7 +107,7 @@ fn measure() -> (Room, u64, u64) {
             m.ullTotalPhys >> 20,
             m.ullAvailPhys >> 20,
             m.ullTotalPageFile >> 20,
-            m.ullAvailPageFile >> 20,
+            (m.ullAvailPageFile >> 20) + super::page_file::held_mb(),
         ],
         crate::platform::ram::emulated(),
         job,
