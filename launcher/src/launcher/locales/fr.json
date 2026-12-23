@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Arrêtée pendant la dernière partie (une liste de commandes GPU n’a pas été exécutée).",
   "fgWhyGaveUpFailures": "Arrêtée pendant la dernière partie (échecs répétés).",
   "fgWhyGaveUpNgxRefused": "Arrêtée pendant la dernière partie : NVIDIA l’a refusée sur cette carte.",
+  "fgWhyFrameWarp": "Pas avec Frame Warp activé.",
   "goalConsoleAsk": "Passer en {0} ?",
   "goalConsoleBody": "La console passe en {0} : les shaders de ce jeu seront à préparer de nouveau.",
   "goalApply": "Appliquer",

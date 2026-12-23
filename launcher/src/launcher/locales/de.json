@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Im letzten Spiel beendet (eine GPU-Befehlsliste lief nicht).",
   "fgWhyGaveUpFailures": "Im letzten Spiel beendet (wiederholte Fehler).",
   "fgWhyGaveUpNgxRefused": "Im letzten Spiel beendet: NVIDIA hat sie auf dieser Karte abgelehnt.",
+  "fgWhyFrameWarp": "Nicht bei eingeschaltetem Frame Warp.",
   "goalConsoleAsk": "Zu {0} wechseln?",
   "goalConsoleBody": "Die Konsole wird zur {0}: Die Shader dieses Spiels müssen neu vorbereitet werden.",
   "goalApply": "Anwenden",

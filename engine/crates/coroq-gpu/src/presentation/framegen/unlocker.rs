@@ -4,6 +4,8 @@
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
+use crate::presentation::framewarp;
+
 pub const VERSION: &str = "1.7.3";
 
 pub const MOST_GENERATED: u32 = 5;
@@ -273,7 +275,7 @@ fn streamline_code(reason_id: &str, code: Option<i32>) -> Option<i32> {
 
 impl Route {
     pub fn on_demand(&self) -> bool {
-        self.state == RouteState::Off && matches!(self.reason_id, "fg_off_at_start" | "fsr_chosen")
+        self.state == RouteState::Off && matches!(self.reason_id, "fg_off_at_start" | "fsr_chosen" | "frame_warp")
     }
 
     pub fn streamline_code(&self) -> Option<i32> {
@@ -353,7 +355,11 @@ pub fn route_taken() -> bool {
 }
 
 pub fn route_on_demand() -> bool {
-    route_held().as_ref().is_some_and(Route::on_demand)
+    !framewarp::setting() && route_held().as_ref().is_some_and(Route::on_demand)
+}
+
+pub fn route_waits_for_warp() -> bool {
+    framewarp::setting() && route_held().as_ref().is_some_and(Route::on_demand)
 }
 
 pub fn route_failed(reason_id: &'static str, reason: String, sl_result: Option<i32>) {
@@ -433,7 +439,7 @@ mod tests {
 
     #[test]
     fn only_a_start_that_did_not_ask_for_it_leaves_the_route_to_the_next_one() {
-        for reason_id in ["fg_off_at_start", "fsr_chosen"] {
+        for reason_id in ["fg_off_at_start", "fsr_chosen", "frame_warp"] {
             assert!(route(RouteState::Off, reason_id).on_demand(), "{reason_id}");
             assert!(!route(RouteState::Taken, reason_id).on_demand());
             assert!(!route(RouteState::Failed, reason_id).on_demand());
@@ -442,7 +448,6 @@ mod tests {
             "off_by_player",
             "off_by_env",
             "off_after_failed_start",
-            "frame_warp",
             "too_late",
             "no_target",
             "xess_chosen",

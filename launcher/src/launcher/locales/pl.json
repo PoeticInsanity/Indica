@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Zatrzymano w ostatniej grze (nie wykonano listy poleceń GPU).",
   "fgWhyGaveUpFailures": "Zatrzymano w ostatniej grze (kolejne błędy).",
   "fgWhyGaveUpNgxRefused": "Zatrzymano w ostatniej grze. NVIDIA odrzuciła tę funkcję na tej karcie.",
+  "fgWhyFrameWarp": "Niedostępne przy włączonym Frame Warp.",
   "goalConsoleAsk": "Przełączyć na {0}?",
   "goalConsoleBody": "Po zmianie konsoli na {0} trzeba ponownie przygotować shadery gry.",
   "goalApply": "Zastosuj",

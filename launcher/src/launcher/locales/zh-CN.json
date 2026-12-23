@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "上次游戏已停止（GPU 命令列表未执行）。",
   "fgWhyGaveUpFailures": "上次游戏已停止（连续失败）。",
   "fgWhyGaveUpNgxRefused": "上次游戏已停止，NVIDIA 拒绝在此显卡上启用。",
+  "fgWhyFrameWarp": "开启 Frame Warp 时不可用。",
   "goalConsoleAsk": "切换到{0}吗？",
   "goalConsoleBody": "切换到 {0} 后需重新准备此游戏的着色器。",
   "goalApply": "应用",

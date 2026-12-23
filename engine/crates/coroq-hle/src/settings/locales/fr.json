@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "Arrêtée en cours de partie (une liste de commandes GPU n’a pas été exécutée).",
   "fg.why.gave_up_failures": "Arrêtée en cours de partie (échecs répétés).",
   "fg.why.gave_up_ngx_refused": "Arrêtée en cours de partie : NVIDIA l’a refusée sur cette carte.",
+  "fg.why.frame_warp": "Pas avec Frame Warp activé.",
   "fg.why.generator": "{0} : {1}",
   "fg.route.unlocker_files": "Génération DLSS coupée pour cette partie : fichiers du déverrouilleur absents ou modifiés. Réinstallez Coroq.",
   "fg.route.failed": "Génération DLSS coupée pour cette partie.",

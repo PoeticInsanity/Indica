@@ -137,7 +137,7 @@ internal sealed partial class Shell {
                 if (engine.RtxSeries == 0) engine.RtxSeries = family.RtxSeries;
                 if (!engine.Intel.HasValue) engine.Intel = family.Intel;
                 engine.MfgNext(mfgOn,mfgPackaged);
-                RouteNextOf(engine,routeOn,fsr);
+                RouteNextOf(engine,routeOn && !g.FrameWarp,fsr);
                 engine.XessNext(xess);
                 engine.XefgNext(xefgVariable);
                 if (AdapterSettings.Enabled) AdapterSettings.Restrict(engine,SettingsGpu,demo || Engine.HasDlss(Engine.Folder));
@@ -150,13 +150,13 @@ internal sealed partial class Shell {
         int build = demo ? 0 : Requirements.WindowsBuildNow();
         f.DlssNeedsHags = build > 0 && Requirements.HagsSetting(build) == false;
         f.MfgNext(mfgOn,mfgPackaged);
-        RouteNextOf(f,routeOn,fsr);
+        RouteNextOf(f,routeOn && !g.FrameWarp,fsr);
         f.XessNext(xess);
         f.XefgNext(xefgVariable);
         if (AdapterSettings.Enabled) AdapterSettings.Restrict(f,gpu,demo || Engine.HasDlss(Engine.Folder));
         return Warped(f,g);
     }
-    static FrameGen Warped(FrameGen f,GraphicsSettings g) { if (g.FrameWarp) f.XessFirst = false; return f; }
+    static FrameGen Warped(FrameGen f,GraphicsSettings g) { if (g.FrameWarp) f.WarpNext(DlssFgRtx2030.On(g)); return f; }
     void RouteNextOf(FrameGen f,bool routeOn,bool fsr) {
         bool thirdParty = DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder);
         f.RouteNext(routeOn,fsr,thirdParty,DlssFgRtx2030.OfferEarly,DlssFgRtx2030.Bound(Environment.GetEnvironmentVariable(DlssFgRtx2030.MfgVariable)));

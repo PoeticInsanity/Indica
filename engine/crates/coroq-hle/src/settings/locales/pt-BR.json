@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "Interrompida durante a partida (uma lista de comandos da GPU não foi executada).",
   "fg.why.gave_up_failures": "Interrompida durante a partida (falhas repetidas).",
   "fg.why.gave_up_ngx_refused": "Interrompida durante a partida: a NVIDIA a recusou nesta placa.",
+  "fg.why.frame_warp": "Não com o Frame Warp ativado.",
   "fg.why.generator": "{0}: {1}",
   "fg.route.unlocker_files": "Geração DLSS desligada nesta partida: arquivos do desbloqueio ausentes ou modificados. Reinstale o Coroq.",
   "fg.route.failed": "Geração DLSS desligada nesta partida.",

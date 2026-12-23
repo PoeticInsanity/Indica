@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "Detenida durante la partida (una lista de comandos de GPU no se ejecutó).",
   "fg.why.gave_up_failures": "Detenida durante la partida (fallos repetidos).",
   "fg.why.gave_up_ngx_refused": "Detenida durante la partida: NVIDIA la rechazó en esta tarjeta.",
+  "fg.why.frame_warp": "No con Frame Warp activado.",
   "fg.why.generator": "{0}: {1}",
   "fg.route.unlocker_files": "Generación DLSS desactivada en esta partida: faltan archivos del desbloqueo o están modificados. Reinstala Coroq.",
   "fg.route.failed": "Generación DLSS desactivada en esta partida.",

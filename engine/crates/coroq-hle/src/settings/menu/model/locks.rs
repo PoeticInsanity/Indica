@@ -266,7 +266,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         }
         Target::FrameGenerator if card::preview() => match v {
             1 => card::generator_lock(s),
-            2 => (card::route_visible() && launch(s).fg_route).then(|| tr("fg.route.fsr_off")),
+            2 => (card::route_visible() && card::route_next(s)).then(|| tr("fg.route.fsr_off")),
             _ => None,
         },
         Target::FrameGenerator if v == 1 && card::tier().is_some() => card::generator_lock(s).or_else(|| {

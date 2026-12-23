@@ -85,7 +85,10 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
                 said.push(suspended(now.reason, now.base_fps));
             }
         }
-        Item::DlssFgRoute => said.extend(fg_reason::route_fallback_text()),
+        Item::DlssFgRoute => {
+            said.extend(fg_reason::route_fallback_text());
+            said.extend(card::route_warped(s).then(|| tr("fg.why.frame_warp")));
+        }
         Item::SoundDevice => {
             let unplugged = choices::choices(s, item).filter(|outputs| outputs.now.is_none());
             said.extend(unplugged.map(|outputs| outputs.value().to_owned()));

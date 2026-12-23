@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "本次已停止（GPU 命令列表未执行）。",
   "fg.why.gave_up_failures": "本次已停止（连续失败）。",
   "fg.why.gave_up_ngx_refused": "本次已停止，NVIDIA 拒绝在此显卡上启用。",
+  "fg.why.frame_warp": "开启 Frame Warp 时不可用。",
   "fg.why.generator": "{0}：{1}",
   "fg.route.unlocker_files": "解锁文件缺失或已更改，本次已关闭 DLSS 帧生成。请重新安装 Coroq。",
   "fg.route.failed": "本次已关闭 DLSS 帧生成。",

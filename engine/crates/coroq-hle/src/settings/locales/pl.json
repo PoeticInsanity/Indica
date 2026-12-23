@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "Zatrzymano w tej sesji (nie wykonano listy poleceń GPU).",
   "fg.why.gave_up_failures": "Zatrzymano w tej sesji (kolejne błędy).",
   "fg.why.gave_up_ngx_refused": "Zatrzymano w tej sesji. NVIDIA odrzuciła tę funkcję na tej karcie.",
+  "fg.why.frame_warp": "Niedostępne przy włączonym Frame Warp.",
   "fg.why.generator": "{0}: {1}",
   "fg.route.unlocker_files": "Generowanie klatek DLSS wyłączone. Brakuje plików odblokowania lub zostały zmienione. Zainstaluj Coroq ponownie.",
   "fg.route.failed": "Generowanie klatek DLSS wyłączone w tej sesji.",

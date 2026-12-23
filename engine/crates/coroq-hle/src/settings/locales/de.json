@@ -1009,6 +1009,7 @@
   "fg.why.gave_up_list_not_run": "Während des Spiels beendet (eine GPU-Befehlsliste lief nicht).",
   "fg.why.gave_up_failures": "Während des Spiels beendet (wiederholte Fehler).",
   "fg.why.gave_up_ngx_refused": "Während des Spiels beendet: NVIDIA hat sie auf dieser Karte abgelehnt.",
+  "fg.why.frame_warp": "Nicht bei eingeschaltetem Frame Warp.",
   "fg.why.generator": "{0}: {1}",
   "fg.route.unlocker_files": "DLSS-Bildgenerierung für dieses Spiel aus: Dateien der Freischaltung fehlen oder wurden geändert. Coroq neu installieren.",
   "fg.route.failed": "DLSS-Bildgenerierung für dieses Spiel aus.",

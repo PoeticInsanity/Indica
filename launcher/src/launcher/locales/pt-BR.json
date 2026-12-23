@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Interrompida durante a última partida (uma lista de comandos da GPU não foi executada).",
   "fgWhyGaveUpFailures": "Interrompida durante a última partida (falhas repetidas).",
   "fgWhyGaveUpNgxRefused": "Interrompida durante a última partida: a NVIDIA a recusou nesta placa.",
+  "fgWhyFrameWarp": "Não com o Frame Warp ativado.",
   "goalConsoleAsk": "Mudar para {0}?",
   "goalConsoleBody": "O console passa a ser o {0}: os shaders deste jogo precisarão ser preparados de novo.",
   "goalApply": "Aplicar",

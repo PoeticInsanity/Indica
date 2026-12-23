@@ -182,8 +182,19 @@ pub(super) fn generator_lock(s: &super::State) -> Option<String> {
         return Some(tr("panel.nvidia_only"));
     }
     let own_route = preview() || dlss::native_at_start();
-    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && own_route && !super::launch(s).fg_route;
+    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && own_route && !route_next(s);
+    if older && route_warped(s) {
+        return Some(tr("fg.why.frame_warp"));
+    }
     (older || matches!(card, Tier::OtherNvidia)).then(|| tr("panel.fg_native"))
+}
+
+pub(super) fn route_next(s: &super::State) -> bool {
+    super::launch(s).fg_route && !framewarp::setting()
+}
+
+pub(super) fn route_warped(s: &super::State) -> bool {
+    super::launch(s).fg_route && framewarp::setting()
 }
 
 pub(super) fn own_upscaler() -> Option<&'static str> {
@@ -203,7 +214,7 @@ pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
     }
     let scheduled = preview() || platform::hags().is_none_or(|hags| hags.enabled);
     let card = tier().unwrap_or_else(offer::tier);
-    Some(first_generator(card, scheduled, super::launch(s).fg_route, xess_first(card, framewarp::setting())).word())
+    Some(first_generator(card, scheduled, route_next(s), xess_first(card, framewarp::setting())).word())
 }
 
 fn xess_first(card: Tier, warped: bool) -> bool {
@@ -237,9 +248,8 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
-    let start = super::launch(s);
-    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!start.mfg_unlocker_off);
-    unprobed_limit(card, xess, start.fg_route, unlocked, generated)
+    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!super::launch(s).mfg_unlocker_off);
+    unprobed_limit(card, xess, route_next(s), unlocked, generated)
 }
 
 fn unprobed_limit(card: Tier, xess: bool, route: bool, unlocked: bool, generated: u32) -> Option<String> {

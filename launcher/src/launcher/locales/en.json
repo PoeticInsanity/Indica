@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Stopped during the last game (a GPU command list did not run).",
   "fgWhyGaveUpFailures": "Stopped during the last game (repeated failures).",
   "fgWhyGaveUpNgxRefused": "Stopped during the last game: NVIDIA refused it on this card.",
+  "fgWhyFrameWarp": "Not with Frame Warp on.",
   "goalConsoleAsk": "Switch to {0}?",
   "goalConsoleBody": "The console becomes the {0}: this game’s shaders will need preparing again.",
   "goalApply": "Apply",

@@ -1612,6 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Interrotta durante l’ultima partita (una lista di comandi GPU non è stata eseguita).",
   "fgWhyGaveUpFailures": "Interrotta durante l’ultima partita (errori ripetuti).",
   "fgWhyGaveUpNgxRefused": "Interrotta durante l’ultima partita: NVIDIA l’ha rifiutata su questa scheda.",
+  "fgWhyFrameWarp": "Non con Frame Warp attivo.",
   "goalConsoleAsk": "Passare a {0}?",
   "goalConsoleBody": "La console diventa la {0}: gli shader di questo gioco andranno preparati di nuovo.",
   "goalApply": "Applica",

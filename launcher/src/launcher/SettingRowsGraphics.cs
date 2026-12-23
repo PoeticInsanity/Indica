@@ -295,7 +295,7 @@ internal sealed partial class Shell {
         foreach (var refused in Enumerable.Range(0,words.Length).Where(i => reasons[i] != null && !(f.NoDlssOnRtx && keys[i] == f.NoDlssKey) && !(hags != null && keys[i] == "fgNeedsHags")).GroupBy(i => reasons[i]))
             row.Note(T("pair",String.Join(", ",refused.Select(i => labels[i])),refused.Key));
         if (f.NoDlssOnRtx) {
-            row.Note(T(f.RouteOff ? "fgRouteOff" : "fgNoDlssStreamline"));
+            row.Note(f.RouteWarped ? T("pair","DLSS",T(f.NoDlssKey)) : T(f.NoDlssKey));
             if (f.Fsr && !f.RunsFsr2(chosen,generator)) row.Fixes(T("fgUseFsr"),delegate {
                 g.FrameGeneration = "2x";
                 if (g.FrameGenerator == "dlss") g.FrameGenerator = null;
@@ -311,7 +311,7 @@ internal sealed partial class Shell {
         string asked = g.FrameGenerator, chosen = g.FrameGeneration;
         string dlssWhy = !f.Dlss ? T(f.MissingKey("dlss")) : f.DlssNeedsHags ? T("fgNeedsHags") : null;
         if (AdapterSettings.Enabled && !n.Nvidia) dlssWhy = M("panel.nvidia_only");
-        else if (AdapterSettings.Enabled && f.RouteOff) dlssWhy = T("fgRouteOff");
+        else if (AdapterSettings.Enabled && (f.RouteOff || f.RouteWarped)) dlssWhy = T(f.NoDlssKey);
         else if (AdapterSettings.Enabled && f.RtxSeries < 40 && !f.RouteOn && !f.Dlss) dlssWhy = M("panel.fg_native");
         var why = new Dictionary<string,string> { {"dlss",dlssWhy}, {"fsr",f.Fsr ? null : T(f.MissingKey("fsr"))},
             {"xess",f.Available["xess"] ? null : f.EngineReason.ContainsKey("xess") ? EngineOffer.Why(f.XessOffer.ReasonId,f.EngineReason["xess"],k => T(k)) : T(f.NoXessKey)} };
@@ -426,6 +426,7 @@ internal sealed partial class Shell {
         var row = Line(n,"dlss_fg_rtx2030",M(DlssFgRtx2030.MenuKey),M(DlssFgRtx2030.MenuKey + ".help"),EffectOf("dlss_fg_rtx2030")).Locked(forced).Turn(M("off"),M("on"),DlssFgRtx2030.On(g),turn,true);
         var refused = ConfigReasons.RouteRefused(f.Route,SettingsGpu,ConfigReasons.EngineTakesFsr2(n.Caps));
         if (refused != null) row.Note(refused.Text(locale)); else if (why != null) row.Note(T("dlssFg2030Failed",T(why)));
+        if (f.RouteWarped) row.Note(T(FrameGen.WarpKey));
         if (DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder)) row.Warns(T("dlssFg2030ThirdParty"));
         var mark = DlssFgRtx2030.Shown(current,g);
         if (mark != null) { row.Warns(T(RouteFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { turn(true); }); }
