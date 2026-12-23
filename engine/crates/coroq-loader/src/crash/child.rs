@@ -57,8 +57,11 @@ pub(super) fn run_this_test(variables: &[(&str, &OsStr)]) -> Ended {
 pub(super) struct Told {
     pub(super) child: Ended,
     pub(super) log: String,
+    pub(super) crashes: String,
     pub(super) reports: Vec<String>,
 }
+
+pub(super) const CRASHES: &str = "crashes.log";
 
 pub(super) fn told_by_this_test(variables: &[(&str, &OsStr)]) -> Told {
     let name = std::thread::current().name().unwrap().replace("::", "-");
@@ -73,7 +76,8 @@ pub(super) fn told_by_this_test(variables: &[(&str, &OsStr)]) -> Told {
         let named = files.filter(|path| path.extension().is_some_and(|e| e == extension));
         named.map(|path| std::fs::read_to_string(path).unwrap()).collect()
     };
-    let told = Told { log: written("log").concat(), reports: written("txt"), child };
+    let crashes = std::fs::read_to_string(dir.join(CRASHES)).unwrap_or_default();
+    let told = Told { log: written("log").concat(), crashes, reports: written("txt"), child };
     let _ = std::fs::remove_dir_all(&dir);
     assert!(told.child.in_time, "the child never ended:\n{}\n{}", told.child.stderr, told.log);
     told

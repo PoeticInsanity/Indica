@@ -43,6 +43,13 @@ pub fn log_crashes_to(file: PathBuf) {
     journal::set_file(file);
 }
 
+pub(crate) fn prepare_heap_report() {
+    let wanted = std::env::var_os("COROQ_CRASH_HEAP").is_none_or(|value| value != "0");
+    if let Some(folder) = coroq_base::logging::log_dir().filter(|_| wanted) {
+        heap_report::prepare(folder);
+    }
+}
+
 pub fn log_crash(text: &str) {
     coroq_base::logging::flush();
     let record = journal::with_title_tail(text);

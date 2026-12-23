@@ -126,6 +126,14 @@ pub fn set_console(series_s: bool) {
     SERIES_S.store(series_s, Ordering::Relaxed);
 }
 
+pub(crate) fn engine_line() -> &'static str {
+    ENGINE.get().map_or("coroq unknown unknown", String::as_str)
+}
+
+pub(crate) fn console_line() -> &'static str {
+    if SERIES_S.load(Ordering::Relaxed) { "series-s" } else { "series-x" }
+}
+
 pub fn add_section(title: &'static str, text: fn() -> String) {
     SECTIONS.lock().unwrap_or_else(|e| e.into_inner()).push((title, text));
 }
@@ -142,7 +150,7 @@ pub fn process_ends(code: u32) {
     ENDS_WITH.store(1 << 32 | u64::from(code), Ordering::Release);
 }
 
-fn ending() -> Option<u32> {
+pub(crate) fn ending() -> Option<u32> {
     let word = ENDS_WITH.load(Ordering::Acquire);
     (word != 0).then_some(word as u32)
 }
@@ -228,7 +236,8 @@ pub fn release_parachute() -> u64 {
 pub fn install() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
-        let _ = exe();
+        let _ = places();
+        crate::crash::prepare_heap_report();
         redact_system_names();
         HINTS.store(std::env::var_os("COROQ_CRASH_HINTS").is_none_or(|v| v != "0"), Ordering::Relaxed);
         PAGEFILE.store(std::env::var_os("COROQ_CRASH_PAGEFILE").is_none_or(|v| v != "0"), Ordering::Relaxed);
@@ -621,7 +630,7 @@ fn claim_stop(me: u32, exit: u32) {
     }
 }
 
-fn end_process_with(code: u32) -> ! {
+pub(crate) fn end_process_with(code: u32) -> ! {
     unsafe { TerminateProcess(GetCurrentProcess(), code) };
     loop {
         unsafe { Sleep(INFINITE) };
@@ -735,7 +744,8 @@ fn write(request: &Request, b: &mut Buffers) {
 fn create_report(dir: &Path, now: &Utc, b: &mut Buffers) -> Option<File> {
     for n in 1..10 {
         b.stem.clear();
-        let _ = write!(b.stem, "crash-{:04}{:02}{:02}-{:02}{:02}{:02}", now.year, now.month, now.day, now.hour, now.minute, now.second);
+        b.stem.push_str("crash-");
+        let _ = now.write_stem(&mut b.stem);
         if n > 1 {
             let _ = write!(b.stem, "-{n}");
         }
@@ -775,18 +785,18 @@ fn print_out(bytes: &[u8]) {
     let _ = out.write_all(bytes);
 }
 
-fn write_header(request: &Request, now: &Utc, foreign: &[(String, Foreign)], mods: &[String], out: &mut String) {
-    let engine = ENGINE.get().map_or("coroq unknown unknown", String::as_str);
-    let console = if SERIES_S.load(Ordering::Relaxed) { "series-s" } else { "series-x" };
-    let _ = writeln!(out, "cause: {}", request.cause.name());
-    let _ = writeln!(out, "code: 0x{:08X}", request.code);
-    let _ = writeln!(out, "engine: {engine}");
-    let _ = writeln!(out, "console: {console}");
-    let _ = writeln!(
+pub(crate) fn write_who(cause: Cause, code: u32, now: &Utc, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+    let (cause, engine, console) = (cause.name(), engine_line(), console_line());
+    write!(out, "cause: {cause}\ncode: 0x{code:08X}\nengine: {engine}\nconsole: {console}\n")?;
+    writeln!(
         out,
         "time: {:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
         now.year, now.month, now.day, now.hour, now.minute, now.second
-    );
+    )
+}
+
+fn write_header(request: &Request, now: &Utc, foreign: &[(String, Foreign)], mods: &[String], out: &mut String) {
+    let _ = write_who(request.cause, request.code, now, out);
     out.push_str("summary: ");
     let from = out.len();
     if !request.summary.is_empty() {
@@ -883,7 +893,7 @@ fn exception_summary(cause: Cause, record: &EXCEPTION_RECORD, out: &mut String) 
     }
 }
 
-fn exception_name(code: u32) -> &'static str {
+pub(crate) fn exception_name(code: u32) -> &'static str {
     match code {
         0xC000_0005 => "an access violation",
         0xC000_0006 => "an in-page error (a read from a file or the page file failed)",
@@ -1028,10 +1038,39 @@ const FOREIGN_NAMED: usize = 5;
 const SUMMARY_MOST: usize = 300;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Foreign {
+pub(crate) enum Foreign {
     Overlay,
     Other,
     TitleDll,
+}
+
+struct Places {
+    windows: String,
+    engine: String,
+    program: &'static str,
+}
+
+static PLACES: OnceLock<Places> = OnceLock::new();
+
+fn places() -> &'static Places {
+    PLACES.get_or_init(|| {
+        let mut windows = [0u16; 260];
+        let n = unsafe { GetSystemWindowsDirectoryW(windows.as_mut_ptr(), windows.len() as u32) } as usize;
+        let folder = exe().map_or(&[][..], |e| e.dir.strip_suffix(&[0]).unwrap_or(&e.dir));
+        Places {
+            windows: String::from_utf16_lossy(&windows[..n.min(windows.len())]),
+            engine: String::from_utf16_lossy(folder),
+            program: exe().map_or("", |e| e.name.as_str()),
+        }
+    })
+}
+
+pub(crate) fn module_from_elsewhere(base: usize, path: &str) -> Option<Foreign> {
+    let Places { windows, engine, program } = PLACES.get()?;
+    if in_title(base) || image_fingerprint(path).is_some() {
+        return None;
+    }
+    foreign_kind(path, windows, engine, program)
 }
 
 fn foreign_kind(path: &str, windows: &str, engine: &str, program: &str) -> Option<Foreign> {
@@ -1055,15 +1094,22 @@ fn foreign_kind(path: &str, windows: &str, engine: &str, program: &str) -> Optio
     if let Some(rest) = below(engine) {
         return (!ours(rest, program)).then_some(Foreign::Other);
     }
-    let lower = path.to_ascii_lowercase();
     let known = ["\\program files\\", "\\program files (x86)\\"].iter().any(|p| {
-        lower.find(p).is_some_and(|at| {
-            let rest = &lower[at + p.len()..];
-            KNOWN_MAKERS.iter().any(|m| rest.starts_with(m) && rest[m.len()..].starts_with(['\\', ' ']))
+        after(path, p).is_some_and(|rest| {
+            KNOWN_MAKERS.iter().any(|m| {
+                let maker = rest.get(..m.len()).is_some_and(|start| start.eq_ignore_ascii_case(m.as_bytes()));
+                maker && matches!(rest.get(m.len()), Some(b'\\' | b' '))
+            })
         })
     });
-    let models = lower.contains(r"\nvidia\ngx\");
+    let models = after(path, r"\nvidia\ngx\").is_some();
     (!known && !models).then_some(Foreign::Other)
+}
+
+fn after<'a>(path: &'a str, part: &str) -> Option<&'a [u8]> {
+    let path = path.as_bytes();
+    let at = path.windows(part.len()).position(|run| run.eq_ignore_ascii_case(part.as_bytes()))?;
+    Some(&path[at + part.len()..])
 }
 
 const OWN_FILES: [&str; 2] = [WATCHER_EXE, "SDL3.dll"];
@@ -1173,11 +1219,7 @@ const KNOWN_MAKERS: [&str; 9] = [
 
 fn third_party(handles: &mut [HMODULE], foreign: &mut Vec<(String, Foreign)>) {
     foreign.clear();
-    let mut windows = [0u16; 260];
-    let n = unsafe { GetSystemWindowsDirectoryW(windows.as_mut_ptr(), windows.len() as u32) } as usize;
-    let windows = String::from_utf16_lossy(&windows[..n.min(windows.len())]);
-    let engine = exe().map_or(String::new(), |e| String::from_utf16_lossy(e.dir.strip_suffix(&[0]).unwrap_or(&e.dir)));
-    let program = exe().map_or("", |e| e.name.as_str());
+    let Places { windows, engine, program } = places();
     let process = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, GetCurrentProcessId()) };
     if process.is_null() {
         return;
@@ -1210,7 +1252,7 @@ fn third_party(handles: &mut [HMODULE], foreign: &mut Vec<(String, Foreign)>) {
             }
             continue;
         }
-        if let Some(kind) = foreign_kind(&path, &windows, &engine, program) {
+        if let Some(kind) = foreign_kind(&path, windows, engine, program) {
             let name = path.rsplit(['\\', '/']).next().unwrap_or(&path);
             foreign.push((name.chars().filter(|c| !c.is_control()).take(FOREIGN_NAME_MOST).collect(), kind));
         }
@@ -1256,16 +1298,20 @@ fn foreign_line(foreign: &[(String, Foreign)], out: &mut String) {
     for (i, (name, kind)) in foreign.iter().enumerate() {
         out.push_str(if i == 0 { " " } else { ", " });
         out.push_str(name);
-        match kind {
-            _ if coroq_base::overlays::nvidia_capture(name) => {
-                out.push_str(" (NVIDIA capture module, which the NVIDIA app loads with its overlay off too)")
-            }
-            Foreign::Overlay => out.push_str(" (overlay)"),
-            Foreign::TitleDll => out.push_str(" (mapped as the title's, not in the game's package)"),
-            Foreign::Other => {}
-        }
+        out.push_str(foreign_name(name, *kind));
     }
     out.push('\n');
+}
+
+pub(crate) fn foreign_name(name: &str, kind: Foreign) -> &'static str {
+    match kind {
+        _ if coroq_base::overlays::nvidia_capture(name) => {
+            " (NVIDIA capture module, which the NVIDIA app loads with its overlay off too)"
+        }
+        Foreign::Overlay => " (overlay)",
+        Foreign::TitleDll => " (mapped as the title's, not in the game's package)",
+        Foreign::Other => "",
+    }
 }
 
 const MODS_MOST: usize = 8;
@@ -2121,7 +2167,7 @@ fn mask_dump(file: &mut File) -> bool {
     }
 }
 
-struct Utc {
+pub(crate) struct Utc {
     year: i64,
     month: u32,
     day: u32,
@@ -2131,7 +2177,12 @@ struct Utc {
 }
 
 impl Utc {
-    fn now() -> Utc {
+    pub(crate) fn write_stem(&self, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+        let Utc { year, month, day, hour, minute, second } = self;
+        write!(out, "{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
+    }
+
+    pub(crate) fn now() -> Utc {
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()) as i64;

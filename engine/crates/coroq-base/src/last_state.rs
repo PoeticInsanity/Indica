@@ -91,9 +91,10 @@ pub fn read(bytes: &[u8]) -> Option<(u64, String)> {
     Some((sequence, String::from_utf8_lossy(&bytes[HEADER..HEADER + len]).into_owned()))
 }
 
-pub fn copy_here() -> Option<Vec<u8>> {
+pub fn read_here(room: &mut [u8; TEXT_BYTES]) -> Option<&str> {
     let before = BLOCK.sequence.load(Ordering::Acquire);
-    let mut out = vec![0u8; BYTES];
-    unsafe { std::ptr::copy_nonoverlapping((&raw const BLOCK).cast::<u8>(), out.as_mut_ptr(), BYTES) };
-    (BLOCK.sequence.load(Ordering::Acquire) == before).then_some(out)
+    let len = (BLOCK.len.load(Ordering::Relaxed) as usize).min(TEXT_BYTES);
+    unsafe { std::ptr::copy_nonoverlapping(BLOCK.text.get().cast::<u8>(), room.as_mut_ptr(), len) };
+    let whole = before % 2 == 0 && BLOCK.sequence.load(Ordering::Acquire) == before;
+    std::str::from_utf8(&room[..len]).ok().filter(|text| whole && !text.is_empty())
 }

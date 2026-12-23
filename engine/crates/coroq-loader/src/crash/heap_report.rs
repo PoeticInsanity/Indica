@@ -1,17 +1,33 @@
-use std::fmt::Write as _;
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod damage;
+mod file;
+mod modules;
+#[cfg(test)]
+mod tests;
+
+use std::fmt::{self, Write};
 use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Wdk::System::Threading::{NtQueryInformationThread, ThreadNameInformation};
+use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, UNICODE_STRING};
 use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_POINTERS, EXCEPTION_RECORD};
 use windows_sys::Win32::System::Memory::{MEM_IMAGE, MEMORY_BASIC_INFORMATION, VirtualQuery};
-use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
+use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, GetCurrentThreadStackLimits};
 
+use coroq_base::last_state;
+
+use self::damage::Damage;
+pub(super) use self::file::prepare;
+use self::modules::image_name;
 use super::{
     MAX_FRAMES,
     journal::SEH_LOG,
-    unwind::{Walk, diagnostic_bytes, diagnostic_read},
+    unwind::{Walk, diagnostic_bytes},
 };
+use crate::report::{Cause, Utc, end_process_with, ending, exception_name, stopping, write_who};
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -22,6 +38,18 @@ unsafe extern "system" {
 const STD_ERROR_HANDLE: u32 = -12_i32 as u32;
 
 const STACK_WORDS: usize = 32;
+const NAME_UNITS: usize = 128;
+const HEAPS: [&str; 9] = [
+    "ntdll.dll",
+    "kernelbase.dll",
+    "kernel32.dll",
+    "ucrtbase.dll",
+    "ucrtbased.dll",
+    "msvcrt.dll",
+    "combase.dll",
+    "oleaut32.dll",
+    "vcruntime140.dll",
+];
 
 static REPORTED: AtomicBool = AtomicBool::new(false);
 
@@ -85,42 +113,69 @@ fn image_base(address: usize) -> Option<usize> {
     (n != 0 && info.Type == MEM_IMAGE && !info.AllocationBase.is_null()).then_some(info.AllocationBase as usize)
 }
 
-fn image_name(base: usize, name: &mut [u16; 128]) -> Option<usize> {
-    let word = |at: usize| diagnostic_bytes::<8>(at).map(usize::from_le_bytes);
-    let peb: usize;
-    unsafe {
-        std::arch::asm!("mov {}, gs:[0x60]", out(reg) peb, options(nostack, readonly, preserves_flags));
-    }
-    let head = word(peb.wrapping_add(0x18))?.wrapping_add(0x10);
-    let mut entry = word(head)?;
-    for _ in 0..4096 {
-        if entry == head {
-            return None;
-        }
-        if word(entry.wrapping_add(0x30))? == base {
-            let bytes = u16::from_le_bytes(diagnostic_bytes(entry.wrapping_add(0x58))?);
-            let units = (usize::from(bytes) / 2).min(name.len());
-            let buffer = word(entry.wrapping_add(0x60))?;
-            let out = unsafe { std::slice::from_raw_parts_mut(name.as_mut_ptr().cast::<u8>(), units * 2) };
-            return diagnostic_read(buffer, out).then_some(units);
-        }
-        entry = word(entry)?;
-    }
-    None
+struct Module {
+    base: usize,
+    name: [u16; NAME_UNITS],
+    units: usize,
 }
 
-fn locate(out: &mut Line, address: usize) {
-    let mut name = [0u16; 128];
-    if let Some(base) = image_base(address)
-        && let Some(units) = image_name(base, &mut name)
-        && units > 0
-    {
-        for c in char::decode_utf16(name[..units].iter().copied()) {
-            let _ = out.write_char(c.unwrap_or(char::REPLACEMENT_CHARACTER));
+impl Module {
+    fn of(address: usize) -> Option<Module> {
+        let base = image_base(address)?;
+        let mut name = [0; NAME_UNITS];
+        let units = image_name(base, &mut name).filter(|&units| units > 0)?;
+        Some(Module { base, name, units })
+    }
+
+    fn is(&self, name: &str) -> bool {
+        let same = |(&unit, byte): (&u16, u8)| u8::try_from(unit).is_ok_and(|unit| unit.eq_ignore_ascii_case(&byte));
+        self.units == name.len() && self.name.iter().zip(name.bytes()).all(same)
+    }
+
+    fn starts_with(&self, name: &str) -> bool {
+        self.units >= name.len() && self.name.iter().zip(name.bytes()).all(|(&unit, byte)| unit == u16::from(byte))
+    }
+}
+
+impl fmt::Display for Module {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_units(f, &self.name[..self.units])
+    }
+}
+
+fn write_units(out: &mut impl Write, units: &[u16]) -> fmt::Result {
+    let shown = |c: Result<char, _>| c.ok().filter(|c| !c.is_control()).unwrap_or(char::REPLACEMENT_CHARACTER);
+    char::decode_utf16(units.iter().copied()).try_for_each(|c| out.write_char(shown(c)))
+}
+
+struct Site(usize);
+
+impl fmt::Display for Site {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match Module::of(self.0) {
+            Some(module) => write!(f, "{module}+{:#x}", self.0.wrapping_sub(module.base)),
+            None => write!(f, "{:#x}", self.0),
         }
-        let _ = write!(out, "+{:#x}", address.wrapping_sub(base));
-    } else {
-        let _ = write!(out, "{address:#x}");
+    }
+}
+
+struct ThreadName;
+
+impl fmt::Display for ThreadName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const HEAD: usize = size_of::<UNICODE_STRING>() / 8;
+        let mut told = [0u64; HEAD + NAME_UNITS / 4];
+        let bytes = size_of_val(&told) as u32;
+        let status = unsafe {
+            let told = told.as_mut_ptr().cast();
+            NtQueryInformationThread(GetCurrentThread(), ThreadNameInformation, told, bytes, std::ptr::null_mut())
+        };
+        if status < 0 {
+            return Ok(());
+        }
+        let units = (told[0] as u16 / 2).min(NAME_UNITS as u16);
+        let name = unsafe { std::slice::from_raw_parts(told.as_ptr().add(HEAD).cast::<u16>(), usize::from(units)) };
+        write_units(f, name)
     }
 }
 
@@ -144,9 +199,16 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
         "Coroq: unhandled exception {:#010x} at ",
         record.ExceptionCode as u32
     );
-    locate(&mut line, record.ExceptionAddress as usize);
-    let _ = write!(line, " (heap corruption)");
+    let _ = write!(line, "{} (heap corruption)", Site(record.ExceptionAddress as usize));
     emit(&mut line);
+    let mut line = Line::new();
+    let _ = write!(line, "  thread {} \"{ThreadName}\"", unsafe { GetCurrentThreadId() });
+    emit(&mut line);
+    if let Some(damage) = Damage::told_by(record) {
+        let mut line = Line::new();
+        let _ = write!(line, "  damage: {damage}");
+        emit(&mut line);
+    }
 
     let count = (record.NumberParameters as usize).min(record.ExceptionInformation.len());
     if count > 0 {
@@ -194,8 +256,7 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
 fn write_frames(handle: HANDLE, frames: &[u64], walk: &Walk) {
     for (index, &pc) in frames.iter().enumerate() {
         let mut line = Line::new();
-        let _ = write!(line, "  #{index:<2} ");
-        locate(&mut line, pc as usize);
+        let _ = write!(line, "  #{index:<2} {}", Site(pc as usize));
         write_all(handle, line.finish());
     }
     if walk.end().whole() {
@@ -206,10 +267,75 @@ fn write_frames(handle: HANDLE, frames: &[u64], walk: &Walk) {
     write_all(handle, line.finish());
     for (at, pc) in walk.guesses() {
         let mut line = Line::new();
-        let _ = write!(line, "  a guess, on the stack at {at:#x}: ");
-        locate(&mut line, pc as usize);
+        let _ = write!(line, "  a guess, on the stack at {at:#x}: {}", Site(pc as usize));
         write_all(handle, line.finish());
     }
+}
+
+struct Finder<'a>(&'a [u64]);
+
+impl fmt::Display for Finder<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut callers = self.0.iter().filter_map(|&pc| Module::of(pc as usize));
+        let Some(module) = callers.find(|module| !HEAPS.iter().any(|heap| module.is(heap))) else { return Ok(()) };
+        match () {
+            () if module.starts_with("coroq-image-") => f.write_str(" found in the game's code"),
+            () if image_base(report as *const () as usize) == Some(module.base) => f.write_str(" found in the engine"),
+            () => write!(f, " found in {module}"),
+        }
+    }
+}
+
+fn write_report(
+    out: &mut impl Write,
+    record: &EXCEPTION_RECORD,
+    context: &CONTEXT,
+    (frames, walk): (&[u64], &Walk),
+    now: &Utc,
+) -> fmt::Result {
+    let code = record.ExceptionCode as u32;
+    write_who(Cause::Crash, code, now, out)?;
+    write!(out, "summary: The game crashed: {}{}.", exception_name(code), Finder(frames))?;
+    modules::sentence(out)?;
+    write!(out, "\n\nthread: {} \"{ThreadName}\"\n", unsafe { GetCurrentThreadId() })?;
+    modules::line(out)?;
+    writeln!(out, "exception: 0x{code:08X} ({}) at {}", exception_name(code), Site(record.ExceptionAddress as usize))?;
+    let damage = Damage::told_by(record);
+    if let Some(damage) = &damage {
+        writeln!(out, "  damage: {damage}")?;
+    }
+    let c = context;
+    writeln!(
+        out,
+        "registers:\n  rip {:#x} rsp {:#x} rbp {:#x} rax {:#x} rbx {:#x} rcx {:#x} rdx {:#x} rsi {:#x} rdi {:#x}",
+        c.Rip, c.Rsp, c.Rbp, c.Rax, c.Rbx, c.Rcx, c.Rdx, c.Rsi, c.Rdi
+    )?;
+    writeln!(
+        out,
+        "  r8 {:#x} r9 {:#x} r10 {:#x} r11 {:#x} r12 {:#x} r13 {:#x} r14 {:#x} r15 {:#x} eflags {:#x}",
+        c.R8, c.R9, c.R10, c.R11, c.R12, c.R13, c.R14, c.R15, c.EFlags
+    )?;
+    out.write_str("backtrace:\n")?;
+    for (index, &pc) in frames.iter().enumerate() {
+        writeln!(out, "  #{index:<2} {}", Site(pc as usize))?;
+    }
+    if !walk.end().whole() {
+        writeln!(out, "  {}", walk.end())?;
+        for (at, pc) in walk.guesses() {
+            writeln!(out, "  a guess, on the stack at {at:#x}: {}", Site(pc as usize))?;
+        }
+    }
+    if let Some(damage) = &damage {
+        out.write_str("\nmemory around the block, words that read as text left out:\n")?;
+        damage.write_around(out)?;
+    }
+    if let Some(state) = last_state::read_here(&mut [0; last_state::TEXT_BYTES]) {
+        out.write_str("\nengine state: as the engine left it:\n")?;
+        state.lines().try_for_each(|line| writeln!(out, "  {line}"))?;
+    }
+    out.write_str(
+        "\nWritten as the damage was found, without the heap: no minidump, and engine.log holds what came before.\n",
+    )
 }
 
 pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
@@ -242,186 +368,21 @@ pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
         count += 1;
     }
     write_frames(log, &pcs[..count], &walk);
+    if let Some(code) = ending().filter(|_| file::prepared()) {
+        let mut line = Line::new();
+        let _ = write!(line, "  found as the process was ending, its work done: it ends at once with code {code:#x}");
+        write_all(log, line.finish());
+        end_process_with(code);
+    }
+    if stopping().is_none() {
+        let now = Utc::now();
+        if let Some(mut file) = file::create(&now) {
+            let _ = write_report(&mut file, record, context, (&pcs[..count], &walk), &now);
+        }
+    }
 
     if has_log {
         write_core(stderr, record, context, low, high);
     }
     write_frames(stderr, &pcs[..count], &walk);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::child::{end, end_without_a_window, run_this_test};
-    use super::super::{AlignedContext, HEAP_CORRUPTION, handler::first_pass, log_crashes_to, report_unhandled};
-    use super::*;
-    use std::sync::atomic::AtomicU8;
-    use windows_sys::Win32::Foundation::EXCEPTION_ACCESS_VIOLATION;
-    use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, EXCEPTION_CONTINUE_SEARCH};
-
-    #[test]
-    fn crash_report_lines_are_cut_short_and_keep_their_newline() {
-        let mut line = Line::new();
-        let _ = write!(line, "Coroq: {}", "x".repeat(300));
-        let bytes = line.finish();
-        assert_eq!(bytes.len(), 256);
-        assert!(bytes.starts_with(b"Coroq: xxx"));
-        assert_eq!(bytes.last(), Some(&b'\n'));
-        let mut line = Line::new();
-        locate(&mut line, 0x10);
-        assert_eq!(line.finish(), b"0x10\n");
-    }
-
-    #[test]
-    fn crash_report_stack_words_stay_inside_the_stack() {
-        let words = [0x11_u64, 0x22, 0x33, 0x44, 0x55];
-        let base = words.as_ptr() as usize;
-        let (low, high) = (base, base + 32);
-        assert_eq!(stack_word(base, 0, low, high), Ok(0x11));
-        assert_eq!(stack_word(base, 3, low, high), Ok(0x44));
-        assert_eq!(stack_word(base, 4, low, high), Err("off-stack"));
-        assert_eq!(stack_word(base - 8, 0, low, high), Err("off-stack"));
-        assert_eq!(stack_word(usize::MAX - 7, 1, 0, usize::MAX), Err("off-stack"));
-        assert_eq!(stack_word(8, usize::MAX, 0, usize::MAX), Err("off-stack"));
-        assert_eq!(stack_word(0x10, 0, 0, 0x1000), Err("unreadable"));
-    }
-
-    static HELD: AtomicU8 = AtomicU8::new(0);
-
-    fn child_with_heap_locked(log: std::path::PathBuf) {
-        use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapLock};
-        use windows_sys::Win32::System::Threading::Sleep;
-
-        end_without_a_window();
-        log_crashes_to(log);
-        std::thread::spawn(|| {
-            let held = unsafe { HeapLock(GetProcessHeap()) } != 0;
-            HELD.store(if held { 1 } else { 2 }, Ordering::Release);
-            unsafe { Sleep(u32::MAX) };
-        });
-        let held = loop {
-            match HELD.load(Ordering::Acquire) {
-                0 => std::hint::spin_loop(),
-                state => break state == 1,
-            }
-        };
-        if !held {
-            std::process::exit(97);
-        }
-    }
-
-    fn raise_heap_corruption(log: std::path::PathBuf) -> ! {
-        use windows_sys::Win32::System::Diagnostics::Debug::RaiseException;
-
-        unsafe extern "system" fn last(info: *mut EXCEPTION_POINTERS) -> i32 {
-            let code = unsafe { (*(*info).ExceptionRecord).ExceptionCode };
-            if code == HEAP_CORRUPTION {
-                end(code as u32);
-            }
-            EXCEPTION_CONTINUE_SEARCH
-        }
-
-        unsafe {
-            AddVectoredExceptionHandler(1, Some(first_pass));
-            AddVectoredExceptionHandler(0, Some(last));
-        }
-        child_with_heap_locked(log);
-        unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) };
-        unreachable!("heap corruption continued");
-    }
-
-    const PASSED_ON: u32 = 0x2A;
-
-    fn fault_after_heap_corruption(log: std::path::PathBuf) -> ! {
-        use windows_sys::Win32::System::Diagnostics::Debug::{EXCEPTION_RECORD, RtlCaptureContext};
-
-        child_with_heap_locked(log);
-        let mut context = AlignedContext(unsafe { std::mem::zeroed() });
-        unsafe { RtlCaptureContext(&mut context.0) };
-        let mut record: EXCEPTION_RECORD = unsafe { std::mem::zeroed() };
-        record.ExceptionCode = HEAP_CORRUPTION;
-        record.ExceptionAddress = context.0.Rip as *mut _;
-        let mut info = EXCEPTION_POINTERS {
-            ExceptionRecord: &mut record,
-            ContextRecord: &mut context.0,
-        };
-        unsafe { first_pass(&mut info) };
-
-        unsafe {
-            let record = &mut *info.ExceptionRecord;
-            record.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
-            record.NumberParameters = 2;
-            record.ExceptionInformation[0] = 0;
-            record.ExceptionInformation[1] = 0x10;
-        }
-        if unsafe { first_pass(&mut info) } != EXCEPTION_CONTINUE_SEARCH {
-            end(98);
-        }
-        if unsafe { report_unhandled(&info) } {
-            end(99);
-        }
-        end(PASSED_ON);
-    }
-
-    fn run_child(var: &str) -> (bool, Option<i32>, String, String) {
-        let exe = std::env::current_exe().unwrap();
-        let log = exe.with_file_name(format!("{}-{}.log", var.to_ascii_lowercase(), std::process::id()));
-        let _ = std::fs::remove_file(&log);
-        let child = run_this_test(&[(var, log.as_os_str())]);
-        let file = std::fs::read_to_string(&log).unwrap_or_default();
-        let _ = std::fs::remove_file(&log);
-        (child.in_time, child.code, child.stderr, file)
-    }
-
-    #[test]
-    fn heap_corruption_crash_is_reported_without_the_heap() {
-        const CHILD: &str = "COROQ_TEST_HEAP_CORRUPTION_LOG";
-        if let Some(log) = std::env::var_os(CHILD) {
-            raise_heap_corruption(log.into());
-        }
-        let (ended, code, stderr, file) = run_child(CHILD);
-        assert!(ended, "the report waited on the locked heap:\n{stderr}");
-        assert_eq!(code, Some(HEAP_CORRUPTION), "{stderr}");
-
-        let exe = std::env::current_exe().unwrap();
-        let binary = exe.file_name().unwrap().to_string_lossy().to_ascii_lowercase();
-        for report in [&stderr, &file] {
-            let lower = report.to_ascii_lowercase();
-            assert_eq!(
-                lower.matches("coroq: unhandled exception 0xc0000374 at ").count(),
-                1,
-                "{report}"
-            );
-            assert!(
-                lower
-                    .lines()
-                    .any(|line| line.trim_start().starts_with('#') && line.contains(&format!(" {binary}+0x"))),
-                "no frame in {binary}:\n{report}"
-            );
-            assert!(lower.contains("\n  stack rsp+0x00: 0x"), "{report}");
-        }
-        assert!(file.starts_with("unix time "), "{file}");
-        let core = file.find("\n  stack rsp+0xe0:").expect("the last stack line");
-        let frame = file.find("\n  #0 ").expect("the first frame");
-        assert!(core < frame, "{file}");
-    }
-
-    #[test]
-    fn exceptions_after_heap_corruption_are_not_described_with_the_heap() {
-        const CHILD: &str = "COROQ_TEST_HEAP_CORRUPTION_THEN_FAULT_LOG";
-        if let Some(log) = std::env::var_os(CHILD) {
-            fault_after_heap_corruption(log.into());
-        }
-        let (ended, code, stderr, file) = run_child(CHILD);
-        assert!(ended, "a report waited on the locked heap:\n{stderr}");
-        assert_eq!(code, Some(PASSED_ON as i32), "{stderr}");
-        for report in [&stderr, &file] {
-            let lower = report.to_ascii_lowercase();
-            assert_eq!(
-                lower.matches("coroq: unhandled exception 0xc0000374 at ").count(),
-                1,
-                "{report}"
-            );
-            assert!(!lower.contains("0xc0000005"), "{report}");
-        }
-    }
 }
