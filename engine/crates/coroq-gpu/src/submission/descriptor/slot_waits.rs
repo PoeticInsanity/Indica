@@ -57,7 +57,7 @@ pub(crate) struct Pending {
     count: AtomicUsize,
 }
 
-fn an_ended_view_waits_once() -> bool {
+pub(super) fn an_ended_view_waits_once() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("COROQ_ENDED_SLOT_WAITS_ONCE").ok().is_none_or(|v| v.trim() != "0");

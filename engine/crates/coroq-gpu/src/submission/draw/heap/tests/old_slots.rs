@@ -6,6 +6,7 @@ use std::sync::Weak;
 use windows::core::Interface;
 
 use super::*;
+use crate::memory::alias_pool::left::LOOKS_ARE_OVER;
 
 fn until(what: &str, meanwhile: impl Fn(), done: impl Fn() -> bool) {
     let began = std::time::Instant::now();
@@ -94,7 +95,13 @@ fn a_slot_seen_with_a_new_view_at_a_draw_waits_for_that_view() {
     written_again(true);
 }
 
-fn on_a_card_far_behind(sent_since: u64) {
+#[derive(PartialEq)]
+enum Then {
+    ALook,
+    NoLook,
+}
+
+fn on_a_card_far_behind(sent_since: u64, then: Then) {
     unsafe { std::env::set_var("COROQ_CARD_EMULATE_MB", "512") };
     crate::host::install_warp();
     let card = crate::host::made().expect("a device");
@@ -118,10 +125,16 @@ fn on_a_card_far_behind(sent_since: u64) {
         list_sent(list_opened());
         assert_eq!(look(), 1, "the card has drawn nothing yet");
     }
+    LOOKS_ARE_OVER.store(then == Then::NoLook, std::sync::atomic::Ordering::Release);
     open(1);
     until("the card draws what was sent before the reset", || (), || crate::host::finished() != 0);
-    look();
-    assert!(!host.keeps(0), "the first look after the card drew what was sent before the title let it go");
+    match then {
+        Then::ALook => {
+            look();
+            assert!(!host.keeps(0), "the first look after the card drew what was sent before the title let it go");
+        }
+        Then::NoLook => until("it goes without another look", || (), || !host.keeps(0)),
+    }
     assert_eq!(crate::host::finished(), 1, "what was sent later still waits on the card");
     if sent_since > 0 {
         open(2);
@@ -136,7 +149,7 @@ fn an_old_target_goes_once_a_card_without_room_drew_what_was_sent_before() {
         let name = "an_old_target_goes_once_a_card_without_room_drew_what_was_sent_before";
         return in_a_process_of_its_own(module_path!(), name, true);
     }
-    on_a_card_far_behind(0);
+    on_a_card_far_behind(0, Then::ALook);
 }
 
 #[test]
@@ -148,5 +161,13 @@ fn what_is_sent_later_does_not_keep_the_slot_of_an_old_target() {
             true,
         );
     }
-    on_a_card_far_behind(3);
+    on_a_card_far_behind(3, Then::ALook);
+}
+
+#[test]
+fn an_old_target_does_not_wait_for_the_next_look() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "an_old_target_does_not_wait_for_the_next_look", true);
+    }
+    on_a_card_far_behind(0, Then::NoLook);
 }

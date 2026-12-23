@@ -422,6 +422,12 @@ pub(crate) fn let_go_now(copies: &crate::host::FastMap<usize, LetGo>) -> usize {
     slots
 }
 
+pub(crate) fn clear_ended() {
+    if slot_waits::an_ended_view_waits_once() {
+        each_view_heap(host::HostHeap::unmake_ended);
+    }
+}
+
 fn each_view_heap(mut look: impl FnMut(&host::HostHeap)) {
     for &(_, _, at) in SHADER_HEAPS.read().iter() {
         let heap = unsafe { &*(at as *const Heap) };

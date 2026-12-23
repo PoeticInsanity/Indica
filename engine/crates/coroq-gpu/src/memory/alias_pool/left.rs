@@ -65,6 +65,10 @@ struct Looks {
 
 impl Looks {
     fn step(&mut self, replaced: bool, now: Instant, waits: &[u64]) -> Step {
+        #[cfg(test)]
+        if LOOKS_ARE_OVER.load(std::sync::atomic::Ordering::Acquire) {
+            return Step::Wait;
+        }
         if !replaced {
             return Step::Wait;
         }
@@ -79,6 +83,9 @@ impl Looks {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) static LOOKS_ARE_OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Left {
     copy: ID3D12Resource,
@@ -331,12 +338,18 @@ fn run() {
             }
             w.copies.push(left);
         }
+        let any_at_reset = w.copies.iter().any(|left| left.place.is_none());
         drop(w);
         drop(free);
         if !due.is_empty() {
             look(&due);
         }
-        let slots = if due_at_reset.is_empty() { 0 } else { crate::submission::descriptor::let_go_now(&due_at_reset) };
+        let mut slots = 0;
+        if !due_at_reset.is_empty() {
+            slots = crate::submission::descriptor::let_go_now(&due_at_reset);
+        } else if any_at_reset {
+            crate::submission::descriptor::clear_ended();
+        }
         let still_asked = crate::memory::heaps::later::still_asked();
         w = watched();
         if w.reset.since.is_some() {
