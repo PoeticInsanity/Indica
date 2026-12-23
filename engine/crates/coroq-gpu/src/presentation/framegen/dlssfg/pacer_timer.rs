@@ -12,6 +12,10 @@ use windows_sys::Win32::System::Threading::{
 
 use super::{PRESENTING, Presenting, WAITING, held};
 
+mod late;
+
+pub(super) use late::{line, shown};
+
 const DEFAULT_SPIN_US: u64 = 750;
 const MOST_SPIN_US: u64 = 3000;
 
@@ -74,6 +78,7 @@ impl PacerTimer {
     }
 
     fn wait(&self, deadline: Instant) {
+        late::keep_priority();
         let sleep = deadline.saturating_duration_since(Instant::now()).saturating_sub(spin_margin());
         if !sleep.is_zero() {
             let ticks = -((sleep.as_nanos() / 100).max(1) as i64);
@@ -88,6 +93,7 @@ impl PacerTimer {
         while Instant::now() < deadline {
             std::hint::spin_loop();
         }
+        late::woken(deadline.elapsed());
     }
 }
 

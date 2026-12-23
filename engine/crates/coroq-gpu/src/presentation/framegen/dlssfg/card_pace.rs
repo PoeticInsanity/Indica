@@ -348,6 +348,7 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
                 {
                     let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
                     let (frame, on_screen) = (next.frame, at + next.step * next.nth);
+                    super::pacer_timer::shown(now - at);
                     p.show_pending(host, next, false);
                     if cadence::on() {
                         let spaced = p.card.as_ref().is_some_and(|card| card.spaced == Some(frame));

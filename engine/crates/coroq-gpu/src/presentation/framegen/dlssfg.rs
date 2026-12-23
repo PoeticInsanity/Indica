@@ -3311,6 +3311,7 @@ pub(crate) fn show_again(host: &Host) -> crate::presentation::keep_alive::Showin
 
 pub(crate) fn line() {
     camera::breaks_line();
+    pacer_timer::line();
 }
 
 pub(crate) fn idle() -> bool {

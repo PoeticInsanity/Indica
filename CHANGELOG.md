@@ -180,6 +180,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
   it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
   own.
+- **Upscaling and frame generation:** `COROQ_FG_PACER_PRIORITY=critical`, off by default and still being measured, for
+  processors of eight cores or fewer. Coroq shows each generated picture at a time of its own, and the thread that does
+  it had the priority of the threads that record the game's images: with every core taken, it could wake up late, and the
+  pictures then come unevenly. This lets it go first. The log now says once a minute how many pictures were shown 0.2
+  milliseconds or more after their time, and by how much. Beside the switch,
+  `COROQ_TURNS=COROQ_FG_PACER_PRIORITY:7` compares both in one run.
 - **Upscaling and frame generation:** `COROQ_TICK_PACE_LIMIT=1`, off by default and still being measured, for those who
   limit their frame rate. The game gets three images ahead of the limit, and each then waits for its turn: what you did
   shows that much later. With this switch the game starts each image later instead, so that the card has done with it
