@@ -48,7 +48,7 @@ internal sealed partial class Shell {
         var both = new DrawingVisual();
         using (var ink = both.RenderOpen()) {
             ink.DrawImage(page,new Rect(0,0,page.PixelWidth / scale,page.PixelHeight / scale));
-            ink.DrawImage(over,new Rect(at.X,at.Y,over.PixelWidth / scale,over.PixelHeight / scale));
+            ink.DrawImage(over,new Rect(at.X - list.Margin.Left,at.Y - list.Margin.Top,over.PixelWidth / scale,over.PixelHeight / scale));
         }
         var whole = new RenderTargetBitmap(page.PixelWidth,page.PixelHeight,96 * scale,96 * scale,PixelFormats.Pbgra32);
         whole.Render(both);

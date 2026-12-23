@@ -331,8 +331,8 @@
             <k:Plate x:Name="Focus" Visibility="Collapsed" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Margin="-{{shape.focusRing.offset}}" Role="field" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False"/>
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="Fade">
               <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" CornerRadius="{{r:menu}}"
-                      MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="340" Padding="8" Margin="0,0,12,16">
-                <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.4" Color="#000000"/></Border.Effect>
+                      MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="340" Padding="8" Margin="12,0,12,16">
+                <Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="4" Direction="270" Opacity="0.4" Color="#000000"/></Border.Effect>
                 <ScrollViewer CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
               </Border>
             </Popup>
@@ -393,13 +393,14 @@
   <Style TargetType="{x:Type ToolTip}">
     <Setter Property="FontFamily" Value="{DynamicResource TextFace}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="MaxWidth" Value="360"/>
+    <Setter Property="MaxWidth" Value="368"/>
+    <Setter Property="HorizontalOffset" Value="-8"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ToolTip}">
           <Grid>
-            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" Padding="12,8" Margin="0,0,8,8" CornerRadius="{{r:tooltip}}">
-              <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.35" Color="#000000"/></Border.Effect>
+            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" Padding="12,8" Margin="8,0,8,12" CornerRadius="{{r:tooltip}}">
+              <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="3" Direction="270" Opacity="0.35" Color="#000000"/></Border.Effect>
               <ContentPresenter TextElement.FontSize="{{type.detail.size}}">
                 <ContentPresenter.Resources><Style TargetType="{x:Type TextBlock}"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
               </ContentPresenter>

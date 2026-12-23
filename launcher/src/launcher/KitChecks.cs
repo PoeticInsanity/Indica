@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace Coroq {
@@ -147,6 +148,12 @@ internal sealed partial class Shell {
             };
             Action drop = delegate { ((Border)shell.stage.Children[0]).Child = null; };
             Func<UIElement,UIElement,Rect> place = (e,within) => e.TransformToAncestor(within).TransformBounds(new Rect(e.RenderSize));
+            Action<DependencyObject,string> shaded = (top,what) => {
+                var cast = Below<FrameworkElement>(top).First(e => e.Effect is DropShadowEffect);
+                var fall = (DropShadowEffect)cast.Effect;
+                var room = cast.Margin == new Thickness() ? ((FrameworkElement)VisualTreeHelper.GetParent(cast)).Margin : cast.Margin;
+                need(room.Left >= fall.BlurRadius && room.Right >= fall.BlurRadius && room.Bottom >= fall.BlurRadius + fall.ShadowDepth,what + ": its shadow fits in its window (" + room + " for " + fall.BlurRadius + " and " + fall.ShadowDepth + ")");
+            };
 
             var three = Enumerable.Range(1,3).Select(i => (UIElement)new Border { Width = 100, Height = 30 }).ToArray();
             foreach (string side in new[]{"left","right","middle"}) {
@@ -181,7 +188,12 @@ internal sealed partial class Shell {
             took = -1;
             var drops = shell.Dropdown("Mode",labels,0,i => { took = i; },232,true,off); lay(drops,232);
             need(!((ComboBoxItem)drops.Items[2]).IsEnabled && Kit.GetReason((ComboBoxItem)drops.Items[2]) == off[2],"a dropdown says why a value is closed");
-            drops.SelectedIndex = 3; need(took == 3,"a dropdown gives the value taken"); drop();
+            drops.SelectedIndex = 3; need(took == 3,"a dropdown gives the value taken");
+            drops.IsDropDownOpen = true; Settle();
+            var list = (FrameworkElement)((Popup)drops.Template.FindName("PART_Popup",drops)).Child;
+            double beside = list.PointToScreen(new Point()).X - drops.PointToScreen(new Point()).X;
+            shaded(list,"a list"); need(Math.Abs(beside) < 1.5,"a list opens in line with its field, not " + beside + " beside it");
+            drops.IsDropDownOpen = false; Settle(); drop();
 
             var segments = (FrameworkElement)shell.Segmented("Mode",new[]{"A choice whose name is far too long for a narrow row","On"},0,delegate {}); lay(segments,200);
             foreach (var one in Below<RadioButton>(segments)) need(place(one,segments).Right <= 200.5,"a long choice stays in its row"); drop();
@@ -189,6 +201,7 @@ internal sealed partial class Shell {
             var hovered = shell.Btn("Hovered",delegate {},"Button"); lay(hovered,200);
             var tip = new ToolTip { Content = "A note", PlacementTarget = hovered, IsOpen = true }; Settle();
             need(tip.FontFamily.Equals(shell.TextFace),"a note shown on hover is in the launcher's letters, not in " + tip.FontFamily.Source);
+            shaded(tip,"a note shown on hover");
             tip.IsOpen = false; drop();
 
             foreach (string code in new[]{"en","ru"}) {
@@ -197,6 +210,7 @@ internal sealed partial class Shell {
                 var acts = Below<MenuItem>(menu).ToList();
                 need(menu.IsOpen && acts.Select(a => a.Header as string).SequenceEqual(new[]{ shell.T("trayOpen"), shell.T("trayQuit") }),code + ": the menu of the icon by the clock says what it does");
                 need(menu.FontFamily.Equals(shell.TextFace) && Below<Plate>(menu).Any(p => p.Fill == shell.P("Sheet")),code + ": it is drawn as the launcher's other menus");
+                shaded(menu,code + ": the menu of the icon by the clock");
                 var elsewhere = new Window { Width = 200, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 20, Top = 20 };
                 elsewhere.Show(); elsewhere.Activate();
                 PumpUntil(() => !menu.IsOpen,5000,"the menu of the icon by the clock, closed when another window comes in front");
