@@ -277,6 +277,7 @@ mod tests {
 
     fn left(at: usize) {
         unlocked(name(at));
+        places_changed().remove(&at);
         assert_ne!(unsafe { VirtualFree(at as *mut _, 0, MEM_RELEASE) }, 0);
     }
 
@@ -350,6 +351,18 @@ mod tests {
         locked(name(at), at);
         assert_eq!((taken_now(), *word(at)), ([0, EMPTIED_FROM], 0));
         [at, title].into_iter().for_each(left);
+    }
+
+    #[test]
+    fn a_place_the_card_gives_back_and_gets_again_as_it_was_is_still_there() {
+        let at = asked(0, LEN, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        for (life, allocation) in [name(at), (0, 1), (0, 2)].into_iter().enumerate() {
+            locked(allocation, at);
+            let word = unsafe { &mut *((at + (3 * life + 2) * GRAIN) as *mut u64) };
+            assert_eq!((*word, committed(at, at + LEN)), (0, (life + 1) * GRAIN));
+            unlocked(allocation);
+        }
+        left(at);
     }
 
     #[test]

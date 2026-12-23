@@ -401,6 +401,24 @@ fn made(folder: &Path) {
     assert!(pipelines > 0 && signatures > 0);
 }
 
+fn one_buffer_after_another() {
+    use windows::Win32::Graphics::Direct3D12::*;
+    let host = crate::host::host().expect("a card");
+    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() };
+    let desc = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_NONE, ..crate::memory::alias_pool::buffer_desc(16 << 20) };
+    for life in 1..4 {
+        let (mut made, mut data) = (None::<ID3D12Resource>, std::ptr::null_mut());
+        unsafe {
+            let state = D3D12_RESOURCE_STATE_GENERIC_READ;
+            host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made).expect("a buffer");
+            made.as_ref().expect("a buffer").Map(0, None, Some(&mut data)).expect("its memory");
+            let word = &mut *data.cast::<u8>().add(life << 21).cast::<usize>();
+            *word += life;
+            println!("buffer {life} at {data:p}: {word}");
+        }
+    }
+}
+
 fn sent_nothing(folder: &Path) {
     use crate::submission::list::notes::for_test::begun;
     super::send_nothing(true);
@@ -411,6 +429,7 @@ fn sent_nothing(folder: &Path) {
     let [offered, taken] = super::play::touched::offered_and_taken_mb();
     println!("{taken} MB touched of {offered}");
     assert!(taken < offered, "nothing was spared");
+    one_buffer_after_another();
     let mut calls = Vec::new();
     for pass in 0..PASSES {
         if pass > 0 {
