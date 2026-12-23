@@ -657,9 +657,9 @@ internal static class Checks {
         Check(cached.Cpu == "Sample CPU" && cached.Build == "26100" && cached.Preferred.name == gpu.name && cached.gpus.Length == machine.gpus.Length);
         File.WriteAllText(Path.Combine(home,"hardware.json"),"{ damaged"); Check(Hardware.Cached(home) == null);
         var integrated = new Gpu { name = "Integrated GPU", fl12 = true, uma = true,
-            sm66 = true, mesh = false, bindless = true, root11 = true };
+            sm66 = true, mesh = true, bindless = true, root11 = false };
         machine.gpus = new[]{integrated}; machine.ram = 8L << 30;
-        Check(state("gpu") == CheckState.Fail && advice("gpu").StartsWith(locale.T("missingHardware",locale.T("meshShaders"))));
+        Check(state("gpu") == CheckState.Fail && advice("gpu").StartsWith(locale.T("missingHardware","Root Signature 1.1")));
         Check(advice("ram") == locale.T("lowRam") && state("vram") == CheckState.Warn && !checks().Any(c => c.Key == "rebar"));
         Check(Requirements.Tier(machine) == null);
         machine.gpus = new[]{integrated,gpu};
@@ -668,11 +668,11 @@ internal static class Checks {
         laptop.gpus[0].device = 0x2420;
         laptop.gpus = new[]{integrated,laptop.gpus[0]};
         Check(GpuPreference.Dedicated(laptop) == "10de:2420");
-        integrated.mesh = true;
+        integrated.root11 = true;
         laptop.gpus[1].bindless = false;
         Check(laptop.Preferred == integrated && GpuPreference.Dedicated(laptop) == null);
         laptop.gpus[1].bindless = true;
-        integrated.mesh = false;
+        integrated.root11 = false;
         laptop.gpus[1].fl12 = false;
         Check(GpuPreference.Dedicated(laptop) == null && laptop.Preferred == integrated);
         gpu.device = 0x1234;
@@ -1754,12 +1754,15 @@ internal static class Checks {
         var memory = new Shell.Crash();
         Shell.ReadHead(memory,new StringReader("cause: out-of-memory\nsummary: memory\nhint: pagefile\nhint: pagefile\n"));
         Check(memory.Cause == "out-of-memory" && memory.Hints.SequenceEqual(new[]{"pagefile"}));
+        var damaged = new Shell.Crash();
+        Shell.ReadHead(damaged,new StringReader("cause: crash\ncode: 0xC0000374\nsummary: The game crashed: a heap corruption found in the engine.\nhint: heap-guard\n\nthread: 1\n"));
+        Check(damaged.Hints.SequenceEqual(new[]{"heap-guard"}));
         var none = new Shell.Crash();
         Shell.ReadHead(none,new StringReader("cause: crash\nsummary: x\n"));
         Check(none.Hints.Count == 0);
         foreach (string code in Locale.Codes) {
             var locale = new Locale(code);
-            foreach (string key in new[]{"crashHint_pagefile","crashHint_anti-lag","antiLagAdvice","displayTearing","displayTearingHint"})
+            foreach (string key in new[]{"crashHint_pagefile","crashHint_heap-guard","crashHint_anti-lag","antiLagAdvice","displayTearing","displayTearingHint"})
                 Check(!String.IsNullOrWhiteSpace(locale.T(key)) && locale.T(key) != key);
             string words = locale.T("crashHint_nvidia-capture");
             Check(words.Contains("NVIDIA") && !words.Contains("Alt+Z") && !words.Contains("Instant Replay"));
@@ -1806,7 +1809,7 @@ internal static class Checks {
         Console.WriteLine("crashFreeze: the title's watchdog after a freeze read from the report's body (any image hash, no stall line needed), other faults left; its cause, the benchmark's teleport sentence");
     }
     static void DeviceRemovedChecks() {
-        const string key = "reasonDeviceRemoved", alone = "reasonDeviceRemovedCode", words = "the graphics card was removed by the driver";
+        const string key = "reasonDeviceRemoved", alone = "reasonDeviceRemovedCode", words = "the graphics card crashed or its driver was reset";
         Func<string,int> fours = s => s.Split('4').Length - 1;
         Check(Journal.Reason(4) == key && Journal.ReasonFor(4,1) == key && Journal.ReasonOf("device-removed") == key);
         var code = new Shell.Crash { Code = 1, EngineCode = 4 };
@@ -1842,7 +1845,7 @@ internal static class Checks {
             Check(fours(l.T("journalStopped",code.Status) + "  ·  " + l.T(Journal.ReasonFor(code.EngineCode,code.Code),code.Status)) == 1);
             Check(fours(l.T("lastCrashStrip",l.T(code.AloneKey,code.Status).TrimEnd('.'))) == 1);
         }
-        Console.WriteLine("deviceRemoved: the engine's code 4 and the report's cause device-removed said as the card removed by the driver, its code once in every line shown (with the sentence in the game's strip only), a freeze kept, DXGI's own codes as before, every language");
+        Console.WriteLine("deviceRemoved: the engine's code 4 and the report's cause device-removed said as a crash of the card or a reset of its driver, its code once in every line shown (with the sentence in the game's strip only), a freeze kept, DXGI's own codes as before, every language");
     }
     static void BenchStandardChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("benchStandard: " + what); };
@@ -2227,7 +2230,7 @@ internal static class Checks {
         try {
             var locale = new Locale("en");
             var machine = Hardware.Sample();
-            machine.gpus[0].mesh = false;
+            machine.gpus[0].root11 = false;
             List<HardwareCheck> rows = null;
             Func<string,HardwareCheck> row = key => rows.Single(c => c.Key == key);
             Action read = delegate { rows = Requirements.Checks(machine,locale,new DateTime(2026,12,9),200L << 30,@"D:\cache",n => n.ToString(),@"C:\Program Files\Coroq\native\coroq-engine.exe"); };
@@ -2238,7 +2241,7 @@ internal static class Checks {
             Check(row("ram").Brand == null && row("disk").Brand == null && row("driver").Brand == null);
             BrandMarks.OnLinux = true; read();
             Check(row("windows").Brand == "linux" && row("windows").Value.StartsWith("Windows 11 24H2") && row("cpu").Brand == "amd");
-            machine.gpus[0].mesh = true; read();
+            machine.gpus[0].root11 = true; read();
             Check(row("gpu").Brand == null);
         } finally { BrandMarks.OnLinux = before; }
         Console.WriteLine("brandMarks: the admin's rule case for case, " + String.Join(", ",BrandMarks.Marks.OrderBy(p => p.Key).Select(p => p.Key + " " + (p.Value.Logo ? "logo" : "text")))
@@ -2666,7 +2669,7 @@ internal static class Checks {
             Check(!UpdateManifest.SafePath(bad));
         Check(UpdateFeed.SmallName("1.4.0-test.2","1.3.1") == "Coroq-1.4.0-test.2-from-1.3.1.zip");
         var source = UpdateSource.Parse(UpdateSource.Default,false);
-        Check(source.Packages("v1.3.2",UpdateFeed.SmallName("1.3.2","1.3.1")).Select(u => u.AbsoluteUri).SequenceEqual(new[]{
+        Check(source.Packages("v1.3.2",UpdateFeed.SmallName("1.3.2","1.3.1")).Select(u => u.Url.AbsoluteUri).SequenceEqual(new[]{
             source.Text + "/raw/branch/downloads/v1.3.2/Coroq-1.3.2-from-1.3.1.zip",source.Text + "/releases/download/v1.3.2/Coroq-1.3.2-from-1.3.1.zip"}));
         Func<string,string,string> list = (sums,names) => "{\"format\":1,\"sha256\":{" + sums + "},\"files\":[" + names + "]}";
         string sum = "\"a.dll\":\"" + new string('a',64) + "\"", named = "\"a.dll\",\"" + UpdateManifest.FileList + "\"";
@@ -3117,7 +3120,16 @@ internal static class Checks {
         Directory.CreateDirectory(Path.Combine(native,"shader-replace")); File.WriteAllText(Path.Combine(native,"shader-replace","a.dxil"),"");
         try { Engine.Check(native); Check(false); }
         catch (Problem e) { Check(e.Message == "engineAgilityMissing" && (string)e.Args[0] == Path.Combine(native,"D3D12")); }
-        File.WriteAllText(Path.Combine(native,"D3D12","D3D12Core.dll"),""); Engine.Check(native);
+        File.WriteAllText(Path.Combine(native,"D3D12","D3D12Core.dll"),"");
+        string bare = Directory.CreateDirectory(Path.Combine(root,"system-bare")).FullName;
+        try { Engine.Check(native,bare); Check(false); }
+        catch (Problem e) { Check(e.Message == "engineRuntimeMissing" && (string)e.Args[0] == "msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll"); }
+        foreach (var name in Engine.Runtime) File.WriteAllText(Path.Combine(name == "msvcp140.dll" ? bare : native,name),"");
+        Engine.Check(native,bare);
+        File.Delete(Path.Combine(bare,"msvcp140.dll"));
+        try { Engine.Check(native,bare); Check(false); }
+        catch (Problem e) { Check(e.Message == "engineRuntimeMissing" && (string)e.Args[0] == "msvcp140.dll"); }
+        File.WriteAllText(Path.Combine(native,"msvcp140.dll"),""); Engine.Check(native,bare);
         Check(!Engine.HasDlss(native) && !Engine.HasFsr(native));
         Directory.CreateDirectory(Path.Combine(native,"streamline")); File.WriteAllText(Path.Combine(native,"streamline","nvngx_dlss.dll"),"");
         Directory.CreateDirectory(Path.Combine(native,"fsr")); Check(Engine.HasDlss(native) && Engine.HasFsr(native));
@@ -3426,6 +3438,7 @@ internal static class Checks {
             && family("AMD Radeon RX 7800 XT") == "RX 7800" && family("Intel(R) Arc(TM) A770 Graphics") == "Arc A770" && family("NVIDIA RTX PRO 6000 Blackwell") == "unknown","families by name");
         need(family("NVIDIA GeForce GTX 1660 SUPER") == "GTX 1660" && family("NVIDIA GeForce GTX 1060 6GB") == "GTX 1060" && family("AMD Radeon RX 5600 XT") == "RX 5600"
             && family("Intel(R) Arc(TM) A380 Graphics") == "Arc A380" && family("AMD Radeon RX 560 Series") == "unknown","the families of the 6 GB cards");
+        need(family("AMD Radeon RX 9060 XT") == "RX 9060" && family("AMD Radeon RX 9070 GRE") == "RX 9070" && family("Intel(R) Arc(TM) A580 Graphics") == "Arc A580","the smaller RX 9000 and Arc A cards");
         need(ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070 Laptop GPU" },"medium").Base < ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070" },"medium").Base,
             "a laptop's card under its desktop family");
 
@@ -3446,6 +3459,11 @@ internal static class Checks {
         var t4060ti = at(rtx4060ti,2560,1440,null);
         need(t4060ti.Console == "series-x" && t4060ti.TwoX && t4060ti.DlssMode == "performance" && t4060ti.FrameGeneration == "off" && t4060ti.AdvisedBase < 30,
             "RTX 4060 Ti 16 GB in 1440p: " + said(t4060ti));
+        Func<string,ushort,string> first = (name,vendor) => at(pc(name,vendor,16),2560,1440,null).DlssMode;
+        need(first("AMD Radeon RX 9060 XT",0x1002) == "balanced" && first("AMD Radeon RX 9070",0x1002) == "quality","the RX 9060 XT 16 GB is not asked for more than the RX 9070: "
+            + first("AMD Radeon RX 9060 XT",0x1002) + ", " + first("AMD Radeon RX 9070",0x1002));
+        need(first("AMD Radeon RX 7800 XT",0x1002) == "quality" && first("NVIDIA GeForce RTX 5070",0x10de) == "quality","players' results in 1440p, no faster in Performance than in Quality: "
+            + first("AMD Radeon RX 7800 XT",0x1002) + ", " + first("NVIDIA GeForce RTX 5070",0x10de));
         var hd4060ti = at(rtx4060ti,1920,1080,null);
         need(hd4060ti.DlssMode == "quality" && hd4060ti.FrameGeneration == "off","RTX 4060 Ti 16 GB in 1080p: " + said(hd4060ti));
         var s4060 = at(pc("NVIDIA GeForce RTX 4060",0x10de,8),2560,1440,null);
@@ -4235,6 +4253,7 @@ internal static class Checks {
                 Preferences.LoadOrRecover(home,out setAside);
                 Check(setAside != null && File.ReadAllText(setAside) == "{ not json" && Directory.GetFiles(home,"settings.unreadable-*").Length == 2);
                 Check(Preferences.LoadOrRecover(home,out setAside) != null && setAside == null);
+                Check(ReadWhileHeld(file,() => { try { return Preferences.LoadOrRecover(home,out setAside) != null && setAside == null; } catch (IOException) { return false; } }));
                 File.WriteAllText(file,""); Preferences.LoadOrRecover(home,out setAside); Check(setAside != null && File.ReadAllText(setAside) == "");
                 File.WriteAllText(file,"null"); Preferences.LoadOrRecover(home,out setAside); Check(setAside != null);
                 p.Write(home); var overlap = File.ReadAllText(file).Replace(Files.Json.Serialize(p.cache),Files.Json.Serialize(p.data));
@@ -4308,11 +4327,12 @@ internal static class Checks {
                     info.EnvironmentVariables["COROQ_DATA_DIR"] == p.data && info.EnvironmentVariables["COROQ_PIPELINE_PRECOMPILE"] == "0");
                 Check(!info.EnvironmentVariables.ContainsKey("COROQ_LAUNCHER_MONITOR") && !info.EnvironmentVariables.ContainsKey("COROQ_STATS_SHM"));
                 Check(info.EnvironmentVariables["COROQ_LAUNCHER"] == "1" && info.EnvironmentVariables["COROQ_LANGUAGE"] == "en" &&
-                    info.EnvironmentVariables["COROQ_LAUNCHER_DARK"] == "1");
+                    info.EnvironmentVariables["COROQ_LAUNCHER_DARK"] == "1" && !info.EnvironmentVariables.ContainsKey("COROQ_LAUNCHER_ZOOM"));
                 Check(info.EnvironmentVariables["COROQ_REDUCE_TRANSPARENCY"] == (p.solidPanels || Materials.SystemOpaque ? "1" : "0"));
-                p.solidPanels = true;
+                p.solidPanels = true; p.textSize = "large";
                 Product.Configure(info,game,p,new Locale("en"),false,null,"series-s");
                 Check(info.EnvironmentVariables["COROQ_CACHE_DIR"] == Path.Combine(p.cache,"series-s") && info.EnvironmentVariables["COROQ_LAUNCHER_DARK"] == "0");
+                Check(info.EnvironmentVariables["COROQ_LAUNCHER_ZOOM"] == "1.3");
                 Check(info.EnvironmentVariables["COROQ_REDUCE_TRANSPARENCY"] == "1");
                 break;
             case "session":
@@ -4674,6 +4694,7 @@ internal static class Checks {
                 break;
             case "shapeRow":
                 Shell.ShapeRowChecks(home);
+                Shell.ScreenChoiceChecks(root,home);
                 break;
             case "cacheOld":
                 CacheOldChecks();
@@ -5066,6 +5087,8 @@ internal static class Checks {
             case "screenFit":
                 ScreenFitChecks();
                 break;
+            case "windowFit": WindowFitChecks.Run(); break;
+            case "textSize": Shell.TextSizeChecks(home); break;
             case "primaryLauncher":
                 Shell.PrimaryLauncherChecks(home);
                 break;
@@ -5544,7 +5567,7 @@ internal static class Checks {
             case "kitParts":
                 Shell.KitPartChecks(home);
                 break;
-            case "saveImportFiles": case "saveImportFolder": case "saveDelete": case "saveRefuse": case "saveZeroId":
+            case "saveImportFiles": case "saveImportFolder": case "saveDelete": case "saveRefuse": case "saveZeroId": case "saveDates":
                 SaveChecks.Run(suite,root,home,p);
                 break;
             case "consoleMoments":
@@ -5562,6 +5585,7 @@ internal static class Checks {
                 break;
             case "crashRules":
                 LauncherBatchChecks.Faults();
+                CrashLogChecks.All(root);
                 break;
             case "crashWithoutMods":
                 Shell.CrashWithoutModsChecks(home);
@@ -5630,6 +5654,9 @@ internal static class Checks {
             case "savesMissed":
                 Shell.SavesMissedChecks(root);
                 break;
+            case "foreignImport":
+                Shell.ForeignImportChecks(root);
+                break;
             case "settingsRefused":
                 Shell.SettingsRefusedChecks(root);
                 break;
@@ -5677,6 +5704,15 @@ internal static class Checks {
             case "benchProgress": BenchProgressChecks.Run(root); break;
             case "liveFeed": LiveFeedChecks.Run(root); break;
             case "runDates": RunDateChecks.Run(); break;
+            case "regionalFormats": RegionalFormatChecks.Run(root); break;
+            case "refusedFolder": Shell.RefusedFolderChecks(root,home); break;
+            case "prepRoom": Shell.PrepRoomChecks(root,home); break;
+            case "startRefused": StartRefusalChecks.Run(root); break;
+            case "linkedProfile": LinkedProfileChecks.Run(root); break;
+            case "oldMicrocode": Shell.MicrocodeChecks(home); break;
+            case "pageFileDisk": Shell.PageFileDiskChecks(home); break;
+            case "compatLayer": CompatLayerChecks.Run(); break;
+            case "tempFolder": TempFolderChecks.Run(home); break;
             case "perfViews": Shell.PerfViewChecks(Path.Combine(root,"perfviews")); break;
             default: throw new ArgumentException(suite);
         }

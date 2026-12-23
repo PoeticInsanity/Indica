@@ -56,6 +56,15 @@ internal static class HeldFolderChecks {
         Need(refused && File.Exists(save),"a file in use stays, and the caller knows");
         Files.RemoveTree(folder);
         Need(!Directory.Exists(folder),"the folder goes once its file is free");
+        Put(save,"x"); Put(other,"x");
+        Briefly(save,300);
+        Files.RemoveTree(folder);
+        Need(!Directory.Exists(folder),"a file in use for a moment does not keep the folder");
+        Put(save,"x"); Put(other,"x");
+        var whole = Files.RemoveWhole;
+        Files.RemoveWhole = path => { throw new IOException("not empty",unchecked((int)0x80070091)); };
+        try { Files.RemoveTree(folder); } finally { Files.RemoveWhole = whole; }
+        Need(!Directory.Exists(folder),"a folder that Windows does not empty goes one file at a time");
     }
 
     static void Opening(string root) {

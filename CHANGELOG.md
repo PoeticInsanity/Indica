@@ -190,6 +190,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   make: where every compile the PC's memory allows was taken, the shader kept its rank behind thousands the game had not
   asked for yet, 8 seconds in all on a simulated PC of 16 GB. One the game waits for is now made next, in play too
   (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
+- **Launcher:** After a copy of the saves was restored, or the saves deleted, the launcher did not open as long as another
+  program, such as an antivirus, held one of the former files, and never again if one of them was read-only. It opens
+  now, and what could not be deleted goes at a later start.
 
 ## [1.4.2] - 2026-12-23
 
