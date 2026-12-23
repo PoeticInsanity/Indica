@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
@@ -13,6 +14,14 @@ const TOLD: usize = 10;
 
 static HELD: [[AtomicI64; 2]; MODULES] = [const { [const { AtomicI64::new(0) }; 2] }; MODULES];
 static ASKERS: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
+
+thread_local! {
+    static HERE: Cell<i64> = const { Cell::new(0) };
+}
+
+pub(super) fn here() -> i64 {
+    HERE.get()
+}
 
 macro_rules! hooks {
     ($($n:literal)*) => {
@@ -60,6 +69,7 @@ pub(super) fn hook(base: usize, name: &[u8], path: &str) -> Option<usize> {
 fn count(n: usize, bytes: i64, blocks: i64) {
     HELD[n][0].fetch_add(bytes, Relaxed);
     HELD[n][1].fetch_add(blocks, Relaxed);
+    HERE.set(HERE.get() + bytes);
 }
 
 unsafe fn size(heap: HANDLE, flags: u32, block: *const c_void) -> i64 {
@@ -161,6 +171,7 @@ mod tests {
         assert_eq!(hook(first, b"HeapCreate", &path(first)), None);
         assert_eq!(of(first, "HeapAlloc"), of(first, "RtlAllocateHeap"));
         assert_ne!(of(first, "HeapAlloc"), of(second, "HeapAlloc"));
+        let before = here();
         unsafe {
             let heap = HeapCreate(0, 0, 0);
             let allocate: Allocate = std::mem::transmute(of(first, "HeapAlloc"));
@@ -171,6 +182,7 @@ mod tests {
             let two = allocate(heap, 0, 50);
             assert!(!other(heap, 0, 7).is_null());
             assert_eq!((held(first), held(second)), ((1050, 2), (7, 1)));
+            assert_eq!(here() - before, 1057, "what both asked for in this thread");
             let one = reallocate(heap, 0, one, 3000);
             assert_eq!(held(first), (3050, 2));
             assert_ne!(free(heap, 0, one), 0);

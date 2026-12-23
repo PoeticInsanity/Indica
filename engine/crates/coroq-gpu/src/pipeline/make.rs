@@ -207,6 +207,7 @@ impl Pending {
         }
         let host = || {
             let began = slow::began();
+            let before = crate::memory::census::made::before();
             let made = match &self.base {
                 None => HostPipeline::with_replacements(&self.shaders, self.graphics.as_deref(), false).ok(),
                 Some(base) => {
@@ -219,6 +220,7 @@ impl Pending {
                     made
                 }
             };
+            before.made(|| self.sort());
             if !self.live {
                 slow::after(
                     began,
@@ -338,6 +340,15 @@ impl Pending {
 
     fn computes(&self) -> bool {
         matches!(self.shaders.as_slice(), [only] if only.stage == "compute")
+    }
+
+    fn sort(&self) -> crate::memory::census::made::Sort {
+        use crate::memory::census::made::Sort;
+        match self.computes() {
+            false => Sort::Draws,
+            true if deferred::leaves_compute(self) => Sort::NeverDispatched,
+            true => Sort::Dispatched,
+        }
     }
 
     fn feeds_calls(&self) -> bool {

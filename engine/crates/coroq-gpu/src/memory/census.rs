@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 mod blocks;
 mod callers;
 mod heap_callers;
+pub(crate) mod made;
 
 pub use blocks::{Use, used};
 
@@ -505,6 +506,7 @@ fn owners() {
     other_private_line(&split, &heaps, tally.committed[Owner::Private as usize], pc_pools);
     callers::line(tally.committed[Owner::Private as usize]);
     heap_callers::line();
+    made::line();
     blocks::line();
 }
 
