@@ -405,7 +405,7 @@
   "lowDiskDriver": "The graphics driver keeps its shader cache on this drive; keep at least {0} GB free.",
   "lowDiskDriverOld": "Old graphics driver caches: {0}, deleted at the next start.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, mesh shaders",
-  "adviceMeshEmulated": "This card has no mesh shaders: Coroq emulates them. Detailed scenes ask more of the card.",
+  "adviceMeshEmulated": "This card has no mesh shaders: Coroq emulates them. Detailed scenes put more load on the card.",
   "adviceMeshNoRays": "Ray tracing stays off.",
   "setupSkip": "Skip setup",
   "setupWelcomeTitle": "Play your Xbox Series games on this PC",
