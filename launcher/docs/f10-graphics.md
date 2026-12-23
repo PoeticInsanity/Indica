@@ -42,7 +42,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | Intel Arc | XeSS from ×2 to ×4, as far as its driver allows |
 | Any card | FSR ×2, and XeSS ×2 |
 
-- Expect more latency and artifacts when the game draws under 40 FPS by itself, at ×6 or more on an RTX 20, 30 or 40, and on a card with 8 GB of memory. The menu warns you when one of these applies.
+- Expect more latency and artifacts when the game draws under 40 FPS by itself, at ×6 or more on an RTX 20, 30 or 40, and on a card with 8 GB of VRAM. The menu warns you when one of these applies.
 - With **Upscaling** off, DLSS frame generation draws the game at the size of DLSS Quality.
 - On a Radeon RX 9000, the AMD driver (26.10.1 or later) can handle FSR's frame pacing itself, when the game starts with frame generation on and **Frame Warp** off: in full screen, with a variable refresh rate (VRR) and **Allow tearing** on. The driver decides, and does not show whether it does.
 

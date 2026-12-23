@@ -161,14 +161,14 @@ Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée 
 | **Échantillons en espace écran** | 1, 2, 4, 8 | tout de suite |
 | **Résolution des reflets d'objectif** | 0 à 4 ; chaque cran la divise par deux | tout de suite |
 
-### Textures et chargement
+### Textures et streaming
 
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
-| **Qualité du chargement des textures** | Faible à Ultra | tout de suite |
+| **Qualité du streaming des textures** | Faible à Ultra | tout de suite |
 | **Améliorations de textures par image** | 1, 2, 5, 10, 20, 40 | tout de suite |
 | **Résolution des textures de décor** | 0 à 3. À 0, tatouages et décalcomanies restent en pleine résolution ; chaque cran la divise par deux, jusqu'à 1/8 | courte pause |
-| **Limite des textures des personnes**, **Limite des textures des accessoires**, **Limite des textures des véhicules**, **Limite des textures des armes** | Faible à Ultra | tout de suite |
+| **Limite des textures des personnages**, **Limite des textures des accessoires**, **Limite des textures des véhicules**, **Limite des textures des armes** | Faible à Ultra | tout de suite |
 | **Distance des textures, toutes** | 0,25 à 4 | tout de suite |
 
 Dans ce volet, **Distance des textures par catégorie** règle la même distance pour une seule sorte d'éléments à la fois, tout de suite :

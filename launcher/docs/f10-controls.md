@@ -12,7 +12,7 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 | --- | --- | --- | --- | --- |
 | **Key layout** | Action game: WASD, the mouse for the camera and aim, Space to jump; it turns the mouse on. Custom shows when your keys follow neither. | Classic, Action game | Action game | at once |
 | **Mouse sensitivity** | How far the camera turns for the same move. | 0.25× to 6× | 1× | at once |
-| **Invert mouse vertical** | Mouse up looks down. | Off, On | Off | at once |
+| **Invert mouse Y-axis** | Mouse up looks down. | Off, On | Off | at once |
 | **Vehicle camera** | With the mouse. Auto keeps your view until the mouse rests 3 s, then goes back behind the vehicle. Free keeps it. As on the console goes back at once. A controller always brings it back. | Auto, Free, As on the console | Auto | at once |
 | **Open F10 with a controller** | Auto: the PS button on DualSense and DualShock 4, View + Menu on the others. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
 | **Button prompts** | The buttons the game draws. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
@@ -29,16 +29,16 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 | --- | --- | --- | --- | --- |
 | **Keys for** | The situation whose keys are listed. Each has its own, and the game switches by itself. | On foot, Vehicle, Boat, Aircraft, Passenger, Menus | On foot | at once |
 | **A button** to **Right stick right** | One row for each button and direction of the controller: the keys that play it. | two keys | by layout | at once |
-| **Sprint** | Held while moving: sprints the way **Sprint key** says. | two keys | none | at once |
-| **Walk** | Held: the move keys walk slowly. | two keys | none | at once |
-| **Steady aim** | Held while zoomed in: the mouse turns slower. | two keys | none | at once |
+| **Sprint** | Hold while moving to sprint, as set in **Sprint key**. | two keys | none | at once |
+| **Walk** | Hold to walk slowly with the move keys. | two keys | none | at once |
+| **Steady aim** | Hold while zoomed in to slow the mouse down. | two keys | none | at once |
 | **Mouse sensitivity down**, **Mouse sensitivity up** | Each press changes the mouse sensitivity by 15% and saves it. | two keys | none | at once |
 | **Free the cursor** | A press lets the pointer leave the window, another takes it back. | two keys | none | at once |
 | **First-person view** | A press switches between first and third person. | two keys | none | at once |
 | **Sprint key** | What **Sprint** presses while you move. | Tap A, Hold A, Click left stick, Hold left stick | Tap A | at once |
 | **Walk speed** | How far the left stick goes while **Walk** is held. | 20% to 80% | 40% | at once |
 | **Aim** | Keyboard and mouse only. Toggle: one press starts aiming, the next one stops. | Hold, Toggle | Hold | at once |
-| **Yaw left**, **Yaw right**, **Roll left**, **Roll right**, **Fire in flight** | Held: turn, bank and fire in a plane or a helicopter, without the buttons the phone uses too. | two keys | A and D for the yaw, none for the others | at once |
+| **Yaw left**, **Yaw right**, **Roll left**, **Roll right**, **Fire in flight** | Hold to turn, bank and fire in a plane or a helicopter, without the buttons the phone also uses. | two keys | A and D for the yaw, none for the others | at once |
 | **Reset all keys** | Defaults follow the position of the keys: WASD on any layout. | | | at once |
 
 The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft.
@@ -64,7 +64,7 @@ These two rows count for every vehicle:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Mouse steering key** | Held: the mouse steers or flies. Where a row below is on Always, it looks around instead. | two keys | none | at once |
+| **Mouse steering key** | Hold to steer or fly with the mouse. Where a row below is on Always, hold to look around instead. | two keys | none | at once |
 | **Steering keys** | Gradual: the keys turn the wheel little by little, as a stick does. Instant: full lock at once. | Instant, Gradual | Gradual | at once |
 
 ### Vehicle
@@ -110,7 +110,7 @@ While playing only: the menus and the wheel keep the full push.
 | **Adaptive triggers** | L2 and R2 resist and vibrate as you shoot and drive. DualSense only. | Off, On | On | at once |
 | **Trigger strength** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 | **Haptic feedback** | By USB, the vibration plays on the controller's actuators; wireless, through its improved rumble. Off: the classic rumble. | Off, On | On | at once |
-| **PS5 haptics (experimental)** | The game's PS5 vibration on the DualSense's actuators, over USB or Bluetooth. Auto: for a controller connected before the game starts. | Off, Auto, On | Off | next launch |
+| **PS5 haptics (experimental)** | The game's PS5 vibration on the DualSense, over USB or Bluetooth. Auto: for a controller connected before the game starts. | Off, Auto, On | Off | next launch |
 | **Touchpad** | A swipe presses the D-pad. With the split click, the right half is Menu and the left half View. | Button only, Swipes, Swipes and split click | Swipes | at once |
 | **Light bar** | The game's colors, on a DualSense or a DualShock 4. Off: the controller keeps its own. | Off, On | On | at once |
 | **Xbox button light** | Follows the game's colors. Off leaves it as it is. | Off, On | On | next launch |

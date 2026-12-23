@@ -4,7 +4,7 @@
 
 The language, the console, the add-ons, the processor, and the way to restart the game.
 
-**On this page:** [The essentials](#the-essentials) · [Add-ons](#add-ons) · [Processor and compatibility](#processor-and-compatibility) · [About](#about)
+**On this page:** [The essentials](#the-essentials) · [DLC](#dlc) · [Processor and compatibility](#processor-and-compatibility) · [About](#about)
 
 ## The essentials
 
@@ -16,7 +16,7 @@ The language, the console, the add-ons, the processor, and the way to restart th
 | **All DLC** | The content that comes with the game on the console. | Off, On | On | next launch |
 | **Restart the game** | Starts it again, with the changes kept for the next launch. Progress since the last save is lost. | | | now |
 
-## Add-ons
+## DLC
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ This fold is tagged **For support**: the defaults suit nearly every PC.
 | **CCD placement** | Ryzen with two CCDs. Together: the game on one (the V-Cache one on X3D), background work on the other. Split: Coroq's frame threads go to the other one too. | Off, Together, Split | Together | next launch |
 | **Shader compiler threads** | During play. Fewer leaves more CPU for the game; new shaders take longer to appear. | Auto, 1, 2, 4 | Auto | next launch |
 | **Keep the screen on** | Windows does not turn the screen off while you play with a controller. | Off, On | On | next launch |
-| **Indirect draw guard** | Checks the game's indirect draws. More stable on some cards, at a cost in frame rate. | Off, On | Off | next launch |
+| **Indirect draw guard** | Checks the game's indirect draw calls. More stable on some cards, at a cost in frame rate. | Off, On | Off | next launch |
 | **Breakable glass prepass** | AMD cards. Auto: made on RDNA 3, left out on the others. | Off, On, Auto | Auto | next launch |
 
 ## About

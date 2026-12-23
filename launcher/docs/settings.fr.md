@@ -118,7 +118,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `async_compute_queue` | File de calcul asynchrone | `off`, `on` | `off` | Prochain lancement |
 | `background_frame_cap` | Limite de FPS en arrière-plan | `0`, `30`, `60` | `0` | En direct |
 | `frame_rate_vrr` | Limite de FPS pour le VRR | `true`, `false` | `false` | En direct |
-| `frame_latency` | Limite d’images en file | `off`, `1`, `2` | `off` | Prochain lancement |
+| `frame_latency` | Limite d’images en file d’attente | `off`, `1`, `2` | `off` | Prochain lancement |
 | `vram_limit_mb` | Limite de VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
 | `alias_share` | Mémoire partagée des surfaces | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `texture_budget` | Budget de textures | `game`, `reduced`, `auto` | `game` | Prochain lancement |
@@ -126,7 +126,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `driver_cache_trim` | Allègement du cache de shaders du pilote | `auto`, `off` | `auto` | Prochain lancement |
 | `shared_pressure` | Pression sur la mémoire partagée (expérimental) | `on`, `off` | `on` | Prochain lancement |
 | `world_targets_room` | Place pour l’entrée dans le monde (expérimental) | `on`, `off` | `on` | Prochain lancement |
-| `copy_heap_mib` | Taille des tas de copie | `auto`, `4`, `8`, `16` | `auto` | Prochain lancement |
+| `copy_heap_mib` | Taille des heaps de copie | `auto`, `4`, `8`, `16` | `auto` | Prochain lancement |
 | `stream_pool_12g` | Grande réserve de streaming | `on`, `off` | `on` | Prochain lancement |
 | `resizable_bar` | Resizable BAR | `on`, `off` | `on` | Prochain lancement |
 | `dlss_keep_sr` | Garder la mise à l’échelle DLSS chargée | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -204,7 +204,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `ccd_placement` | Répartition sur les CCD | `ccd`, `split`, `off` | `ccd` | Prochain lancement |
 | `pipeline_workers` | Threads de compilation des shaders | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
 | `keep_awake` | Garder l’écran allumé | `true`, `false` | `true` | Prochain lancement |
-| `indirect_guard` | Garde des tracés indirects | `off`, `on` | `off` | Prochain lancement |
+| `indirect_guard` | Protection des draw calls indirects | `off`, `on` | `off` | Prochain lancement |
 | `amd_glass_prepass` | Prépasse du verre cassable | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `recording_threads` | Threads de rendu | `auto`, `5`, `6`, `7`, `8` | `auto` | Prochain lancement |
 | `weather_fix` | Correctif de la météo | `on`, `off` | `on` | Prochain lancement |

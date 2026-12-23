@@ -101,7 +101,7 @@ internal static class NativeKeyChecks {
     static void Texts() {
         var keys = new[]{"menu.keys.native","menu.keys.native.help","menu.keys.native.pressure","menu.keys.native.pressure.help","menu.keys.map","search.menu.keys.native"};
         var fr = new[]{"Clavier-souris natif","Chaque touche déclenche directement les actions du jeu, selon la situation.","Jauge de pression",
-            "Appui bref\u00a0: la jauge s’ouvre et la souris règle la pression des gâchettes. Appui long\u00a0: la pression se règle tant que la touche est enfoncée.","Carte des contrôles",
+            "Appui bref\u00a0: la jauge s’ouvre et la souris règle la pression des gâchettes. Appui long\u00a0: la pression se règle tant que la touche est enfoncée.","Schéma des commandes",
             "clavier, souris, natif, pression, jauge, gâchette, alt"};
         var en = new[]{"Native keyboard and mouse","Each key triggers the game’s own actions, depending on what you are doing.","Pressure gauge",
             "Tap: the gauge opens and the mouse sets the triggers’ pressure. Hold: adjust while held.","Control map","keyboard, mouse, native, pressure, gauge, trigger, alt"};

@@ -29,8 +29,8 @@ internal sealed partial class Shell {
                 shell.hardware.gpus[0].vram = 12L << 30;
                 need(shell.RowSaid(id).SequenceEqual(small),code + " the row differs between 8 and 12 GB: " + string.Join(" | ",small) + " / " + string.Join(" | ",shell.RowSaid(id)));
                 string help = shell.M("panel.help.texture_budget");
-                need(code == "fr" ? help.Contains("tiers de la mémoire vidéo") && !help.Contains("saccade")
-                                  : help.Contains("a third of video memory") && !help.Contains("stutter"),code + " help: " + help);
+                need(code == "fr" ? help.Contains("tiers de la VRAM") && !help.Contains("saccade")
+                                  : help.Contains("a third of VRAM") && !help.Contains("stutter"),code + " help: " + help);
                 Environment.SetEnvironmentVariable(TextureBudgetVariable,"reduced");
                 var forced = shell.RowDrawn(id).Now;
                 need(!forced.Free && forced.Value == shell.RowNow(id).Labels[forced.At] && forced.Lock.Contains(TextureBudgetVariable),code + " environment override (" + forced.Lock + ")");

@@ -138,7 +138,7 @@ internal static class LowLatency44Checks {
             Need(tr("menu.status.forced").Contains("{0}") && !tr("menu.latency.no_boost").Contains("{") && !tr("menu.latency.no_boost").Contains(tr("menu.antilag")),
                 code + ": the notes' forms");
         }
-        Need(en("menu.xell.help").StartsWith("Lowers the delay between input and picture on Intel cards. ",StringComparison.Ordinal)
+        Need(en("menu.xell.help").StartsWith("Reduces input lag on Intel cards. ",StringComparison.Ordinal)
             && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed, next launch",
             "the English texts, the engine's");
 
