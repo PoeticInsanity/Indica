@@ -172,8 +172,18 @@ impl Built {
         self.text("switch").is_none_or(|name| std::env::var(name).as_deref().map(str::trim) != Ok("0")) && pc.has(&self.0["needs"])
     }
 
+    fn barred(self, pc: &Machine) -> Option<String> {
+        let console = self.text("console").filter(|&console| console != pc.console)?;
+        let name = tr(if console == "series-s" { "panel.consoles.1" } else { "panel.consoles.0" });
+        Some(tell("preset.other_console", &[&name, &tr("panel.console")]))
+    }
+
     fn offered(self, pc: &Machine) -> bool {
-        self.known(pc) && self.text("console").is_none_or(|console| console == pc.console)
+        self.known(pc) && self.barred(pc).is_none()
+    }
+
+    fn elsewhere(pc: &Machine) -> impl Iterator<Item = Built> {
+        Built::all().filter(|built| built.known(pc) && !built.offered(pc))
     }
 
     fn settings(self, pc: &Machine) -> Fields {
@@ -590,6 +600,7 @@ pub(super) struct Shown {
     pub line: String,
     pub short: Option<String>,
     pub help: String,
+    pub barred: Option<String>,
 }
 
 pub(super) struct Picker {
@@ -608,6 +619,7 @@ fn shown(built: Built, now: &Fields, pc: &Machine) -> Shown {
         line: line(built, now, pc),
         short: None,
         help: built.text("help").map(tr).unwrap_or_default(),
+        barred: built.barred(pc),
     }
 }
 
@@ -620,6 +632,7 @@ pub(super) fn picker(s: &State) -> Picker {
     let steps = built.len();
     let mut list: Vec<Shown> = built.iter().map(|&one| shown(one, &now, &pc)).collect();
     list.extend(mine.iter().map(|own| Shown { name: own.name.clone(), line: line_of(own, &now, &pc), ..Shown::default() }));
+    list.extend(Built::elsewhere(&pc).map(|one| shown(one, &now, &pc)));
     let at = match &in_use.from {
         Name::Built(id) => built.iter().position(|one| one.id() == *id),
         Name::Own(name) => mine.iter().position(|own| own.name == *name).map(|at| steps + at),
@@ -718,7 +731,11 @@ pub(super) fn choose(s: &mut State, at: usize) -> bool {
     if let Some(&one) = built.get(at) {
         return give(s, &pc, written(one, &now, &pc), Some(Name::Built(one.id())), &format!("the {} preset", one.id()));
     }
-    let Some(own) = s.menu.shelf.own.get(at - built.len()).cloned() else { return false };
+    let at = at - built.len();
+    let Some(own) = s.menu.shelf.own.get(at).cloned() else {
+        s.menu.note = Built::elsewhere(&pc).nth(at - s.menu.shelf.own.len()).and_then(|one| one.barred(&pc));
+        return false;
+    };
     give(s, &pc, written_own(&own), Some(Name::Own(own.name)), "a preset of the player")
 }
 
@@ -855,6 +872,22 @@ mod tests {
                 assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built(one.id()), changed: 0 });
             }
         }
+    }
+
+    #[test]
+    fn a_preset_made_for_the_other_console_stays_in_the_list_and_says_why() {
+        let ids = |list: &mut dyn Iterator<Item = Built>| list.map(Built::id).collect::<Vec<_>>();
+        for pc in machines() {
+            let there = Built::all().any(|one| one.id() == "ps5pro" && one.offered(&pc));
+            assert_eq!(ids(&mut Built::elsewhere(&pc)), Vec::<&str>::new());
+            let small = Machine { console: "series-s", ..pc };
+            assert_eq!(ids(&mut Built::elsewhere(&small)), if there { vec!["ps5pro"] } else { vec![] });
+            assert!(Built::all().filter(|one| one.offered(&small)).all(|one| one.id() != "ps5pro"));
+        }
+        let small = Machine { console: "series-s", ..pc(Tier::Rtx40, 16., 1440) };
+        let why = shown(built("ps5pro"), &Fields::new(), &small).barred.unwrap();
+        assert!(why.contains(&tr("panel.consoles.0")) && why.contains(&tr("panel.console")), "{why}");
+        assert_eq!(shown(built("quality"), &Fields::new(), &small).barred, None);
     }
 
     #[test]

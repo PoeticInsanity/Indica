@@ -104,6 +104,7 @@
   "preset.ps5pro": "PS5 Pro",
   "preset.ps5pro.line": "原生 1440p，光线追踪，帧生成 ×2",
   "preset.ps5pro.help": "接近 PS5 Pro 的画面。游戏以 30 FPS 渲染，再由帧生成翻倍。",
+  "preset.other_console": "仅限 {0}：请在“{1}”中选择。",
   "preset.5090-dlaa": "RTX 5090 Ultra HQ, DLAA",
   "preset.5090-dlaa.line": "原生 4K，所有设置拉满",
   "preset.5090-quality": "RTX 5090 Ultra HQ, DLSS",

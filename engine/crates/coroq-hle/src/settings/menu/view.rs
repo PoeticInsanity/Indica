@@ -220,7 +220,10 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     if item == Item::Picker {
         let picker = presets::picker(s);
         let focused = listed.and_then(|open| picker.list.get(open.focus));
+        let barred = focused.and_then(|one| one.barred.clone());
+        passages.retain(|passage| !matches!((passage, &barred), (Passage::Locked(note), Some(why)) if note == why));
         passages.extend(text(focused.unwrap_or(&picker.now).help.clone()));
+        passages.extend(barred.map(Passage::Locked));
         passages.extend(measured(s).filter(|_| listed.is_none()));
         return Help { title: focused.map_or_else(|| model::label(s, item), |one| one.name.clone()), passages };
     }
@@ -273,7 +276,7 @@ fn list(s: &State, laid: &Laid) -> Option<List> {
     let row = laid.position(open.item)?;
     let (entries, picked) = if open.item == Item::Picker {
         let picker = presets::picker(s);
-        let entries = picker.list.into_iter().map(|one| Entry { name: one.name, note: one.note, line: one.line, enabled: true });
+        let entries = picker.list.into_iter().map(|one| Entry { name: one.name, note: one.note, line: one.line, enabled: one.barred.is_none() });
         (entries.collect(), picker.at)
     } else {
         let choices = model::choices(s, open.item)?;
