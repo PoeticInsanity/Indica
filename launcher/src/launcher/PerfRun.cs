@@ -192,7 +192,7 @@ internal sealed partial class Shell {
         var pairs = new List<string>();
         foreach (string key in new[]{ "upscaler", "frame_generation", "neural_rendering", "ray_tracing", "resolution", "reflex", "frame_rate_cap", "console" }) {
             if (key == "neural_rendering" && r.Setting(key) != "on" || key == "frame_rate_cap" && (r.Setting(key) ?? "0") == "0") continue;
-            pairs.Add(SettingName(key)); pairs.Add(SettingWords(r,key));
+            pairs.Add(key == "reflex" ? LatencyName(r) : SettingName(key)); pairs.Add(SettingWords(r,key));
         }
         Pairs(pane,PairWidth,pairs.ToArray());
     }

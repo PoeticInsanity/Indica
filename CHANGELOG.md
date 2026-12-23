@@ -202,6 +202,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Comparing settings knew neither XeSS nor what Auto takes. With an AMD or Intel card, Auto was named TAA and
   its frame generator DLSS, and the second configuration lost frame generation, so the two were not compared alike. Auto
   is now compared as what this card runs, and XeSS and its frame generation can be picked.
+- **Launcher:** The results of a benchmark said "Reflex: On" with an AMD or Intel card, which has no Reflex. They now name
+  the card's own, AMD Anti-Lag 2 or Intel XeLL, and say whether it was on.
 - **In-game menu and launcher:** On an Intel Arc, XeSS frame generation can be set to ×3 and ×4 before the first game that
   uses it. Until then only ×2 was offered, though Intel's runtime makes up to three frames for each one drawn.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The

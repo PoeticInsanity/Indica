@@ -131,11 +131,13 @@ internal sealed partial class Shell {
         var h = CurrentHardware() ?? Hardware.Cached(home);
         var gpu = h != null ? h.Preferred : null;
         bool generating = gs.FrameGeneration != "off";
+        string latency = LatencyMaker(), paced = latency == null ? gs.Reflex
+            : LatencyAt(latency,gs,Offered(demo || Engine.HasFsr(Engine.Folder),gs)) > 0 ? "on" : "off";
         var doc = new Dictionary<string,object> {
             {"started_utc",DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)}, {"launcher",Product.Version}, {"engine",BenchCommit()},
             {"console",standard != null ? BenchStandard.Console : g.console ?? prefs.console ?? "series-x"}, {"resolution",gs.Resolution}, {"upscaler",gs.Upscaler},
             {"upscaler_mode",gs.Upscaler == "off" ? null : gs.DlssMode}, {"frame_generation",gs.FrameGeneration},
-            {"frame_multiplier",generating ? (object)gs.FrameMultiplier : null}, {"ray_tracing",gs.RayTracingMode ?? "default"}, {"reflex",gs.Reflex},
+            {"frame_multiplier",generating ? (object)gs.FrameMultiplier : null}, {"ray_tracing",gs.RayTracingMode ?? "default"}, {"reflex",paced},
             {"frame_rate_cap",gs.Cap}, {"pure",pure}, {"warmup_pass",warm}, {"gpu",gpu != null ? BenchFacts.Name(gpu.name) : null}, {"gpu_driver",gpu != null ? gpu.driver : null},
             {"shaders",g.shaders}, {"pipelines_total",g.pipelines}, {"pipelines_prepared",g.prepared}, {"pipelines_waiting",g.waiting} };
         if (zones.Count > 0 && zones.Count < route.Zones.Length) doc["zones"] = String.Join(",",zones.Select(z => z.ToString(CultureInfo.InvariantCulture)));
@@ -143,6 +145,7 @@ internal sealed partial class Shell {
         if (!route.Builtin) doc["route"] = route.Name;
         if (gs.Field("render_scale") != null && gs.DlssMode == "custom") doc["render_scale"] = gs.Field("render_scale");
         if (gs.SwitchWord("dlss_nr") == "on" && Dlss5.Offered(gpu)) doc["neural_rendering"] = "on";
+        if (latency != null) doc["latency"] = latency;
         if (standard != null) doc["standard"] = standard;
         Files.WriteAtomic(Path.Combine(run,Benchmark.SettingsFile),Files.Json.Serialize(doc));
     }

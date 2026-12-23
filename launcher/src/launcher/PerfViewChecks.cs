@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -41,6 +42,28 @@ internal sealed partial class Shell {
         need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
         need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
     }
+    static void PerfLatencyChecks(string home) {
+        var shell = PerfShell(home,"en");
+        foreach (var card in new[]{ new { Name = "NVIDIA GeForce RTX 5080", Vendor = 0x10de, Maker = (string)null, Said = "Reflex" },
+                new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Maker = LowLatency.AntiLag, Said = "AMD Anti-Lag 2" }, new { Name = "Intel Arc B580", Vendor = 0x8086, Maker = LowLatency.Xell, Said = "Intel XeLL" } }) {
+            Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (latency): " + card.Name + ": " + what); };
+            shell.hardware = new Hardware { gpus = new[]{ new Gpu { name = card.Name, vendor = card.Vendor, vram = 12L << 30 } } };
+            Func<bool,Dictionary<string,object>> written = asked => {
+                string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + asked)).FullName;
+                var g = GraphicsSettings.Defaults(); g.Reflex = "on"; g.VendorLatency = asked; g.Save(folder,"self-test");
+                shell.WriteBenchSettings(shell.prefs.library[0],folder,false,false,GraphicsSettings.PathIn(folder));
+                return Benchmark.ReadJson(Path.Combine(folder,Benchmark.SettingsFile));
+            };
+            var first = written(false); var second = written(true);
+            need(first.Get("latency") as string == card.Maker && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
+                "written: " + first.Get("latency") + " " + first.Get("reflex") + ", asked for: " + second.Get("reflex"));
+            var run = FlownRun("latency",null,50); run.Settings["gpu"] = card.Name; run.Settings["reflex"] = "on";
+            var old = shell.SetupWords(run,new[]{"reflex"});
+            need(old == (card.Maker == null ? "TAA ×2, Reflex on" : "TAA ×2") && (shell.SettingWords(run,"reflex") == null) == (card.Maker != null),"a run of an older launcher: " + old);
+            if (card.Maker != null) run.Settings["latency"] = card.Maker;
+            need(shell.LatencyName(run) == card.Said && shell.SetupWords(run,new[]{"reflex"}) == "TAA ×2, " + card.Said + " on","named: " + shell.SetupWords(run,new[]{"reflex"}));
+        }
+    }
     static void PerfSessionChecks(string home) {
         var shell = PerfShell(home,"en");
         Func<string,bool> said = key => LogicalTexts(shell.perfHost).Contains(shell.T(key));
@@ -71,7 +94,7 @@ internal sealed partial class Shell {
         int views = 0, texts = 0;
         var wrong = new List<string>();
         try {
-            PerfZoneChecks(home); PerfStopChecks(home); PerfSessionChecks(home);
+            PerfZoneChecks(home); PerfLatencyChecks(home); PerfStopChecks(home); PerfSessionChecks(home);
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));

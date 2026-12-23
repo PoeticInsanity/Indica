@@ -82,7 +82,7 @@ internal sealed partial class Shell {
         if (r.Setting("ray_tracing") == "off") parts.Add(T("summaryRtOff"));
         foreach (string key in SetupVaries) {
             if (varied == null || !varied.Contains(key) || r.Setting(key) == null) continue;
-            if (key == "reflex") parts.Add("Reflex " + Uncap(SettingWords(r,key)));
+            if (key == "reflex") { if (LatencyName(r) != null) parts.Add(LatencyName(r) + " " + Uncap(SettingWords(r,key))); }
             else if (key != "frame_rate_cap") parts.Add(key == "gpu" ? CardName(r.Setting(key)) : SettingWords(r,key));
             else if (r.Setting(key) != "0") parts.Add(T("perfCapped",r.Setting(key)));
         }
@@ -94,6 +94,10 @@ internal sealed partial class Shell {
     }
 
     string SettingName(string key) { return T("benchSet_" + key); }
+    string LatencyName(BenchRecord r) {
+        string maker = r.Setting("latency"), gpu = r.Setting("gpu");
+        return maker != null ? M(LowLatency.NameKey(maker)) : gpu == null || gpu.StartsWith("NVIDIA ",StringComparison.Ordinal) ? SettingName("reflex") : null;
+    }
     string SettingWords(BenchRecord r,string key) {
         string value = r.Setting(key);
         switch (key) {
@@ -107,7 +111,7 @@ internal sealed partial class Shell {
             case "console": return ConsoleName(value);
             case "resolution": return SizeOf(value);
             case "ray_tracing": return value == "dxr" ? T("on") : value == "off" ? T("off") : value == "console" ? T("rtConsole") : M("menu.hint.default");
-            case "reflex": return value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
+            case "reflex": return LatencyName(r) == null ? null : value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
             case "pure": case "warmup_pass": return T(value == "True" || value == "true" ? "benchYes" : "benchNo");
             case "engine": return value.Length > 8 ? value.Substring(0,8) : value;
             case "gpu_driver": return DriverOf(r);
