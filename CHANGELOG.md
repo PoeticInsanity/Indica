@@ -90,6 +90,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   has copied it. It used to wait for everything else let go, some of it slow to free, and for the lists the game was
   still recording: on a full card gigabytes of it piled up, and the game stood while more was made
   (`COROQ_UPLOADS_BACK_FIRST=0`: as before).
+- **Engine and performance:** Once Windows takes long to free the memory the game lets go of, as on a card that is full,
+  small batches are freed on a thread of their own too, for 10 seconds. They used to hold up the thread that follows the
+  card's work, for 70 to 90 ms at the worst (`COROQ_SLOW_DROPS_APART=0`: only batches of 256 objects or more).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
   number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
   reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).

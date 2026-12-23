@@ -333,12 +333,49 @@ fn apart_asked(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+const SLOW_BATCH_US: u64 = 2_000;
+
+const SLOW_OBJECT_US: u64 = 20;
+
+const SLOW_FOR_MS: u64 = 10_000;
+
+static SLOW_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn slow_apart() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = apart_asked(std::env::var("COROQ_SLOW_DROPS_APART").ok().as_deref());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            slow_batch_us = SLOW_BATCH_US,
+            slow_object_us = SLOW_OBJECT_US,
+            "objects let go after their submissions: once the system is slow to free them, {} for {} s \
+             (COROQ_SLOW_DROPS_APART=0: only the batches of {APART_FROM} or more)",
+            if on { "the small batches go to that thread too" } else { "the small batches stay where they land" },
+            SLOW_FOR_MS / 1_000
+        );
+        on
+    })
+}
+
+fn slow(us: u64, objects: u64) -> bool {
+    us >= SLOW_BATCH_US && us >= objects * SLOW_OBJECT_US
+}
+
+fn apart_from(now: u64, slow_until: u64) -> usize {
+    if now < slow_until { 1 } else { APART_FROM }
+}
+
 fn let_go(done: Vec<(u64, DeferredDrop)>, kind: crate::diag::hitch::Activity) {
     let n = done.len() as u64;
     let started = std::time::Instant::now();
     drop(done);
     let us = started.elapsed().as_micros() as u64;
     waits::took(kind == crate::diag::hitch::Activity::DropsApart, n, us);
+    if slow(us, n) && slow_apart() {
+        SLOW_UNTIL.fetch_max(now_ms() + SLOW_FOR_MS, Ordering::Relaxed);
+    }
     crate::diag::hitch::note_timed(kind, us, n);
 }
 
@@ -346,7 +383,7 @@ static APART: Mutex<Vec<(u64, Vec<(u64, DeferredDrop)>)>> = Mutex::new(Vec::new(
 static APART_READY: std::sync::Condvar = std::sync::Condvar::new();
 
 fn apart(done: Vec<(u64, DeferredDrop)>, may: bool) -> Result<(), Vec<(u64, DeferredDrop)>> {
-    if !may || done.len() < APART_FROM || !drops_apart() {
+    if !may || done.len() < apart_from(now_ms(), SLOW_UNTIL.load(Ordering::Relaxed)) || !drops_apart() {
         return Err(done);
     }
     static THREAD: OnceLock<bool> = OnceLock::new();
@@ -388,6 +425,14 @@ fn drops_go_apart_unless_zero() {
     assert!(apart_asked(None));
     assert!(apart_asked(Some("1")));
     assert!(!apart_asked(Some("0")));
+}
+
+#[cfg(test)]
+#[test]
+fn small_batches_go_apart_only_while_the_system_is_slow() {
+    assert_eq!([slow(68_700, 279), slow(2_000, 100), slow(2_000, 1)], [true; 3]);
+    assert_eq!([slow(1_999, 1), slow(5_000, 10_000), slow(0, 0)], [false; 3], "many cheap ones are not slow");
+    assert_eq!([apart_from(5, 0), apart_from(5, 5), apart_from(4, 5)], [APART_FROM, APART_FROM, 1]);
 }
 
 pub(super) static DROP_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
