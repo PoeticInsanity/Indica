@@ -228,7 +228,8 @@ internal sealed partial class Shell {
                 need(KeyContextChecks.Same(shell.demoContextKeys[1],vehicle) && Pair(shell.demoKeys[x],0x47,0),"fr: Restore all keys, the vehicle's alone");
                 string other = GameMenu.Tr(code,"menu.keys.layout.custom");
                 layout = shell.RowNow("keys.layout");
-                need(layout.At < 0 && layout.Value == other && LogicalTexts(shell.RowDrawn("keys.layout").Control).Contains(other),"fr: on foot's keys bound otherwise, the layout's row says so (" + layout.Value + ")");
+                var layouts = (ComboBox)shell.RowDrawn("keys.layout").Control;
+                need(layout.At < 0 && layout.Value == other && Equals(Entries(layouts)[layouts.SelectedIndex].Content,other),"fr: on foot's keys bound otherwise, the layout's row says so (" + layout.Value + ")");
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS","0");
                 string forced = GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_KEY_BINDINGS");
                 foreach (string held in new[]{"keys.layout","keys.reset","keys.RB",id}) {
