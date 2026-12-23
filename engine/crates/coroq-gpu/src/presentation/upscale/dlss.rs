@@ -510,14 +510,17 @@ pub(crate) fn own_render_for(output: [u32; 2]) -> [u32; 2] {
     {
         return render;
     }
-    let [w, h] = output;
-    match own_ratio() {
-        Some((n, d)) => [w, h].map(|side| ((u64::from(n) * u64::from(side)) / u64::from(d.max(1))).clamp(1, u64::from(side.max(1))) as u32),
-        None => {
-            let part = f32::from_bits(TITLE_OWN_SCALE);
-            [((w as f32 * part) as u32).max(1), ((h as f32 * part) as u32).max(1)]
-        }
-    }
+    own_render_at(output, own_ratio(), if OWN_PLACED.load(Relaxed) { own_grid() } else { 1 })
+}
+
+fn own_render_at(output: [u32; 2], ratio: Option<(u32, u32)>, grid: i32) -> [u32; 2] {
+    output.map(|side| {
+        let asked = match ratio {
+            Some((n, d)) => ((u64::from(n) * u64::from(side)) / u64::from(d.max(1))).clamp(1, u64::from(side.max(1))) as u32,
+            None => ((side as f32 * f32::from_bits(TITLE_OWN_SCALE)) as u32).max(1),
+        };
+        own_side_on(asked as i32, side as i32, grid) as u32
+    })
 }
 
 pub fn own_render_now(output: Option<[u32; 2]>) -> Option<[u32; 2]> {
@@ -990,7 +993,7 @@ fn own_scale_waits(upscaler: u32, scale: u64, taken: u64) -> bool {
 
 #[cfg(test)]
 mod own_scale_tests {
-    use super::{DLSS, GRID, OWN, own_scale_waits, own_side_on, own_sizes_at};
+    use super::{DLSS, GRID, OWN, own_render_at, own_scale_waits, own_side_on, own_sizes_at};
 
     #[test]
     fn the_titles_own_render_size_is_whole_tiles() {
@@ -1007,6 +1010,16 @@ mod own_scale_tests {
             assert_eq!(own_side_on(output, output, GRID), output);
         }
         assert_eq!(own_side_on(1706, 2560, 1), 1706);
+    }
+
+    #[test]
+    fn the_size_told_before_a_game_draws_is_the_one_it_takes() {
+        assert_eq!(own_render_at([2560, 1440], None, GRID), [1712, 960]);
+        assert_eq!(own_render_at([3440, 1440], None, GRID), [2304, 960]);
+        assert_eq!(own_render_at([2560, 1440], Some((3, 4)), GRID), [1920, 1088]);
+        assert_eq!(own_render_at([3440, 1440], Some((1, 1)), GRID), [3440, 1440]);
+        assert_eq!(own_render_at([3440, 1440], None, 1), [2293, 960]);
+        assert_eq!(own_render_at([0, 0], None, GRID), [1, 1]);
     }
 
     fn packed(n: u64, d: u64) -> u64 {
