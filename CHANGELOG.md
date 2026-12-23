@@ -27,9 +27,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the card or
   the pace, with its time and the share of the pictures it held. With a path instead of 1, every event goes to that file
   too.
-- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
-  and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part:
-  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`, `COROQ_RECORDER_PRIORITY`, `COROQ_TICK_PACE` and `COROQ_SEND_EARLY` do.
+- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
+  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
+  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
+  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
+  `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` by seconds only. The file of
+  `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
 
 ## [1.4.0] - 2026-12-23
 

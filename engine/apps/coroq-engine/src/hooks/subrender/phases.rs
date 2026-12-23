@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
 use coroq_hle::diag::frame_chain;
-use coroq_hle::diag::turns::Turns;
+use coroq_hle::diag::turns::{self, Turns};
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
     Order, PICK_US, Phase, Queued, RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
@@ -128,7 +128,6 @@ static AHEAD: Ahead = Ahead::new();
 const FILL: &str = "COROQ_PHASE_FILL";
 static TURNS: Turns = Turns::of(FILL);
 static FILLS: AtomicBool = AtomicBool::new(false);
-static FRAME: AtomicU32 = AtomicU32::new(0);
 
 const RECORDER_SEAT: &str = "COROQ_RECORDER_PRIORITY";
 static SEAT_TURNS: Turns = Turns::of(RECORDER_SEAT);
@@ -286,7 +285,7 @@ pub(super) fn after_phases() {
     set_deferred_wakes();
     set_held_wakes();
     split::after_phases();
-    FRAME.fetch_add(1, Ordering::Relaxed);
+    turns::next_frame();
     spans::closes();
 }
 
@@ -370,7 +369,7 @@ unsafe fn tell_wave(b: &Bound, fills: bool) {
 }
 
 unsafe fn hand_out(b: &Bound, woken: usize) {
-    let fills = b.fill.on(FRAME.load(Ordering::Relaxed), || TURNS.on());
+    let fills = b.fill.on(turns::frame(), || TURNS.on());
     FILLS.store(fills, Ordering::Relaxed);
     if frame_chain::on() {
         unsafe { tell_wave(b, fills) };

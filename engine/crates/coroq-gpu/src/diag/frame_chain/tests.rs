@@ -517,7 +517,7 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
     let track: &'static Track = Box::leak(Box::new(Track::new()));
     std::thread::spawn(move || {
         TRACK.set(Some(track));
-        WAVE.set(Wave { from: counter(), opened: 0, waited: 0 });
+        WAVE.set(Wave { from: counter(), opened: 0, waited: 0, frame: 7 });
         wave_opens(true, [(1, 0), (11, 5)]);
         wave_waited();
         phases_end();
@@ -548,7 +548,7 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
     let behind = seen[6].to - seen[6].from;
     assert!(behind >= frequency() / 1000 * 3 && behind < frequency() / 100 && seen[6].key == 4, "{behind} ticks behind a lock of 3 ms");
     assert_eq!((seen[0].to, seen[3].to), (seen[3].from, seen[4].from));
-    assert_eq!([seen[0].key, seen[3].key, seen[4].key], [1, 0, 0], "the file says how the wave was handed out");
+    assert_eq!([seen[0].key, seen[3].key, seen[4].key], [1, 7, 0], "the file says how the wave was handed out, and its frame");
     assert!(seen[5].to - seen[5].from >= frequency() / 1000);
     assert_eq!(track.role(), Role::Render);
 }

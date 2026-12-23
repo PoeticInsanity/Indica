@@ -48,7 +48,7 @@ static PHASES: OnceLock<&'static [(u32, &'static str)]> = OnceLock::new();
 thread_local! {
     static TRACK: Cell<Option<&'static Track>> = const { Cell::new(None) };
     static IN_PHASE: Cell<bool> = const { Cell::new(false) };
-    static WAVE: Cell<Wave> = const { Cell::new(Wave { from: 0, opened: 0, waited: 0 }) };
+    static WAVE: Cell<Wave> = const { Cell::new(Wave { from: 0, opened: 0, waited: 0, frame: 0 }) };
     static UPDATED: Cell<i64> = const { Cell::new(0) };
 }
 
@@ -57,6 +57,7 @@ struct Wave {
     from: i64,
     opened: i64,
     waited: i64,
+    frame: u32,
 }
 
 fn asked(value: Option<&OsStr>) -> Option<std::ffi::OsString> {
@@ -244,7 +245,7 @@ pub fn built() {
 pub fn phases_begin() {
     let from = mark();
     if from != 0 {
-        WAVE.set(Wave { from, opened: 0, waited: 0 });
+        WAVE.set(Wave { from, opened: 0, waited: 0, frame: super::turns::frame() });
     }
 }
 
@@ -257,7 +258,7 @@ pub fn wave_opens(filled: bool, tasks: impl IntoIterator<Item = (u32, u8)>) {
     wave_over(&mut wave, at);
     let before = Name::of(Kind::BeforeWave);
     put(Role::Render, Event { what: What::Ran, name: before, from: wave.from, to: at, key: u64::from(filled) });
-    WAVE.set(Wave { from: at, opened: at, waited: at });
+    WAVE.set(Wave { from: at, opened: at, waited: at, frame: wave.frame });
     for (place, (id, part)) in tasks.into_iter().enumerate() {
         put(Role::Render, Event { what: What::Queued, name: Name::phase(id, part), from: at, to: at, key: place as u64 });
     }
@@ -266,8 +267,9 @@ pub fn wave_opens(filled: bool, tasks: impl IntoIterator<Item = (u32, u8)>) {
 fn wave_over(wave: &mut Wave, at: i64) {
     if wave.opened != 0 {
         let to = wave.waited.min(at);
-        put(Role::Render, Event { what: What::Ran, name: Name::of(Kind::Wave), from: wave.opened, to, key: 0 });
-        *wave = Wave { from: to, opened: 0, waited: 0 };
+        let name = Name::of(Kind::Wave);
+        put(Role::Render, Event { what: What::Ran, name, from: wave.opened, to, key: u64::from(wave.frame) });
+        *wave = Wave { from: to, opened: 0, waited: 0, frame: wave.frame };
     }
 }
 
@@ -280,7 +282,7 @@ pub fn wave_waited() {
 }
 
 pub fn phases_end() {
-    let mut wave = WAVE.replace(Wave { from: 0, opened: 0, waited: 0 });
+    let mut wave = WAVE.replace(Wave { from: 0, opened: 0, waited: 0, frame: 0 });
     if wave.from == 0 {
         return;
     }
