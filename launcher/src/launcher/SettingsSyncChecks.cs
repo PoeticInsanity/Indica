@@ -20,9 +20,9 @@ internal sealed partial class Shell {
             Thread.Sleep(400);
             Files.WriteAtomic(path,change(before));
         }));
+        var waited = Stopwatch.StartNew();
         game.Start();
         SyncNeeds(holding.Wait(5000),"the game's write never began");
-        var waited = Stopwatch.StartNew();
         mine();
         waited.Stop();
         game.Join();
@@ -101,12 +101,7 @@ internal sealed partial class Shell {
         SyncKept(path,SyncText,"after a blind copy");
         SyncNeeds(shell.RowNow("gamma").Free && shell.RowNow("gamma").Value == "17","the page is back once the file is free");
 
-        using (var taken = new ManualResetEventSlim(false)) {
-            var brief = new Thread(() => { using (new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)) { taken.Set(); Thread.Sleep(45); } });
-            brief.Start(); taken.Wait(5000);
-            SyncNeeds(GraphicsSettings.LoadFile(path).Upscaler == "fsr","a file held for a moment is read all the same");
-            brief.Join();
-        }
+        SyncNeeds(Checks.ReadWhileHeld(path,() => GraphicsSettings.LoadFile(path).Upscaler == "fsr"),"a file held for a moment is read all the same");
         mine.Save(home,"launcher");
         var after = GraphicsSettings.LoadFile(path);
         SyncNeeds(after.Upscaler == "xess" && after.Cap == 40 && after.Field("a_newer_field") as string == "kept" && after.DisplayValue("mode") as string == "windowed","the change goes through once the file is free");

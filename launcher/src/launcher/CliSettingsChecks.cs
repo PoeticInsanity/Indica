@@ -199,12 +199,8 @@ internal static partial class AgentsMcpChecks {
             Need(Set(home,"vignette=off") == Cli.Refused && Run(Req("settings","get","1","--json"),home) == Cli.Refused,"the file held by another program: said, nothing asked nor written");
         }
         Need(File.ReadAllText(path) == FromGame && Directory.GetFiles(home,"*.json",SearchOption.AllDirectories).Length == kept,"nothing written, no backup of a file that was not read");
-        using (var held = new System.Threading.ManualResetEventSlim(false)) {
-            var brief = new System.Threading.Thread(() => { using (new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)) { held.Set(); System.Threading.Thread.Sleep(45); } });
-            brief.Start(); held.Wait(5000);
-            Need(Shown(home)["reflex"] as string == "on","held for a moment: read all the same");
-            brief.Join();
-        }
+        Need(Checks.ReadWhileHeld(path,() => Run(Req("settings","get","1","--json"),home) == Cli.Ok && ((Dictionary<string,object>)Result()["settings"])["reflex"] as string == "on"),
+            "held for a moment: read all the same");
     }
 
     static void ProfilesTake(string home,string path) {

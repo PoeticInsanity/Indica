@@ -4106,6 +4106,18 @@ internal static class Checks {
         }
         throw new InvalidOperationException("Unexpected success");
     }
+    internal static bool ReadWhileHeld(string file,Func<bool> read) {
+        for (int trial = 1; ; trial++) {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var held = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.None);
+            long lasted = 0;
+            var brief = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(45); held.Dispose(); lasted = clock.ElapsedMilliseconds; });
+            brief.Start();
+            bool seen = false;
+            try { seen = read(); } finally { brief.Join(); }
+            if (seen || lasted < 75 || trial == 20) return seen;
+        }
+    }
     static void WithDefaultFeature(string key,Action test) {
         string previous = Environment.GetEnvironmentVariable(key);
         try { Environment.SetEnvironmentVariable(key,null); test(); }
