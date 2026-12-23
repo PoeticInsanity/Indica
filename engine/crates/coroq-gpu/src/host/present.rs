@@ -278,7 +278,8 @@ pub(crate) fn held_by_the_screen() -> bool {
 }
 
 fn note_vsync(host: &Host, swap_chain: &SwapChain) {
-    use crate::presentation::{framegen::dlssfg, reflex::screen_sync};
+    use crate::presentation::framegen::dlssfg;
+    use crate::presentation::reflex::{driver_settings, screen_sync};
     let own = swap_chain.vsync() && !swap_chain.tearing();
     let forced = screen_sync::forced(host).filter(|_| !own);
     let refresh = if own || forced.is_some() { shown_window().and_then(vblanks::exact_refresh) } else { None };
@@ -286,7 +287,8 @@ fn note_vsync(host: &Host, swap_chain: &SwapChain) {
     let synced = own || forced.is_some() && dlssfg::set_to_generate();
     SYNCED_NS.store(if synced { ns } else { 0 }, Ordering::Relaxed);
     let follows = forced == Some(screen_sync::Forced::Follows);
-    crate::submission::frame::screen_waited_for(refresh.map(|refresh| (refresh.num, refresh.den)), follows);
+    let refresh = refresh.map(|refresh| (refresh.num, refresh.den));
+    crate::submission::frame::screen_waited_for(refresh, follows, driver_settings::most_pictures());
     crate::submission::frame::note_vsync(vsync_period(own));
 }
 

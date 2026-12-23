@@ -15,6 +15,7 @@ use windows::core::Interface;
 pub(crate) mod apart;
 mod choice;
 mod cpu_bound;
+pub(crate) mod driver_settings;
 #[cfg(test)]
 mod driver_tests;
 pub(crate) mod flip_times;

@@ -406,9 +406,8 @@ pub(crate) fn vrr_refresh(refresh: Option<(u32, u32)>) {
     c.reselect(enabled);
 }
 
-pub(crate) fn screen_waited_for(refresh: Option<(u32, u32)>, follows: bool) {
-    let kept = refresh.filter(|_| displayed::keeps_under_the_screen());
-    let screen = kept.and_then(|(num, den)| displayed::screen_limit(num, den, follows));
+pub(crate) fn screen_waited_for(refresh: Option<(u32, u32)>, follows: bool, most_pictures: Option<u32>) {
+    let screen = displayed::let_through(refresh, follows, most_pictures).filter(|_| displayed::keeps_under_the_screen());
     let mut c = lock_pacer();
     c.screen = screen;
     c.refresh_generation();

@@ -113,6 +113,12 @@ pub(super) fn keeps_under_the_screen() -> bool {
     *ON && TURNS.on()
 }
 
+pub(super) fn let_through(refresh: Option<(u32, u32)>, follows: bool, most_pictures: Option<u32>) -> Option<Limit> {
+    let screen = refresh.and_then(|(num, den)| screen_limit(num, den, follows));
+    let asked = most_pictures.and_then(|fps| screen_limit(fps, 1, false));
+    screen.into_iter().chain(asked).min_by_key(|limit| limit.0)
+}
+
 pub(super) fn screen_limit(num: u32, den: u32, follows: bool) -> Option<Limit> {
     if follows {
         return vrr_limit(num, den).map(Limit);
@@ -251,7 +257,17 @@ mod tests {
         assert_eq!(screen_limit(60, 1, false), Some(Limit(59_880)));
         assert_eq!(screen_limit(60_000, 1001, false), Some(Limit(59_820)));
         assert_eq!([false, true].map(|follows| screen_limit(10, 1, follows)), [None; 2]);
+        assert_eq!(screen_limit(144, 1, true), Some(Limit(138_240)));
         let twice = screen_limit(60, 1, false).map(|limit| limit.interval(1, false));
         assert_eq!(twice, Some(Duration::from_nanos(33_400_134)));
+    }
+
+    #[test]
+    fn the_lower_of_the_screen_and_the_driver_s_own_limit_is_kept() {
+        assert_eq!(let_through(None, false, None), None);
+        assert_eq!(let_through(None, false, Some(138)), Some(Limit(137_724)));
+        assert_eq!(let_through(Some((144, 1)), true, None), Some(Limit(138_240)));
+        assert_eq!(let_through(Some((144, 1)), true, Some(120)), Some(Limit(119_760)));
+        assert_eq!(let_through(Some((60, 1)), false, Some(138)), Some(Limit(59_880)));
     }
 }
