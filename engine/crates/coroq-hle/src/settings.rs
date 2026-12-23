@@ -165,7 +165,7 @@ impl Opt {
             _ if self.def.target == Target::FrameGenerator
                 && self
                     .wanted
-                    .map_or_else(coroq_gpu::presentation::framegen::swap_maker::auto_takes_xess, |k| self.def.choices[k].text == "xess")
+                    .map_or_else(menu::model::auto_takes_xess, |k| self.def.choices[k].text == "xess")
                     != coroq_gpu::presentation::framegen::xefg::asked() =>
             {
                 TakesEffect::Start("XeSS frame generation owns the swap chain from the start")
@@ -188,7 +188,7 @@ impl Opt {
                 && match self.wanted.map(|k| self.def.choices[k].text) {
                     Some("xess") => swap_maker::waits_for_xess(),
                     Some("dlss") => unlocker::route_on_demand(),
-                    None => swap_maker::auto_takes_xess() && !xefg::asked(),
+                    None => menu::model::auto_takes_xess() && !xefg::asked(),
                     _ => false,
                 }
         })

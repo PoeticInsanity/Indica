@@ -264,7 +264,11 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         Target::RenderScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
             Some(tell("upscaler.scale_held", &[&choices::percent((f64::from(dlss::most_scale()) * 100.0).round())]))
         }
-        Target::FrameGenerator if card::preview() => (v == 1).then(|| card::generator_lock(s)).flatten(),
+        Target::FrameGenerator if card::preview() => match v {
+            1 => card::generator_lock(s),
+            2 => (card::route_visible() && launch(s).fg_route).then(|| tr("fg.route.fsr_off")),
+            _ => None,
+        },
         Target::FrameGenerator if v == 1 && card::tier().is_some() => card::generator_lock(s).or_else(|| {
             if dlss::native_at_start() { None } else { fg_reason::dlss_locked() }
         }),

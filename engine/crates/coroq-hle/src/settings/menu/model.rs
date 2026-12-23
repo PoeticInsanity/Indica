@@ -26,6 +26,7 @@ pub(super) mod timing;
 mod visible;
 mod words;
 
+pub(in crate::settings) use card::auto_takes_xess;
 pub(super) use choices::{Choices, Look, choices};
 pub(super) use facts::{beyond, entry_note, facts, line, parts};
 pub(super) use locks::{choice_reason, reason};

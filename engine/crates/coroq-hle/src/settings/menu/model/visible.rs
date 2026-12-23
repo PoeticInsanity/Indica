@@ -161,7 +161,7 @@ fn switch(s: &State, at: usize) -> bool {
 }
 
 fn offered(card: Card) -> bool {
-    card::preview() || offered_on(card, card::tier().unwrap_or_else(offer::tier), nr::open_to_rtx40())
+    offered_on(card, card::tier().unwrap_or_else(offer::tier), nr::open_to_rtx40())
 }
 
 fn offered_on(card: Card, tier: Tier, neural_on_rtx40: bool) -> bool {

@@ -8,7 +8,6 @@ use coroq_gpu::overlay::menu::Timing;
 use coroq_gpu::presentation::{
     display::{self, tearing},
     hdr,
-    upscale::nr,
 };
 
 pub(in crate::settings::menu) fn heavy(s: &State, i: usize) -> bool {
@@ -22,7 +21,7 @@ pub(in crate::settings::menu) fn heavy(s: &State, i: usize) -> bool {
 
 fn setting(s: &State, i: usize) -> Timing {
     let o = &s.opts[i];
-    if o.def.target == Target::Reflex && card::latency_row().is_some_and(card::latency_waits) {
+    if card::latency_waiting(s, i) {
         return Timing::Launch;
     }
     match o.when(s.live) {
@@ -59,7 +58,7 @@ pub(in crate::settings::menu) fn timing(s: &State, item: Item) -> Timing {
         Item::Setting(i) => setting(s, i),
         Item::Together(at) => latest(members(at).map(|i| setting(s, i))),
         Item::ScreenEffect(at) if effects::live_row(usize::from(at)) => Timing::Live,
-        Item::Switch(at) => switch(at, nr::at_the_next_start()),
+        Item::Switch(at) => switch(at, card::neural_waits()),
         Item::ScreenEffect(_)
         | Item::Tearing
         | Item::Shape
@@ -101,7 +100,7 @@ fn for_launch(s: &State, item: Item) -> bool {
     match item {
         Item::Setting(i) => {
             let o = &s.opts[i];
-            if o.def.target == Target::Reflex && card::latency_row().is_some_and(card::latency_waits) {
+            if card::latency_waiting(s, i) {
                 return l.vendor_latency != start.vendor_latency;
             }
             o.waits_for_launch(s.live) || matches!(o.def.target, Target::OutputSize { .. }) && sizes::waits()

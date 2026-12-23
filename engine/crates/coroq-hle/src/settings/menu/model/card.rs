@@ -15,7 +15,7 @@ use coroq_gpu::{
         },
         low_latency::{self, Row, Unarmed},
         reflex,
-        upscale::dlss,
+        upscale::{dlss, nr},
     },
 };
 
@@ -86,9 +86,14 @@ pub(super) fn latency_lock(row: Row) -> Option<String> {
     }
 }
 
-pub(super) fn latency_waits(row: Row) -> bool {
+fn xess_generates_next(s: &super::State) -> bool {
+    let generates = super::word(s, "frame_generation").is_some_and(|word| word != "off");
+    super::word(s, "frame_generator").map_or_else(|| generates && own_generator(s) == Some("xess"), |word| word == "xess")
+}
+
+pub(super) fn latency_waits(s: &super::State, row: Row) -> bool {
     if preview() {
-        return false;
+        return row.own_switch().is_some() && !(row == Row::Xell && xess_generates_next(s));
     }
     let why = match row {
         Row::Reflex => None,
@@ -110,11 +115,11 @@ pub(super) fn latency_off(s: &super::State, i: usize) -> bool {
     if s.opts[i].def.target != Target::Reflex {
         return false;
     }
-    latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(row), super::launch(s).vendor_latency, antilag::allowed()))
+    latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(s, row), super::launch(s).vendor_latency, antilag::allowed()))
 }
 
 pub(in crate::settings::menu) fn latency_waiting(s: &super::State, i: usize) -> bool {
-    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(latency_waits)
+    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(|row| latency_waits(s, row))
 }
 
 pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: super::Pick) -> Option<(bool, bool)> {
@@ -149,6 +154,10 @@ pub(in crate::settings) fn shown_as(card: Option<Tier>) {
     SIMULATED.set(card);
 }
 
+pub(super) fn neural_waits() -> bool {
+    if preview() { tier() == Some(Tier::Rtx40) } else { nr::at_the_next_start() }
+}
+
 pub(super) fn amd() -> bool {
     tier().is_none_or(|t| t == Tier::Amd)
 }
@@ -175,7 +184,8 @@ pub(super) fn generator_lock(s: &super::State) -> Option<String> {
     if !adapter::nvidia(card) {
         return Some(tr("panel.nvidia_only"));
     }
-    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && dlss::native_at_start() && !super::launch(s).fg_route;
+    let own_route = preview() || dlss::native_at_start();
+    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && own_route && !super::launch(s).fg_route;
     (older || matches!(card, Tier::OtherNvidia)).then(|| tr("panel.fg_native"))
 }
 
@@ -201,6 +211,10 @@ pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
 
 fn xess_first(card: Tier) -> bool {
     if preview() { card == Tier::Intel } else { swap_maker::auto_prefers_xess() }
+}
+
+pub(in crate::settings) fn auto_takes_xess() -> bool {
+    swap_maker::auto_takes_xess(xess_first(tier().unwrap_or(Tier::Unknown)))
 }
 
 fn first_generator(card: Tier, scheduled: bool, route: bool, xess: bool) -> Generator {

@@ -779,6 +779,17 @@ fn generated_frames_keep_reflex_on_and_its_row_says_so() {
 }
 
 #[test]
+fn an_older_rtx_card_generates_with_fsr_once_its_own_route_is_off() {
+    let _card = Shown::on(Tier::Rtx30);
+    let mut s = menu();
+    let generator = setting(&s, "frame_generator");
+    for (route, names) in [(true, ["DLSS", "XeSS"]), (false, ["FSR", "XeSS"])] {
+        s.menu.launch = Some(editor::Launch { fg_route: route, ..model::launch(&s) });
+        assert_eq!(model::choices(&s, generator).unwrap().names, names, "{route}");
+    }
+}
+
+#[test]
 fn ray_reconstruction_stays_in_sight_without_ray_tracing_and_says_what_it_needs() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();

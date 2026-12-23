@@ -157,8 +157,8 @@ pub fn auto_prefers_xess() -> bool {
     start().arc
 }
 
-pub fn auto_takes_xess() -> bool {
-    Start { arc: auto_prefers_xess(), ..Start::now(Picked::Auto) }.maker() == Maker::Xess
+pub fn auto_takes_xess(arc: bool) -> bool {
+    Start { arc, generating: true, ..Start::now(Picked::Auto) }.maker() == Maker::Xess
 }
 
 pub(crate) fn made_by(maker: Maker) {
