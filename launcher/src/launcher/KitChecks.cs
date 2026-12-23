@@ -191,6 +191,18 @@ internal sealed partial class Shell {
             need(tip.FontFamily.Equals(shell.TextFace),"a note shown on hover is in the launcher's letters, not in " + tip.FontFamily.Source);
             tip.IsOpen = false; drop();
 
+            foreach (string code in new[]{"en","ru"}) {
+                shell.SetLanguage(code); Settle();
+                var menu = shell.OpenTrayMenu(); Settle();
+                var acts = Below<MenuItem>(menu).ToList();
+                need(menu.IsOpen && acts.Select(a => a.Header as string).SequenceEqual(new[]{ shell.T("trayOpen"), shell.T("trayQuit") }),code + ": the menu of the icon by the clock says what it does");
+                need(menu.FontFamily.Equals(shell.TextFace) && Below<Plate>(menu).Any(p => p.Fill == shell.P("Sheet")),code + ": it is drawn as the launcher's other menus");
+                var elsewhere = new Window { Width = 200, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 20, Top = 20 };
+                elsewhere.Show(); elsewhere.Activate();
+                PumpUntil(() => !menu.IsOpen,5000,"the menu of the icon by the clock, closed when another window comes in front");
+                elsewhere.Close(); shell.Activate(); PumpUntil(() => shell.IsActive,5000,"the launcher in front again"); Settle();
+            }
+
             ScaleTransform level;
             var bar = shell.Progress(0,out level,8); lay(bar,400);
             var filled = Below<BarFill>(bar).Single();
@@ -233,7 +245,7 @@ internal sealed partial class Shell {
                 sheet.Close(); Settle();
             }
         } finally { shell.Close(); Motion.Still = still; }
-        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, hover notes, tables and tall sheets");
+        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, hover notes, the menu by the clock, tables and tall sheets");
     }
 }
 }

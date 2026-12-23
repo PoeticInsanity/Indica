@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 
 namespace Coroq {
@@ -27,14 +31,35 @@ internal sealed partial class Shell {
         if (tray != null) return;
         tray = new Forms.NotifyIcon { Text = TrayText(), Visible = true };
         try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); } catch (Exception e) { if (!(e is ArgumentException || e is IOException)) throw; }
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(T("trayOpen"),null,delegate { Dispatcher.BeginInvoke(new Action(BringBack)); });
-        menu.Items.Add(T("trayQuit"),null,delegate { Dispatcher.BeginInvoke(new Action(Close)); });
-        menu.Opening += delegate { menu.Items[0].Text = T("trayOpen"); menu.Items[1].Text = T("trayQuit"); };
-        tray.ContextMenuStrip = menu;
+        tray.MouseUp += (s,e) => { if (e.Button == Forms.MouseButtons.Right) Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { OpenTrayMenu(); }); })); };
         tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };
         tray.BalloonTipClicked += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };
         Closed += delegate { if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } };
+    }
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr window);
+    const int WmActivate = 6;
+    ContextMenu TrayMenu() {
+        var menu = new ContextMenu { Resources = Resources, Placement = PlacementMode.MousePoint };
+        Action<string,Action> add = (word,act) => {
+            var item = new MenuItem { Header = T(word) };
+            item.Click += delegate { Dispatcher.BeginInvoke(act); };
+            menu.Items.Add(item);
+        };
+        add("trayOpen",BringBack); add("trayQuit",Close);
+        return menu;
+    }
+    ContextMenu OpenTrayMenu() {
+        var menu = TrayMenu();
+        menu.IsOpen = true;
+        var over = PresentationSource.FromVisual(menu) as HwndSource;
+        if (over == null) return menu;
+        over.AddHook(delegate(IntPtr window,int message,IntPtr w,IntPtr l,ref bool handled) {
+            if (message == WmActivate && (w.ToInt64() & 0xFFFF) == 0) Dispatcher.BeginInvoke(new Action(delegate { menu.IsOpen = false; }));
+            return IntPtr.Zero;
+        });
+        if (!SetForegroundWindow(over.Handle)) SetActiveWindow(over.Handle);
+        return menu;
     }
     const int TrayTextMost = 63;
     string TrayText() {

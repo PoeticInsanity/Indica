@@ -679,13 +679,16 @@ internal sealed partial class Shell : Window {
         });
         foreach (var notice in notices) toastHost.Children.Add(notice);
     }
+    void PublishLook() {
+        pal = new Palette(dark); pal.Publish(Resources); Resources["TextFace"] = TextFace; Resources["MonoFace"] = Mono; FontFamily = TextFace;
+    }
     void Draw() {
         drawOwed = false;
         CloseTour(false);
         navigation.Clear(); checksSeen.Clear();
         LoadStyles();
         drawnFor = Materials.Seen;
-        pal = new Palette(dark); pal.Publish(Resources); Resources["TextFace"] = TextFace; Resources["MonoFace"] = Mono; FontFamily = TextFace;
+        PublishLook();
         Language = XmlLanguage.GetLanguage(locale.Culture.IetfLanguageTag);
         Materials.Reduced = prefs.solidPanels; WindowFrame.Reduced = prefs.solidPanels; GlassDialog.Preferred = dark;
         Background = windowGlass ? Brushes.Transparent : P("Window");

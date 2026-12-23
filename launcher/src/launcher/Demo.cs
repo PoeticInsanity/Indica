@@ -550,7 +550,7 @@ internal sealed partial class Shell {
             }
         }
     }
-    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader"};
+    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader","tray-menu"};
     static readonly int[] LoaderFrames = {0,3,6,9,11,12,13,16,20,23,25,26,28,30,32};
     FrameworkElement LoaderSheet() {
         var sheet = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -572,6 +572,13 @@ internal sealed partial class Shell {
         sheet.Children.Add(large); sheet.Children.Add(small);
         return sheet;
     }
+    FrameworkElement MenuPicture(ContextMenu menu) {
+        menu.Resources = Resources; menu.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+        var size = menu.DesiredSize; menu.Arrange(new Rect(size)); menu.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width),(int)Math.Ceiling(size.Height),96,96,PixelFormats.Pbgra32);
+        bitmap.Render(menu); bitmap.Freeze();
+        return new Image { Source = bitmap, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    }
     void WindowShot(string shot,string file,Size size) {
         FrameworkElement frame;
         if (shot == "journal-window") {
@@ -582,6 +589,9 @@ internal sealed partial class Shell {
             journalList = null; journalSession = null;
         } else if (shot == "loader") {
             frame = LoaderSheet();
+        } else if (shot == "tray-menu") {
+            PublishLook();
+            frame = MenuPicture(TrayMenu());
         } else {
             GlassDialog.Words words;
             var tone = GlassDialog.Tone.Error;

@@ -87,6 +87,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
   Windows.
+- **Launcher:** The menu of the icon next to the clock has the look of the rest of Coroq. It had that of an old
+  Windows menu.
 
 ## [1.4.2] - 2026-12-23
 
