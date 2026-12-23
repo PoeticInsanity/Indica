@@ -165,7 +165,7 @@ fn keyboard(p: &mut Paint, keys: &[String], focus: usize) {
     }
 }
 
-pub(super) fn help(p: &mut Paint, m: &Sheet) {
+pub(super) fn help(p: &mut Paint, m: &Sheet) -> f32 {
     let pal = pal();
     let end = LIST_END;
     let mut y = match &m.search.keyboard {
@@ -209,6 +209,11 @@ pub(super) fn help(p: &mut Paint, m: &Sheet) {
             }
         };
     }
+    y
+}
+
+pub(super) fn sample(p: &Paint, from: f32) -> Rect {
+    p.at(Rect::new(SIDE, from, SIDE_WIDE, (LIST_END - from).max(0.)))
 }
 
 pub(super) fn hints(p: &mut Paint, m: &Sheet) {
@@ -335,14 +340,15 @@ pub(super) fn popover(p: &mut Paint, m: &Sheet, list: &List, top: f32) {
     p.out.fade = fade;
 }
 
-pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) {
-    let Some(row) = m.rows.iter().find(|r| r.focused) else { return };
+pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) -> Option<Rect> {
+    let row = m.rows.iter().find(|r| r.focused)?;
     let pal = pal();
     let (wide, tall) = ((RIGHT - LEFT) * p.s, 64. * p.s);
     let left = ((size[0] as f32 - wide) / 2.).round();
     let top = (size[1] as f32 - tall - 56. * p.s + 12. * p.s * (1. - share)).round();
     let start = p.out.verts.len();
-    kit::body(p.out, start, Rect::new(left, top, wide.round(), tall.round()), p.s, 0.88, share, &Surface::CARD);
+    let body = Rect::new(left, top, wide.round(), tall.round());
+    kit::body(p.out, start, body, p.s, 0.88, share, &Surface::CARD);
     let (origin, fade) = (p.origin, p.out.fade);
     p.origin = [left - LEFT * p.s, top];
     p.out.fade = share;
@@ -350,4 +356,5 @@ pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) {
     rows::control(p, row, 32., if row.enabled { 1. } else { super::paint::DIM }, false);
     p.origin = origin;
     p.out.fade = fade;
+    Some(body)
 }

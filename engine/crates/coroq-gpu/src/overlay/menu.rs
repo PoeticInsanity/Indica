@@ -95,6 +95,20 @@ struct Laid {
     quads: usize,
     panes: Vec<super::glass::Pane>,
     theme: u8,
+    stand: Stand,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Stand {
+    pub sheet: Option<Rect>,
+    pub strip: Option<Rect>,
+    pub sample: Option<Rect>,
+    pub share: f32,
+}
+
+pub(super) struct Drawn {
+    pub kept: Vec<Arc<Buffer>>,
+    pub stand: Stand,
 }
 
 struct State {
@@ -114,7 +128,7 @@ pub(super) fn record(
     back: &ID3D12Resource,
     format: DXGI_FORMAT,
     size: [u32; 2],
-) -> Option<Vec<Arc<Buffer>>> {
+) -> Option<Drawn> {
     if size[0] == 0 || size[1] == 0 {
         return None;
     }
@@ -149,7 +163,8 @@ pub(super) fn record(
         }
         let fresh = std::mem::replace(&mut st.seen, (sheet.opening, sheet.view)) != (sheet.opening, sheet.view);
         st.motion.begin(Instant::now());
-        st.rate.place = lay_out(out, &font, &mut st.motion, &mut touch, &sheet, fresh);
+        let stand;
+        (st.rate.place, stand) = lay_out(out, &font, &mut st.motion, &mut touch, &sheet, fresh);
         st.motion.end();
         *TOUCH.lock().unwrap_or_else(|e| e.into_inner()) = Some(touch);
         st.laid = painter.upload(host, &out.verts).map(|buffer| Laid {
@@ -160,6 +175,7 @@ pub(super) fn record(
             quads: out.quads(),
             panes: out.panes.clone(),
             theme: design::theme_key(),
+            stand,
         });
     }
     let laid = st.laid.as_ref()?;
@@ -171,7 +187,7 @@ pub(super) fn record(
     let mut kept = vec![atlas, laid.buffer.clone()];
     kept.extend(rate.map(|(buffer, _)| buffer));
     kept.extend(behind.iter().flat_map(super::glass::Backdrop::kept));
-    Some(kept)
+    Some(Drawn { kept, stand: laid.stand })
 }
 
 fn lay_out(
@@ -181,7 +197,7 @@ fn lay_out(
     touch: &mut Touch,
     m: &Sheet,
     fresh: bool,
-) -> Option<rate::Place> {
+) -> (Option<rate::Place>, Stand) {
     let size = touch.size;
     let s = scale(size[0], size[1]);
     let (w, h) = (size[0] as f32, size[1] as f32);
@@ -192,7 +208,9 @@ fn lay_out(
     let [see] = motion.glide(Part::See, [f32::from(m.see_game)], motion::SEE);
     let [live] = motion.glide(Part::Rate, [f32::from(!m.foot.rate.is_empty())], motion::VIEW);
     let shown = open * (1. - see);
+    let mut stand = Stand::default();
     if shown > 0.004 {
+        stand.sheet = Some(card);
         out.rect(Rect::new(0., 0., w, h), c(pal().scrim, SCRIM * shown));
         let start = out.verts.len();
         kit::body(out, start, card, s, OPACITY, shown, &Surface { dim: SCRIM, ..Surface::DIALOG });
@@ -207,7 +225,10 @@ fn lay_out(
         let [bar] = p.motion.glide(Part::Bar, [f32::from(m.bar.is_some())], motion::RISE);
         p.out.fade = shown * view;
         sides::head(&mut p, m);
-        sides::help(&mut p, m);
+        let told = sides::help(&mut p, m);
+        if m.sets_panel {
+            (stand.sample, stand.share) = (Some(sides::sample(&p, told)), shown * view);
+        }
         let end = LIST_END + (LIST_OVER_BAR - LIST_END) * bar;
         let top = rows::list(&mut p, m, fresh, end);
         p.out.fade = shown;
@@ -222,10 +243,11 @@ fn lay_out(
     }
     if see > 0.004 {
         let mut p = Paint { out, font, s, origin, motion, zones: &mut touch.zones, clip: None };
-        sides::strip(&mut p, m, size, see);
+        stand.strip = sides::strip(&mut p, m, size, see);
     }
     let share = shown * live;
-    (share > 0.004).then(|| rate::Place { origin, scale: s, share, up: sides::above_quit(m), word: m.foot.rate.clone() })
+    let rate = (share > 0.004).then(|| rate::Place { origin, scale: s, share, up: sides::above_quit(m), word: m.foot.rate.clone() });
+    (rate, stand)
 }
 
 #[cfg(feature = "overlay-shot")]
@@ -250,6 +272,47 @@ mod tests {
         assert_eq!(scale(1920, 1080), 1.);
         assert_eq!(scale(3840, 2160), 2.);
         assert!(scale(1280, 720) > 0.85);
+    }
+
+    fn stands(sheet: &Sheet, size: [u32; 2]) -> Stand {
+        let font = font::build(scale(size[0], size[1]), crate::presentation::window::Script::Latin, font::Set::Menu).unwrap();
+        let (mut out, mut motion, mut touch) = (DrawList::new(), Motion::new(true), Touch { size, ..Touch::default() });
+        motion.begin(Instant::now());
+        lay_out(&mut out, &font, &mut motion, &mut touch, sheet, true).1
+    }
+
+    #[test]
+    fn the_menu_says_where_it_stands_and_where_a_sample_of_the_panel_goes() {
+        let row = Row {
+            at: 0,
+            key: 1,
+            kind: Kind::Row,
+            depth: 0,
+            y: 0.,
+            label: "Corner".into(),
+            under: String::new(),
+            flag: None,
+            waits: None,
+            control: Control::None,
+            enabled: true,
+            focused: true,
+        };
+        let help = Help { title: "Corner".into(), passages: vec![Passage::Text("Where the panel stands.".into()); 3] };
+        let page = Sheet { rows: vec![row], help, sets_panel: true, ..Sheet::default() };
+        for size in [[1280, 720], [1920, 1080], [3440, 1440]] {
+            let s = scale(size[0], size[1]);
+            let Stand { sheet: Some(sheet), strip: None, sample: Some(room), share: 1. } = stands(&page, size) else { panic!("{size:?}") };
+            assert!((sheet.w - W * s).abs() <= 1. && (sheet.h - H * s).abs() <= 1., "{size:?}: {sheet:?}");
+            let within = |v: f32, from: f32| (v - from) / s;
+            let [left, right] = [room.x, room.right()].map(|x| within(x, sheet.x));
+            let [top, bottom] = [room.y, room.bottom()].map(|y| within(y, sheet.y));
+            assert!(left > rows::RIGHT && right < W - 24. && top > 160. && top < 260. && bottom < H - 40., "{size:?}: {room:?}");
+            let other = stands(&Sheet { sets_panel: false, ..page.clone() }, size);
+            assert_eq!(other, Stand { sheet: Some(sheet), ..Stand::default() });
+            let aside = stands(&Sheet { see_game: true, ..page.clone() }, size);
+            let Stand { sheet: None, strip: Some(strip), sample: None, .. } = aside else { panic!("{size:?}: {aside:?}") };
+            assert!(strip.y > sheet.y + sheet.h / 2. && strip.bottom() < size[1] as f32, "{size:?}: {strip:?}");
+        }
     }
 
     #[test]

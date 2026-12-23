@@ -131,3 +131,4 @@ Set one only when support asks. They are Windows environment variables: start th
 - `COROQ_F10_EXPAND=1` opens every fold.
 - `COROQ_F10_APPLY=0` applies the changes that need a short pause by themselves, 1.5 s after the last one.
 - `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.
+- `COROQ_PANEL_BESIDE_MENU=0` draws the menu over the F9 panel, wherever the panel is.

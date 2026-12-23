@@ -382,7 +382,7 @@ fn system_fonts() -> windows::core::Result<(IDWriteFactory, IDWriteFontCollectio
 }
 
 pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Result<Font> {
-    let scale = scale.clamp(0.5, 4.0);
+    let scale = scale.clamp(0.25, 4.0);
     let (factory, collection) = system_fonts()?;
     let (extra, chinese) = if script == Script::Chinese {
         let face = chinese::face(&collection).ok_or_else(windows::core::Error::empty)?;

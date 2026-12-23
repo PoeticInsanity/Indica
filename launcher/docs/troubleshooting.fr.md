@@ -131,3 +131,4 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 - `COROQ_F10_EXPAND=1` ouvre tous les volets.
 - `COROQ_F10_APPLY=0` applique d'eux-mêmes les changements qui demandent une courte pause, 1,5 s après le dernier.
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.
+- `COROQ_PANEL_BESIDE_MENU=0` dessine le menu par-dessus le panneau F9, où qu'il soit.
