@@ -113,7 +113,7 @@ impl Source {
         Source::of(path, on() && on_a_fixed_drive(path))
     }
 
-    fn of(path: &Path, map: bool) -> Source {
+    pub(in crate::pipeline) fn of(path: &Path, map: bool) -> Source {
         if map {
             match View::of(path) {
                 Ok(view) => return Source::Mapped(Arc::new(view)),

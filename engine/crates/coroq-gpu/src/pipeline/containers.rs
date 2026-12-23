@@ -22,7 +22,7 @@ pub(super) fn resolve_once() -> bool {
 }
 
 fn enabled(value: Option<&str>) -> bool {
-    value == Some("1")
+    value.map(str::trim) != Some("0")
 }
 
 pub(super) fn short_hash(full: blake3::Hash) -> String {
@@ -293,5 +293,93 @@ impl Resolution {
             walk_us = walk.as_micros() as u64,
             "pipelines: replay shader resolution"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coroq_base::store::append_containers;
+
+    use super::*;
+
+    fn named(bytes: &[u8]) -> String {
+        short_hash(blake3::hash(bytes))
+    }
+
+    fn list(programs: &[Vec<u8>]) -> Vec<(&'static str, String)> {
+        let stages = ["vs", "ps", "cs"].into_iter().cycle();
+        stages.zip(programs).map(|(stage, bytes)| (stage, named(bytes))).collect()
+    }
+
+    fn in_a_file(name: &str, programs: &[Vec<u8>], test: impl FnOnce(&std::path::Path)) {
+        let folder = std::env::temp_dir().join(format!("coroq-containers-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("programs.bin");
+        let bodies: Vec<&[u8]> = programs.iter().map(Vec::as_slice).collect();
+        append_containers(&path, 0, &bodies).unwrap();
+        test(&path);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    fn programs(seed: u8) -> Vec<Vec<u8>> {
+        (0..12).map(|k| (0..900 + 700 * k).map(|i| (i % 251) as u8 ^ seed.wrapping_add(k as u8)).collect()).collect()
+    }
+
+    #[test]
+    fn a_program_is_named_once_unless_asked_otherwise() {
+        assert!(enabled(None) && enabled(Some("1")));
+        assert!(!enabled(Some("0")) && !enabled(Some(" 0 ")));
+    }
+
+    #[test]
+    fn a_program_changed_by_one_byte_is_no_longer_the_one_a_pipeline_asks_for() {
+        let programs = programs(0x31);
+        let asked = list(&programs);
+        in_a_file("changed", &programs, |path| {
+            let whole = std::fs::read(path).unwrap();
+            let changed = whole.windows(programs[7].len()).position(|bytes| bytes == programs[7]).unwrap() + 4_321;
+            for (mapped, once) in [(false, false), (false, true), (true, false), (true, true)] {
+                let found = |stats: &mut Resolution| {
+                    let source = file::Source::of(path, mapped);
+                    assert_eq!(matches!(source, file::Source::Mapped(_)), mapped);
+                    let index = index_source(&source, once);
+                    let alone = |k: usize| index.resolve(&asked[k..=k], &mut Resolution::default()).is_some();
+                    let each: Vec<bool> = (0..asked.len()).map(alone).collect();
+                    (index.resolve(&asked, stats).is_some(), each)
+                };
+                let mut stats = Resolution::default();
+                assert_eq!(found(&mut stats), (true, vec![true; 12]), "mapped {mapped}, once {once}");
+                assert_eq!((stats.missing, stats.hashes), (0, if once { 0 } else { 12 }));
+                let mut bytes = whole.clone();
+                bytes[changed] ^= 1;
+                std::fs::write(path, &bytes).unwrap();
+                let mut stats = Resolution::default();
+                let others: Vec<bool> = (0..12).map(|k| k != 7).collect();
+                assert_eq!(found(&mut stats), (false, others), "mapped {mapped}, once {once}");
+                assert_eq!(stats.missing, 1);
+                std::fs::write(path, &whole).unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn a_program_named_once_is_the_one_named_at_each_use() {
+        let programs = programs(0x72);
+        let mut asked = list(&programs);
+        asked.extend(list(&programs).into_iter().rev());
+        asked.push(("cs", named(&programs[0])));
+        in_a_file("same", &programs, |path| {
+            let source = file::Source::of(path, false);
+            let [each, once] = [false, true].map(|once| {
+                let index = index_source(&source, once);
+                assert_eq!(index.len(), 12);
+                index.resolve(&asked, &mut Resolution::default()).expect("every program is there")
+            });
+            for (((stage, name), each), once) in asked.iter().zip(&each).zip(&once) {
+                assert!(Arc::ptr_eq(each, once), "{stage} {name}");
+                assert_eq!(&once.hash, name);
+                assert_eq!(named(&once.container), *name);
+            }
+        });
     }
 }
