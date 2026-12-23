@@ -78,6 +78,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
   without a pause, or for a second without a new picture, it is a loop and the call ends as before
   (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
+- **Setup:** In a page of the installer longer than its window, the text fades at the edge where more follows. It was
+  cut through the middle of a line.
 - **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
   did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
   A save that cannot be read is said in the log.

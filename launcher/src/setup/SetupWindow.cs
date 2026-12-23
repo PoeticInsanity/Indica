@@ -196,6 +196,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             case "notinstalled": NotInstalled(content,buttons); break;
         }
         var scroll = new ScrollViewer { Style = S("PageScroll"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
+        ScrollFade.SetSoft(scroll,true);
         host.Child = scroll;
         var foot = new DockPanel();
         DockPanel.SetDock(buttons,Dock.Right); foot.Children.Add(buttons);
