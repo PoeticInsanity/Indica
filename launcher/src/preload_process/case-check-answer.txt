@@ -1,0 +1,39 @@
+coroq-check 1
+console series-x
+manifest ROOT\engine\manifest\pipelines-series-x.cqm
+besides COROQ_ANTILAG2 COROQ_CHECK_SAID COROQ_DLSS_FG_RTX2030 COROQ_DLSS_PATH COROQ_DLSS_ROUTE_* COROQ_FSR_PATH COROQ_LANGUAGE COROQ_LAUNCHER* COROQ_LIVE_FILE COROQ_LOG_DIR COROQ_MFG_UNLOCKER COROQ_MIP_TIMING COROQ_NOTICES COROQ_NOTICE_FILE COROQ_REDUCE_TRANSPARENCY COROQ_SESSION_DIR COROQ_XELL
+var COROQ_CACHE_DIR=the cache
+var COROQ_PRECOMPILE_SCOPE=essential
+var COROQ_RELEASE=1.4.2
+cards 10de-2c02-1-a1-20
+engine 6-1700000000000000000 ROOT\engine\coroq-engine.exe
+single 3-1700000001000000000 ROOT\engine\build.json
+absent ROOT\engine\engine-switches.txt
+single 85-1700000006000000000 ROOT\game\MicrosoftGame.config
+single 4-1700000007000000000 ROOT\game\Game.exe
+text 07ebe02b9b5e69f2 ROOT\settings\graphics.json
+folder ROOT\engine\manifest
+file 8-1700000002000000000 pipelines-series-x.cqm
+folder ROOT\engine\shader-replace
+file 1-1700000003000000000 a.dxil
+file 2-1700000004000000000 b.dxil
+folder ROOT\engine\D3D12
+file 4-1700000005000000000 D3D12Core.dll
+folder ROOT\cache\series-x\pipelines
+sub series-x
+folder ROOT\cache\series-x\pipelines\series-x
+file 19-1700000009000000000 created-pipelines.bin
+file 5-1700000010000000000 precompile-complete.txt
+sub warm-contexts
+folder ROOT\cache\series-x\pipelines\series-x\warm-contexts
+file 4-1700000011000000000 0123.keys
+folder ROOT\cache\shared
+file 10-1700000012000000000 created-shaders.bin
+sub blobs
+tree ROOT\cache\shared\blobs
+file 5-1700000013000000000 blobs.index
+sub 1700000099000000000 00
+absent ROOT\cache\shared\shaders
+answer precompile-check 0
+answer precompile scope essential 0 9509
+end

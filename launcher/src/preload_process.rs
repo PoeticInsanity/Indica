@@ -13,6 +13,26 @@ use crate::preload::{Progress, Window};
 
 #[cfg(test)]
 mod count_tests;
+mod kept_answer;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Checked {
+    Skipped,
+    Kept,
+    Read,
+    Made,
+}
+
+impl Checked {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Checked::Skipped => "skipped",
+            Checked::Kept => "kept",
+            Checked::Read => "read",
+            Checked::Made => "made",
+        }
+    }
+}
 
 fn needed(bytes: &[u8]) -> Option<u32> {
     std::str::from_utf8(bytes).ok()?.lines().find_map(|line| {
@@ -29,21 +49,24 @@ fn skipped(get: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
         || get("COROQ_SKIP_PRELOAD").is_some_and(|v| v == "1")
 }
 
-pub(crate) fn before_play(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<()> {
+pub(crate) fn before_play(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<Checked> {
     if skipped(|key| std::env::var_os(key)) {
-        return Ok(());
+        return Ok(Checked::Skipped);
     }
     kept_apart(|| prepare(configure, extra))
 }
 
-fn kept_apart(work: impl FnOnce() -> Result<()>) -> Result<()> {
+fn kept_apart<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
         .unwrap_or_else(|_| Err(anyhow::anyhow!("the preparation window failed")))
 }
 
-fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<()> {
+fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<Checked> {
     let mut check = configure()?;
     check.args(["precompile", "--check"]).args(extra);
+    if kept_answer::stands(&check) {
+        return Ok(Checked::Kept);
+    }
     let mut check = worker(check)?;
     drop(check.input);
     let mut bytes = Vec::new();
@@ -55,7 +78,7 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<(
         .flatten()
         .filter(|&v| v > 0)
     else {
-        return Ok(());
+        return Ok(Checked::Read);
     };
     let mut window = Window::open()?;
     let mut command = configure()?;
@@ -102,7 +125,7 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<(
             }
         }
     }
-    result.map(|_| ())
+    result.map(|_| Checked::Made)
 }
 
 struct Worker {
@@ -180,7 +203,7 @@ mod tests {
     #[test]
     fn a_failure_of_the_window_does_not_stop_the_launch() {
         assert!(kept_apart(|| Ok(())).is_ok());
-        assert_eq!(kept_apart(|| anyhow::bail!("no window")).unwrap_err().to_string(), "no window");
-        assert!(kept_apart(|| panic!("a text is missing")).is_err());
+        assert_eq!(kept_apart::<()>(|| anyhow::bail!("no window")).unwrap_err().to_string(), "no window");
+        assert!(kept_apart::<()>(|| panic!("a text is missing")).is_err());
     }
 }

@@ -81,6 +81,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   thread of the engine's own, while the game has no texture to bring. The thread that makes the picture did it itself,
   one texture at a time. `COROQ_MIP_RELEASE_APART=0` does it as before, and it takes turns in a measured run
   (`COROQ_TURNS`).
+- **Launcher:** Play no longer checks the prepared shaders again when nothing that check reads has changed since the last
+  one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
+  graphics settings, the card and its driver. After any change they are checked as before.
+  `COROQ_CHECK_ANSWER_KEPT=0` checks them at every start. The engine's log now says how long that check took.
 
 ### Fixed
 

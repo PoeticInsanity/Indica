@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod first_builds;
+mod kept_answer;
 mod progress;
 pub(super) mod quiet;
 mod shipped;
@@ -17,6 +18,7 @@ use coroq_base::logging::{PRECOMPILE, PRECOMPILE_WARNINGS};
 use coroq_hle::modules::graphics::d3d12x::manifest::{self, BuildId, Manifest};
 use coroq_hle::modules::graphics::d3d12x::offline::{self, Built, Counts, ManifestFile, Plan, Role, Taken};
 use coroq_hle::modules::graphics::d3d12x;
+pub(super) use kept_answer::note_variables;
 use progress::{Phase, Progress};
 
 const RELAUNCHED: &str = "COROQ_PRECOMPILE_RELAUNCHED";
@@ -366,6 +368,17 @@ fn precompile(
     coroq_base::ensure_outside_repo(&shaders)?;
     coroq_base::ensure_outside_repo(&pipelines)?;
     coroq_hle::device::console::set(console.into());
+    let asked = check
+        .then(|| {
+            kept_answer::Asked::before(kept_answer::Sources {
+                pipelines: pipelines.clone(),
+                shared: shared.clone(),
+                console: manifest::Console::from(console).name(),
+                manifest: named.map(Path::to_owned),
+                essential: offline::scope_essential(),
+            })
+        })
+        .flatten();
     let split = if check || worker.is_some() || relaunched() { None } else { workers::split(offline::thread_cap()) };
     offline::set_role(match (worker, split) {
         (Some(w), _) => Role::Worker { slot: w.slot, tag: w.tag.clone() },
@@ -429,7 +442,13 @@ fn precompile(
             plan.finish()?;
         }
         let manifest = named.is_some().then(|| counts.filter(|_| chosen.refused.is_none()).unwrap_or_default());
-        println!("{}", shipped::count_lines(total, plan.essential().map(|e| e.total), apart, manifest));
+        let answer = shipped::count_lines(total, plan.essential().map(|e| e.total), apart, manifest);
+        println!("{answer}");
+        if total == 0
+            && let Some(asked) = asked
+        {
+            asked.keep(&answer);
+        }
         return Ok(());
     };
     let apart = apart.unwrap_or_default();

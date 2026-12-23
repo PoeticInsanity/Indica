@@ -25,6 +25,7 @@ use super::blobs::{self, Left};
 use super::{created, host::HostPipeline, make, pressure};
 use crate::raytracing::structures::first_builds::{self, Ahead};
 use anyhow::{Context, Result, ensure};
+pub use crate::host::adapter::cards_present;
 pub use build_key::installed as build_key;
 use coroq_base::logging::PRECOMPILE;
 pub use sources::Counts;

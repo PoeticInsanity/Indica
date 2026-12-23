@@ -54,6 +54,13 @@ pub fn run(
             tracing::info!("launcher: {name} ignored by the engine ({reason})");
         }
     }
+    if let Ok(said) = std::env::var("COROQ_CHECK_SAID") {
+        tracing::info!(
+            said,
+            "launcher: the check of the prepared shaders before this start, in milliseconds (kept: nothing the last \
+             check read has changed, its answer stands; read: read again; made: pipelines made first)"
+        );
+    }
     if execute {
         coroq_hle::modules::system::lifecycle::start_window(exe)?;
     }

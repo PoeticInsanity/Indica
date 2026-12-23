@@ -265,6 +265,29 @@ fn before_rdna(device: u32) -> bool {
     )
 }
 
+pub fn cards_present() -> Option<Vec<String>> {
+    let mut cards = Vec::new();
+    unsafe {
+        let factory = CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
+        for i in 0.. {
+            let Ok(adapter) = factory.EnumAdapters1(i) else { break };
+            let desc = adapter.GetDesc1().ok()?;
+            if software(&desc) {
+                continue;
+            }
+            let driver = adapter.CheckInterfaceSupport(&IDXGIDevice::IID).ok()?;
+            cards.push(format!(
+                "{:x}-{:x}-{:x}-{:x}-{driver:x}",
+                desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision
+            ));
+        }
+    }
+    cards.sort();
+    let told_apart = cards.len() == 1 || !windows_default();
+    cards.dedup();
+    (!cards.is_empty() && told_apart).then_some(cards)
+}
+
 fn pick() -> Option<LUID> {
     unsafe {
         let factory = CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;

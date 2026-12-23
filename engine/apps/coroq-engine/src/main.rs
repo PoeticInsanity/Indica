@@ -512,6 +512,9 @@ fn main() -> ExitCode {
     let session = cli.command.runs_title();
     let preparing = matches!(cli.command, Command::Prepare { .. });
     let mut simulated = Ok(());
+    if matches!(cli.command, Command::Precompile { check: true, .. }) {
+        precompile::note_variables();
+    }
     if session || preparing || matches!(cli.command, Command::Precompile { .. }) {
         coroq_hle::settings::export_switches();
         simulated = cpu_as::pose();
