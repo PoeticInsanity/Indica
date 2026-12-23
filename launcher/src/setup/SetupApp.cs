@@ -240,7 +240,7 @@ internal static class SetupApp {
     static int Capture(string directory) {
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         Motion.Still = true;
-        var shots = new[]{"intro","welcome","welcome-license","welcome-update","progress","progress-runtime","progress-cancel","done","failed","cancelled",
+        var shots = new[]{"intro","welcome","welcome-license","welcome-update","progress","progress-cancel","done","failed","cancelled",
                           "uninstall-confirm","uninstall-admin","uninstall-playing","uninstall-running","uninstall-progress","uninstalled","uninstalled-removed","uninstalled-partly","uninstalled-locked",
                           "dialog-question","dialog-remove","dialog-error"};
         string version = Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)

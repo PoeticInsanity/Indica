@@ -6,8 +6,7 @@
 
 TREE is the release tree written by scripts/release_tree.py tree. The setup is unsigned.
 
-Needs Inno Setup 6.5+ (ISCC.exe) and the Microsoft VC++ 2015-2022 x64 redistributable from a
-Visual Studio installation (VC\\Redist\\MSVC\\<version>\\vc_redist.x64.exe) or --redist.
+Needs Inno Setup 6.5+ (ISCC.exe).
 """
 
 import argparse
@@ -50,29 +49,11 @@ def find_iscc():
     sys.exit("error: Inno Setup 6 (ISCC.exe) not found: winget install JRSoftware.InnoSetup")
 
 
-def find_redist():
-    best = None
-    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
-        if not base:
-            continue
-        for path in Path(base, "Microsoft Visual Studio").glob("*/*/VC/Redist/MSVC/*/vc_redist.x64.exe"):
-            match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", path.parent.name)
-            if match:
-                version = tuple(int(x) for x in match.groups())
-                if best is None or version > best[1]:
-                    best = (path, version)
-    if best is None:
-        sys.exit("error: no vc_redist.x64.exe in a Visual Studio installation; pass --redist and --redist-version")
-    return best
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tree", required=True, type=Path)
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, default=ROOT / "target/dist")
-    parser.add_argument("--redist", type=Path)
-    parser.add_argument("--redist-version", help="Major.Minor.Build of --redist")
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+(-test\.\d+)?", args.version):
         parser.error("--version X.Y.Z or X.Y.Z-test.N")
@@ -80,14 +61,6 @@ def main():
     for required in ("Coroq.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "coroq-files.json", "LICENSE.txt"):
         if not (tree / required).is_file():
             parser.error(f"{tree} is not a release tree: no {required} (scripts/release_tree.py tree)")
-    if args.redist:
-        if not args.redist_version or not re.fullmatch(r"\d+\.\d+\.\d+", args.redist_version):
-            parser.error("--redist needs --redist-version Major.Minor.Build")
-        redist, redist_version = args.redist, tuple(int(x) for x in args.redist_version.split("."))
-    else:
-        redist, redist_version = find_redist()
-    if tuple(redist_version) < (14, 40, 0):
-        parser.error(f"the VC++ redistributable {'.'.join(map(str, redist_version))} is older than 14.40")
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",
@@ -95,10 +68,6 @@ def main():
         f"/DSourceDir={tree}",
         f"/DOutputDir={args.out.resolve()}",
         f"/DRepoDir={ROOT}",
-        f"/DRedist={Path(redist).resolve()}",
-        f"/DRedistMajor={redist_version[0]}",
-        f"/DRedistMinor={redist_version[1]}",
-        f"/DRedistBuild={redist_version[2]}",
     ]
     command.append(str(HERE / "coroq.iss"))
     subprocess.run(command, check=True)

@@ -16,7 +16,6 @@ internal sealed partial class SetupWindow {
         if (name == "welcome-all") { allUsers = true; folder = SetupPlaces.DefaultFolder(true); }
         licenseOpen = name == "welcome-license"; cancelState.Open = name == "progress-cancel" || name == "progress-cancel-update"; cancelState.Requested = false;
         SampleTotal = 1840; SamplePhase = cancelState.Open ? "prepare" : "copy"; SampleDone = 912;
-        if (name == "progress-runtime") { SamplePhase = "runtime"; SampleDone = 0; SampleTotal = 0; }
         if (name == "uninstall-progress") { SamplePhase = "uninstall"; SampleDone = 1203; SampleTotal = 1840; }
         SampleLocked = name == "uninstalled-locked" ? new List<string>{ System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"Coroq.exe"), System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"vcruntime140.dll") } : new List<string>();
         if (name == "failed") failure = T("failLocked","Coroq");

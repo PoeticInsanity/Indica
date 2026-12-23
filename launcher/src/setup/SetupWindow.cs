@@ -464,8 +464,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         double part = total > 0 ? Math.Min(1.0,(double)done / total) : 0;
         if (uninstalling) return phase == "done" ? 100 : 4 + 94 * part;
         switch (phase) {
-            case "copy": return 5 + 83 * part;
-            case "runtime": return 88 + 6 * part;
+            case "copy": return 5 + 89 * part;
             case "finish": return 95;
             case "done": return 100;
             default: return 2 + 3 * part;
@@ -547,14 +546,13 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (progressMark != null) progressMark.Fill(shownPercent / 100);
         if (uninstalling) detailText.Text = removing ? T("removeDataStep") : total > 0 ? T("uninstallDetail",done.ToString("N0",text.Culture),total.ToString("N0",text.Culture)) : T("uninstallStep");
         else if (phase == "copy" && total > 0) detailText.Text = T("copyDetail",done.ToString("N0",text.Culture),total.ToString("N0",text.Culture));
-        else if (phase == "runtime") detailText.Text = T("runtimeDetail");
         else if (phase == "finish" || phase == "done") detailText.Text = T("stepFinish");
         else detailText.Text = T("stepPrepare");
         if (cancelButton != null && !cancelState.Requested) cancelButton.IsEnabled = CanCancel;
         if (phase == shownPhase) return;
         shownPhase = phase;
         stepsPanel.Children.Clear();
-        var steps = uninstalling ? new[]{"uninstall","done"} : new[]{"prepare","copy","runtime","finish"};
+        var steps = uninstalling ? new[]{"uninstall","done"} : new[]{"prepare","copy","finish"};
         int at = Array.IndexOf(steps,phase == "done" && !uninstalling ? "finish" : phase);
         if (phase == "done") at = steps.Length;
         for (int i = 0; i < steps.Length; i++) {

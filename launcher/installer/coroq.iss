@@ -130,15 +130,6 @@ pl.FinishedLabelNoIcons=Dalej: dodaj folder gry, którą posiadasz.
 zhCN.FinishedLabelNoIcons=下一步：添加你拥有的游戏所在的文件夹。
 
 [CustomMessages]
-en.Runtime=Installing the Microsoft Visual C++ runtime…
-fr.Runtime=Installation du runtime Microsoft Visual C++…
-de.Runtime=Microsoft Visual C++-Laufzeit wird installiert…
-es.Runtime=Instalando el runtime de Microsoft Visual C++…
-it.Runtime=Installazione del runtime Microsoft Visual C++…
-ptBR.Runtime=Instalando o runtime do Microsoft Visual C++…
-ru.Runtime=Установка среды выполнения Microsoft Visual C++…
-pl.Runtime=Instalowanie środowiska Microsoft Visual C++…
-zhCN.Runtime=正在安装 Microsoft Visual C++ 运行库…
 en.CloseRunning=Coroq is open (%1). Close it and continue uninstalling?
 fr.CloseRunning=Coroq est ouvert (%1). Le fermer et continuer la désinstallation ?
 de.CloseRunning=Coroq ist geöffnet (%1). Schließen und die Deinstallation fortsetzen?
@@ -172,15 +163,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Redist}"; DestDir: "{tmp}"; DestName: "vc_redist.x64.exe"; Flags: deleteafterinstall; Check: RuntimeNeeded
 
 [Icons]
 Name: "{autoprograms}\Coroq"; Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Coroq"; Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:Runtime}"; Flags: waituntilterminated; BeforeInstall: ReportRuntime; Check: RuntimeNeeded and IsAdminInstallMode
-Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:Runtime}"; Verb: "runas"; Flags: shellexec waituntilterminated; BeforeInstall: ReportRuntime; Check: RuntimeNeeded and not IsAdminInstallMode
 Filename: "{app}\Coroq.exe"; Description: "{cm:LaunchProgram,Coroq}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
@@ -189,27 +177,8 @@ Type: filesandordirs; Name: "{app}\.coroq-*"
 
 [Code]
 const
-  RuntimeKey = 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
   EntriesKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
   OwnEntry = '{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1';
-
-function RuntimeVersionAtLeast(Root: Integer): Boolean;
-var
-  Installed, Major, Minor, Bld: Cardinal;
-begin
-  Result := False;
-  if RegQueryDWordValue(Root, RuntimeKey, 'Installed', Installed) and (Installed = 1) and
-     RegQueryDWordValue(Root, RuntimeKey, 'Major', Major) and
-     RegQueryDWordValue(Root, RuntimeKey, 'Minor', Minor) and
-     RegQueryDWordValue(Root, RuntimeKey, 'Bld', Bld) then
-    Result := (Major > {#RedistMajor}) or ((Major = {#RedistMajor}) and ((Minor > {#RedistMinor}) or
-      ((Minor = {#RedistMinor}) and (Bld >= {#RedistBuild}))));
-end;
-
-function RuntimeNeeded: Boolean;
-begin
-  Result := not (RuntimeVersionAtLeast(HKLM32) or RuntimeVersionAtLeast(HKLM64));
-end;
 
 function HasParam(Name: String): Boolean;
 var
@@ -358,11 +327,6 @@ begin
   if Percent = LastPercent then Exit;
   LastPercent := Percent;
   Report('copy', CurProgress, MaxProgress);
-end;
-
-procedure ReportRuntime;
-begin
-  Report('runtime', 0, 1);
 end;
 
 procedure ListedFiles(FileName: String; var Names: TArrayOfString);
