@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
 use coroq_game::hooks::ReflectionSites;
+use coroq_gpu::diag::turns::Turns;
 
 const GI_ROW: usize = 0x100;
 const GI_TIERS: usize = 4;
@@ -20,11 +21,17 @@ const ROW_SSR_STEPS: usize = 0x40;
 const ROW_ROUGHNESS: usize = 0x70;
 const ROW_ATLAS: usize = 0xF0;
 
-const STOCK_MIN_ALPHA2: [f32; 2] = [0.025, 0.05];
+const STOCK_BRIGHT_WEIGHT: f32 = 0.05;
+const STOCK_REACH: [f32; 2] = [0.025, 0.05];
 const STOCK_TRACE4: [f32; 4] = [75.0, 150.0, 75.0, 75.0];
 const STOCK_LS: [f32; 3] = [1.0, 0.25, 0.75];
 const SSR_STEPS: i32 = 32;
 const ATLAS: i32 = 16;
+
+const SHARP_SWITCH: &str = "COROQ_RR_SHARP_REFLECTIONS";
+const SHARP_BY_DEFAULT: bool = false;
+const TITLE_BLURS_FROM: f32 = 0.0;
+const BLUR_NOTHING: f32 = 1.0e9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Tune {
@@ -32,8 +39,8 @@ struct Tune {
     spatial: i32,
     cap: i32,
     ramp: f32,
-    min_blend: f32,
-    min_alpha_scale: f32,
+    bright_weight: f32,
+    reach_scale: f32,
     trace_scale: f32,
     screen_hyst: f32,
     screen_weight: f32,
@@ -48,8 +55,8 @@ const CRISP: Tune = Tune {
     spatial: 2,
     cap: 2,
     ramp: 3.0,
-    min_blend: 0.15,
-    min_alpha_scale: 2.0,
+    bright_weight: 0.15,
+    reach_scale: 2.0,
     trace_scale: 1.5,
     screen_hyst: 0.94,
     screen_weight: 5.0,
@@ -64,8 +71,8 @@ const MAX: Tune = Tune {
     spatial: 1,
     cap: 1,
     ramp: 2.0,
-    min_blend: 0.25,
-    min_alpha_scale: 3.0,
+    bright_weight: 0.25,
+    reach_scale: 3.0,
     trace_scale: 3.0,
     screen_hyst: 0.86,
     screen_weight: 3.5,
@@ -80,8 +87,8 @@ const RAW: Tune = Tune {
     spatial: 0,
     cap: 1,
     ramp: 1.5,
-    min_blend: 0.30,
-    min_alpha_scale: 4.0,
+    bright_weight: 0.30,
+    reach_scale: 4.0,
     trace_scale: 1.5,
     screen_hyst: 0.94,
     screen_weight: 5.0,
@@ -96,8 +103,8 @@ const RR_LIGHT: Tune = Tune {
     spatial: 1,
     cap: 1,
     ramp: 2.0,
-    min_blend: 0.25,
-    min_alpha_scale: 3.0,
+    bright_weight: 0.25,
+    reach_scale: 3.0,
     trace_scale: 1.0,
     screen_hyst: 0.995,
     screen_weight: 8.0,
@@ -149,6 +156,28 @@ fn parse_rr_denoiser(value: Option<&str>) -> RrDenoiser {
 fn rr_denoiser() -> RrDenoiser {
     static ASKED: OnceLock<RrDenoiser> = OnceLock::new();
     *ASKED.get_or_init(|| parse_rr_denoiser(std::env::var("COROQ_RR_DENOISER").ok().as_deref()))
+}
+
+fn parse_sharp(value: Option<&str>) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true") => true,
+        Some("0" | "off" | "false") => false,
+        _ => SHARP_BY_DEFAULT,
+    }
+}
+
+fn sharp_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_sharp(std::env::var(SHARP_SWITCH).ok().as_deref()))
+}
+
+fn sharp_now() -> bool {
+    static TURNS: Turns = Turns::of(SHARP_SWITCH);
+    SHARP_READY.load(Relaxed) && coroq_gpu::presentation::upscale::rr::denoising() && TURNS.on()
+}
+
+fn sharp(t: Tune) -> Tune {
+    Tune { cap: t.cap.min(1), ramp: 1.0, bright_weight: STOCK_BRIGHT_WEIGHT, reach_scale: 1.0, ..t }
 }
 
 fn side_row(side: u32) -> (i32, i32, f32) {
@@ -245,6 +274,7 @@ struct Sites {
     reflection: [usize; 8],
     illumination: [usize; 7],
     local_shadows: [usize; 3],
+    blur_from: usize,
 }
 
 impl Sites {
@@ -261,10 +291,11 @@ impl Sites {
             reflection: t.reflection.map(at),
             illumination: t.illumination.map(at),
             local_shadows: t.local_shadows.map(at),
+            blur_from: at(t.blur_from),
         }
     }
 
-    fn min_alpha2(&self) -> usize {
+    fn reach(&self) -> usize {
         self.reflection[0]
     }
     fn caps(&self) -> [usize; 2] {
@@ -273,7 +304,7 @@ impl Sites {
     fn denoise(&self) -> usize {
         self.reflection[3]
     }
-    fn min_blend(&self) -> usize {
+    fn bright_weight(&self) -> usize {
         self.reflection[4]
     }
     fn ramp(&self) -> usize {
@@ -308,8 +339,8 @@ struct Stock {
     spatial: i32,
     caps: [i32; 2],
     ramp: f32,
-    min_blend: f32,
-    min_alpha2: [f32; 2],
+    bright_weight: f32,
+    reach: [f32; 2],
     trace4: [f32; 4],
     screen_hyst: f32,
     screen_weight: f32,
@@ -322,6 +353,8 @@ struct Stock {
 static SITES: OnceLock<Sites> = OnceLock::new();
 static STOCK: OnceLock<Stock> = OnceLock::new();
 static STOCK_OK: AtomicBool = AtomicBool::new(false);
+static SHARP_READY: AtomicBool = AtomicBool::new(false);
+static SHARP: AtomicBool = AtomicBool::new(false);
 static TUNING: AtomicBool = AtomicBool::new(false);
 static Q3_READY: AtomicBool = AtomicBool::new(false);
 static GUARD_READY: AtomicBool = AtomicBool::new(false);
@@ -369,11 +402,11 @@ unsafe fn stock_mismatches(s: &Sites) -> Vec<&'static str> {
         if !near(f(s.ramp()), 8.0) {
             bad.push("reflection ramp");
         }
-        if !near(f(s.min_blend()), 0.05) {
-            bad.push("reflection least blend");
+        if !near(f(s.bright_weight()), STOCK_BRIGHT_WEIGHT) {
+            bad.push("reflection weight of bright light");
         }
-        if !near(f(s.min_alpha2()), 0.025) || !near(f(s.min_alpha2() + 4), 0.05) {
-            bad.push("reflection least alpha");
+        if !near(f(s.reach()), 0.025) || !near(f(s.reach() + 4), 0.05) {
+            bad.push("reflection reach");
         }
         if !near(f(s.trace4()), 75.0) || !near(f(s.trace4() + 4), 150.0) {
             bad.push("reflection trace distance");
@@ -430,8 +463,8 @@ unsafe fn read_stock(s: &Sites) -> Stock {
             spatial: read(s.spatial()),
             caps: [read(c1), read(c2)],
             ramp: read(s.ramp()),
-            min_blend: read(s.min_blend()),
-            min_alpha2: read(s.min_alpha2()),
+            bright_weight: read(s.bright_weight()),
+            reach: read(s.reach()),
             trace4: read(s.trace4()),
             screen_hyst: read(s.screen_hyst()),
             screen_weight: read(s.screen_weight()),
@@ -453,8 +486,8 @@ unsafe fn apply_tune(s: &Sites, t: Tune) {
         write(c1, t.cap);
         write(c2, t.cap);
         write(s.ramp(), t.ramp);
-        write(s.min_blend(), t.min_blend);
-        write(s.min_alpha2(), STOCK_MIN_ALPHA2.map(|a| (a * t.min_alpha_scale).clamp(0.005, 0.5)));
+        write(s.bright_weight(), t.bright_weight);
+        write(s.reach(), STOCK_REACH.map(|a| (a * t.reach_scale).clamp(0.005, 0.5)));
         write(s.trace4(), STOCK_TRACE4.map(|d| (d * t.trace_scale).clamp(50.0, 600.0)));
         write(s.screen_hyst(), t.screen_hyst);
         write(s.screen_weight(), t.screen_weight);
@@ -479,8 +512,8 @@ unsafe fn restore(s: &Sites, k: &Stock) {
         write(c1, k.caps[0]);
         write(c2, k.caps[1]);
         write(s.ramp(), k.ramp);
-        write(s.min_blend(), k.min_blend);
-        write(s.min_alpha2(), k.min_alpha2);
+        write(s.bright_weight(), k.bright_weight);
+        write(s.reach(), k.reach);
         write(s.trace4(), k.trace4);
         write(s.screen_hyst(), k.screen_hyst);
         write(s.screen_weight(), k.screen_weight);
@@ -493,6 +526,34 @@ unsafe fn restore(s: &Sites, k: &Stock) {
         write(base1, k.ls[1]);
         write(base2, k.ls[2]);
     }
+}
+
+unsafe fn hold_blur(s: &Sites, off: bool) {
+    unsafe { write(s.blur_from, if off { BLUR_NOTHING } else { TITLE_BLURS_FROM }) };
+    if SHARP.swap(off, Relaxed) != off {
+        if off {
+            tracing::info!("ray tracing look: the reflections reach Ray Reconstruction without the title's own blur ({SHARP_SWITCH})");
+        } else {
+            tracing::info!("ray tracing look: the title's own blur of the reflections is back ({SHARP_SWITCH})");
+        }
+    }
+}
+
+fn place_sharp(s: &Sites) {
+    let on = sharp_asked();
+    if on {
+        let from: f32 = unsafe { read(s.blur_from) };
+        if from != TITLE_BLURS_FROM {
+            tracing::warn!(from, "ray tracing look: the title's own blur does not begin where it was expected; it is left as it is");
+            return;
+        }
+        SHARP_READY.store(true, Relaxed);
+    }
+    tracing::info!(
+        on,
+        "ray tracing look: while Ray Reconstruction denoises, no blur of the title's own on the reflections, and its own \
+         weight for their bright light ({SHARP_SWITCH})"
+    );
 }
 
 fn tune_for_mode(m: u32) -> (u32, Tune) {
@@ -769,6 +830,7 @@ pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detac
         place_ultra_guards(&s, at_reset, lists_detached, upscale_known);
     }
     unsafe { sync_upscale(&s) };
+    place_sharp(&s);
     if !Q3_READY.load(Relaxed) && coroq_gpu::raytracing::reflections::probes_guard_asked() {
         let ultra_bad = unsafe { ultra_mismatches(&s) };
         if !at_reset {
@@ -833,12 +895,16 @@ pub fn frame() {
     let Some(s) = SITES.get() else { return };
     watch_spacing(s);
     unsafe { sync_upscale(s) };
+    let for_rr = sharp_now();
+    if SHARP_READY.load(Relaxed) {
+        unsafe { hold_blur(s, for_rr) };
+    }
     if !TUNING.load(Relaxed) && !STOCK_OK.load(Relaxed) {
         return;
     }
     match tune_now() {
         Some((which, t)) => {
-            unsafe { apply_tune(s, t) };
+            unsafe { apply_tune(s, if for_rr { sharp(t) } else { t }) };
             if WROTE.swap(which, Relaxed) != which {
                 if Q3_READY.load(Relaxed) {
                     unsafe { rewrite_ultra_row(s) };
@@ -885,7 +951,7 @@ mod tests {
     #[test]
     fn the_presets_keep_their_values_in_range() {
         for t in [CRISP, MAX, RAW, RR_LIGHT] {
-            assert!(t.ramp >= 1.0 && t.min_blend <= 0.5 && t.trace_scale <= 3.0);
+            assert!(t.ramp >= 1.0 && t.bright_weight <= 0.5 && t.trace_scale <= 3.0);
             assert!(t.hyst.iter().all(|h| (0.5..1.0).contains(h)));
         }
         assert!(!RAW.denoise && RAW.spatial == 0);
@@ -924,6 +990,52 @@ mod tests {
     }
 
     #[test]
+    fn a_look_keeps_its_rays_and_lighting_and_takes_the_title_s_filter_for_ray_reconstruction() {
+        for t in [CRISP, MAX, RAW, RR_LIGHT] {
+            let s = sharp(t);
+            assert_eq!((s.cap, s.ramp, s.bright_weight, s.reach_scale), (1, 1.0, STOCK_BRIGHT_WEIGHT, 1.0));
+            assert_eq!(Tune { cap: t.cap, ramp: t.ramp, bright_weight: t.bright_weight, reach_scale: t.reach_scale, ..s }, t);
+            assert_eq!(s.denoise, s.spatial > 0, "the title's denoiser lists the blur's tiles in a buffer it binds only for a blur");
+        }
+        assert!(!parse_sharp(None) && !parse_sharp(Some("0")) && !parse_sharp(Some(" OFF ")));
+        assert!(parse_sharp(Some("1")) && parse_sharp(Some(" On ")));
+    }
+
+    #[test]
+    fn the_blur_goes_and_comes_back_and_the_long_rays_stay() {
+        let mut memory = [0u32; 23];
+        let base = memory.as_mut_ptr() as usize;
+        let at = |word: usize| base + 4 * word;
+        let s = Sites {
+            high: 0,
+            ultra: 0,
+            gi_rows: 0,
+            gi_tier: 0,
+            upscale: 0,
+            probe_clamp: 0,
+            reflection: [0, 2, 3, 4, 5, 6, 7, 11].map(at),
+            illumination: [12, 13, 14, 15, 16, 17, 18].map(at),
+            local_shadows: [19, 20, 21].map(at),
+            blur_from: at(22),
+        };
+        let seen = || unsafe {
+            (read::<f32>(s.blur_from), read::<[f32; 2]>(s.reach()), read::<f32>(s.bright_weight()), read::<[f32; 4]>(s.trace4()))
+        };
+        let long = [225.0, 450.0, 225.0, 225.0];
+        unsafe {
+            apply_tune(&s, sharp(MAX));
+            hold_blur(&s, true);
+        }
+        assert_eq!(seen(), (BLUR_NOTHING, STOCK_REACH, 0.05, long));
+        assert_eq!(unsafe { (read::<u8>(s.denoise()), read::<i32>(s.spatial())) }, (1, 1));
+        unsafe {
+            apply_tune(&s, MAX);
+            hold_blur(&s, false);
+        }
+        assert_eq!(seen(), (0.0, STOCK_REACH.map(|a| a * 3.0), 0.25, long));
+    }
+
+    #[test]
     fn the_upscale_switch_follows_the_tier_unless_turned_off() {
         assert!(parse_upscale_sync(None) && parse_upscale_sync(Some("1")) && parse_upscale_sync(Some(" on ")));
         assert!(!parse_upscale_sync(Some("0")) && !parse_upscale_sync(Some(" OFF ")) && !parse_upscale_sync(Some("false")));
@@ -950,6 +1062,7 @@ mod tests {
         assert_eq!(s.gi_rows + 2 * GI_ROW, s.high);
         assert_eq!(s.gi_rows + 3 * GI_ROW, s.ultra);
         assert_eq!(s.gi_tier, 0x06B4_DEF4);
+        assert_eq!(s.blur_from, 0x0876_E1B4);
     }
 
     #[test]

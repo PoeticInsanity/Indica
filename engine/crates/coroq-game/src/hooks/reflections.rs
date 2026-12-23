@@ -27,6 +27,7 @@ pub struct TuningSites {
     pub reflection: [usize; 8],
     pub illumination: [usize; 7],
     pub local_shadows: [usize; 3],
+    pub blur_from: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +69,7 @@ pub(super) const SITES: ReflectionSites = ReflectionSites {
         reflection: [0x6B4_DF00, 0x6B4_DF18, 0x6B4_DF1C, 0x6B4_DF28, 0x6B4_DF40, 0x6B4_DF48, 0x6B4_E010, 0x6B4_E030],
         illumination: [0x6B4_DC94, 0x6B4_DC98, 0x6B4_DD94, 0x6B4_DD9C, 0x6B4_DE28, 0x6B4_DE20, 0x6B4_DE24],
         local_shadows: [0x6B5_31DC, 0x6B5_321C, 0x6B5_3224],
+        blur_from: 0x876_E1B4,
     },
     world_light: WorldLight {
         make: GuestFunction {

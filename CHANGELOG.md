@@ -90,6 +90,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the screen, takes the shadows of the second one, about five times coarser. The number, from 1 to 3, makes that room
   as many times wider, and its points with it: 1.5 with a map of 3072 points keeps them as fine as they are today. A
   room that the game's scripts choose is kept. `COROQ_TURNS=COROQ_SUN_SHADOW_EDGES:7` compares both in one run.
+- **Picture:** `COROQ_RR_SHARP_REFLECTIONS=1`, off by default and still being measured, for DLSS Ray Reconstruction. The
+  game blurs its ray-traced reflections a last time before Ray Reconstruction cleans them in its turn: what is glossy
+  without being a mirror, such as car paint, a wet road or a polished floor, loses its sharpness twice. With the switch,
+  the game leaves that to Ray Reconstruction while it is at work. Where "RT denoiser tuning" is not Off, as in the
+  RTX 5090 presets, bright lights in the reflections also get back the strength the game gives them, which that setting
+  lowers. Its rays and its lighting stay. `COROQ_TURNS=COROQ_RR_SHARP_REFLECTIONS:4` compares both in one run.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
