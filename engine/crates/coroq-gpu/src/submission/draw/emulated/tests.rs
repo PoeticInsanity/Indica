@@ -352,6 +352,36 @@ fn a_series_without_its_own_pass_draws_nothing_until_the_pass_is_made() {
     });
 }
 
+const MEASURES: [(&str, &str); 4] =
+    [("COROQ_CARD_TIMES", "1"), ("COROQ_GPU_PROFILE", "1"), ("COROQ_GPU_PROFILE", "pass"), ("COROQ_GPU_PROFILE", "pixel")];
+
+#[test]
+fn a_measure_of_the_cards_time_leaves_a_series_whole() {
+    if !is_the_child() {
+        for measure in MEASURES {
+            both_ways_in_a_process_with(module_path!(), "a_measure_of_the_cards_time_leaves_a_series_whole", &[measure]);
+        }
+        return;
+    }
+    install_the_card();
+    assert!(crate::diag::card_time::measured());
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let of_both = [false, true].map(|of_primitives| programs(Meshes { counted: true, of_primitives, ..PLAIN }, Pixels::Bits));
+    let x: Vec<u32> = (0..40).map(|n| n % 9 + 1).collect();
+    let records = uploaded(&x);
+    let in_turns = |pipelines: [This; 2]| -> Vec<Draw> {
+        let what = |n: usize| What::Records { records: &records, at: n as u64 * 12, stride: 12, most: 1, count: None };
+        let one = |n: usize| Draw { pipeline: pipelines[n % 2], constants: constants(n as u32 + 1, 0, 8), what: what(n) };
+        (0..x.len()).map(one).collect()
+    };
+    let [native, emulated] = [of_both.each_ref().map(Programs::native), of_both.each_ref().map(Programs::emulated)];
+    turned();
+    let covered = same(&mut canvas, "two programs in turns", &in_turns(native), &in_turns(emulated));
+    let [draws, passes, _] = turned();
+    println!("two programs in turns: the same pixels, {covered} covered, {draws} draws, their records read in {passes} passes");
+    assert!(covered > 1_000 && [draws, passes] == [x.len() as u64, 1], "{draws} draws, {passes} passes");
+}
+
 #[test]
 fn a_card_without_mesh_shaders_draws_the_same_pictures() {
     if !is_the_child() {

@@ -440,7 +440,7 @@ fn open_run(
     if zones.open.load(Ordering::Relaxed) == of(name) {
         return;
     }
-    record_mark(&list.list, zones, key, GUEST_PHASE.get(), Cow::Borrowed(name), Some(pass));
+    record_mark(list.list.for_a_timestamp(), zones, key, GUEST_PHASE.get(), Cow::Borrowed(name), Some(pass));
     zones.run.store(run, Ordering::Relaxed);
     zones.open.store(of(name), Ordering::Relaxed);
 }
