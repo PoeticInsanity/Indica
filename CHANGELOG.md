@@ -268,6 +268,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **AMD:** On RX 7000 and RX 9000 cards too, that program of the light probes makes once a value that several branches
   need, as it did on the RX 6000. It is a quarter shorter again, and holds fewer values at once: the card can keep 12
   groups of threads of it waiting side by side, instead of 7 or 8 (`COROQ_AMD_PLACE_VALUES=0`: as before).
+- **AMD:** On RX 9000 cards, thirteen compute shaders of the game, for its fog, its depth and its wind among others, run in
+  waves of 64 lanes, as on the console, instead of 32. AMD's compiler makes about as many instructions for a wave of
+  either size, so each one serves twice as many lanes. The picture is the same. `COROQ_AMD_WAVE32=1` goes back to 32,
+  and `COROQ_AMD_WAVE32=64` does the same on older Radeon cards.
 
 ### Fixed
 

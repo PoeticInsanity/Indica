@@ -4487,6 +4487,9 @@ impl<'a> Lower<'a> {
             } else if amd_wave32() && super::host_vendor() == super::Vendor::Amd && (s.lds_dwords == 0 || !x.native.wave64) {
                 s.wave_size = Some(32);
             }
+            if wave == 64 && super::host_vendor() == super::Vendor::Amd && super::amd::keeps_whole_waves(group) {
+                s.wave_size = Some(64);
+            }
         }
         let mut no_barrier = HashSet::new();
         let mut counts = mesh_counts::Counts::default();

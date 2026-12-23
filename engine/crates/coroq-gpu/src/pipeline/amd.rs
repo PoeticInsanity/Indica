@@ -297,6 +297,27 @@ fn rx_6000_pixels_leave_at_their_kills_unless_a_switch_says_otherwise() {
 }
 
 #[test]
+fn rx_9000_keeps_the_waves_of_64_lanes_that_run_faster_there() {
+    use coroq_shader::emit::whole_waves;
+    const FOG: u64 = 0xe10b_afd8_8a74_67ad;
+    let kept = |vendor, id, asked| {
+        let profile = select(vendor, id, |_| None).0;
+        [FOG, 1].map(|hash| whole_waves(hash, profile, asked))
+    };
+    for id in [0x7550, 0x7590] {
+        assert_eq!(kept(vendor_profile::AMD, id, None), [true, false], "{id:#06x}");
+        for asked in ["0", " 1 "] {
+            assert_eq!(kept(vendor_profile::AMD, id, Some(asked)), [false; 2], "{id:#06x}: {asked}");
+        }
+    }
+    for id in [0x731f, 0x73df, 0x744c, 0x7480, 0x164e] {
+        assert_eq!(kept(vendor_profile::AMD, id, None), [false; 2], "{id:#06x}");
+        assert_eq!(kept(vendor_profile::AMD, id, Some("64")), [true, false], "{id:#06x}");
+    }
+    assert_eq!(kept(vendor_profile::NVIDIA, 0x2684, None), [false; 2]);
+}
+
+#[test]
 fn six_pixel_programs_never_read_their_quads_at_a_kill_unless_asked() {
     use coroq_shader::emit::{Kills, listed_kills};
     const GLASS: u64 = 0xc5d4_ff74_b695_d1f2;

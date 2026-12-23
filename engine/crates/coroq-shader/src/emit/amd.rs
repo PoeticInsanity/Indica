@@ -189,6 +189,37 @@ const FADES: [u64; 13] = [
     0xef11_1e39_488b_7561,
 ];
 
+const WHOLE_WAVES: [u64; 13] = [
+    0x0016_7d58_cc5a_78d7,
+    0x09a7_3f5b_cb3e_e2e8,
+    0x11bb_ed94_ee7a_3243,
+    0x4fb4_1636_9fc5_0b6e,
+    0x53bf_43a0_abcc_da0e,
+    0x565c_c0b3_8920_b229,
+    0x5ee3_4f7a_7bda_e85b,
+    0x6802_9c67_dca0_1425,
+    0x7ddd_1b51_1732_d145,
+    0x914e_8614_1fa3_b37f,
+    0xc381_deae_d1ad_b29e,
+    0xdce0_85c0_7b94_14b6,
+    0xe10b_afd8_8a74_67ad,
+];
+
+pub fn whole_waves(hash: u64, profile: AmdProfile, asked: Option<&str>) -> bool {
+    let cards = match asked.map(str::trim) {
+        Some("0" | "1") => false,
+        Some("64") => true,
+        _ => profile.dimensions(),
+    };
+    cards && WHOLE_WAVES.contains(&hash)
+}
+
+pub(super) fn keeps_whole_waves(threads: u32) -> bool {
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_WAVE32").ok());
+    threads.is_multiple_of(64) && whole_waves(super::by_hash::current_hash(), amd_profile(), asked.as_deref())
+}
+
 thread_local! {
     static MASKS_EVERY_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

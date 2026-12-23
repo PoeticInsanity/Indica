@@ -94,7 +94,7 @@ mod amd;
 mod half_native;
 pub use amd::{
     AmdProfile, Generation, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values,
-    set_amd_profile, with_drops_masked,
+    set_amd_profile, whole_waves, with_drops_masked,
 };
 pub use lower::intel::{
     IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,

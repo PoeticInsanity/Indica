@@ -7,7 +7,7 @@ const HOOKS: &[(&str, &str)] = &[
         "emit/mod.rs",
         "pub use amd::{
     AmdProfile, Generation, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values,
-    set_amd_profile, with_drops_masked,
+    set_amd_profile, whole_waves, with_drops_masked,
 };",
     ),
     (
@@ -82,6 +82,12 @@ const HOOKS: &[(&str, &str)] = &[
         "emit/lower.rs",
         "#[path = \"rdna.rs\"]
 mod rdna;",
+    ),
+    (
+        "emit/lower.rs",
+        "if wave == 64 && super::host_vendor() == super::Vendor::Amd && super::amd::keeps_whole_waves(group) {
+                s.wave_size = Some(64);
+            }",
     ),
     (
         "emit/lower.rs",
