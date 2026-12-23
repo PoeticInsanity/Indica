@@ -356,7 +356,7 @@
   "menu.shape.21_9": "21:9",
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Plus large montre davantage sur les côtés. Écran suit le moniteur.",
-  "menu.shape.status": "Rendu en {0}, interface {1} Mo",
+  "menu.shape.status": "Rendu en {0}, interface {1} Mo",
   "menu.size.native": "Native ({0})",
   "menu.wide_ui": "Interface ultra-large",
   "menu.wide_ui.edges": "Bords de l’écran",

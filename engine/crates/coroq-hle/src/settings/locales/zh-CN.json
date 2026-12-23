@@ -1023,7 +1023,7 @@
   "menu.shape.21_9": "21:9",
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "画面越宽，两侧可见范围越大。“屏幕”跟随显示器。",
-  "menu.shape.status": "渲染分辨率 {0}，界面 {1} MB",
+  "menu.shape.status": "渲染分辨率 {0}，界面 {1} MB",
   "menu.size.native": "原生（{0}）",
   "menu.taa.required": "DLSS、FSR 或 XeSS 需要此项。",
   "menu.wide_ui": "宽屏界面",

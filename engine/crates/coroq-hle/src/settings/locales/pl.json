@@ -1023,7 +1023,7 @@
   "menu.shape.21_9": "21:9",
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Szerszy obraz pokazuje więcej po bokach. Ekran dopasowuje się do monitora.",
-  "menu.shape.status": "Renderowanie: {0}, interfejs {1} MB",
+  "menu.shape.status": "Renderowanie: {0}, interfejs {1} MB",
   "menu.size.native": "Natywna ({0})",
   "menu.taa.required": "Wymagane przez DLSS, FSR lub XeSS.",
   "menu.wide_ui": "Interfejs panoramiczny",

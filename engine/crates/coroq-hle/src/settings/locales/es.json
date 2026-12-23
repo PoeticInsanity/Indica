@@ -1023,7 +1023,7 @@
   "menu.shape.21_9": "21:9",
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Más ancho muestra más a los lados. Pantalla sigue al monitor.",
-  "menu.shape.status": "Render a {0}, interfaz {1} MB",
+  "menu.shape.status": "Render a {0}, interfaz {1} MB",
   "menu.size.native": "Nativa ({0})",
   "menu.taa.required": "Necesario para DLSS, FSR o XeSS.",
   "menu.wide_ui": "Interfaz ultrapanorámica",
