@@ -685,7 +685,7 @@ internal sealed partial class Shell : Window {
         navigation.Clear(); checksSeen.Clear();
         LoadStyles();
         drawnFor = Materials.Seen;
-        pal = new Palette(dark); pal.Publish(Resources); Resources["MonoFace"] = Mono; FontFamily = TextFace;
+        pal = new Palette(dark); pal.Publish(Resources); Resources["TextFace"] = TextFace; Resources["MonoFace"] = Mono; FontFamily = TextFace;
         Language = XmlLanguage.GetLanguage(locale.Culture.IetfLanguageTag);
         Materials.Reduced = prefs.solidPanels; WindowFrame.Reduced = prefs.solidPanels; GlassDialog.Preferred = dark;
         Background = windowGlass ? Brushes.Transparent : P("Window");

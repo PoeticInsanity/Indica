@@ -85,6 +85,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The title of the crash message has no period, like the other titles.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
+- **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
+  Windows.
 
 ## [1.4.2] - 2026-12-23
 

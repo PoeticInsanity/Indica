@@ -186,6 +186,11 @@ internal sealed partial class Shell {
             var segments = (FrameworkElement)shell.Segmented("Mode",new[]{"A choice whose name is far too long for a narrow row","On"},0,delegate {}); lay(segments,200);
             foreach (var one in Below<RadioButton>(segments)) need(place(one,segments).Right <= 200.5,"a long choice stays in its row"); drop();
 
+            var hovered = shell.Btn("Hovered",delegate {},"Button"); lay(hovered,200);
+            var tip = new ToolTip { Content = "A note", PlacementTarget = hovered, IsOpen = true }; Settle();
+            need(tip.FontFamily.Equals(shell.TextFace),"a note shown on hover is in the launcher's letters, not in " + tip.FontFamily.Source);
+            tip.IsOpen = false; drop();
+
             ScaleTransform level;
             var bar = shell.Progress(0,out level,8); lay(bar,400);
             var filled = Below<BarFill>(bar).Single();
@@ -228,7 +233,7 @@ internal sealed partial class Shell {
                 sheet.Close(); Settle();
             }
         } finally { shell.Close(); Motion.Still = still; }
-        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, tables and tall sheets");
+        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, hover notes, tables and tall sheets");
     }
 }
 }
