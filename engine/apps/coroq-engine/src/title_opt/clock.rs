@@ -18,6 +18,11 @@ const LAST_MOVE: usize = 0x0222_68f2;
 const LAST_MOVE_CALL: [u8; 5] = [0xe8, 0x49, 0xf7, 0xff, 0xff];
 const CLOCK_STEP: usize = 0xc;
 
+const ASKED_RATE: usize = 0x03ea_f5d0;
+const SCRIPTS_ASK: usize = 0x03e8_7e6e;
+const SCRIPTS_ASK_CALL: [u8; 5] = [0xe8, 0x5d, 0x77, 0x02, 0x00];
+const FASTEST_MODE: i32 = 60;
+
 pub(super) fn carry_milliseconds(base: usize, info: &coroq_image::Image) {
     let done = check_title_code(base, info, MOVE, MOVE_LEN, MOVE_BLAKE3).and_then(|()| {
         unsafe { coroq_loader::patch(base + STEP_MS, &STEP_MS_CUT, &STEP_MS_CARRIED) }.map_err(|e| e.to_string())
@@ -197,11 +202,36 @@ pub(super) fn follow(base: usize, floors: bool, told: bool) {
     }
 }
 
+static OWN_RATE: AtomicUsize = AtomicUsize::new(0);
+
+extern "win64" fn rate_for_scripts() -> i32 {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let own: extern "win64" fn() -> i32 = unsafe { std::mem::transmute(OWN_RATE.load(Relaxed)) };
+    let asked = own();
+    let told = asked.min(FASTEST_MODE);
+    if !SAID.load(Relaxed) && !SAID.swap(true, Relaxed) {
+        tracing::info!("title clock: a script asked for the frame rate: told {told}, the title runs for {asked}");
+    }
+    told
+}
+
+fn place_script_rate(base: usize) -> Result<(), String> {
+    OWN_RATE.store(base + ASKED_RATE, Relaxed);
+    unsafe { coroq_loader::call_site(base + SCRIPTS_ASK, &SCRIPTS_ASK_CALL, rate_for_scripts as *const () as usize) }.map_err(|e| e.to_string())
+}
+
+pub(super) fn tell_scripts_a_known_rate(base: usize) {
+    match place_script_rate(base) {
+        Ok(()) => tracing::info!("title clock: scripts are told {FASTEST_MODE} frames a second at most, the title's fastest mode (COROQ_SCRIPT_RATE=1)"),
+        Err(e) => tracing::warn!("title clock: scripts are told the rate the title runs for: {e}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
 
-    use super::super::test_image::{RCX, RDX, Registers, TitleImage, retail_image};
+    use super::super::test_image::{RCX, RDX, RSI, Registers, TitleImage, retail_image};
     use super::*;
 
     const RATES: [f32; 9] = [10.0, 30.0, 40.0, 60.0, 75.0, 100.0, 120.0, 144.0, 240.0];
@@ -346,6 +376,38 @@ mod tests {
         }
     }
 
+    const SCRIPT_COMMAND: (usize, usize) = (SCRIPTS_ASK, 0x03e8_7e7c);
+
+    fn told_to_a_script(image: &TitleImage) -> i64 {
+        let mut result = i64::MIN;
+        let call = [0, &raw mut result as u64, 0];
+        let mut with = Registers::default();
+        with.general[RSI] = call.as_ptr() as u64;
+        run(image, SCRIPT_COMMAND, &mut with);
+        result
+    }
+
+    #[test]
+    fn scripts_hear_a_mode_of_the_title_and_never_a_faster_rate() {
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        extern "win64" fn asked() -> i32 {
+            ASKED.load(Relaxed) as i32
+        }
+        let _one = ONE_IMAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let command = [&SCRIPTS_ASK_CALL[..], &[0x48, 0x8b, 0x4e, 0x08, 0x48, 0x98, 0x48, 0x89, 0x01]].concat();
+        assert_eq!(command.len(), SCRIPT_COMMAND.1 - SCRIPT_COMMAND.0);
+        let title = TitleImage::with_code(&[(SCRIPTS_ASK, &command), (ASKED_RATE, &[0xcc; 16])]);
+        title.jump_at(ASKED_RATE, asked as *const () as usize);
+        let tell = |rate: u32| {
+            ASKED.store(rate, Relaxed);
+            told_to_a_script(&title)
+        };
+        assert_eq!([30, 40, 60, 120, 1000].map(&tell), [30, 40, 60, 120, 1000]);
+        place_script_rate(title.base()).unwrap();
+        assert_eq!([0, 30, 40, 60, 61, 120, 1000].map(&tell), [0, 30, 40, 60, 60, 60, 60]);
+        assert!(place_script_rate(title.base()).is_err(), "placed once");
+    }
+
     #[test]
     fn a_minute_tells_how_far_the_titles_clock_went() {
         let mut minute = Minute::new();
@@ -448,6 +510,26 @@ mod tests {
             assert_eq!(bounded(&ours, GROUND_STEP), step.min(0.1));
             assert_eq!(bounded(&title, ENTITY_STEP), step.clamp(1.0 / 120.0, 1.0 / 30.0));
             assert_eq!(bounded(&ours, ENTITY_STEP), step.min(1.0 / 30.0));
+        }
+    }
+
+    const ASKED_RATE_LEN: usize = 0x1d;
+    const MICROSECONDS: usize = 0x098f_84ac;
+
+    #[test]
+    #[ignore = "requires COROQ_NATIVE_JOBS_TEST_IMAGE"]
+    fn the_titles_scripts_hear_its_three_modes_and_never_more() {
+        let _one = ONE_IMAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let (file, info) = retail_image();
+        let spans = [SCRIPT_COMMAND, (ASKED_RATE, ASKED_RATE + ASKED_RATE_LEN)];
+        let [title, ours] = [(); 2].map(|()| TitleImage::retail(&file, &info, &spans));
+        place_script_rate(ours.base()).unwrap();
+        for (asked, told) in [(30, 30), (40, 40), (60, 60), (120, 60), (1000, 60)] {
+            let heard = [&title, &ours].map(|image| {
+                unsafe { ((image.base() + MICROSECONDS) as *mut u32).write((1e6 / asked as f32) as u32) };
+                told_to_a_script(image)
+            });
+            assert_eq!(heard, [asked, told]);
         }
     }
 }

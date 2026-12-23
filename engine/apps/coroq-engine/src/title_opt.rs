@@ -1324,6 +1324,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let clock_carry_on = env_default_on("COROQ_CLOCK_CARRY");
     let step_floors_on = env_default_on("COROQ_STEP_FLOORS");
     let clock_told_on = env_default_on("COROQ_CLOCK_TOLD");
+    let script_rate_on = env_default_on("COROQ_SCRIPT_RATE");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1341,7 +1342,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_CLOCK_CARRY = u8::from(clock_carry_on),
         COROQ_STEP_FLOORS = u8::from(step_floors_on),
         COROQ_CLOCK_TOLD = u8::from(clock_told_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={} COROQ_JOB_PACKETS={} COROQ_SIM_PIECES={} COROQ_CLOCK_CARRY={} COROQ_STEP_FLOORS={} COROQ_CLOCK_TOLD={}",
+        COROQ_SCRIPT_RATE = u8::from(script_rate_on),
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={} COROQ_JOB_PACKETS={} COROQ_SIM_PIECES={} COROQ_CLOCK_CARRY={} COROQ_STEP_FLOORS={} COROQ_CLOCK_TOLD={} COROQ_SCRIPT_RATE={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
@@ -1356,6 +1358,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         u8::from(clock_carry_on),
         u8::from(step_floors_on),
         u8::from(clock_told_on),
+        u8::from(script_rate_on),
     );
     if !(pso_on
         || cas_on
@@ -1370,7 +1373,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         || sim_pieces_on
         || clock_carry_on
         || step_floors_on
-        || clock_told_on)
+        || clock_told_on
+        || script_rate_on)
     {
         return;
     }
@@ -1467,6 +1471,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if step_floors_on || clock_told_on {
         clock::follow(base, step_floors_on, clock_told_on);
+    }
+    if script_rate_on {
+        clock::tell_scripts_a_known_rate(base);
     }
 }
 

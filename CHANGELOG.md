@@ -551,6 +551,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   100th or a 120th of a second, so that they went up to 1.7 times too fast at 100 frames per second. People in the water
   never stepped by less than a 30th, which made them twice too fast at 60 already. They now step by the length of the
   frame. Nothing changes at 30 frames per second or below (`COROQ_STEP_FLOORS=0`: as before).
+- **Game:** Without a frame limit, the game's scripts that ask for the frame rate are told 60, the fastest a console
+  has. They were told 1,000, and 120 with a limit of 120: a script that turns seconds into frames by this number could
+  wait ten times too long at 100 frames per second (`COROQ_SCRIPT_RATE=0`: as before).
 - **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
   rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
   performance panel now agree with FPS, as the choices of the large figure do.
