@@ -61,7 +61,7 @@ internal static class WordFit {
         return new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,(double)font.GetValue(TextElement.FontSizeProperty),Brushes.Black,1.0).WidthIncludingTrailingWhitespace;
     }
     static bool Whole(string word) { word = word.Trim(Ends); return word.Length > 1 && word.All(c => Char.IsLetter(c) && c < 0x2E80); }
-    internal static IEnumerable<KeyValuePair<string,double>> Cut(TextBlock text,double width) {
+    internal static IEnumerable<KeyValuePair<string,double>> Cut(TextBlock text,double width,double spare = 1) {
         if (text.TextWrapping != TextWrapping.Wrap) yield break;
         var parts = LogicalTreeHelper.GetChildren(text).OfType<Run>().Select(r => new KeyValuePair<DependencyObject,string>(r,r.Text)).ToList();
         if (parts.Count == 0) parts.Add(new KeyValuePair<DependencyObject,string>(text,text.Text ?? ""));
@@ -73,7 +73,7 @@ internal static class WordFit {
                 string piece = said.Substring(from,(to < 0 ? said.Length : to) - from);
                 word += piece; wide += Wide(parts[p].Key,piece);
                 if (to < 0 && p < parts.Count - 1) break;
-                if (wide > width + 1 && Whole(word)) yield return new KeyValuePair<string,double>(word,wide);
+                if (wide > width + spare && Whole(word)) yield return new KeyValuePair<string,double>(word,wide);
                 word = ""; wide = 0;
                 if (to < 0) break;
                 from = to + 1;
@@ -105,7 +105,7 @@ internal sealed class RowGrid : Grid {
         double room = Math.Max(0,width - Gap - Place.DesiredSize.Width + Place.Margin.Left);
         return room < Least && (Splits(room) && !Splits(width) || Tall(room) - Tall(width) > 0.7 * (Below + Place.DesiredSize.Height - Place.Margin.Top));
     }
-    bool Splits(double width) { return Words.Children.OfType<TextBlock>().Any(t => t.Visibility == Visibility.Visible && WordFit.Cut(t,width).Any()); }
+    bool Splits(double width) { return Words.Children.OfType<TextBlock>().Any(t => t.Visibility == Visibility.Visible && WordFit.Cut(t,width,-1).Any()); }
     double Tall(double width) {
         Words.Measure(new Size(width,Double.PositiveInfinity));
         return Words.DesiredSize.Height;

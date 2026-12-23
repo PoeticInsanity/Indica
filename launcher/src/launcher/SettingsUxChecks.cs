@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace Coroq {
@@ -15,7 +16,17 @@ internal sealed partial class Shell {
     static readonly string[] SettingsNames = { "general","pc","storage","updates","privacy","agents","about" };
     static List<string> BrokenWords(FrameworkElement view) {
         return Below<TextBlock>(view).Where(t => t.ActualWidth > 0 && (t.IsVisible || VisibleInLayout(t)))
-            .SelectMany(t => WordFit.Cut(t,t.ActualWidth).Select(w => "\u00AB" + w.Key + "\u00BB cut in two (" + Math.Round(w.Value) + " px in " + Math.Round(t.ActualWidth) + ")")).ToList();
+            .SelectMany(t => WordFit.Cut(t,t.ActualWidth).Select(w => "\u00AB" + w.Key + "\u00BB cut in two (" + Math.Round(w.Value) + " px in " + Math.Round(t.ActualWidth) + ")").Concat(BrokenLines(t))).ToList();
+    }
+    static IEnumerable<string> BrokenLines(TextBlock t) {
+        if (t.TextWrapping != TextWrapping.Wrap) yield break;
+        Func<char,bool> letter = c => Char.IsLetter(c) && c < 0x2E80;
+        int moved;
+        for (var at = t.ContentStart.GetLineStartPosition(1,out moved); at != null && moved == 1; at = at.GetLineStartPosition(1,out moved)) {
+            string before = at.GetTextInRun(LogicalDirection.Backward), after = at.GetTextInRun(LogicalDirection.Forward);
+            if (before.Length > 0 && after.Length > 0 && letter(before[before.Length - 1]) && letter(after[0]))
+                yield return "\u00AB" + before.Substring(before.LastIndexOf(' ') + 1) + "|" + after.Split(' ')[0] + "\u00BB over two lines (" + Math.Round(t.ActualWidth,1) + " px)";
+        }
     }
     void LayPage(Size size) {
         view = size; Draw();
