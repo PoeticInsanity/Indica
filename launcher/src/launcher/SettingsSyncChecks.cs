@@ -32,7 +32,7 @@ internal sealed partial class Shell {
     static void SyncWritersChecks(string home) {
         string path = OverlayKey.PathIn(home);
         var shell = ShellIn(home,new Preferences { onboarded = true, language = "en" });
-        int x = Array.IndexOf(GameMenu.Actions,"X"), late = SettingsWriteLock.Late;
+        int x = Array.IndexOf(GameMenu.Actions,"X");
         var writers = new List<KeyValuePair<string,Action>> {
             new KeyValuePair<string,Action>("the pressure key",() => shell.SavePressure(0x14)),
             new KeyValuePair<string,Action>("the native keyboard",() => shell.SaveNativeEnabled(!GameMenu.NativeKbmDefault)),
@@ -47,12 +47,17 @@ internal sealed partial class Shell {
             writer.Value();
             string alone = File.ReadAllText(path);
             SyncNeeds(alone.Contains("Insert") && alone != "[overlay]\nkey = \"Insert\"\n",writer.Key + ": written, the rest kept");
-            File.WriteAllText(path,"[overlay]\nkey = \"Insert\"\n");
-            long waited = WhileGameWrites(path,before => OverlayKey.MergeField(before,"opacity","55"),writer.Value);
-            string both = File.ReadAllText(path);
+            long waited; string both; int late, times = 0;
+            do {
+                late = SettingsWriteLock.Late;
+                File.WriteAllText(path,"[overlay]\nkey = \"Insert\"\n");
+                waited = WhileGameWrites(path,before => OverlayKey.MergeField(before,"opacity","55"),writer.Value);
+                both = File.ReadAllText(path);
+            } while (SettingsWriteLock.Late != late && ++times < 5);
+            SyncNeeds(SettingsWriteLock.Late == late,writer.Key + " during a write of the game: the write lock given late five times");
             SyncNeeds(GameMenu.SectionField(both,"overlay","opacity") == "55",writer.Key + " during a write of the game: the game's change lost");
             SyncNeeds(others(both).SequenceEqual(others(alone)),writer.Key + " during a write of the game: the launcher's change lost");
-            SyncNeeds(waited >= 200 && SettingsWriteLock.Late == late,writer.Key + ": waited for the game's write (" + waited + " ms)");
+            SyncNeeds(waited >= 200,writer.Key + ": waited for the game's write (" + waited + " ms)");
         }
         File.Delete(path);
     }

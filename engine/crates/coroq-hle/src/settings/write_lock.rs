@@ -47,7 +47,11 @@ impl Drop for Held {
 }
 
 pub(super) fn hold(file: &std::path::Path) -> Held {
-    hold_named(NAME, WAIT, file)
+    #[cfg(test)]
+    let name = &format!("{NAME}-{}", std::process::id());
+    #[cfg(not(test))]
+    let name = NAME;
+    hold_named(name, WAIT, file)
 }
 
 fn hold_named(name: &str, wait: Duration, file: &std::path::Path) -> Held {

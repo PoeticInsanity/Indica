@@ -6,6 +6,7 @@ using System.Threading;
 namespace Coroq {
 internal static class SettingsWriteLock {
     internal const string Name = @"Local\CoroqSettingsWrite";
+    internal static string Taken = Name;
     internal static readonly TimeSpan Wait = TimeSpan.FromSeconds(2);
     internal static Action<string> Said;
     static int late;
@@ -23,7 +24,7 @@ internal static class SettingsWriteLock {
         Mutex mutex;
         bool held;
         internal Holder(string what) {
-            mutex = new Mutex(false,Name);
+            mutex = new Mutex(false,Taken);
             try { held = mutex.WaitOne(Wait); }
             catch (AbandonedMutexException) { held = true; }
             if (held) return;

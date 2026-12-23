@@ -160,6 +160,7 @@ internal static class Set42Checks {
         SettingsWriteLock.Said = line => { lock (said) said.Add(line); };
         try {
             Need(SettingsWriteLock.Name == @"Local\CoroqSettingsWrite" && SettingsWriteLock.Wait == TimeSpan.FromSeconds(2),S,"the mutex's name and wait");
+            Need(SettingsWriteLock.Taken != SettingsWriteLock.Name,S,"a lock of its own: neither a game nor another test waits for this one");
             int late = SettingsWriteLock.Late;
             var quick = Stopwatch.StartNew();
             SettingsWriteLock.Run(() => GraphicsSettings.SaveLanguage(home,"fr"));
@@ -204,7 +205,7 @@ internal static class Set42Checks {
             var release = new ManualResetEventSlim(false);
             var stuck = new ManualResetEventSlim(false);
             var holder = new Thread(() => {
-                using (var m = new Mutex(false,SettingsWriteLock.Name)) {
+                using (var m = new Mutex(false,SettingsWriteLock.Taken)) {
                     m.WaitOne(); stuck.Set();
                     release.Wait(15000);
                     m.ReleaseMutex();
@@ -219,7 +220,7 @@ internal static class Set42Checks {
             Need(OverlayKey.Field(home,"scale") == "125" && lateWait >= 1800 && lateWait < 10000,S,"written after the wait (" + lateWait + " ms)");
             Need(SettingsWriteLock.Late == late + 1 && said.Count == 1 && said[0].Contains(OverlayKey.FileName),S,"one line said (" + String.Join(" | ",said) + ")");
 
-            var gone = new Thread(() => { var m = new Mutex(false,SettingsWriteLock.Name); m.WaitOne(); });
+            var gone = new Thread(() => { var m = new Mutex(false,SettingsWriteLock.Taken); m.WaitOne(); });
             gone.Start(); gone.Join();
             waited = Stopwatch.StartNew();
             OverlayKey.SetField(home,"view","\"advanced\"");

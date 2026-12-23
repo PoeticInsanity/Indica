@@ -4119,6 +4119,7 @@ internal static class Checks {
     }
     internal static void Run(string suite,string root) {
         if (Files.Names.Equals(App.RoamingHome,App.ConsentHome)) throw new InvalidOperationException("self-test: a profile of its own is needed, never the player's");
+        using (var own = System.Diagnostics.Process.GetCurrentProcess()) SettingsWriteLock.Taken = SettingsWriteLock.Name + "-" + own.Id;
         if (suite.StartsWith("cli",StringComparison.Ordinal)) {
             Environment.SetEnvironmentVariable("COROQ_CLI_CREATE_DIRS",null);
             Environment.SetEnvironmentVariable("COROQ_CLI_PROFILE_CHANGES",null);
