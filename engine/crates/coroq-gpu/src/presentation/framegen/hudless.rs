@@ -173,7 +173,8 @@ fn free_picture(size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<Picture>> {
     if pool.as_ref().is_none_or(|p| p.made_for != made_for) {
         *pool = Some(Pool { made_for, pictures: Vec::new() });
     }
-    pool.as_mut()?.acquire(window::retained(), window::room, |desc| super::dlssfg::texture(desc, REST))
+    let retained = window::retained() + super::dlssfg::held_longer();
+    pool.as_mut()?.acquire(retained, window::room, |desc| super::dlssfg::texture(desc, REST))
 }
 
 const GIVEN: usize = 0;

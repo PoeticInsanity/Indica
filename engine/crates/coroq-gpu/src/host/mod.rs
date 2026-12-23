@@ -44,6 +44,7 @@ pub(crate) mod mesh_park;
 pub(crate) mod mesh_trail;
 mod meter;
 mod objects;
+pub(crate) mod own_compute;
 pub(crate) mod pgo_reset;
 mod present;
 mod present_queue;
@@ -634,7 +635,7 @@ pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
         ));
         let mut presenter = host.presenter.lock().unwrap_or_else(|e| e.into_inner());
         let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
-        let drained = host.drained(&mut submitted) && present_queue::drained();
+        let drained = host.drained(&mut submitted) && present_queue::drained() && own_compute::drained();
         crate::presentation::window::shutdown_trace(&format!("GPU queues drained: {drained}"));
         if drained {
             crate::presentation::window::shutdown_trace("stopping Streamline frame generation");

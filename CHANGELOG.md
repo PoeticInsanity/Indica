@@ -81,6 +81,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and everything that is not bright in the game's picture, stays as the model made it.
 - **Diagnostics:** `COROQ_NR_TIMING=1` says every minute, in the log, what the card spends on DLSS 5's model and on the
   engine's own two passes around it, with the lights given back and without.
+- **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
+  FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`normal`:
+  at the priority of the other queues). The pictures are the same. The card is expected to spend less time on each image,
+  on Radeon cards above all. The log gives the time these pictures take there, and `COROQ_TURNS=COROQ_FSR_FG_ASYNC:7`
+  compares both in one run. Not on an RX 9000, whose generated pictures AMD's own swap chain makes.
 
 ### Changed
 

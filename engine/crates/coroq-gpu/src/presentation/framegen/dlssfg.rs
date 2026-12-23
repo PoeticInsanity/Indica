@@ -32,6 +32,7 @@ mod cadence;
 mod camera;
 mod card_pace;
 mod frame_hold;
+mod fsr_compute;
 mod motion_repair;
 mod pacer_timer;
 mod planes;
@@ -42,6 +43,7 @@ use camera::Sample;
 pub(crate) use camera::{M4, View, perspective, single};
 
 pub(crate) use frame_hold::append_present_history;
+pub(crate) use fsr_compute::held_longer;
 pub(crate) use replacement::{make_for, make_for_apart};
 
 const NGX_FEATURE_FRAME_GENERATION: i32 = 11;
@@ -1509,6 +1511,7 @@ struct OwnList {
 struct Pictures {
     kept: ID3D12Resource,
     generated: Vec<ID3D12Resource>,
+    on_compute: Arc<AtomicBool>,
     over: Vec<(ID3D12Resource, DXGI_FORMAT)>,
     made_for: (u32, u32, i32),
     over_for: Vec<(u64, u32, i32)>,
@@ -1778,6 +1781,7 @@ struct Presenting {
     dynamic_next: u32,
     dynamic_held: u32,
     card: Option<card_pace::Card<'static>>,
+    side: fsr_compute::Side,
     warps: Vec<(usize, Arc<crate::presentation::framewarp::Batch>)>,
     was_bare: bool,
 }
@@ -1826,6 +1830,7 @@ impl Presenting {
             dynamic_next: 0,
             dynamic_held: 0,
             card: crate::host::swap_chain_queue().map(card_pace::Card::new),
+            side: fsr_compute::Side::default(),
             warps: Vec::new(),
             was_bare: false,
         })
@@ -2007,6 +2012,7 @@ impl Presenting {
         let warp = self.warp_for(pictures);
         let mut skipped = false;
         let record = |list: &ID3D12GraphicsCommandList| {
+            pictures.bring_to_rest(list);
             let warped = warp.as_ref().and_then(|batch| {
                 let generated = match shown {
                     Shown::Kept => None,
@@ -2075,6 +2081,9 @@ impl Presenting {
             self.run(host, record)
         };
         let ran = turn.is_some();
+        if ran {
+            pictures.left(false);
+        }
         if ran && let Some(card) = self.card.as_mut() {
             card.shown_at = card.sent;
         }
@@ -2845,7 +2854,7 @@ pub(crate) fn present(
     let swap_chain = p.swap_chain.raw.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let mut pair = None;
-    if let Some(Err(e)) = p.card.as_ref().map(|card| card.queue.graphics_after(&card.queue.fence, card.shown_at)) {
+    if let Err(e) = p.graphics_waits() {
         trace.note(|d| d.decision = "queue_wait_failed");
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
@@ -2853,7 +2862,13 @@ pub(crate) fn present(
         }
         return aside(p, failed);
     }
+    let fits = matches!(feature.as_ref().map(|f| &f.of), Some(Of::Fsr(_)))
+        && warp_ready.is_none()
+        && !(hudless.is_some() && crate::diag::hudless_snaps::due());
+    let compute = p.compute_queue(host, fits);
+    let mut for_compute = None;
     let ran = p.run_over_picture(host, |list| {
+        pictures.bring_to_rest(list);
         unsafe {
             let (mut read, mut unread) = crate::submission::barriers::bracket(shown, crate::submission::barriers::ACCESS_COPY_SOURCE);
             for plane in over {
@@ -2966,9 +2981,21 @@ pub(crate) fn present(
                             forward,
                             hudless: hudless_given,
                         };
-                        failure = context.generate(list, &frame).err();
+                        if let Some(queue) = compute {
+                            match context.prepare(list, &frame) {
+                                Ok(prepared) => for_compute = Some((queue, context, frame, prepared)),
+                                Err(why) => failure = Some(why),
+                            }
+                        } else {
+                            failure = context.generate(list, &frame).err();
+                        }
                     }
                 }
+            }
+            if for_compute.is_some() {
+                return;
+            }
+            if feature.is_some() {
                 let to_show: Vec<_> = pictures
                     .generated
                     .iter()
@@ -2993,6 +3020,12 @@ pub(crate) fn present(
             }
         }
     }).is_some();
+    if ran {
+        pictures.left(for_compute.is_some());
+        if let Some((queue, context, frame, prepared)) = for_compute {
+            failure = p.run_on_compute(host, queue, |list| context.generate_from(list, &frame, prepared)).err();
+        }
+    }
     if let Some(pair) = pair {
         if ran {
             crate::diag::hudless_snaps::sent(host, pair, generator.name());

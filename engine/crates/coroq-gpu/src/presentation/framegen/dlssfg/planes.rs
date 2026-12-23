@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::{
@@ -52,7 +53,7 @@ pub(super) fn prepare(
     if let Some(p) = matching.filter(|p| p.over_for == over_for) {
         return Some(p.clone());
     }
-    let (kept, generated) = scene(
+    let (kept, generated, on_compute) = scene(
         matching.filter(|_| reuse).map(Arc::as_ref),
         key,
         count,
@@ -70,6 +71,7 @@ pub(super) fn prepare(
     Some(Arc::new(Pictures {
         kept,
         generated,
+        on_compute,
         over,
         made_for: key,
         over_for,
@@ -81,9 +83,9 @@ fn scene(
     key: (u32, u32, i32),
     count: usize,
     mut make: impl FnMut(&D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES) -> Option<ID3D12Resource>,
-) -> Option<(ID3D12Resource, Vec<ID3D12Resource>)> {
+) -> Option<(ID3D12Resource, Vec<ID3D12Resource>, Arc<AtomicBool>)> {
     if let Some(p) = slot {
-        return Some((p.kept.clone(), p.generated.clone()));
+        return Some((p.kept.clone(), p.generated.clone(), p.on_compute.clone()));
     }
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
@@ -103,5 +105,5 @@ fn scene(
     let generated = (0..count)
         .map(|_| make(&desc, PICTURE_REST))
         .collect::<Option<Vec<_>>>()?;
-    Some((kept, generated))
+    Some((kept, generated, Arc::default()))
 }

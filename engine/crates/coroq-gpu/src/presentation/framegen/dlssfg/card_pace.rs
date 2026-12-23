@@ -7,7 +7,9 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Graphics::Direct3D12::{ID3D12Fence, ID3D12GraphicsCommandList};
+use windows::Win32::Graphics::Direct3D12::{
+    D3D12_COMMAND_LIST_TYPE, D3D12_COMMAND_LIST_TYPE_DIRECT, ID3D12CommandAllocator, ID3D12Fence, ID3D12GraphicsCommandList,
+};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use super::cadence::{self, Cadence};
@@ -134,11 +136,10 @@ impl<'queue> Card<'queue> {
 }
 
 impl OwnList {
-    fn new(host: &Host) -> windows::core::Result<OwnList> {
-        use windows::Win32::Graphics::Direct3D12::{D3D12_COMMAND_LIST_TYPE_DIRECT, ID3D12CommandAllocator};
+    pub(super) fn new(host: &Host, kind: D3D12_COMMAND_LIST_TYPE) -> windows::core::Result<OwnList> {
         unsafe {
-            let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-            let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+            let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(kind)?;
+            let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, kind, &allocator, None)?;
             list.Close()?;
             Ok(OwnList { allocator, list, sent: 0 })
         }
@@ -152,7 +153,7 @@ impl Presenting {
         let finished = card.queue.completed();
         let index = match card.lists.iter().position(|l| l.sent <= finished) {
             Some(i) => i,
-            None => match OwnList::new(host) {
+            None => match OwnList::new(host, D3D12_COMMAND_LIST_TYPE_DIRECT) {
                 Ok(list) => {
                     card.lists.push(list);
                     card.lists.len() - 1

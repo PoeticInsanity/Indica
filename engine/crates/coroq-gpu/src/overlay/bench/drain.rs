@@ -15,6 +15,7 @@ const FOLLOW: Duration = Duration::from_secs(8);
 pub(crate) enum Queue {
     Graphics,
     Present,
+    Compute,
 }
 
 #[derive(Clone, Copy)]
