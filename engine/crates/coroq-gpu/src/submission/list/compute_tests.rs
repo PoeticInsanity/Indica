@@ -652,6 +652,8 @@ fn the_marks_of_two_queues_that_work_at_once_are_apart() {
         }
         landed(last, &format!("copies on both queues, round {round}"));
     }
+    let told = crate::diag::gpu_markers::report().expect("the marks are on");
+    assert!(told.contains("every pass the card entered also left") && !told.contains("never began"), "{told}");
 }
 
 #[test]
