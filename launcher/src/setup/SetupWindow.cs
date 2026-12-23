@@ -494,7 +494,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         stepsPanel = new StackPanel { Margin = new Thickness(0,16,0,0) };
         box.Children.Add(stepsPanel);
         progressMark = new SetupMark(128,true,dark ? 0.2 : 0.26,P("Copper"));
-        progressMark.View.Margin = new Thickness(-6,0,24,0);
+        progressMark.View.Margin = new Thickness(0,0,24,0);
         progressMark.View.VerticalAlignment = VerticalAlignment.Center;
         var row = new DockPanel { Margin = new Thickness(0,16,0,16) };
         DockPanel.SetDock(progressMark.View,Dock.Left); row.Children.Add(progressMark.View);
@@ -570,7 +570,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     void Done(StackPanel content,StackPanel buttons) {
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         var mark = new SetupMark(56,false,0.22,P("Copper"));
-        mark.View.Margin = new Thickness(-4,0,16,0);
+        mark.View.Margin = new Thickness(0,0,16,0);
         head.Children.Add(mark.View);
         if (Capturing) mark.Pose(1,null); else mark.Celebrate();
         head.Children.Add(Heading(T("doneTitle")));
