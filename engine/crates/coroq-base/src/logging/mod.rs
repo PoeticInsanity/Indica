@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod files;
+mod late;
 mod line;
 mod precompile;
 mod report;

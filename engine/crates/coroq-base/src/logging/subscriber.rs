@@ -10,6 +10,7 @@ use tracing_subscriber::layer::{Layer as _, SubscriberExt as _};
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 use super::PRECOMPILE;
+use super::late::Late;
 use super::line::{self, Line};
 use super::precompile::Stream;
 use super::session;
@@ -41,6 +42,7 @@ pub(super) fn install(output: Output) {
     };
     let lines = AsyncMakeWriter::new(session, session_level);
     let queue = lines.queue();
+    let late = Late(lines.clone());
     let report = precompile.clone().map(|file| {
         let wanted = filter_fn(|meta| meta.target() == PRECOMPILE && *meta.level() <= LevelFilter::INFO);
         fmt::layer()
@@ -63,6 +65,7 @@ pub(super) fn install(output: Output) {
         .with(fmt::layer().event_format(Line).with_ansi(line::colour()).with_writer(lines))
         .with(report)
         .with(warnings)
+        .with(late)
         .try_init()
         .is_ok();
     if installed {

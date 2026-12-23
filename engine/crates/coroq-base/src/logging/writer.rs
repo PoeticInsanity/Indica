@@ -224,6 +224,7 @@ struct Kind {
     file: bool,
 }
 
+#[derive(Clone)]
 pub(super) struct AsyncMakeWriter {
     queue: Option<Arc<Queue>>,
     file: Option<Arc<File>>,
