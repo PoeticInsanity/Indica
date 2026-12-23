@@ -70,6 +70,8 @@ mod launcher {
         core::{Error, HRESULT, HSTRING, w},
     };
 
+    use crate::preload::visual::tf;
+
     const PICK_FILE: usize = 101;
     const PICK_FOLDER: usize = 102;
 
@@ -190,7 +192,15 @@ mod launcher {
         if aside.is_some_and(|file| std::fs::rename(file, &desktop).is_ok()) {
             return Ok(desktop);
         }
-        bail!(crate::preload::visual::tf("desktopMissing", &[&folder.display()]))
+        bail!(if alone(folder) {
+            tf("desktopAlone", &[&folder.display()])
+        } else {
+            tf("desktopMissing", &[&folder.display()])
+        })
+    }
+
+    fn alone(folder: &Path) -> bool {
+        !["coroq-cli.exe", "coroq-files.json", "native"].iter().any(|name| folder.join(name).exists())
     }
 
     fn companion(launcher: &Path) -> Result<PathBuf> {
@@ -425,8 +435,12 @@ mod launcher {
             let aside = root.join(".coroq-backup-1.2.8");
             std::fs::create_dir_all(&aside).unwrap();
             let launcher = root.join("Coroq.exe");
+            assert!(super::alone(&root));
+            let alone = super::desktop(&launcher).unwrap_err().to_string();
+            std::fs::write(root.join("coroq-files.json"), "{}").unwrap();
+            assert!(!super::alone(&root));
             let refused = super::desktop(&launcher).unwrap_err().to_string();
-            assert!(refused.contains(&root.display().to_string()), "{refused}");
+            assert!([&alone, &refused].iter().all(|said| said.contains(&root.display().to_string())) && alone != refused, "{alone} {refused}");
             std::fs::write(aside.join("coroq-desktop.exe"), "old").unwrap();
             let desktop = super::desktop(&launcher).unwrap();
             assert_eq!(desktop, root.join("coroq-desktop.exe"));

@@ -813,6 +813,7 @@
   "updateReasonLocked": "un autre programme gardait {0} ouvert (un antivirus ou un jeu en cours)",
   "updateAfterLocked": "Fermez ce programme, puis redémarrez Coroq pour installer la mise à jour.",
   "desktopMissing": "coroq-desktop.exe manque dans {0}. C’est souvent l’effet d’un antivirus : sortez le fichier de sa quarantaine, ou réinstallez Coroq dans le même dossier. Votre bibliothèque, vos sauvegardes et vos paramètres restent.",
+  "desktopAlone": "Les autres fichiers de Coroq manquent dans {0}. Si vous avez ouvert Coroq.exe depuis le fichier ZIP, extrayez d’abord tout le ZIP, puis ouvrez Coroq.exe dans le dossier extrait.",
   "updateReasonDamaged": "ses fichiers téléchargés manquaient ou étaient endommagés, souvent à cause d’un antivirus ; la prochaine vérification les télécharge à nouveau",
   "updateReasonRoom": "il reste {2} Mo sur {0} et il en faut {1}",
   "updateAfterRoom": "Libérez de la place, puis redémarrez Coroq pour installer la mise à jour.",
