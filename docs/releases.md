@@ -40,8 +40,9 @@ Each published version is a `vX.Y.Z` tag on `main`, with its notes on the
 7. **Tag and files.** Tag the release commit on `main` as `vX.Y.Z`: only the owner's account can create `v*` tags. Then
    put the files on the `downloads` branch and on [GitHub](#the-copy-on-github). They come before the release, because
    launchers ask for them as soon as they see it. One that does not find them waits quietly and takes them later.
-8. **Publish.** Publish the forge release with its notes. Its installer and its portable build lead to GitHub, and its
-   text gives them on the forge too.
+8. **Publish.** Make the forge release as a draft with its notes, attach the installer and the portable build to it,
+   then publish it: nobody sees a page without its files. The forge takes files over 95 MiB
+   [in parts](https://git.gtahub.st/_gt/bigupload/).
 
 ## The `downloads` branch
 
@@ -75,8 +76,12 @@ older one that has no small update says that the version is announced and that i
 it at a later check. Neither the branch nor the release may send the launcher to another site for an update: launchers up
 to 1.4.2 refuse it, and tell the player that the update was refused.
 
-On the forge, the small updates and `coroq-files.json` stay on the branch alone: on the release's page, a player could
-take a small update for a build. The links that always give the latest release are
+The release's page holds, as attachments, the installer and the portable build under its two names. The small updates
+and `coroq-files.json` stay on the branch alone: on the page, a player could take a small update for a build. An
+attachment is never called `Coroq-X.Y.Z-update.zip` or `Coroq-X.Y.Z-from-A.B.C.zip`: launchers up to 1.4.2 ask the page
+for these names when the branch does not have them, and the forge serves attachments from another site.
+
+The links that always give the latest release are
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
 
@@ -127,8 +132,8 @@ same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come
 check. It does the same for a download the player asked for while automatic ones are off.
 
 On the release's page, the zip is an external asset that leads back to the branch, never an attachment: the forge serves
-attachments from another site, and a launcher does not follow the forge there. The installer and the portable build may
-be attachments, since no launcher asks for them. `SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` stay on the
+attachments from another site, and a launcher does not follow the forge there. The installer and the portable build are
+attachments, since no launcher asks for them. `SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` stay on the
 branch. Launchers up to 1.2.9 read the branch only.
 
 ## The copy on GitHub
