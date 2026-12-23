@@ -19,6 +19,7 @@ use super::unwind::diagnostic_read;
 
 const KNOWN_IMAGE: &str = "coroq-image-b99f876b74d4a77f.dll";
 pub(super) const NULL_PAGE_END: usize = 0x1_0000;
+const NOT_ALIGNED: (usize, usize) = (0, usize::MAX);
 const PATH_CHARS: usize = 260;
 
 static SCRIPT_FAULT_ENDS: AtomicBool = AtomicBool::new(false);
@@ -382,7 +383,8 @@ fn said(count: &AtomicU64) -> Option<u64> {
 
 unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
-    let (kind, address) = (record.ExceptionInformation[0], record.ExceptionInformation[1]);
+    let told = (record.ExceptionInformation[0], record.ExceptionInformation[1]);
+    let (kind, address) = if told == NOT_ALIGNED { script_vm::meant(context).unwrap_or(told) } else { told };
     if !matches!(kind, 0 | 1) || address >= NULL_PAGE_END || SCRIPT_FAULT_ENDS.load(Relaxed) {
         return false;
     }

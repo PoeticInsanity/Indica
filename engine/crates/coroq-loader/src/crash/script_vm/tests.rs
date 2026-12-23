@@ -16,8 +16,9 @@ use super::super::child::{Told, end, end_without_a_window, told_by_this_test};
 use super::super::title_faults::tests::Memory;
 use super::copies::{BLOCK_LOADS, BlockLoad, COPIES, MOVES, Operands};
 use super::ending::RETURN;
-use super::loads::Holder;
+use super::loads::{ALIGNED, Holder};
 use super::*;
+use crate::console_insn::state::{set_xmm, xmm};
 
 const CHILD: &str = "COROQ_TEST_SCRIPT_READS";
 pub(super) const CRASHED: Option<i32> = Some(3);
@@ -60,6 +61,12 @@ const BLOCK_STORE_CODE: &[u8] = &[
 const SIZE_OF_AN_ELEMENT: [(usize, &[u8]); 2] = [
     (0x3de9542, &[0x4c, 0x63, 0x40, 0x10, 0x49, 0x83, 0xf8, 0x08, 0x77, 0x08]),
     (0x3de3a07, &[0x4c, 0x63, 0x40, 0x10, 0x49, 0x83, 0xf8, 0x08, 0x77, 0x0c]),
+];
+const WIDE_STORE: usize = 0x3de2b51;
+const WIDE_STORE_AT: usize = 0x3de2b63;
+const WIDE_STORE_CODE: &[u8] = &[
+    0x49, 0x8b, 0x45, 0x00, 0x0f, 0xb6, 0x4c, 0x24, 0x30, 0xc5, 0xf8, 0x10, 0x40, 0xf0, 0x48, 0x8b, 0x40, 0xe8, 0xc5,
+    0xf8, 0x29, 0x44, 0x08, 0x08,
 ];
 
 pub(super) struct Division {
@@ -131,6 +138,7 @@ fn nothing_for(load: &Load) -> [(usize, usize); 3] {
     match load.holder {
         Holder::Pointer => [(0, 0), (OBJECT_FIELD, 0), (0xfff8, 0)],
         Holder::Address | Holder::OwnAddress => [(0, 0), (OBJECT_FIELD, OPERAND), (0x40, 0xffb0)],
+        Holder::Object if load.is_wide() => [(0, 0), (0, OPERAND), (0, 8)],
         Holder::Object | Holder::OwnObject => [(0, 0), (0, OPERAND), (0, 0xfff0)],
         Holder::Length => [(0, 0); 3],
         Holder::Element | Holder::ElementAddress => [(0, 0), (0, 5), (0, 0xffff_ffff)],
@@ -211,8 +219,11 @@ fn each_load_goes_on_with_nothing_at_the_code_that_stores_it() {
             assert_eq!(read.passed(), Some((load, Where { thread: THREAD, instruction: INSTRUCTION_AT })));
             let mut context = read.context;
             (context.Rax, context.Rcx, context.Rdx, context.R8) = (1, 1, 1, 1);
+            set_xmm(&mut context, 0, 1, 1);
             load.give_nothing(BASE, &mut context);
+            assert_eq!(xmm(&context, 0), if load.is_wide() { (0, 0) } else { (1, 1) });
             let given = match load.holder {
+                _ if load.is_wide() => (1, 1, 1, 1),
                 Holder::Pointer | Holder::Length => (1, 1, 0, 1),
                 Holder::Address | Holder::Object => (1, 0, 1, 1),
                 Holder::OwnAddress | Holder::OwnObject => (0, 1, 1, 1),
@@ -291,6 +302,34 @@ fn a_field_of_an_object_that_is_there_is_left_alone() {
     for load in LOADS.iter().filter(|load| load.holder.is_an_object()) {
         assert!(!Read::new(load, (8, OPERAND)).passes(), "{:#x}", load.at);
     }
+}
+
+#[test]
+fn the_address_of_16_bytes_that_are_not_aligned_is_found_again() {
+    let mut memory = Memory::of_a_script_call(BASE, RSP, THREAD);
+    for (rva, code) in ALIGNED {
+        memory.set(BASE + rva, code);
+    }
+    let meant = |rip: usize, (rax, rcx, rdx): (u64, u64, u64)| {
+        let mut context: CONTEXT = unsafe { std::mem::zeroed() };
+        (context.Rip, context.Rax, context.Rcx, context.Rdx) = (rip as u64, rax, rcx, rdx);
+        misaligned(BASE, &context, &|at, buf| memory.read(at, buf))
+    };
+    for (rva, code) in ALIGNED {
+        let field = usize::from(code[5]);
+        let (kind, registers): (usize, fn(u64) -> (u64, u64, u64)) =
+            if code[2] == 0x28 { (0, |offset| (1 << 40, 0, offset)) } else { (1, |offset| (0, offset, 1 << 40)) };
+        assert_eq!(meant(BASE + rva, registers(0x20)), Some((kind, 0x20 + field)), "{rva:#x}");
+        assert_eq!(meant(BASE + rva, registers(0x28)), None, "{rva:#x}");
+        assert_eq!(meant(BASE + rva, registers(u64::MAX)), None, "{rva:#x}");
+        assert_eq!(meant(BASE + rva + 1, registers(0x20)), None, "{rva:#x}");
+        assert_eq!(meant(BASE + rva + 0x100, registers(0x20)), None, "{rva:#x}");
+        assert_eq!(meant(BASE + 0x1000 + rva, registers(0x20)), None, "{rva:#x}");
+    }
+    memory.set(BASE + ALIGNED[0].0, ALIGNED[1].1);
+    let mut context: CONTEXT = unsafe { std::mem::zeroed() };
+    (context.Rip, context.Rdx) = ((BASE + ALIGNED[0].0) as u64, 0x20);
+    assert_eq!(misaligned(BASE, &context, &|at, buf| memory.read(at, buf)), None);
 }
 
 #[test]
@@ -407,6 +446,7 @@ impl Image {
             image.write(division.at + division.divides.len(), division.then);
         }
         image.write(REMAINDER_64_AT, REMAINDER_64);
+        image.write(WIDE_STORE, WIDE_STORE_CODE);
         image.write(DIVIDED_ELSEWHERE, &[0x89, 0xc8, 0x41, 0x89, 0xd0, 0x99, 0x41, 0xf7, 0xf8, 0xc3]);
         image.write(UNWINDS, &UNWIND);
         let function = Box::leak(Box::new(IMAGE_RUNTIME_FUNCTION_ENTRY {
@@ -425,7 +465,7 @@ impl Image {
     fn run(&self, script: &mut Script, load: usize, runs_on: usize) -> Out {
         let thread = script.thread.as_mut_ptr() as usize;
         script.thread[0x10 / 8] = 0x1111_1111_1111_1101;
-        script.thread[0x90 / 8] = &raw const script.stack[2] as usize;
+        script.thread[0x90 / 8] = &raw const script.stack[script.depth] as usize;
         let [module, frames] = [script.module.as_ptr() as usize, script.frames.as_ptr() as usize];
         let code = script.code.as_ptr() as usize;
         (script.module[0x10 / 8], script.module[0xe8 / 8]) = (PROGRAM as usize, code);
@@ -459,6 +499,7 @@ impl Image {
 struct Script {
     number: u16,
     offset: usize,
+    depth: usize,
     thread: [usize; 0x20],
     stack: [usize; 4],
     locals: [usize; 4],
@@ -473,6 +514,7 @@ impl Script {
         Script {
             number: 0,
             offset: 0,
+            depth: 2,
             thread: [guard; 0x20],
             stack: [guard, pointer, guard, guard],
             locals: [guard; 4],
@@ -538,12 +580,13 @@ fn reading_for(load: &Load, (pointer, offset): (usize, usize)) -> Script {
 #[test]
 fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
     with_an_image(|image| {
-        let nothing = vec![0u64; 0x2001];
-        let object = nothing.as_ptr() as usize;
+        let nothing = vec![0u64; 0x2010];
+        let from = (nothing.as_ptr() as usize).next_multiple_of(16);
         let mut kept = Vec::new();
         for load in &LOADS {
             for (pointer, offset) in nothing_for(load) {
                 let mut script = Box::new(reading_for(load, (pointer, offset)));
+                let object = from + (offset + load.field()).wrapping_neg() % 16;
                 let mut zero = reading_for(load, (object, offset));
                 assert_eq!(image.run(&mut zero, load.at, 0), Out::WentOn);
                 assert_eq!(image.run(&mut script, load.at, 0), Out::WentOn, "{:#x} {pointer:#x}", load.at);
@@ -653,6 +696,42 @@ fn a_block_copied_into_an_object_that_is_not_there_ends_the_script_call() {
     let at = format!("(address {OPERAND:#x}) at title+{BLOCK_STORE_CALLS_AT:#x}, in a script call the game made");
     let line = format!("{NAMED}, wrote through an empty pointer {at}: {CALL_ENDED}");
     assert!(told.log.contains(&line) && !told.log.contains(GOES_ON), "{}", told.log);
+}
+
+#[test]
+fn sixteen_bytes_written_into_an_object_that_is_not_there_end_the_script_call() {
+    with_an_image(|image| {
+        for offset in [OPERAND, 8] {
+            let mut script = Script { offset, depth: 3, stack: [0, 1, 2, 3], ..Script::reading(0) };
+            assert_eq!(image.run(&mut script, WIDE_STORE, 0), Out::Ended);
+            assert_eq!((script.at(), script.stack), ([-7, 1, 1], [0, 1, 2, 3]));
+        }
+    });
+    let told = told_by_a_child(&[]);
+    ended_well(&told);
+    for offset in [OPERAND, 8] {
+        let at = format!("(address {:#x}) at title+{WIDE_STORE_AT:#x}, in a script call the game made", offset + 8);
+        assert!(told.log.contains(&format!("wrote through an empty pointer {at}: {CALL_ENDED}")), "{}", told.log);
+    }
+}
+
+fn reads_16_bytes_from_nothing(image: &Image) {
+    let base = image.base;
+    let load = LOADS.iter().find(|load| load.is_wide()).unwrap();
+    let mut script = reading_for(load, nothing_for(load)[1]);
+    let _ = std::thread::spawn(move || Image { base }.run(&mut script, load.at, 0)).join();
+}
+
+#[test]
+fn without_the_switch_16_bytes_that_are_not_aligned_end_the_run_with_its_report() {
+    with_an_image(reads_16_bytes_from_nothing);
+    for switch in [(SWITCH, "0"), ("COROQ_SCRIPT_FAULT", "1")] {
+        let told = told_by_a_child(&[switch]);
+        assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+        let report = &told.reports[0];
+        assert!(report.contains("cause: crash") && report.contains("\n  read at 0xffffffffffffffff: "), "{report}");
+        assert!(!told.log.contains("title fault"), "{}", told.log);
+    }
 }
 
 fn copies_a_block_from_nothing(image: &Image) {
@@ -850,9 +929,9 @@ fn a_slow_round_is_ended_after_a_second_without_a_new_picture() {
 fn the_switch_ends_the_script_call_at_its_first_read_as_before() {
     with_an_image(|image| {
         for load in &LOADS {
-            let mut script = reading_for(load, nothing_for(load)[1]);
+            let mut script = reading_for(load, nothing_for(load)[if load.is_wide() { 2 } else { 1 }]);
             let before = script.stack;
-            assert_eq!(image.run(&mut script, load.at, 0), Out::Ended);
+            assert_eq!(image.run(&mut script, load.at, 0), Out::Ended, "{:#x}", load.at);
             assert_eq!((script.stack, script.at()), (before, [7, 3, 2]));
         }
     });

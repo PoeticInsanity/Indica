@@ -18,7 +18,7 @@ use super::title_faults::{SCRIPT_VM, running_thread};
 use super::unwind::{callers_of, diagnostic_read};
 use copies::{Block, MARKS_AT, call_of_a_script};
 use ending::Ending;
-use loads::{LOADS, Load};
+use loads::{LOADS, Load, misaligned};
 use program::{Calls, Named, Position};
 use turns::{Turn, Turns, Where};
 
@@ -64,6 +64,10 @@ pub(super) fn image_of(rip: usize) -> Option<usize> {
 
 pub(super) fn inside(context: &CONTEXT) -> Option<usize> {
     image_of(context.Rip as usize).filter(|_| SKIPS.load(Ordering::Relaxed))
+}
+
+pub(super) fn meant(context: &CONTEXT) -> Option<(usize, usize)> {
+    misaligned(inside(context)?, context, &diagnostic_read)
 }
 
 fn past_a_load(

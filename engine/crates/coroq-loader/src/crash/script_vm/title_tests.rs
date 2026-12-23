@@ -76,7 +76,8 @@ const LENGTH: u16 = 381;
 const ELEMENT: u16 = 386;
 const LOAD_SLOTS: [u16; LOADS.len()] = [
     237, 238, 239, 240, 241, 242, 56, 57, 58, 59, 60, 62, 66, 67, 68, 69, 70, 71, 403, 404, 405, 406, 407, 408, 61, 63,
-    80, 81, 82, 83, 84, 86, 418, 419, 420, 421, 422, 423, 85, 87, 381, 460, 382, 383, 384, 385, 386, 154, 155,
+    80, 81, 82, 83, 84, 86, 418, 419, 420, 421, 422, 423, 85, 87, 381, 460, 382, 383, 384, 385, 386, 154, 155, 495,
+    497, 499,
 ];
 const FAR: [Range<u16>; 2] = [403..409, 418..424];
 const LISTS: [(u16, usize); 6] = [(382, 1), (383, 1), (384, 2), (385, 2), (386, 4), (154, 8)];
@@ -103,6 +104,9 @@ const BLOCK_STORES: [BlockStore; 8] = [
     BlockStore { slot: 445, operands: &[4, 1, 16, 0], at: 0x104, asks_at: 0x3de9292, asks_for_the_heap_at: 0x3de9283 },
     BlockStore { slot: 376, operands: &[1], at: 0, asks_at: 0x3de41a4, asks_for_the_heap_at: 0x3de4195 },
 ];
+const WIDE_LOADS: [(u16, usize, usize); 3] = [(495, 8, 0x3de2dfa), (497, 0x18, 0x3de4eee), (499, 0, 0x3de4587)];
+const WIDE_STORES: [(u16, usize, usize); 3] = [(496, 8, 0x3de2b63), (498, 0x18, 0x3de3548), (500, 0, 0x3de6968)];
+const WIDE_OFFSETS: [u8; 2] = [0x20, 0x28];
 const CLEAR_A_BLOCK: u16 = 377;
 const COMPARE_BLOCKS: u16 = 378;
 const HOLD_A_BLOCK: u16 = 373;
@@ -307,6 +311,15 @@ impl Program {
         let element = [(ARGUMENT, &[][..]), (NUMBER + 1, &[]), (ELEMENT_ADDRESS, &[])];
         program.add(&[&element[..], &[(OFFSET, &[8][..]), (GIVE_ONE, &[])]].concat());
         program.add(&[&element[..], &[(NUMBER + 7, &[][..]), (WRITE, &[])], &nothing].concat());
+        for offset in WIDE_OFFSETS {
+            for (load, ..) in WIDE_LOADS {
+                program.add(&[(ARGUMENT, &[]), (load, &[offset]), (GIVE_ONE, &[])]);
+            }
+            for (store, ..) in WIDE_STORES {
+                let block = [(ARGUMENT, &[][..]), (NUMBER + 1, &[]), (NUMBER + 2, &[]), (store, &[offset])];
+                program.add(&[&block[..], &nothing].concat());
+            }
+        }
         program.code.extend([0; 16]);
         program
     }
@@ -384,6 +397,7 @@ const ADDS_A_LIST: usize = GOES_ROUND_A_LENGTH + 1;
 const ADDS_SIX: usize = ADDS_A_LIST + 1;
 const READS_IN_AN_ELEMENT: usize = ADDS_SIX + 1;
 const WRITES_AN_ELEMENT: usize = READS_IN_AN_ELEMENT + 1;
+const FIRST_WIDE: usize = WRITES_AN_ELEMENT + 1;
 const READ_IN_THE_FIRST: u32 = 8;
 const WRITES_A_FIELD: usize = 0x3de5f4f;
 const ASKED_AT: u32 = 7;
@@ -612,7 +626,7 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
         let zeros = vec![0u8; full.len()];
         let [some, zero] = [&full, &zeros].map(|object| object.as_ptr() as usize);
         let before = machine.at_rest();
-        for (i, load, slot) in loads_of_a_list(false) {
+        for (i, load, slot) in loads(|load| !is_of_a_list(load) && !load.is_wide()) {
             let kind = kind_of(load.read);
             let at = if load.holder == Holder::Pointer { 0 } else { usize::from(offset_for(slot)) + load.field() };
             assert_eq!(cut(machine.whole(FIRST_LOAD + i, &[some]), kind), kept(&full[at..], kind), "{slot}");
@@ -636,17 +650,21 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
     ended_well(&told);
     let expected: Vec<&str> =
         told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
-    assert_eq!(expected.len(), loads_of_a_list(false).count(), "{}", told.child.stderr);
+    let count = loads(|load| !is_of_a_list(load) && !load.is_wide()).count();
+    assert_eq!(expected.len(), count, "{}", told.child.stderr);
     for line in expected {
         assert_eq!(told.log.matches(line).count(), 1, "{line}\n{}", told.log);
     }
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
 }
 
-fn loads_of_a_list(wanted: bool) -> impl Iterator<Item = (usize, &'static Load, u16)> {
-    let of_a_list = |load: &Load| load.holder == Holder::Length || load.holder.is_an_element();
+fn is_of_a_list(load: &Load) -> bool {
+    load.holder == Holder::Length || load.holder.is_an_element()
+}
+
+fn loads(wanted: fn(&Load) -> bool) -> impl Iterator<Item = (usize, &'static Load, u16)> {
     let all = LOADS.iter().zip(LOAD_SLOTS).enumerate().map(|(i, (load, slot))| (i, load, slot));
-    all.filter(move |(_, load, _)| of_a_list(load) == wanted)
+    all.filter(move |(_, load, _)| wanted(load))
 }
 
 #[test]
@@ -655,7 +673,7 @@ fn a_list_that_is_not_there_is_an_empty_one_in_the_title_s_interpreter() {
     let told = told_by_the_title(&[], |machine| {
         let values = full_of_values();
         let before = machine.at_rest();
-        for (i, load, slot) in loads_of_a_list(true) {
+        for (i, load, slot) in loads(is_of_a_list) {
             let known = LISTS.iter().position(|&(element, _)| element == slot);
             let bytes = known.map_or(0x10, |kind| LISTS[kind].1);
             let list = list_of(LIST_LENGTH, bytes, &values);
@@ -687,7 +705,7 @@ fn a_list_that_is_not_there_is_an_empty_one_in_the_title_s_interpreter() {
     ended_well(&told);
     let expected: Vec<&str> =
         told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
-    assert_eq!(expected.len(), loads_of_a_list(true).count(), "{}", told.child.stderr);
+    assert_eq!(expected.len(), loads(is_of_a_list).count(), "{}", told.child.stderr);
     for line in expected {
         assert!(told.log.contains(line), "{line}\n{}", told.log);
     }
@@ -774,6 +792,74 @@ fn each_block_load_of_the_title_s_interpreter_gives_zeros_for_an_object_that_is_
         assert!(told.log.contains(line), "{line}\n{}", told.log);
     }
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+fn wide(first: usize) -> impl Iterator<Item = (usize, usize)> {
+    let step = WIDE_LOADS.len() + WIDE_STORES.len();
+    WIDE_OFFSETS.into_iter().enumerate().map(move |(i, offset)| (FIRST_WIDE + first + i * step, offset.into()))
+}
+
+fn place_of_16_bytes(object: &[u8], at: usize) -> usize {
+    (object.as_ptr() as usize).next_multiple_of(16) + at.wrapping_neg() % 16
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn sixteen_bytes_of_an_object_that_is_not_there_are_zeros_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let full = full_of_values();
+        let zeros = vec![0u8; full.len()];
+        for (i, (number, field, read_at)) in WIDE_LOADS.into_iter().enumerate() {
+            for (method, offset) in wide(i) {
+                let at = offset + field;
+                let [there, zero] = [&full, &zeros].map(|object| place_of_16_bytes(object, at));
+                let from = there + at - full.as_ptr() as usize;
+                assert_eq!(block_given(machine, method, there).1[..16], full[from..from + 16], "{number}");
+                let none = block_given(machine, method, EMPTY);
+                assert_eq!((&none.1[..16], &none), (&[0; 16][..], &block_given(machine, method, zero)), "{number}");
+                eprintln!("expected: {GOES_ON}{at:#x}) at title+{read_at:#x}: it got 0, ");
+            }
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), WIDE_LOADS.len() * WIDE_OFFSETS.len(), "{}", told.child.stderr);
+    for line in expected {
+        assert!(told.log.contains(line), "{line}\n{}", told.log);
+    }
+    assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn sixteen_bytes_written_into_an_object_that_is_not_there_end_the_call_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let before = machine.at_rest();
+        for (i, (number, field, writes_at)) in WIDE_STORES.into_iter().enumerate() {
+            for (method, offset) in wide(WIDE_LOADS.len() + i) {
+                let (mut object, at) = (full_of_values(), offset + field);
+                let there = place_of_16_bytes(&object, at);
+                assert_eq!(machine.call(method, &[there]), NOTHING);
+                let mut expected = full_of_values();
+                let from = there + at - object.as_mut_ptr() as usize;
+                expected[from..from + 16].copy_from_slice([1u64, 2].map(u64::to_le_bytes).as_flattened());
+                assert!(object == expected, "{number}");
+                assert_eq!((machine.call(method, &[EMPTY]), machine.at_rest()), (0, before));
+                eprintln!("expected: wrote through an empty pointer (address {at:#x}) at title+{writes_at:#x}, in a ");
+            }
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), WIDE_STORES.len() * WIDE_OFFSETS.len(), "{}", told.child.stderr);
+    for line in expected {
+        assert!(told.log.contains(line), "{line}\n{}", told.log);
+    }
+    assert!(!told.log.contains("it got 0"), "{}", told.log);
 }
 
 #[test]
@@ -887,6 +973,20 @@ fn without_the_switch_a_division_by_zero_ends_the_run_of_the_title() {
         let report = &told.reports[0];
         assert!(report.contains("exception: 0xC0000094 ") && !told.log.contains("title fault"), "{report}");
     }
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_16_bytes_that_are_not_there_end_the_run_of_the_title() {
+    let nowhere = "\n  read at 0xffffffffffffffff: ";
+    ends_the_run_without_the_switch(|machine| _ = machine.call(FIRST_WIDE, &[EMPTY]), nowhere);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_16_bytes_written_into_nothing_end_the_run_of_the_title() {
+    let nowhere = "\n  read at 0xffffffffffffffff: ";
+    ends_the_run_without_the_switch(|machine| _ = machine.call(FIRST_WIDE + WIDE_LOADS.len(), &[EMPTY]), nowhere);
 }
 
 #[test]

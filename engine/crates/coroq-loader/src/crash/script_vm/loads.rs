@@ -5,6 +5,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
 use super::super::title_faults::{SCRIPT_VM, code_holds, word};
 use super::program::{FRAME_ARGUMENTS, THREAD_FRAME};
+use crate::console_insn::state::set_xmm;
 
 pub(super) type Code = (usize, &'static [u8]);
 
@@ -68,6 +69,8 @@ const NEXT_AFTER_R15: Code =
     (0x3de72e7, &[0x48, 0xff, 0xc6, 0xc4, 0xc1, 0x7b, 0x10, 0x47, 0x03, 0xe9, 0x52, 0xb3, 0xff, 0xff]);
 const NEXT_PAST_TWO_BYTES: Code =
     (0x3de972c, &[0xc5, 0xfa, 0x7e, 0x46, 0x04, 0x48, 0x8d, 0x46, 0x02, 0x48, 0x83, 0xc6, 0x04]);
+const NEXT_AFTER_16: Code =
+    (0x3de9708, &[0xc5, 0xfa, 0x7e, 0x46, 0x03, 0x48, 0x8d, 0x46, 0x01, 0x48, 0x83, 0xc6, 0x03, 0xeb, 0x22]);
 
 const POINTED_32: &[Code] = &[(0x3de7de2, &[0x89, 0x51, 0xf8, 0xe9, 0x3b, 0x18, 0x00, 0x00]), NEXT];
 const POINTED_64: &[Code] = &[(0x3de832b, &[0x48, 0x89, 0x51, 0xf8, 0xe9, 0xf1, 0x12, 0x00, 0x00]), NEXT];
@@ -90,6 +93,10 @@ const OWN_64: &[Code] = &[
     NEXT_PAST_A_BYTE,
 ];
 
+const BYTES_AT_ONCE: usize = 16;
+const STORES_16: &[u8] =
+    &[0xc5, 0xf8, 0x11, 0x40, 0xf8, 0x49, 0x83, 0x45, 0x00, 0x08, 0xe9, 0x05, 0x48, 0x00, 0x00];
+const BYTES_16: &[Code] = &[(0x3de4ef4, STORES_16), NEXT_AFTER_16];
 const LENGTH_32: &[Code] = &[(0x3de8a3b, &[0x89, 0x51, 0xf8, 0xe9, 0xe2, 0x0b, 0x00, 0x00]), NEXT];
 const LENGTH_64: &[Code] = &[NEXT];
 const TAKES_THE_NUMBER: Code = (0x3de82f7, &[0x49, 0x83, 0x45, 0x00, 0xf8, 0xe9, 0x24, 0x13, 0x00, 0x00]);
@@ -142,7 +149,7 @@ const fn element(at: usize, after: &'static [u8], none: &'static [Code]) -> Load
     Load { holder: Holder::Element, at, before: ELEMENT, read: IS_IN_THE_LIST, after, store: none }
 }
 
-pub(super) static LOADS: [Load; 49] = [
+pub(super) static LOADS: [Load; 52] = [
     pointed(0x3de440a, &[0x0f, 0xbe, 0x12], &[0xe9, 0xc8, 0x39, 0x00, 0x00], POINTED_32),
     pointed(0x3de45d0, &[0x0f, 0xb6, 0x12], &[0xe9, 0x02, 0x38, 0x00, 0x00], POINTED_32),
     pointed(0x3de4754, &[0x0f, 0xbf, 0x12], &[0xe9, 0x7e, 0x36, 0x00, 0x00], POINTED_32),
@@ -209,7 +216,38 @@ pub(super) static LOADS: [Load; 49] = [
         after: &[0x73, 0x09],
         store: NO_ADDRESS,
     },
+    field(0x3de2ded, &[0xc5, 0xf8, 0x28, 0x44, 0x11, 0x08], &[0xe9, 0xef, 0x20, 0x00, 0x00], BYTES_16),
+    field(0x3de4ee1, &[0xc5, 0xf8, 0x28, 0x44, 0x11, 0x18], STORES_16, &[NEXT_AFTER_16]),
+    Load {
+        holder: Holder::Address,
+        at: 0x3de457a,
+        before: FIELD,
+        read: &[0xc5, 0xf8, 0x10, 0x04, 0x11],
+        after: &[0xe9, 0x63, 0x09, 0x00, 0x00],
+        store: BYTES_16,
+    },
 ];
+
+pub(super) const ALIGNED: [Code; 4] = [
+    (0x3de2dfa, &[0xc5, 0xf8, 0x28, 0x44, 0x11, 0x08]),
+    (0x3de4eee, &[0xc5, 0xf8, 0x28, 0x44, 0x11, 0x18]),
+    (0x3de2b63, &[0xc5, 0xf8, 0x29, 0x44, 0x08, 0x08]),
+    (0x3de3548, &[0xc5, 0xf8, 0x29, 0x44, 0x08, 0x18]),
+];
+
+pub(super) fn misaligned(
+    base: usize,
+    context: &CONTEXT,
+    read: &impl Fn(usize, &mut [u8]) -> bool,
+) -> Option<(usize, usize)> {
+    let rva = (context.Rip as usize).checked_sub(base)?;
+    let code = ALIGNED.iter().find(|(at, _)| *at == rva)?;
+    let &[.., what, _, registers, field] = code.1 else { return None };
+    let held = |n: u8| [context.Rax, context.Rcx, context.Rdx].get(usize::from(n & 7)).map(|&held| held as usize);
+    let address = held(registers)?.checked_add(held(registers >> 3)?)?.checked_add(field.into())?;
+    let is_it = !address.is_multiple_of(BYTES_AT_ONCE) && code_holds(base, &[*code], read);
+    is_it.then_some((usize::from(what & 1), address))
+}
 
 impl Load {
     pub(super) fn reads_at(&self) -> usize {
@@ -226,6 +264,10 @@ impl Load {
 
     pub(super) fn field(&self) -> usize {
         if self.holder.is_an_object() { self.read[self.read.len() - 1].into() } else { 0 }
+    }
+
+    pub(super) fn is_wide(&self) -> bool {
+        self.read[0] == 0xc5
     }
 
     pub(super) fn is_there(&self, base: usize, read: &impl Fn(usize, &mut [u8]) -> bool) -> bool {
@@ -270,6 +312,7 @@ impl Load {
 
     pub(super) fn give_nothing(&self, base: usize, context: &mut CONTEXT) {
         match self.holder {
+            _ if self.is_wide() => set_xmm(context, 0, 0, 0),
             Holder::Pointer | Holder::Length => context.Rdx = 0,
             Holder::Address | Holder::Object => context.Rcx = 0,
             Holder::OwnAddress | Holder::OwnObject => context.Rax = 0,
