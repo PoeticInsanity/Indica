@@ -132,8 +132,12 @@ pub(super) fn begin(changed: bool, render_hook: bool) {
     let guarded = title_aa_guard();
     if arm(changed, guarded, render_hook) {
         let frame = crate::submission::frame::current().max(1);
-        let to = if held_frames() == 0 { &LETTING_GO } else { &RESET_FRAME };
-        to.store(frame, Ordering::Release);
+        if held_frames() == 0 {
+            LETTING_GO.store(frame, Ordering::Release);
+            left::pool_goes_with_reset(frame);
+        } else {
+            RESET_FRAME.store(frame, Ordering::Release);
+        }
         tracing::info!(frame, changed, guarded, "upscaler: renderer reset");
     }
 }

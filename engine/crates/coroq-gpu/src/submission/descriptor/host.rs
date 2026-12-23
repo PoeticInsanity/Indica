@@ -1033,7 +1033,7 @@ impl HostHeap {
 
     pub(crate) fn let_go_of(
         &self,
-        copies: &crate::host::FastMap<usize, u64>,
+        copies: &crate::host::FastMap<usize, super::slot_waits::LetGo>,
         open_lists: &std::sync::Arc<()>,
         found: &mut Vec<usize>,
     ) {
@@ -1049,7 +1049,9 @@ impl HostHeap {
             }
             let started = crate::host::started();
             let clear = super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() };
-            self.stale.decide(clear, std::sync::Arc::downgrade(open_lists));
+            let at_its_end = clear.ended && crate::presentation::upscale::reset::quick();
+            let lists = copies.get(&(copy as usize)).filter(|_| at_its_end).map(|let_go| let_go.lists.clone());
+            self.stale.decide(clear, lists.unwrap_or_else(|| std::sync::Arc::downgrade(open_lists)));
             found.push(copy as usize);
         }
     }
@@ -1087,7 +1089,11 @@ impl HostHeap {
         self.set_address(index, 0);
         #[cfg(feature = "diagnostics")]
         self.set_null_why(index, 0);
-        self.keep(index, None);
+        match self.kept.get(index as usize).and_then(kept_slots::KeptSlot::take) {
+            Some(shown) if clear.ended && crate::presentation::upscale::reset::quick() => shown.retire_sent(),
+            Some(shown) => shown.retire(),
+            None => {}
+        }
         view
     }
 

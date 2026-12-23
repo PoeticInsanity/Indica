@@ -11,6 +11,7 @@ use crate::textures::resource::{Memory, PAGEABLE_IIDS};
 mod dynamic_slots;
 mod kept_views;
 mod slot_waits;
+pub(crate) use slot_waits::LetGo;
 pub(crate) mod host;
 pub(crate) mod hygiene;
 pub(crate) mod mesh_slot;
@@ -402,7 +403,7 @@ pub(crate) fn view_slot_returning(handle: u64) {
     }
 }
 
-pub(crate) fn let_go_of(copies: &crate::host::FastMap<usize, u64>) -> Vec<usize> {
+pub(crate) fn let_go_of(copies: &crate::host::FastMap<usize, LetGo>) -> Vec<usize> {
     let mut found = Vec::new();
     let open_lists = std::sync::Arc::new(());
     each_view_heap(|host| host.let_go_of(copies, &open_lists, &mut found));
@@ -412,7 +413,7 @@ pub(crate) fn let_go_of(copies: &crate::host::FastMap<usize, u64>) -> Vec<usize>
     found
 }
 
-pub(crate) fn let_go_now(copies: &crate::host::FastMap<usize, u64>) -> usize {
+pub(crate) fn let_go_now(copies: &crate::host::FastMap<usize, LetGo>) -> usize {
     each_view_heap(host::HostHeap::unmake_ended);
     let slots = let_go_of(copies).len();
     if slots != 0 {

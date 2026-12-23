@@ -182,6 +182,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the former size: washed out, or zoomed in. The picture on the screen now stays until the first one made for the new
   size, for three pictures at the most, with DLSS, FSR, XeSS, no upscaling and the game's own scale alike
   (`COROQ_FIRST_PICTURE_GUARD=0`: as before).
+- **Upscaling and frame generation:** During a change of mode, the game's old render targets, 1.3 to 2.9 GB of them at
+  1440p, stayed on the card beside the new ones until it had drawn the first picture or two of the new mode: each waited
+  for a list that the game had opened after letting it go. They now wait only for the lists open at that moment. On a
+  card that was full, Windows moved other programs' memory to the PC's to make room, and a new target then took up to
+  0.2 seconds (`COROQ_QUICK_RESET=0`: as before).
 - **Upscaling and frame generation:** With F10 open, only the first change of mode made frame generation's part ready for
   the new size. After a second one, that part was made once the menu had closed, and the picture stopped again for a
   quarter of a second. Each change makes it now, whether the menu is open or not.

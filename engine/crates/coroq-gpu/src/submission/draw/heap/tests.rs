@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use super::super::title_for_test::*;
 use super::*;
 use crate::host::AskedOfList;
+use crate::memory::alias_pool::tiles::tests::{colour_at, one_memory_at_two_addresses};
 use crate::memory::buffer_objects::{self, Heap, Object};
 use crate::memory::shadow::{self, ONE_BY_ONE};
 use crate::submission::frame::begun_for_test;
@@ -125,16 +126,33 @@ fn copies_held_as_one_are_asked_for_what_they_are_one_by_one() {
 const SLOTS: u32 = 8;
 
 fn shown(heap: This, slot: u32) -> (This, ID3D12Fence) {
+    let target = object(&D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, ..texture(PLANE, 64, 1, 1) });
+    (target, shown_by(heap, slot, target))
+}
+
+fn shown_by(heap: This, slot: u32, target: This) -> ID3D12Fence {
     let at = title::heap(heap).end() - u64::from(SLOTS - slot) * 32;
     let host = title::heap(heap).host().expect("a host heap");
-    let target = object(&D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, ..texture(PLANE, 64, 1, 1) });
     title::create_uav(NOTHING, target, std::ptr::null(), &words(&texture_uav()), at);
     assert!(host.mirror(slot, at, true).is_some() && host.keeps(slot));
     let copy = crate::textures::resource::host_copy(target).expect("its host side");
     let mark: ID3D12Fence =
         unsafe { crate::host::made().expect("a device").device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a mark");
     unsafe { copy.texture.SetPrivateDataInterface(&windows::core::GUID::from_u128(0x6b1f), &mark) }.expect("marked");
-    (target, mark)
+    mark
+}
+
+fn list_opened() -> This {
+    let iid = &crate::textures::resource::PAGEABLE_IIDS[1];
+    let allocator = made(|out| list::create_allocator(NOTHING, 0, iid, out));
+    made(|out| list::create_list(NOTHING, 0, 0, allocator, NOTHING, iid, out))
+}
+
+fn list_sent(list: This) {
+    let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*list).table().add(9).read()) };
+    assert_eq!(close(list), 0);
+    let (lists, order) = list::detach(&[list]);
+    crate::host::made().expect("a device").execute_late(lists, order, GRAPHICS, [0; 2]);
 }
 
 fn lives(mark: &ID3D12Fence) -> bool {
@@ -164,13 +182,20 @@ fn what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once() {
     let host = title::heap(heap).host().expect("a host heap");
     begun_for_test(9);
     let [(old, old_mark), (_, kept_mark)] = [0, 1].map(|slot| shown(heap, slot));
+    let pooled = colour_at(one_memory_at_two_addresses(), 64, 64);
+    let pooled_mark = shown_by(heap, 3, pooled);
     begun_for_test(1);
+    release(pooled);
     crate::presentation::upscale::dlss::resetting();
     let (new, new_mark) = shown(heap, 2);
-    assert!([&old_mark, &kept_mark, &new_mark].into_iter().all(lives));
+    assert!([&old_mark, &kept_mark, &new_mark, &pooled_mark].into_iter().all(lives));
     [old, new].into_iter().for_each(release);
+    list_opened();
     println!("the old target left the card after {:.0} ms", gone(&old_mark, || ()));
+    println!("the pool's old target left it {:.0} ms later", gone(&pooled_mark, || ()));
+    assert_eq!(crate::host::list_fence::title_lists_open(), 1, "the list of the next picture is not sent yet");
     assert!(!lives(&old_mark) && !host.keeps(0), "the title let it go at its reset");
+    assert!(!lives(&pooled_mark) && !host.keeps(3), "the title let its pool go just before its reset told of itself");
     assert!(lives(&kept_mark) && host.keeps(1), "the title keeps it");
     assert!(lives(&new_mark) && host.keeps(2), "it was made after the reset: its slot shows it until it is written again");
 }
@@ -185,20 +210,11 @@ fn a_list_not_sent_yet_keeps_the_target_it_names_and_the_slot_that_shows_it() {
         );
     }
     crate::host::install_warp();
-    let iid = &crate::textures::resource::PAGEABLE_IIDS[1];
-    let allocator = made(|out| list::create_allocator(NOTHING, 0, iid, out));
-    let opened = || made(|out| list::create_list(NOTHING, 0, 0, allocator, NOTHING, iid, out));
-    let sent = |list: This| {
-        let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*list).table().add(9).read()) };
-        assert_eq!(close(list), 0);
-        let (lists, order) = list::detach(&[list]);
-        crate::host::made().expect("a device").execute_late(lists, order, GRAPHICS, [0; 2]);
-    };
     let heap = view_heap(SLOTS, true);
     let host = title::heap(heap).host().expect("a host heap");
     begun_for_test(9);
     let (old, mark) = shown(heap, 0);
-    let open = opened();
+    let open = list_opened();
     let names = crate::textures::resource::host_copy(old).expect("its host side");
     list::host_list(open).expect("a host list").keep(&names.texture);
     drop(names);
@@ -207,7 +223,7 @@ fn a_list_not_sent_yet_keeps_the_target_it_names_and_the_slot_that_shows_it() {
     release(old);
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert!(lives(&mark) && host.keeps(0), "the title recorded a list that names it and has not sent it yet");
-    sent(open);
-    println!("the target left the card {:.0} ms after the list was sent", gone(&mark, || sent(opened())));
+    list_sent(open);
+    println!("the target left the card {:.0} ms after the list was sent", gone(&mark, || list_sent(list_opened())));
     assert!(!lives(&mark) && !host.keeps(0), "the card is done with the list");
 }

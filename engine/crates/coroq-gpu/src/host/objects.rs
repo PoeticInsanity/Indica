@@ -268,6 +268,13 @@ pub(crate) fn retire_sent<T: 'static>(object: T) {
         .push(started, DeferredDrop(Box::new(object), now_ms()));
 }
 
+pub(crate) fn lists_open_now() -> std::sync::Weak<()> {
+    let open = std::sync::Arc::new(());
+    let until_done = std::sync::Arc::downgrade(&open);
+    retire(open);
+    until_done
+}
+
 struct Later<T: 'static>(Option<T>);
 
 impl<T: 'static> Drop for Later<T> {

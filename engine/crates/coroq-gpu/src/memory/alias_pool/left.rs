@@ -2,18 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::any::Any;
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 use windows::core::Interface;
 
+use crate::host::FastMap;
+use crate::submission::descriptor::LetGo;
+
 const QUICK: Duration = Duration::from_millis(10);
 const QUICK_FOR: Duration = Duration::from_secs(1);
 const USUAL: Duration = Duration::from_millis(250);
 const LOOKS_MS: [u64; 10] = [100, 250, 500, 1000, 2000, 3000, 5000, 8000, 10_000, 15_000];
-const RESET_LOOKS_MS: [u64; 12] = [20, 50, 100, 250, 500, 1000, 2000, 3000, 5000, 8000, 10_000, 15_000];
+const RESET_LOOKS_MS: [u64; 13] = [0, 20, 50, 100, 250, 500, 1000, 2000, 3000, 5000, 8000, 10_000, 15_000];
 const RESET_SAID_AFTER: Duration = Duration::from_secs(2);
+const BEFORE_THE_NEW_ONES: Duration = Duration::from_millis(200);
 
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -80,6 +84,9 @@ struct Left {
     copy: ID3D12Resource,
     bytes: u64,
     place: Option<Place>,
+    frame: u64,
+    behind_lists: bool,
+    lists: Weak<()>,
     looks: Looks,
 }
 unsafe impl Send for Left {}
@@ -102,9 +109,11 @@ struct AtReset {
     since: Option<Instant>,
     title_lists_open: u64,
     textures: [u64; 2],
+    behind_lists: [u64; 2],
     buffers: [u64; 2],
     slots: usize,
     gone: [u64; 2],
+    gone_early: u64,
     gone_after: Duration,
 }
 
@@ -114,9 +123,11 @@ impl AtReset {
             since: None,
             title_lists_open: 0,
             textures: [0; 2],
+            behind_lists: [0; 2],
             buffers: [0; 2],
             slots: 0,
             gone: [0; 2],
+            gone_early: 0,
             gone_after: Duration::ZERO,
         }
     }
@@ -128,11 +139,21 @@ impl AtReset {
         }
     }
 
+    fn texture_let_go(&mut self, bytes: u64, behind_lists: bool) {
+        self.begun();
+        count(&mut self.textures, bytes);
+        if behind_lists {
+            count(&mut self.behind_lists, bytes);
+        }
+    }
+
     fn texture_gone(&mut self, bytes: u64, now: Instant) {
         if let Some(since) = self.since {
-            self.gone[0] += 1;
-            self.gone[1] += bytes;
+            count(&mut self.gone, bytes);
             self.gone_after = now.duration_since(since);
+            if self.gone_after <= BEFORE_THE_NEW_ONES {
+                self.gone_early += bytes;
+            }
         }
     }
 
@@ -151,14 +172,25 @@ impl AtReset {
             buffers_mb = self.buffers[1] >> 20,
             gone = self.gone[0],
             gone_mb = self.gone[1] >> 20,
+            gone_early_mb = self.gone_early >> 20,
             gone_after_ms = self.gone_after.as_millis() as u64,
             slots = self.slots,
             title_lists_open = self.title_lists_open,
+            behind_lists = self.behind_lists[0],
+            behind_lists_mb = self.behind_lists[1] >> 20,
             "upscaler: what the title let go at its reset goes once the card is done with it, off the title's threads \
-             (gone: the textures nothing holds any more, the last of them this long after the first was let go; slots: \
-             descriptor slots cleared of them; COROQ_RESET_HOLD_FRAMES=120 holds them all for as many frames)"
+             (gone: the textures nothing holds any more, the last of them this long after the first was let go; early: \
+             in the first {} ms, before the title makes the new ones; behind_lists: let go while a list of the title was \
+             open, which they wait for; slots: descriptor slots cleared of them; COROQ_RESET_HOLD_FRAMES=120 holds them \
+             all for as many frames)",
+            BEFORE_THE_NEW_ONES.as_millis()
         );
     }
+}
+
+fn count(figures: &mut [u64; 2], bytes: u64) {
+    figures[0] += 1;
+    figures[1] += bytes;
 }
 
 struct Watched {
@@ -190,24 +222,41 @@ pub(crate) fn add(place: Option<Place>, copies: impl IntoIterator<Item = (ID3D12
     if !on() {
         return;
     }
+    let frame = crate::submission::frame::current();
+    let behind_lists = crate::host::list_fence::title_lists_open() != 0;
+    let lists = crate::host::lists_open_now();
     let mut w = watched();
     for (copy, bytes) in copies {
         if place.is_none() {
-            w.reset.begun();
-            w.reset.textures[0] += 1;
-            w.reset.textures[1] += bytes;
+            w.reset.texture_let_go(bytes, behind_lists);
         }
-        w.copies.push(Left { copy, bytes, place, looks: Looks::default() });
+        w.copies.push(Left { copy, bytes, place, frame, behind_lists, lists: lists.clone(), looks: Looks::default() });
     }
     watch(w);
+}
+
+fn with_its_frame(let_go: u64, reset: u64) -> bool {
+    let_go + 1 >= reset
+}
+
+pub(crate) fn pool_goes_with_reset(reset: u64) {
+    let mut w = watched();
+    let Watched { copies, reset: at, .. } = &mut *w;
+    let mut any = false;
+    for left in copies.iter_mut().filter(|left| left.place.is_some() && with_its_frame(left.frame, reset)) {
+        (left.place, left.looks, any) = (None, Looks::default(), true);
+        at.texture_let_go(left.bytes, left.behind_lists);
+    }
+    if any {
+        watch(w);
+    }
 }
 
 pub(crate) fn let_go(thing: Thing) {
     let mut w = watched();
     if let Thing::Buffer(_, bytes) = &thing {
         w.reset.begun();
-        w.reset.buffers[0] += 1;
-        w.reset.buffers[1] += bytes;
+        count(&mut w.reset.buffers, *bytes);
     }
     w.things.push(thing);
     watch(w);
@@ -246,8 +295,7 @@ fn run() {
         let held = crate::presentation::upscale::reset::holding();
         let placement = crate::memory::regions::pool_placements();
         let reserved = |address| crate::memory::regions::pool_range_of(address).is_some();
-        let (mut free, mut due, mut due_at_reset) =
-            (Vec::new(), crate::host::FastMap::default(), crate::host::FastMap::default());
+        let (mut free, mut due, mut due_at_reset) = (Vec::new(), FastMap::default(), FastMap::default());
         for mut left in std::mem::take(&mut w.copies) {
             if crate::host::references(&left.copy) == 1 {
                 if left.place.is_none() {
@@ -266,7 +314,7 @@ fn run() {
                     continue;
                 }
                 Step::Look => {
-                    due.insert(left.copy.as_raw() as usize, left.bytes);
+                    due.insert(left.copy.as_raw() as usize, LetGo { bytes: left.bytes, lists: left.lists.clone() });
                 }
                 Step::Wait => {}
             }
@@ -293,7 +341,7 @@ fn run() {
     w.running = false;
 }
 
-fn look(due: &crate::host::FastMap<usize, u64>) {
+fn look(due: &FastMap<usize, LetGo>) {
     let mut shown = crate::submission::descriptor::let_go_of(due);
     if shown.is_empty() {
         return;
@@ -301,7 +349,7 @@ fn look(due: &crate::host::FastMap<usize, u64>) {
     let slots = shown.len();
     shown.sort_unstable();
     shown.dedup();
-    let bytes: u64 = shown.iter().filter_map(|copy| due.get(copy)).sum();
+    let bytes: u64 = shown.iter().filter_map(|copy| due.get(copy)).map(|let_go| let_go.bytes).sum();
     tracing::info!(
         slots,
         textures = shown.len(),
@@ -343,8 +391,14 @@ mod tests {
             .step_by(10)
             .filter(|&ms| looks.step(true, start + Duration::from_millis(ms), &RESET_LOOKS_MS) == Step::Look)
             .collect();
-        assert_eq!(seen, [20, 50, 100]);
-        assert_eq!(RESET_LOOKS_MS[2..], LOOKS_MS);
+        assert_eq!(seen, [0, 20, 50, 100]);
+        assert_eq!(RESET_LOOKS_MS[3..], LOOKS_MS);
+    }
+
+    #[test]
+    fn the_pool_the_title_let_go_just_before_its_reset_goes_with_it() {
+        assert_eq!([13_710, 13_711, 13_712].map(|let_go| with_its_frame(let_go, 13_711)), [true; 3]);
+        assert_eq!([0, 13_000, 13_709].map(|let_go| with_its_frame(let_go, 13_711)), [false; 3]);
     }
 
     #[test]
@@ -354,10 +408,14 @@ mod tests {
         let mut reset = AtReset::none();
         assert!(!reset.over(0, at(60_000)));
         reset.since = Some(start);
+        reset.texture_let_go(3 << 20, false);
+        reset.texture_let_go(5 << 20, true);
         reset.texture_gone(3 << 20, at(40));
+        reset.texture_gone(5 << 20, at(201));
         assert!(!reset.over(0, at(999)) && reset.over(0, at(1_000)));
         assert!(!reset.over(1, at(1_999)) && reset.over(1, at(2_000)));
-        assert_eq!((reset.gone, reset.gone_after), ([1, 3 << 20], Duration::from_millis(40)));
+        assert_eq!((reset.textures, reset.behind_lists), ([2, 8 << 20], [1, 5 << 20]));
+        assert_eq!((reset.gone, reset.gone_early, reset.gone_after), ([2, 8 << 20], 3 << 20, Duration::from_millis(201)));
     }
 
     #[test]

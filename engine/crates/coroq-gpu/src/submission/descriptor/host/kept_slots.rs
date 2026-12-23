@@ -52,6 +52,14 @@ impl KeptResource {
             crate::host::retire(self.resource);
         }
     }
+
+    pub(crate) fn retire_sent(self) {
+        if self.direct_lease.is_some() {
+            crate::host::retire_sent(self);
+        } else {
+            crate::host::retire_sent(self.resource);
+        }
+    }
 }
 
 fn lease_raw(lease: Option<&Arc<DirectLease>>) -> *const DirectLease {
@@ -132,9 +140,9 @@ impl KeptSlot {
     }
 }
 
-pub(crate) fn showing(
+pub(crate) fn showing<T>(
     kept: &[KeptSlot],
-    copies: &crate::host::FastMap<usize, u64>,
+    copies: &crate::host::FastMap<usize, T>,
 ) -> impl Iterator<Item = (u32, *mut c_void)> {
     kept.iter()
         .enumerate()

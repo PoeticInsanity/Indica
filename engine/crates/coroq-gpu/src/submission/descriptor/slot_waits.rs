@@ -45,6 +45,11 @@ pub(crate) struct Clear {
     pub(crate) ended: bool,
 }
 
+pub(crate) struct LetGo {
+    pub(crate) bytes: u64,
+    pub(crate) lists: Weak<()>,
+}
+
 #[derive(Default)]
 pub(crate) struct Pending {
     waiting: Mutex<Vec<(Clear, Weak<()>)>>,
