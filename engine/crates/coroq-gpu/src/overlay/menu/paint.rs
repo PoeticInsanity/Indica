@@ -126,6 +126,8 @@ impl Paint<'_> {
     }
 
     pub fn fitted(&self, style: Style, text: &str, width: f32) -> String {
+        #[cfg(feature = "overlay-shot")]
+        super::cut::undrawn(self.font.face(style), text);
         let room = width * self.s;
         if self.font.measure(style, text, 0.) <= room + 0.5 {
             return text.to_owned();
@@ -206,6 +208,8 @@ impl Paint<'_> {
 
     fn cap_parts(&self, style: Style, key: &str) -> (f32, f32) {
         let face = self.font.face(style);
+        #[cfg(feature = "overlay-shot")]
+        super::cut::undrawn(face, key);
         let mark = (face.cap * 1.55).round();
         let inner: f32 = key
             .chars()

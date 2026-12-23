@@ -45,6 +45,8 @@ pub(crate) enum Set {
     Menu,
 }
 
+const FIGURES: [Style; 4] = [Style::Value, Style::Row, Style::Count, Style::Detail];
+
 const MENU: [Style; 11] = [
     Style::Caps,
     Style::Strong,
@@ -339,10 +341,24 @@ fn wanted(style: usize, slot: usize) -> bool {
     if among(&[Style::Hero, Style::HeroWide, Style::HeroBand, Style::HeroMenu, Style::Second, Style::SecondWide]) {
         return slot < 95 && matches!(char_of(slot), '0'..='9' | '.' | ',');
     }
-    if among(&[Style::Value, Style::Row, Style::Count, Style::Detail]) {
+    if among(&FIGURES) {
         return slot < SLOTS;
     }
     !among(&[Style::Word]) || slot < 95
+}
+
+fn lend_chinese(faces: &mut [Face], set: Set) {
+    for to in FIGURES.map(|style| style as usize) {
+        let apart = |from: usize| (STYLES[from].0 - STYLES[to].0).abs();
+        let from = (0..STYLES.len())
+            .rev()
+            .filter(|&s| set.holds(s) && STYLES[s].2 == Family::Text && STYLES[s].1 < chinese::STRONG)
+            .min_by(|&a, &b| apart(a).total_cmp(&apart(b)));
+        if let Some(from) = from {
+            let lent = faces[from].glyphs[SLOTS..].to_vec();
+            faces[to].glyphs[SLOTS..].copy_from_slice(&lent);
+        }
+    }
 }
 
 struct Loaded {
@@ -512,6 +528,7 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
         });
     }
     drop(embedded);
+    lend_chinese(&mut faces, set);
     let mut marks = Vec::with_capacity(MARKS.len());
     let mut colour_shelf = Shelf::new(COLOUR_WIDTH);
     let mut colour_maps = Vec::new();

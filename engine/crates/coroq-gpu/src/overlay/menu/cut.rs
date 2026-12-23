@@ -3,7 +3,8 @@
 
 use std::cell::RefCell;
 
-use super::font::{self, Font};
+use super::font::{self, Face, Font};
+use super::icon::Icon;
 use super::motion::Motion;
 use super::{DrawList, Sheet, Touch, lay_out, scale};
 
@@ -17,6 +18,12 @@ pub(super) fn note(text: &str) {
             cut.push(text.to_owned());
         }
     });
+}
+
+pub(super) fn undrawn(face: &Face, text: &str) {
+    if text.chars().any(|c| face.own(c).is_none() && Icon::symbol(c).is_none()) {
+        note(&format!("{text} (a letter without a drawing)"));
+    }
 }
 
 pub fn texts() -> Vec<String> {

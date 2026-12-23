@@ -115,7 +115,7 @@ impl Font {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Set, build};
+    use super::super::{FIGURES, Set, build};
     use super::*;
 
     #[test]
@@ -125,6 +125,18 @@ mod tests {
             let face = font.face(style);
             for c in OUTPUTS.iter().flat_map(|name| name.chars()) {
                 assert!(face.own(c).is_some_and(|glyph| glyph.width > 0), "{style:?} {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_key_is_drawn_whole() {
+        for set in [Set::Menu, Set::Panel] {
+            let font = build(1., Script::Chinese, set).unwrap();
+            for style in FIGURES {
+                for &c in characters() {
+                    assert!(font.face(style).own(c).is_some_and(|glyph| glyph.advance > 0.), "{set:?} {style:?} {c}");
+                }
             }
         }
     }

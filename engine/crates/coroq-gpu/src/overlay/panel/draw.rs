@@ -347,6 +347,8 @@ impl DrawList {
         let mut pen = x;
         let baseline = y.round();
         for c in text.chars() {
+            #[cfg(test)]
+            assert!(face.own(c).is_some(), "{style:?} has no drawing for {c:?}, in {text:?}");
             let Some(g) = face.glyph(c) else { continue };
             if pen + g.advance > limit {
                 break;

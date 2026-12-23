@@ -98,6 +98,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Windows menu.
 - **Launcher and Setup:** A right-click in a text field opens a menu in the language and the look of Coroq, with
   Select all. It had the words and the look of Windows, and Escape closed the dialog behind it as well.
+- **In-game menu:** In Chinese, the controls page shows the names of the keys and of the controller's buttons, and a
+  figure shows its unit, as in 1000 nits. Question marks stood in their place.
 
 ## [1.4.2] - 2026-12-23
 
