@@ -45,6 +45,11 @@ impl Which {
             phases => phases.split(',').map(|phase| phase.trim().parse()).collect::<Result<_, _>>().map_or(Which::None, Which::Phases),
         }
     }
+
+    fn names(&self, phase: Option<&str>) -> bool {
+        let id = phase.and_then(|name| name.strip_prefix("phase ")?.split(':').next()?.parse().ok());
+        matches!(self, Which::Phases(phases) if id.is_some_and(|id| phases.contains(&id)))
+    }
 }
 
 fn which() -> &'static Which {
@@ -106,6 +111,10 @@ impl Drop for Phase {
             counts::phase(noted, from.elapsed());
         }
     }
+}
+
+pub(crate) fn recorded_in(phase: Option<&str>) {
+    HERE.set(which().names(phase));
 }
 
 fn noted_here() -> bool {
@@ -214,6 +223,7 @@ impl Playing {
             fill: crate::submission::tablefill::last(),
             float: float_mode(),
         };
+        crate::submission::descriptor::recorded::kept_views_cleared_here();
         notes.player.around.get().set();
         let float = notes.player.float.get();
         if float != 0 && float != was.float {
@@ -823,6 +833,14 @@ mod tests {
             counted(N::Ends, N::EndBelowLong) && counted(N::SubmitWaits, N::SubmitLong)
         };
         assert!(std::thread::spawn(below).join().unwrap());
+    }
+
+    #[test]
+    fn a_phase_is_found_by_the_name_it_was_recorded_with() {
+        let phases = Which::asked("1,11");
+        let names = ["phase 1: lighting", "phase 11", "phase 12: hair", "phase x", "lighting", "phase 1"];
+        assert_eq!(names.map(|name| phases.names(Some(name))), [true, true, false, false, false, true]);
+        assert!(!phases.names(None) && ["all", "0"].iter().all(|which| !Which::asked(which).names(Some("phase 1"))));
     }
 
     #[test]

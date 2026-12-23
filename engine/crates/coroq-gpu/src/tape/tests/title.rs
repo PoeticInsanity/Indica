@@ -757,13 +757,13 @@ impl Scene {
     pub(super) fn computed(&self, frame: u64) {
         let sums = self.stock.as_ref().and_then(|stock| stock.sums(frame));
         let named = self.stock.is_some() && frame % 2 == 1;
+        if named {
+            name_guest_phase(Some("phase 1: sums"));
+            in_skinning(true);
+        }
         let list = self.opened(self.turn(frame) + 1);
         if let Some(rays) = &self.rays {
             rays.built(frame, list);
-        }
-        if named {
-            name_guest_phase(Some("sums"));
-            in_skinning(true);
         }
         self.averaged(list, frame, sums.unwrap_or(self.memory + SUMS));
         if let Some(calls) = &self.calls {

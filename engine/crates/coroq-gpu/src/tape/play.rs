@@ -30,6 +30,7 @@ use super::{room, taps};
 use crate::device::object::This;
 use crate::host::frame_time::played::{CardTime, since_the_last};
 use crate::submission::descriptor::recorded;
+use crate::submission::list::notes;
 use crate::textures::events::Hosted;
 use crate::textures::events::recorded::Known;
 use crate::textures::resource::HostTexture;
@@ -283,6 +284,7 @@ impl Player {
         for n in self.begun.clone() {
             self.run(n);
         }
+        notes::all_done();
         ensure!(crate::host::idle(), "the card did not end its work before the first frame");
         Ok(())
     }
@@ -312,6 +314,7 @@ impl Player {
             self.thread = thread;
             let doing = self.doing.get(&thread).copied().unwrap_or_default();
             crate::diag::card_time::name_guest_phase(doing.phase);
+            notes::recorded_in(doing.phase);
             crate::host::arc::overlap::in_skinning(doing.skinning);
             crate::textures::events::unlocking(Some(doing.unlocking));
         }
@@ -418,6 +421,7 @@ impl Player {
             calls += u64::from(self.run(step));
         }
         let cpu = began.elapsed().saturating_sub(self.turns.taken() + self.waited);
+        notes::all_done();
         ensure!(crate::host::idle(), "the card did not end the frame");
         let (whole, card) = (began.elapsed(), since_the_last());
         let reads = self.compares_reads.then(reads::ended).flatten();

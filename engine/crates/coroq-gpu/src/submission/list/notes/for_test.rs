@@ -61,6 +61,10 @@ pub(crate) fn changed() -> [u64; 2] {
     [super::N::Changed, super::N::Rewritten].map(super::counts::of)
 }
 
+pub(crate) fn begun() -> u64 {
+    super::counts::of(super::N::Lists)
+}
+
 pub(crate) fn ends() -> u64 {
     super::counts::of(super::N::Ends)
 }

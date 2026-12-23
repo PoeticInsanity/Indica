@@ -280,6 +280,10 @@ pub(crate) fn kept_views_cleared() {
     kept_views::cleared();
 }
 
+pub(crate) fn kept_views_cleared_here() {
+    kept_views::cleared_here();
+}
+
 pub(crate) fn uncarried(bytes: &mut [u8]) {
     let word = |bytes: &[u8], at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap_or_default());
     let mut at = 0;

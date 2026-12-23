@@ -40,6 +40,9 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     child.args(["--exact", &format!("tape::tests::{test}"), "--nocapture", "--test-threads=1"]);
     child.env(ROLE, role).env(FOLDER, folder).env("COROQ_D3D12_DEBUG", "1").env("COROQ_SHADER_REPLACE", &replacements);
     child.env("COROQ_NV_TARGET_HEAPS", "0");
+    if let Some(noted) = noted_in(role) {
+        child.env("COROQ_LISTS_NOTED", noted.lists).env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1");
+    }
     match std::env::var(CARD) {
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
         Err(_) => child.env("COROQ_D3D12_WARP", "1"),
@@ -88,6 +91,19 @@ fn texels(resource: This) -> Vec<u8> {
 }
 
 const PASSES: usize = 3;
+
+struct Noted {
+    role: &'static str,
+    lists: &'static str,
+    in_a_pass: std::ops::RangeInclusive<u64>,
+}
+
+const A_PHASE: Noted = Noted { role: "play with the lists of a phase noted", lists: "1", in_a_pass: 3..=5 };
+const EVERY_LIST: Noted = Noted { role: "play with every list noted", lists: "all", in_a_pass: 24..=28 };
+
+fn noted_in(role: &str) -> Option<Noted> {
+    [A_PHASE, EVERY_LIST].into_iter().find(|noted| noted.role == role)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Has {
@@ -348,6 +364,10 @@ fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
             let alike = role.starts_with("play");
             let same = play(&folder, has, if role == CUT_SHORT { CUT_AFTER } else { frames(has) }, alike);
             assert_eq!(same.iter().all(|&same| same), alike, "{role}: {same:?}");
+            let noted = crate::submission::list::notes::for_test::begun();
+            println!("{role}: {noted} lists noted");
+            let in_a_pass = noted_in(&role).map_or(0..=0, |noted| noted.in_a_pass);
+            assert!(in_a_pass.contains(&noted.div_ceil(PASSES as u64)), "{role}: {noted} lists noted");
         }
         None => {
             let folder = std::env::temp_dir().join(format!("coroq-tape-{}-{has:?}", std::process::id()));
@@ -397,6 +417,9 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         assert_eq!(not_told, [Hook::Reserved], "what the recorder is told is not all in the scene");
         assert_eq!(never_called(folder), NOT_IN_THIS_SCENE, "what the title calls is not all in the scene");
         played_by_a_process_of_its_own(TEST, PIPELINES, folder);
+        for noted in [A_PHASE, EVERY_LIST] {
+            without_a_fault(&played_by_a_process_of_its_own(TEST, noted.role, folder));
+        }
         for (kind, name) in [(Kind::Held, "buffers"), (Kind::Pieces, "geometry"), (Kind::Card, "textures")] {
             let without = altered(folder, name, |of, bytes| (of != kind).then_some(bytes));
             played_by_a_process_of_its_own(TEST, &format!("without the card's {name}"), &without);
@@ -429,6 +452,7 @@ fn what_the_title_traces_is_traced_again() {
         let (structures, top) = (structures_told(folder), rays::top_of(folder, photographed(folder)[3] + 1));
         assert_eq!(structures.len() as u64, 1 + frames(Has::Rays));
         assert!(structures.iter().all(|names| names.len() >= rays::STANDING && names.contains(&top)), "{top:x} of {structures:x?}");
+        without_a_fault(&played_by_a_process_of_its_own(TEST, EVERY_LIST.role, folder));
         let without = altered(folder, "triangles", |of, bytes| (of != Kind::Positions).then_some(bytes));
         played_by_a_process_of_its_own(TEST, NO_TRIANGLES, &without);
     });

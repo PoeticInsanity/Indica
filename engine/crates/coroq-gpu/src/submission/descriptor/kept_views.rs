@@ -1,7 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use super::{View, entry_stands};
 
@@ -13,8 +14,11 @@ struct Kept {
     view: View,
 }
 
+static CLEARED: AtomicU32 = AtomicU32::new(0);
+
 thread_local! {
     static VIEWS: RefCell<Vec<Option<Kept>>> = const { RefCell::new(Vec::new()) };
+    static CLEARED_HERE: Cell<u32> = const { Cell::new(0) };
 }
 
 pub(super) fn find(i: u32, generation: u32) -> Option<View> {
@@ -37,7 +41,15 @@ pub(super) fn keep(i: u32, generation: u32, view: &View) {
 }
 
 pub(super) fn cleared() {
-    let _ = VIEWS.try_with(|kept| kept.borrow_mut().clear());
+    CLEARED.fetch_add(1, Relaxed);
+    cleared_here();
+}
+
+pub(super) fn cleared_here() {
+    let cleared = CLEARED.load(Relaxed);
+    if CLEARED_HERE.replace(cleared) != cleared {
+        let _ = VIEWS.try_with(|kept| kept.borrow_mut().clear());
+    }
 }
 
 #[cfg(test)]
@@ -54,4 +66,26 @@ fn a_kept_view_is_read_again_until_its_entry_is_given_to_another() {
     super::note_standing(I, 6);
     assert_eq!(find(I, 5), None, "the entry was given back");
     assert_eq!(find(I, 6), None, "what it shows now was not read yet");
+}
+
+#[cfg(test)]
+#[test]
+fn the_views_another_thread_keeps_are_cleared_before_it_carries_out_more() {
+    const I: u32 = (1 << 24) - 8;
+    let (view, both) = (View::Shader(0x70, None), std::sync::Barrier::new(2));
+    super::note_standing(I, 5);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            cleared_here();
+            keep(I, 5, &view);
+            both.wait();
+            both.wait();
+            assert_eq!(find(I, 5), Some(view.clone()));
+            cleared_here();
+            assert_eq!(find(I, 5), None);
+        });
+        both.wait();
+        cleared();
+        both.wait();
+    });
 }

@@ -50,6 +50,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_OPENED_CARD_HELD=1`, off by default and still being measured: the graphics card
   opened at the start to see whether it can run the game stays open until the game's device is made on it, where it was
   closed and opened again. The start is expected to be about 0.15 s shorter.
+- **Diagnostics:** `COROQ_FRAME_RECORD=<folder>`, for tests only: the engine writes a few real frames of the benchmark to
+  that folder, with their ray tracing, checks what it wrote against the memory and says in the log when it has finished.
+  `COROQ_FRAME_RECORD_AT` is when (`2:-4`, four seconds before the flight over zone 2; `@<frame>`),
+  `COROQ_FRAME_RECORD_FRAMES` how many (4). `coroq-engine frame-replay <folder>` then plays them again without the game, on
+  the graphics card or on Windows' software one, in a few seconds. It compares each picture with the recorded one, or with
+  an earlier replay's, and gives the processor's time, the time the card works and the time to its end, by call and by
+  pass, over as many loops as asked (`--loops`). `--tables`, `--deep` and `--reads` look for the first difference in the
+  game's memory, in what only the card holds and in what the engine reads. The upscalers' own passes are not recorded:
+  record with `COROQ_UPSCALER=off`. When the PC has little memory left the engine stops recording, keeps the whole frames
+  it has and says so in the log; the game goes on. A recording holds the game's data and stays on the PC that made it.
+  Nothing of it runs without the variable. A replay has other threads carry out the lists that `COROQ_LISTS_NOTED` names,
+  phase by phase, as the game does.
 
 ### Changed
 

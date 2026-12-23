@@ -9,6 +9,7 @@ use crate::memory::shadow::{self, recorded as copies};
 use crate::memory::streamed::card_pieces::{self, recorded as pieces};
 use crate::memory::{buffer_objects, fed_heap, finals, regions};
 use crate::raytracing::structures::{self, recorded as shapes};
+use crate::submission::list::notes;
 use crate::submission::{descriptor, tablefill};
 use crate::textures::events::recorded as streamed;
 use crate::textures::mips::recorded as handles;
@@ -98,6 +99,7 @@ impl Player {
                 let name = std::str::from_utf8(bytes).ok().filter(|name| !name.is_empty());
                 self.doing.entry(step.thread).or_default().phase = name;
                 card_time::name_guest_phase(name);
+                notes::recorded_in(name);
             }
             Hook::Skinning => {
                 self.doing.entry(step.thread).or_default().skinning = a != 0;
