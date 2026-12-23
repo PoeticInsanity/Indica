@@ -54,6 +54,9 @@ pub fn begin(process: Option<u32>) {
         callers::install();
     }
     crate::heap::sites::begin(process);
+    if process.is_some() {
+        start();
+    }
 }
 
 pub fn title_image(base: usize) {
