@@ -332,6 +332,15 @@ internal static class KeptVersionChecks {
                 Need(suite,KeptVersion.Left(f.Store,f.Current) == null,failing + ": the version left marked");
             }
             Console.WriteLine("versionSwitch: an exit, no window in time and a held file each undone, every file back");
+            Need(suite,Updater.LockedRetries == lockedBefore,"the tries of a held file");
+            using (var held = new FileStream(Path.Combine(f.Store.Root,VersionSwitch.JournalName),FileMode.Open,FileAccess.Read,FileShare.ReadWrite)) {
+                var letGo = System.Threading.Tasks.Task.Run(delegate { System.Threading.Thread.Sleep(1600); held.Dispose(); });
+                VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
+                letGo.Wait();
+            }
+            Need(suite,VersionSwitch.Underway(f.Store),"a journal held for 1.6 s: not planned");
+            VersionSwitch.Drop(f.Store);
+            Console.WriteLine("versionSwitch: the journal held by another program for more than a second: the switch planned all the same");
 
             var cut = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
             string aside = Path.Combine(f.KeptFolder(Newer),KeptVersion.FilesFolder);

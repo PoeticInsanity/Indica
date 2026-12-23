@@ -251,7 +251,7 @@ internal static class VersionSwitch {
     }
     static void Save(UpdateStore store,SwitchRecord r) {
         Directory.CreateDirectory(store.Root);
-        Files.WriteAtomic(Journal(store),Files.Json.Serialize(r));
+        Updater.Retry(JournalName,() => Files.WriteAtomic(Journal(store),Files.Json.Serialize(r)),Updater.JournalTries);
         Files.Settle(Journal(store));
     }
     internal static bool Underway(UpdateStore store) {

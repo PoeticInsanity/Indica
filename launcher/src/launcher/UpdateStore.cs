@@ -143,12 +143,14 @@ internal sealed partial class UpdateStore {
         string path = r.Legacy ? SharedJournal : Journal;
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         string temp = path + ".new";
-        using (var s = new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)) {
-            var bytes = new UTF8Encoding(false).GetBytes(Files.Json.Serialize(r));
-            s.Write(bytes,0,bytes.Length);
-            s.Flush(true);
-        }
-        Files.Publish(temp,path);
+        Updater.Retry(Path.GetFileName(path),() => {
+            using (var s = new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)) {
+                var bytes = new UTF8Encoding(false).GetBytes(Files.Json.Serialize(r));
+                s.Write(bytes,0,bytes.Length);
+                s.Flush(true);
+            }
+            Files.Publish(temp,path);
+        },Updater.JournalTries);
         Files.Settle(path);
         if (r.Legacy && r.state == "confirmed" && r.SharedNotice != null) r.SharedNotice.RetireNotice();
     }

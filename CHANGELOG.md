@@ -515,6 +515,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   import as soon as it can be read.
 - **Launcher:** Where the game has not saved yet, the page now says when no saves were found elsewhere on the PC, with a
   button to choose their folder. A folder without any now says which one to choose.
+- **Launcher:** Updating, or going back to an earlier version, no longer fails when an antivirus or a backup program
+  briefly locks the file that tracks the update. The launcher gave up on that file after 0.8 seconds and said the update
+  was not installed. At the wrong moment, the update was even undone 90 seconds later. It now retries for ten seconds,
+  as for its other files. The fix works from the update after this version.
 - **Launcher:** When another program holds a file, the launcher now says to close it and try again, such as for saves to
   import. It only gave the message of Windows.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the

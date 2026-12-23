@@ -65,16 +65,17 @@ internal static class Updater {
     }
 
     internal static int LockedRetries = 20;
+    internal const int JournalTries = 8;
     internal sealed class LockedFile : IOException {
         internal readonly string File;
         internal LockedFile(string file,Exception inner) : base(file,inner) { File = file; }
     }
-    internal static void Retry(string file,Action action) {
+    internal static void Retry(string file,Action action,int most = Int32.MaxValue) {
         for (int attempt = 0; ; attempt++) {
             try { action(); return; }
             catch (Exception e) {
                 if (!(e is IOException || e is UnauthorizedAccessException) || e is FileNotFoundException || e is DirectoryNotFoundException || Files.DiskFull(e)) throw;
-                if (attempt + 1 >= LockedRetries) throw new LockedFile(file,e);
+                if (attempt + 1 >= Math.Min(most,LockedRetries)) throw new LockedFile(file,e);
                 Thread.Sleep(500);
             }
         }

@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Coroq {
 internal static class UpdateResumeChecks {
@@ -30,6 +32,7 @@ internal static class UpdateResumeChecks {
             Switched(Path.Combine(root,"switched"));
             Damaged(Path.Combine(root,"damaged"));
             Refused(Path.Combine(root,"refused"));
+            Held(Path.Combine(root,"held"),retries);
             Opened(Path.Combine(root,"opened"));
             Helpers(Path.Combine(root,"helpers"));
         } finally {
@@ -280,6 +283,35 @@ internal static class UpdateResumeChecks {
             Need(outcome == "rolledback" && starts == 1 && r.reason == "locked:old.txt" && f.Holds(f.Old) && Bare(f),"a file held during the swap: " + outcome + " " + r.reason);
             Console.WriteLine(Suite + ": no room, the launcher or the game's engine in use: nothing touched and still ready; a file held during the swap: undone");
         } finally { f.Restore(); }
+    }
+
+    static Task Holds(string file,int milliseconds) {
+        var held = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+        return Task.Run(delegate { using (held) Thread.Sleep(milliseconds); });
+    }
+    static void Held(string root,int retries) {
+        Updater.HeldSeconds = 1; Updater.LockedRetries = retries; Updater.Settle = TimeSpan.Zero;
+        var f = Staged(Path.Combine(root,"install"));
+        try {
+            Task holder = Holds(f.Store.Journal,1600), second = null;
+            string outcome = Updater.Run(f.Store,Tag,0,folder => {
+                second = Holds(f.Store.Journal,1600);
+                Updater.Confirm(f.Store,Newer);
+                return Quiet(f,"exit 0");
+            },TimeSpan.FromSeconds(20));
+            holder.Wait(); second.Wait();
+            Need(outcome == "confirmed" && f.Store.Load().state == "done" && f.Holds(f.New) && Bare(f),"a journal held for 1.6 s, at the start then when the new version opens: " + outcome + " " + f.Store.Load().state);
+        } finally { f.Restore(); }
+        f = Staged(Path.Combine(root,"always"));
+        try {
+            Updater.LockedRetries = 2;
+            int starts = 0;
+            string outcome;
+            using (new FileStream(f.Store.Journal,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+                outcome = Updater.Run(f.Store,Tag,0,folder => { starts++; return Quiet(f,"exit 0"); },TimeSpan.FromSeconds(5));
+            Need(outcome == "untouched" && starts == 1 && f.Store.Ready(Tag) != null && f.Holds(f.Old) && Bare(f),"a journal never let go: " + outcome + " " + starts);
+        } finally { f.Restore(); Updater.LockedRetries = retries; }
+        Console.WriteLine(Suite + ": the journal held by another program for more than a second: the update installed and confirmed; never let go: nothing touched and still ready");
     }
 
     static void Opened(string root) {
