@@ -727,7 +727,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         tracing::info!(
             held,
             "host device: made while the card opened to choose it is still open: Windows gives the same device again \
-             (COROQ_OPENED_CARD_HELD=1 turns it on; let go first otherwise, and made anew)"
+             (COROQ_OPENED_CARD_HELD=0: let go first, and made anew)"
         );
         card_as::device(&device)?;
         crate::diag::tdr::log();

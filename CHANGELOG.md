@@ -56,9 +56,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
   it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
   own.
-- **Engine and performance:** `COROQ_OPENED_CARD_HELD=1`, off by default and still being measured: the graphics card
-  opened at the start to see whether it can run the game stays open until the game's device is made on it, where it was
-  closed and opened again. The start is expected to be about 0.15 s shorter.
 - **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
   The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
   cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
@@ -144,6 +141,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   start, the one inside the processor included, then the chosen one again. It now stops at the first one that can run the
   game, the launcher's choice first. The card is the same, a PC with two starts sooner, and the other one's driver is no
   longer loaded beside the game. `COROQ_RANKED_PROBES=0` opens them all, as before.
+- **Engine and performance:** The graphics card opened at the start to see whether it can run the game stays open until
+  the game's device is made on it. It was closed, then opened again, which took 0.2 s on an RTX 5080
+  (`COROQ_OPENED_CARD_HELD=0`: opened twice, as before).
 - **Engine and performance:** The searches the engine makes in the game's code at every start now go on up to eight
   threads at once. They find the same places in the same order; on a test program with the game's file, the ones before
   the first frame go from about a quarter of a second to a tenth. The one for the game's thread-local variables
