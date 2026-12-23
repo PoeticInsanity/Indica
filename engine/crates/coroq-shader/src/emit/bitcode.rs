@@ -369,6 +369,15 @@ impl Module {
         a == b || source(a).is_some_and(|x| source(b) == Some(x))
     }
 
+    pub fn before_casts(&self, mut v: V) -> V {
+        while let V::Inst(i) = v
+            && let Op::Cast(Cast::Bitcast, x) = self.insts[i as usize].op
+        {
+            v = x;
+        }
+        v
+    }
+
     pub fn call_of(&self, v: V) -> Option<(&str, &[V])> {
         let V::Inst(i) = v else { return None };
         match &self.insts.get(i as usize)?.op {

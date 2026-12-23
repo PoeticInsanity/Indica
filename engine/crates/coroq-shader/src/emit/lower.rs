@@ -7022,6 +7022,11 @@ impl<'a> Lower<'a> {
 
     fn max_min(&mut self, max: bool, a: V, b: V) -> V {
         use min_max::{Form, count};
+        if (native_float::takes() || rdna::takes(rdna::MAX_MIN))
+            && let Some(held) = super::zero_order::held_under_one(&self.s.m, max, a, b)
+        {
+            return min_max::max_zero(&mut narrow16::Emit(self), held);
+        }
         let mut exact_pair = false;
         if native_float::takes() {
             native_float::note(native_float::Taken::MaxMin);

@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::bitcode::{Attr, Bin, Cast, Term, V, pred};
+use super::bitcode::{Attr, Bin, Cast, Module, Term, V, pred};
 use super::shader::Shader;
 
 static ORDERED: AtomicBool = AtomicBool::new(false);
@@ -27,6 +27,20 @@ pub(super) fn with<T>(ordered: bool, f: impl FnOnce() -> T) -> T {
     r
 }
 
+pub(super) fn held_under_one(m: &Module, max: bool, a: V, b: V) -> Option<V> {
+    let one = |v: V| m.float_bits(v) == Some(ONE);
+    let held = |v: V| {
+        let least = m.call_of(m.before_casts(v));
+        matches!(least, Some(("dx.op.binary.f32", [op, x, y])) if m.int_value(*op) == Some(36) && (one(*x) || one(*y)))
+    };
+    let above = |zero: V, v: V| max && m.float_bits(zero) == Some(0) && held(v);
+    if above(b, a) {
+        Some(a)
+    } else {
+        above(a, b).then_some(b)
+    }
+}
+
 const SIGN: u32 = 0x8000_0000;
 const EXPONENT: u32 = 0x7F80_0000;
 const ONE: u32 = 0x3F80_0000;
@@ -41,13 +55,13 @@ const FORMS: [&str; 24] = [
     "max(+0, a)",
     "min(-0, a)",
     "min(max(a, +0), 1)",
-    "max(min(a, 1), +0)",
+    "max(min(a, 1), +0) with the zero put in order",
     "max(min(a, b), +0)",
     "-max(-a, b)",
     "max(a * one, b * one) * one",
     "min(a * one, +0) * one",
     "min(max(a * one, +0), 1)",
-    "max(min(a * one, 1), +0)",
+    "max(min(a * one, 1), +0) with the zero put in order",
     "min(max(a + b, +0), 1)",
     "min(max(a * one + b, +0), 1)",
     "max(+0, -0)",
@@ -67,6 +81,7 @@ trait Numbers {
     fn sum(&mut self, a: Self::V, b: Self::V) -> Self::V;
     fn product_and_sum(&mut self, a: Self::V, b: Self::V, c: Self::V) -> Self::V;
     fn opposite(&mut self, a: Self::V) -> Self::V;
+    fn kept_above(&mut self, a: Self::V, least: Self::V) -> Self::V;
     fn in_order(&mut self, max: bool, a: Self::V, b: Self::V) -> Self::V;
 }
 
@@ -75,7 +90,7 @@ fn forms<N: Numbers>(n: &mut N, a: N::V, b: N::V, one: N::V) -> [N::V; WORDS] {
     let low_first = n.extreme(true, a, zero);
     let low_first = n.extreme(false, low_first, unit);
     let high_first = n.extreme(false, a, unit);
-    let high_first = n.extreme(true, high_first, zero);
+    let high_first = n.kept_above(high_first, zero);
     let least = n.extreme(false, a, b);
     let least = n.extreme(true, least, zero);
     let turned = n.opposite(a);
@@ -93,7 +108,7 @@ fn forms<N: Numbers>(n: &mut N, a: N::V, b: N::V, one: N::V) -> [N::V; WORDS] {
         n.extreme(false, v, unit)
     });
     let held_last = n.extreme(false, made_a, unit);
-    let held_last = n.extreme(true, held_last, zero);
+    let held_last = n.kept_above(held_last, zero);
     [
         n.extreme(true, a, b),
         n.extreme(false, a, b),
@@ -160,6 +175,10 @@ impl Numbers for Console {
         a ^ SIGN
     }
 
+    fn kept_above(&mut self, a: u32, least: u32) -> u32 {
+        self.extreme(true, a, least)
+    }
+
     fn in_order(&mut self, max: bool, a: u32, b: u32) -> u32 {
         self.extreme(max, a, b)
     }
@@ -195,6 +214,11 @@ impl Numbers for Program<'_> {
     fn opposite(&mut self, a: V) -> V {
         let below = self.0.m.f32(SIGN);
         self.0.m.bin(self.0.entry, Bin::Sub, below, a)
+    }
+
+    fn kept_above(&mut self, a: V, least: V) -> V {
+        let above = self.0.m.cmp(self.0.entry, pred::OGT, a, least);
+        self.0.m.select(self.0.entry, above, a, least)
     }
 
     fn in_order(&mut self, max: bool, a: V, b: V) -> V {
@@ -308,6 +332,10 @@ mod tests {
             Console.opposite(a)
         }
 
+        fn kept_above(&mut self, a: u32, least: u32) -> u32 {
+            Console.kept_above(a, least)
+        }
+
         fn in_order(&mut self, max: bool, a: u32, b: u32) -> u32 {
             Console.extreme(max, a, b)
         }
@@ -339,6 +367,30 @@ mod tests {
         for form in FORMS {
             let told = first.iter().chain(&second).any(|line| line.starts_with(&format!("{form} of")));
             assert_eq!(told, !form.ends_with("in order"), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_maximum_with_zero_of_a_minimum_with_one_is_told_from_the_others() {
+        let mut shader = Shader::new(false);
+        let (c, word, float) = (shader.entry, shader.t.i32, shader.t.f32);
+        let place = shader.m.i32(0);
+        let x = shader.op(c, "threadId.i32", Attr::ReadNone, word, 93, &[place]);
+        let x = shader.m.cast(c, Cast::UiToFp, x, float);
+        let [zero, below, one, two] = [0, SIGN, ONE, 0x4000_0000].map(|bits| shader.m.f32(bits));
+        let mut p = Program(&mut shader);
+        let [least, turned, higher, most] = [(false, x, one), (false, one, x), (false, x, two), (true, x, one)]
+            .map(|(max, a, b)| p.extreme(max, a, b));
+        let kept = shader.m.cast(c, Cast::Bitcast, least, word);
+        let kept = shader.m.cast(c, Cast::Bitcast, kept, float);
+        for v in [least, turned, kept] {
+            assert_eq!(held_under_one(&shader.m, true, v, zero), Some(v));
+            assert_eq!(held_under_one(&shader.m, true, zero, v), Some(v));
+            assert_eq!(held_under_one(&shader.m, false, v, zero), None);
+            assert_eq!(held_under_one(&shader.m, true, v, below), None);
+        }
+        for v in [higher, most, x] {
+            assert_eq!(held_under_one(&shader.m, true, v, zero), None);
         }
     }
 
