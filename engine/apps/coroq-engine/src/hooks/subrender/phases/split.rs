@@ -131,6 +131,10 @@ impl Part {
         self as u8 + 1
     }
 
+    pub(super) fn lights(self) -> bool {
+        !matches!(self, Self::P11A | Self::P11B)
+    }
+
     pub(super) fn ready(self) -> bool {
         self != Self::P11B || (sync::p11_ready() && sync::P11_EARLIER.all_began())
     }

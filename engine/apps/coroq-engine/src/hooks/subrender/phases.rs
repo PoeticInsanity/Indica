@@ -5,6 +5,7 @@ pub(super) mod room;
 mod schedule;
 mod spans;
 mod split;
+mod stand;
 mod wake;
 
 use std::cell::Cell;
@@ -58,6 +59,7 @@ struct Bound {
     raise_every_part: bool,
     seat: Option<i32>,
     lighting_alone: bool,
+    place: usize,
     placed: Instant,
 }
 
@@ -193,6 +195,8 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     let chained = of.map(|(id, part)| frame_chain::phase(id, part.map_or(0, split::Part::number)));
     let running = phase.and_then(|p| split::begin(p.at));
     let part = running.as_ref().map(split::Running::part);
+    let lighting = phase.is_some_and(|p| p.function.wrapping_sub(b.base) == b.lighting);
+    stand::settle(b.place, lighting || part.is_some_and(split::Part::lights));
     let critical = match running.as_ref() {
         Some(running) => running.raised(b.raise_every_part),
         None => phase.is_some_and(|p| schedule::critical(&p, b.base, b.lighting, b.rt_bvh)),
@@ -207,7 +211,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         Raise::Failed => RAISE_FAILURES.fetch_add(1, Ordering::Relaxed),
         Raise::Kept => 0,
     };
-    let whole_lighting = part.is_none() && phase.is_some_and(|p| p.function.wrapping_sub(b.base) == b.lighting);
+    let whole_lighting = part.is_none() && lighting;
     let core = if b.lighting_alone && whole_lighting && CORE_TURNS.on() { alone::hold() } else { None };
     let started = Instant::now();
     let result = (b.run_task)(task, context, async_context);
@@ -528,6 +532,9 @@ fn log_if_due(b: &Bound) {
         count(&SEATS),
         phases.join(", ")
     );
+    if b.place != 0 {
+        stand::log();
+    }
     if b.lighting_alone {
         let kept = alone::kept();
         tracing::info!(
@@ -756,6 +763,7 @@ pub(super) fn install(
         raise_every_part,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
         lighting_alone,
+        place: stand::asked(),
         placed: Instant::now(),
     };
     if BOUND.set(bound).is_err() {
@@ -908,6 +916,7 @@ mod tests {
                 raise_every_part: false,
                 seat: None,
                 lighting_alone: false,
+                place: 0,
                 placed: Instant::now(),
             }
         }

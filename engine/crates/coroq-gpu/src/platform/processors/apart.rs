@@ -30,14 +30,18 @@ pub fn asked_for(asked: &str) -> usize {
     apart_of(asked, super::offload() as usize, super::affinity().map_or(0, |(process, _)| process))
 }
 
-pub fn settle_on(apart: usize) {
+pub fn settle_on(apart: usize) -> bool {
     match (apart != 0, LEFT.get()) {
-        (true, 0) => LEFT.set(move_to(apart)),
-        (false, left) if left != 0 => {
-            move_to(left);
-            LEFT.set(0);
+        (true, 0) => {
+            let left = move_to(apart);
+            LEFT.set(left);
+            left != 0
         }
-        _ => {}
+        (false, left) if left != 0 => {
+            LEFT.set(0);
+            move_to(left) != 0
+        }
+        _ => false,
     }
 }
 
@@ -94,8 +98,8 @@ mod tests {
                 move_to(mask);
                 mask
             };
-            for asked in [0, apart, apart, 0, 0, apart, 0] {
-                settle_on(asked);
+            for (asked, moves) in [(0, false), (apart, true), (apart, false), (0, true), (0, false), (apart, true), (0, true)] {
+                assert_eq!(settle_on(asked), moves);
                 assert_eq!(now(), if asked == 0 { whole } else { asked });
             }
         })
