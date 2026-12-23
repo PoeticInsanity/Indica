@@ -400,7 +400,7 @@
   "panel.shader_badge": "着色器准备提示",
   "panel.key_refused": "保留按键",
   "panel.help.console": "使用 Series S 设置，未选择分辨率时，在 16:9 屏幕上为 1080p。",
-  "panel.help.reflex": "Boost 让显卡保持高频运行。",
+  "panel.help.reflex": "若只会损失帧数则自动暂停。Boost 让显卡保持高频运行。",
   "panel.help.display": "也可按 Alt+Enter 或 F11 切换。",
   "panel.help.aspect": "屏幕与画面的比例不同时如何显示。“拉伸”会使画面变形。",
   "panel.help.key": "不能使用游戏已占用的按键。",

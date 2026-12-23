@@ -211,7 +211,7 @@ pub(crate) fn in_effect() -> Option<Mode> {
     if *adapter::ENABLED && !offered_on(adapter::current().is_some_and(adapter::nvidia)) {
         return None;
     }
-    driving().filter(|api| !api.is_xell()).map(|_| given_mode())
+    driving().filter(|api| !api.is_xell()).map(|_| if RESTING.load(Relaxed) { Mode::Off } else { given_mode() })
 }
 
 fn given_mode() -> Mode {
@@ -463,6 +463,7 @@ fn marker(paths: Paths) -> impl FnMut(u64, Kind) {
 
 static WATCH: Mutex<Watch> = Mutex::new(Watch::new());
 static CPU_BOUND: AtomicU64 = AtomicU64::new(0);
+static RESTING: AtomicBool = AtomicBool::new(false);
 
 fn follows_cpu_bound_now() -> bool {
     follows_cpu_bound(LOW_LATENCY_ON.load(Relaxed), nvapi().is_some(), cpu_sleep_policy())
@@ -480,6 +481,7 @@ fn pace_now(api: &'static Api, measuring: bool) -> (Option<u64>, bool) {
         taken
     };
     let sleeps = frames.pace(give, cpu_sleep_policy(), CPU_BOUND.load(Relaxed), held);
+    RESTING.store(!sleeps, Relaxed);
     (frames.tick_activation(measuring), sleeps)
 }
 

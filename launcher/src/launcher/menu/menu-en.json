@@ -347,7 +347,7 @@
   "panel.shader_badge": "Shader preparation sign",
   "panel.key_refused": "Key reserved",
   "panel.help.console": "Series S: its settings, at 1080p on a 16:9 screen unless a resolution is chosen.",
-  "panel.help.reflex": "Boost keeps the card’s clocks high.",
+  "panel.help.reflex": "Steps aside when it would only cost frames. Boost keeps the card’s clocks high.",
   "panel.help.display": "Alt+Enter or F11 also switch it.",
   "panel.help.aspect": "When the screen and the picture have different shapes. Stretched distorts the picture.",
   "menu.shape": "Aspect ratio",
