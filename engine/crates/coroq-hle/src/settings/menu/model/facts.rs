@@ -79,7 +79,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
         Item::DlssRr => said.extend(reconstruction(s)),
         Item::AntiLag => said.extend(anti_lag()),
         Item::FrameWarp if !card::warp_waits() => {
-            let now = framewarp::standing();
+            let now = framewarp::standing_in_play();
             said.extend((now != framewarp::Standing::Off).then(|| tr(&format!("menu.frame_warp.state.{}", now.word()))));
         }
         Item::FgAuto => {

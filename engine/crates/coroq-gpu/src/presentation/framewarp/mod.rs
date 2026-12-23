@@ -306,6 +306,7 @@ impl Standing {
 }
 
 static STANDING: AtomicU8 = AtomicU8::new(0);
+static BEFORE_MENU: AtomicU8 = AtomicU8::new(0);
 
 fn pack(s: Standing) -> u8 {
     match s {
@@ -318,7 +319,26 @@ fn pack(s: Standing) -> u8 {
 }
 
 fn stand(s: Standing) {
-    STANDING.store(pack(s), Relaxed);
+    let last = STANDING.swap(pack(s), Relaxed);
+    if s == Standing::Held(Held::Menu) {
+        BEFORE_MENU.store(before_menu(last, BEFORE_MENU.load(Relaxed)), Relaxed);
+    }
+}
+
+fn before_menu(last: u8, kept: u8) -> u8 {
+    if unpack(last) == Standing::Held(Held::Menu) { kept } else { last }
+}
+
+fn in_play(now: Standing, before: Standing) -> Standing {
+    match (now, before) {
+        (Standing::Held(Held::Menu), Standing::Off) => Standing::Ready,
+        (Standing::Held(Held::Menu), before) => before,
+        _ => now,
+    }
+}
+
+pub fn standing_in_play() -> Standing {
+    in_play(standing(), unpack(BEFORE_MENU.load(Relaxed)))
 }
 
 fn unpack(v: u8) -> Standing {
@@ -369,6 +389,19 @@ mod tests {
         assert_eq!(backend_of(Some("native")), Backend::Native);
         assert_eq!(backend_of(Some(" NGX ")), Backend::Ngx);
         assert_eq!(backend_of(Some("anything")), Backend::Native);
+    }
+
+    #[test]
+    fn the_menu_shows_the_state_of_the_game_before_it_was_opened() {
+        let menu = Standing::Held(Held::Menu);
+        let hidden = Standing::Held(Held::Interface);
+        assert_eq!(unpack(before_menu(pack(Standing::Warping), pack(hidden))), Standing::Warping);
+        assert_eq!(unpack(before_menu(pack(menu), pack(Standing::Warping))), Standing::Warping);
+        assert_eq!(in_play(menu, Standing::Warping), Standing::Warping);
+        assert_eq!(in_play(menu, hidden), hidden);
+        assert_eq!(in_play(menu, Standing::Off), Standing::Ready);
+        assert_eq!(in_play(Standing::Off, Standing::Warping), Standing::Off);
+        assert_eq!(in_play(hidden, Standing::Warping), hidden);
     }
 
     #[test]

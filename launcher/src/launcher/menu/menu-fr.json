@@ -870,7 +870,6 @@
   "menu.frame_warp.state.ready": "Prêt",
   "menu.frame_warp.state.warping": "Actif",
   "menu.frame_warp.state.generation": "En pause : génération d’images",
-  "menu.frame_warp.state.menu": "En pause : menu",
   "menu.frame_warp.state.interface": "En pause : interface non séparée",
   "menu.frame_warp.state.format": "En pause : format d’image",
   "menu.frame_warp.state.no_ngx": "Indisponible : DLSS absent",

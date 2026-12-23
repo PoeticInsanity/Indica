@@ -870,7 +870,6 @@
   "menu.frame_warp.state.ready": "Готово",
   "menu.frame_warp.state.warping": "Активно",
   "menu.frame_warp.state.generation": "Пауза: генерация кадров",
-  "menu.frame_warp.state.menu": "Пауза: меню",
   "menu.frame_warp.state.interface": "Пауза: интерфейс не отделён",
   "menu.frame_warp.state.format": "Пауза: формат изображения",
   "menu.frame_warp.state.no_ngx": "Недоступно: нет DLSS",

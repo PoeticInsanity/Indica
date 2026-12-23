@@ -870,7 +870,6 @@
   "menu.frame_warp.state.ready": "就绪",
   "menu.frame_warp.state.warping": "已启用",
   "menu.frame_warp.state.generation": "已暂停：帧生成",
-  "menu.frame_warp.state.menu": "已暂停：菜单",
   "menu.frame_warp.state.interface": "已暂停：界面未分离",
   "menu.frame_warp.state.format": "已暂停：画面格式",
   "menu.frame_warp.state.no_ngx": "不可用：缺少 DLSS",

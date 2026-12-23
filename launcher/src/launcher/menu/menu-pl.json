@@ -870,7 +870,6 @@
   "menu.frame_warp.state.ready": "Gotowe",
   "menu.frame_warp.state.warping": "Aktywne",
   "menu.frame_warp.state.generation": "Wstrzymane: generowanie klatek",
-  "menu.frame_warp.state.menu": "Wstrzymane: menu",
   "menu.frame_warp.state.interface": "Wstrzymane: interfejs nie jest oddzielony",
   "menu.frame_warp.state.format": "Wstrzymane: format obrazu",
   "menu.frame_warp.state.no_ngx": "Niedostępne: brak DLSS",
