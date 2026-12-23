@@ -186,6 +186,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   picture of the world, and the game stood still until Intel's runtime was done. They are now built during the loading,
   off the game's threads. If the world comes first, the loading picture stays up until they are ready, and no picture
   waits for them for more than half a second (`COROQ_XESS_AHEAD=0`: built at the first picture that needs them).
+- **Launcher:** In the windows that open over a page, a row under the pointer and an open fold keep their rounded
+  corners on both sides. They were cut straight at the edge of the part that scrolls.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.

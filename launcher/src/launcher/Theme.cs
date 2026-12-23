@@ -132,10 +132,10 @@ internal static class Theme {
         return element;
     }
     internal static double RingRoom { get { return Tokens.Number("shape.focusRing.offset") + Tokens.Number("shape.focusRing.width"); } }
-    internal static void RoomForRings(FrameworkElement scroll,FrameworkElement content) {
-        double room = RingRoom; var outer = scroll.Margin; var inner = content.Margin;
-        scroll.Margin = new Thickness(outer.Left - room,outer.Top - room,outer.Right - room,outer.Bottom - room);
-        content.Margin = new Thickness(inner.Left + room,inner.Top + room,inner.Right + room,inner.Bottom + room);
+    internal static void RoomForRings(FrameworkElement scroll,FrameworkElement content,double beside = 0) {
+        double room = RingRoom, side = room + beside; var outer = scroll.Margin; var inner = content.Margin;
+        scroll.Margin = new Thickness(outer.Left - side,outer.Top - room,outer.Right - side,outer.Bottom - room);
+        content.Margin = new Thickness(inner.Left + side,inner.Top + room,inner.Right + side,inner.Bottom + room);
     }
     internal static Plate Plate(string role) { return new Plate { Role = role }; }
     internal static FrameworkElement Dot(Brush color,bool large = false) {

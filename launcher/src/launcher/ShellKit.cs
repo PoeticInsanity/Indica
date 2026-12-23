@@ -10,14 +10,14 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const double DialogRoom = 2 * TopBarHeight + 8, DialogRoomBeside = 32;
+    const double DialogRoom = 2 * TopBarHeight + 8, DialogRoomBeside = 32, RowReach = 16;
     void FitDialog(Grid card,Decorator face,Panel content,FrameworkElement actions = null) {
         if (face.Child == content) face.Child = null;
         var holder = actions != null ? actions.Parent as Panel : null;
         if (holder != null) holder.Children.Remove(actions);
         var scroll = new ScrollViewer { Style = S("DialogScroll"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content, Focusable = false };
-        Theme.RoomForRings(scroll,content); ScrollFade.SetSoft(scroll,true);
+        Theme.RoomForRings(scroll,content,RowReach); ScrollFade.SetSoft(scroll,true);
         var dock = new DockPanel();
         if (actions != null) { DockPanel.SetDock(actions,Dock.Bottom); dock.Children.Add(actions); }
         dock.Children.Add(scroll);
