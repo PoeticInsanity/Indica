@@ -354,6 +354,7 @@
   "folderMissing": "Esta carpeta aún no existe",
   "warmupUnsupported": "El motor no puede preparar los shaders en este PC: {0}",
   "warmupFailed": "El motor se detuvo mientras preparaba los shaders.",
+  "prepNoRoom": "En la unidad {0} solo quedan {1}. Libera espacio y reanuda. Los shaders ya preparados se conservan.",
   "warmupReadFailed": "La lectura de los shaders del juego se detuvo (código {0}). Inténtalo de nuevo; si vuelve a ocurrir, comprueba que tu antivirus no haya bloqueado coroq-engine.exe (Seguridad de Windows › Historial de protección).",
   "warmupReadStopped": "El juego se detuvo por sí solo al leer sus shaders (código {0}). Inténtalo de nuevo; si vuelve a pasar, guarda un informe.",
   "warmupCrashedTwice": "El motor se detuvo dos veces durante la preparación ({0} de {1} hechos). Inténtalo de nuevo; si vuelve a ocurrir, comprueba que tu antivirus no haya bloqueado coroq-engine.exe (Seguridad de Windows › Historial de protección).",

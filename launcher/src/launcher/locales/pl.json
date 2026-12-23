@@ -354,6 +354,7 @@
   "folderMissing": "Ten folder jeszcze nie istnieje",
   "warmupUnsupported": "Silnik nie może przygotować shaderów na tym PC: {0}",
   "warmupFailed": "Silnik zatrzymał się podczas przygotowania shaderów.",
+  "prepNoRoom": "Na dysku {0} zostało tylko {1}. Zwolnij miejsce i wznów. Przygotowane już shadery zostają.",
   "warmupReadFailed": "Przerwano odczyt shaderów (kod {0}). Spróbuj ponownie. Jeśli problem wróci, sprawdź, czy antywirus nie zablokował coroq-engine.exe (Zabezpieczenia Windows › Historia ochrony).",
   "warmupReadStopped": "Gra zakończyła się podczas odczytu shaderów (kod {0}). Spróbuj ponownie. Jeśli problem wróci, zapisz raport.",
   "warmupCrashedTwice": "Silnik zatrzymał się dwukrotnie (gotowe {0} z {1}). Spróbuj ponownie. Jeśli problem wróci, sprawdź, czy antywirus nie zablokował coroq-engine.exe (Zabezpieczenia Windows › Historia ochrony).",

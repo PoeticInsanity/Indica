@@ -105,6 +105,7 @@ internal sealed partial class Shell {
         if (warmGame == null) { if (prepGuard != null) prepGuard.Stop(); return; }
         SayShaders(warmGame);
         EndStuck();
+        HoldForRoom();
         if (!Precompile.ForeignNow(EnginePidsProbe ?? Product.EnginePids)) return;
         if (!warmEngine) {
             warmEngine = true; warmEngineAt = DateTime.UtcNow; warmSkip = true;
@@ -314,11 +315,29 @@ internal sealed partial class Shell {
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Low disk space on " + root + ": " + free.Value / (1L << 20) + " MB free (" + (cache ? "the cache" : "the graphics driver's cache") + ")");
         }
     }
+    internal const long PrepRoom = 1L << 30;
+    internal static Func<string,long?> FreeProbe;
+    Problem warmShort;
+    Problem PrepShort() {
+        if (demo || !Product.Enabled("COROQ_PREP_ROOM")) return null;
+        foreach (string where in new[]{prefs.ActiveCache,DriverCache.Folder}) {
+            long? free = (FreeProbe ?? Requirements.FreeBytes)(where);
+            if (free.HasValue && free.Value < PrepRoom)
+                return new Problem("prepNoRoom",System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(where)).TrimEnd(System.IO.Path.DirectorySeparatorChar),Size(free.Value));
+        }
+        return null;
+    }
+    void HoldForRoom() {
+        if (warmSkip || (warmShort = PrepShort()) == null) return;
+        warmSkip = true;
+        Diagnostics.LauncherLog(home,"Preparation stopped: " + warmShort.Args[1] + " left on " + warmShort.Args[0] + "; what is made is kept (COROQ_PREP_ROOM=0: it goes on)");
+        UpdateWarm();
+    }
     internal static bool LowDisk(long freeBytes) { return Hardware.GiB(freeBytes) < Requirements.FreeWarnGiB; }
     async void RunWarmup(GameEntry g,bool full = false) {
         string console = warmOn = PrepConsole(g);
         warmGame = g; warmFull = full; warmScoped = false; warmValue = new WarmupProgress(); warmClock = new WarmClock(); warmStart = Now; warmSkip = false; warmChecking = true;
-        warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter();
+        warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter(); warmShort = null;
         prepFailures.Remove(g);
         bool resumed = warmResumed == g;
         if (resumed) warmResumed = null;
@@ -328,6 +347,8 @@ internal sealed partial class Shell {
         try {
             StartPrepGuard();
             if (WarmSnapshot.Live) Guard(RefreshWarm); else RefreshWarm();
+            warmShort = PrepShort();
+            if (warmShort != null) throw warmShort;
             Guard(WarnLowDisk);
             Guard(WarnLowMemory);
             WarmRetry attempt = null;
@@ -475,6 +496,8 @@ internal sealed partial class Shell {
             });
             Guard(Persist);
         }
+        if (failure != null && warmShort == null) warmShort = PrepShort();
+        if (warmShort != null && !again) failure = locale.Error(warmShort);
         warmGame = null; warmChecking = false; warmFull = false;
         if (WarmSnapshot.Live && prepGuard != null) prepGuard.Stop();
         if (CliWarmEnded != null) { var ended = CliWarmEnded; CliWarmEnded = null; ended(g,failure); }

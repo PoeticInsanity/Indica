@@ -354,6 +354,7 @@
   "folderMissing": "Dieser Ordner existiert noch nicht",
   "warmupUnsupported": "Die Engine kann auf diesem PC keine Shader vorbereiten: {0}",
   "warmupFailed": "Die Engine wurde beim Vorbereiten der Shader beendet.",
+  "prepNoRoom": "Auf Laufwerk {0} sind nur noch {1} frei. Geben Sie Speicherplatz frei und setzen Sie dann fort. Bereits vorbereitete Shader bleiben erhalten.",
   "warmupReadFailed": "Das Lesen der Shader des Spiels wurde beendet (Code {0}). Versuchen Sie es erneut; passiert es wieder, prüfen Sie, ob Ihr Virenschutz coroq-engine.exe blockiert hat (Windows-Sicherheit › Schutzverlauf).",
   "warmupReadStopped": "Das Spiel hat sich beim Lesen seiner Shader selbst beendet (Code {0}). Versuchen Sie es erneut; wenn es wieder passiert, speichern Sie einen Bericht.",
   "warmupCrashedTwice": "Die Engine wurde während der Vorbereitung zweimal beendet ({0} von {1} fertig). Versuchen Sie es erneut; passiert es wieder, prüfen Sie, ob Ihr Virenschutz coroq-engine.exe blockiert hat (Windows-Sicherheit › Schutzverlauf).",

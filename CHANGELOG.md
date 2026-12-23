@@ -645,6 +645,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   are saved in Coroq's own folder, and the launcher shows them with the others (`COROQ_SCREENSHOTS_KEPT=0`: as before).
 - **Launcher:** When Windows does not let Coroq write to a folder, such as a protected Desktop, the message now names
   the folder and says what to do. This covers reports, shortcuts and exported files.
+- **Launcher:** Shader preparation now stops before the drive is full. With less than 1 GB left, the launcher names the
+  drive and keeps the shaders already prepared. It used to fill the drive, then go on to the end without saving anything
+  more (`COROQ_PREP_ROOM=0`: as before).
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12
