@@ -216,11 +216,16 @@ pub(crate) struct Halves {
     pub unwaited: usize,
 }
 
-struct Met {
+#[derive(Clone, Copy)]
+struct Two {
     r: usize,
     w: usize,
     after: bool,
     before: bool,
+}
+
+struct Met {
+    two: Two,
     shared: bool,
     meeting: Meeting,
 }
@@ -284,8 +289,10 @@ impl Module {
         let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave, a.fence)).collect();
         let waits: Vec<usize> = (0..self.blocks.len()).map(|b| self.sync_after(b, 0, false, ANY_WAIT)).collect();
         let in_step: Vec<Reach> = found.iter().map(|a| self.unsynced(a, &waits, false, ANY_WAIT)).collect();
+        let nowhere = vec![usize::MAX; self.blocks.len()];
+        let ever: Vec<Reach> = found.iter().map(|a| self.unsynced(a, &nowhere, false, 0)).collect();
         let (mut two_views, mut listed, mut two_lists, mut read_first, mut read_again, mut unwaited) = (0, 0, 0, 0, 0, 0);
-        let mut pairs: Vec<(usize, usize, bool, bool)> = Vec::new();
+        let mut pairs: Vec<Two> = Vec::new();
         for i in 0..found.len() {
             for j in i..found.len() {
                 let (r, w) = if found[j].what == Use::Read { (j, i) } else { (i, j) };
@@ -297,7 +304,8 @@ impl Module {
                 let again = i != j && a.what != Use::Write && a.view == b.view;
                 read_again += usize::from(again);
                 unwaited += usize::from(again && (after || before));
-                if !after && !before && i != j {
+                let parted = !ever[w].has(a, &nowhere) && !ever[r].has(b, &nowhere);
+                if !after && !before && i != j && !(parted && a.view == b.view) {
                     continue;
                 }
                 if a.view != b.view {
@@ -311,10 +319,10 @@ impl Module {
                         continue;
                     }
                 }
-                pairs.push((r, w, after, before));
+                pairs.push(Two { r, w, after, before });
             }
         }
-        let mut used: Vec<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+        let mut used: Vec<usize> = pairs.iter().flat_map(|p| [p.r, p.w]).collect();
         used.sort_unstable();
         used.dedup();
         let asked: Vec<&Access> = used.iter().map(|&k| &found[k]).collect();
@@ -323,27 +331,27 @@ impl Module {
         let (cells, names) = (lanes.cells(&asked), lanes.names());
         let at = |k: usize| used.binary_search(&k).expect("a cell of each");
         let mut met: Vec<Met> = Vec::new();
-        for (r, w, after, before) in pairs {
-            let [x, y] = [r, w].map(|k| (&found[k], &cells[at(k)]));
-            let Some(meeting) = group.meet(x, y, after && x.0.what == Use::Read) else { continue };
+        for two in pairs {
+            let [x, y] = [two.r, two.w].map(|k| (&found[k], &cells[at(k)]));
+            let Some(meeting) = group.meet(x, y, two.after && x.0.what == Use::Read) else { continue };
             if meeting.sure == Sure::ListedTwice {
-                listed += usize::from(r != w);
+                listed += usize::from(two.r != two.w);
                 continue;
             }
             if meeting.sure <= Sure::Perhaps && x.1.counted_apart(y.1) {
                 two_lists += 1;
                 continue;
             }
-            met.push(Met { r, w, after, before, shared: false, meeting });
+            met.push(Met { two, shared: false, meeting });
         }
         let across = |m: &Met, group: &Group, cells: &[Cells]| {
-            let [x, y] = [m.r, m.w].map(|k| (&found[k], &cells[at(k)]));
+            let [x, y] = [m.two.r, m.two.w].map(|k| (&found[k], &cells[at(k)]));
             m.meeting.sure >= Sure::AtTimes && group.meet_across(x, y)
         };
         for m in &mut met {
             m.shared = across(m, &group, &cells);
         }
-        let view = |m: &Met| found[m.r].fence == UAV_FENCES;
+        let view = |m: &Met| found[m.two.r].fence == UAV_FENCES;
         if met.iter().any(|m| view(m) && !m.shared && m.meeting.sure >= Sure::AtTimes) {
             let group = Group { next: true, ..group };
             let cells = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers).cells(&asked);
@@ -358,17 +366,19 @@ impl Module {
         if show != 0 {
             let mut lanes = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers);
             for m in met.iter().filter(|m| m.meeting.sure >= Sure::Perhaps).take(show) {
-                shown.extend([m.r, m.w].iter().flat_map(|&k| lanes.shown(&found[k], &m.meeting)));
+                shown.extend([m.two.r, m.two.w].iter().flat_map(|&k| lanes.shown(&found[k], &m.meeting)));
             }
         }
         let mut lines: BTreeMap<String, (usize, String)> = BTreeMap::new();
-        for Met { r: i, w: j, after, before, shared, meeting } in met {
+        for Met { two: Two { r: i, w: j, after, before }, shared, meeting } in met {
             let [x, y] = [i, j].map(|k| &cells[at(k)]);
             let (r, w) = (&found[i], &found[j]);
             let lost = x.lost().or(y.lost()).and_then(|n| names.get(&n));
             let known = x.known() && y.known();
             let order = match (r.what, after, before) {
                 _ if i == j => "several lanes at once",
+                (Use::Read, false, false) => "read on one side of a test and written on the other",
+                (_, false, false) => "written on both sides of a test",
                 (Use::Read, true, true) => "read after write and before",
                 (Use::Read, true, _) => "read after write",
                 (Use::Read, ..) => "write after read",

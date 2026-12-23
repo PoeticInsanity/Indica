@@ -578,6 +578,31 @@ fn what_each_lane_does_in_order_to_one_cell_keeps_its_order_in_one_wave_only() {
 }
 
 #[test]
+fn a_cell_written_on_one_side_of_a_test_and_read_on_the_other_is_told() {
+    let line = "1 x read on one side of a test and written on the other, group read group write, one wave (lane / lane";
+    for (back, lines) in [(8, vec![line]), (0, vec![])] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let arr = m.array(64, i32t);
+        let lds = m.global("lds", arr, GROUP_SPACE);
+        let [entry, writes, reads, join] = [0; 4].map(|_| m.new_block());
+        let [k8, back] = [8, back].map(|k| m.i32(k));
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let low = m.cmp(entry, pred::ULT, lane, k8);
+        m.terminate(entry, Term::CondBr(low, writes, reads));
+        let cell = m.element(writes, lds, lane);
+        m.store(writes, cell, k8);
+        m.terminate(writes, Term::Br(join));
+        let at = m.bin(reads, Bin::Sub, lane, back);
+        let cell = m.element(reads, lds, at);
+        m.load(reads, cell);
+        m.terminate(reads, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        assert_eq!(told(&m, true, 64), lines, "{back:?}");
+    }
+}
+
+#[test]
 fn the_last_wave_of_a_large_group_is_looked_at_as_well_as_the_first() {
     for (from, lines, counted) in [(0, 0, 1), (64, 1, 0), (128, 0, 0)] {
         let mut m = Module::default();
