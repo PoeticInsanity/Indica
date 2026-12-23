@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Pacer, clock_cap, lock_pacer};
+use crate::diag::turns::Turns;
 use crate::presentation::framegen::{automatic, dlssfg};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -86,8 +87,30 @@ impl Limit {
     }
 
     pub(crate) fn refresh(self, hz: u32) -> u32 {
-        hz.min((self.0 / 1000).max(1))
+        hz.min(((self.0 + 500) / 1000).max(1))
     }
+}
+
+const UNDER_THE_SCREEN: &str = "COROQ_FG_SYNC_LIMIT";
+const SCREEN_PER_MILLE: u128 = 998;
+
+pub(super) fn keeps_under_the_screen() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var(UNDER_THE_SCREEN).ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame limit: while frames are generated and each picture waits for the screen, they are {} ({UNDER_THE_SCREEN})",
+            if on { "held just under its refresh, so that none queues" } else { "let queue in front of it" }
+        );
+        on
+    });
+    static TURNS: Turns = Turns::of(UNDER_THE_SCREEN);
+    *ON && TURNS.on()
+}
+
+pub(super) fn screen_limit(num: u32, den: u32) -> Option<Limit> {
+    let millihertz = u128::from(num) * SCREEN_PER_MILLE / u128::from(den.max(1));
+    u32::try_from(millihertz).ok().filter(|&m| m >= 20_000).map(Limit)
 }
 
 pub(crate) fn vrr_limit(num: u32, den: u32) -> Option<u32> {
@@ -100,7 +123,9 @@ pub(crate) fn vrr_limit(num: u32, den: u32) -> Option<u32> {
 }
 
 pub(crate) fn displayed_cap() -> Option<Limit> {
-    lock_pacer().displayed
+    let c = lock_pacer();
+    let screen = c.screen.filter(|_| c.synced.is_some());
+    c.displayed.into_iter().chain(screen).min_by_key(|limit| limit.0)
 }
 
 pub(crate) fn title_rate_allowed(generated: u32) -> Option<f64> {
@@ -151,10 +176,25 @@ impl Pacer {
         if self.displayed.is_some() {
             self.series(dlssfg::pacing_extras(), automatic::holding());
         }
+        if self.screen.is_some() || self.synced.is_some() {
+            self.keep_under_the_screen(if generating() { dlssfg::pacing_extras() } else { 0 });
+        }
+    }
+
+    pub(super) fn keep_under_the_screen(&mut self, generated: u32) {
+        let synced = self.screen.filter(|_| generated > 0).map(|limit| limit.interval(generated, false));
+        if self.synced != synced {
+            let before = self.paced();
+            self.synced = synced;
+            if self.paced() != before {
+                self.rebase_ticks();
+            }
+        }
     }
 
     pub(super) fn allows(&self, generated: u32) -> Option<f64> {
-        let interval = self.displayed.map_or_else(|| self.paced(), |limit| limit.interval(generated, false));
+        let of = |limit: Limit| limit.interval(generated, false);
+        let interval = self.displayed.map_or_else(|| self.paced(), of).max(self.screen.map_or(Duration::ZERO, of));
         (!interval.is_zero()).then(|| 1.0 / interval.as_secs_f64())
     }
 
@@ -193,5 +233,16 @@ mod tests {
         assert_eq!(Limit::fps(60).interval(1, true), Duration::from_nanos(16_666_667));
         assert_eq!(Limit(138_240).refresh(144), 138);
         assert_eq!(Limit::fps(60).refresh(144), 60);
+        assert_eq!(screen_limit(144, 1).map(|limit| limit.refresh(144)), Some(144));
+    }
+
+    #[test]
+    fn the_limit_of_a_synced_screen_sits_a_hair_under_its_refresh() {
+        assert_eq!(screen_limit(144, 1), Some(Limit(143_712)));
+        assert_eq!(screen_limit(60, 1), Some(Limit(59_880)));
+        assert_eq!(screen_limit(60_000, 1001), Some(Limit(59_820)));
+        assert_eq!(screen_limit(10, 1), None);
+        let twice = screen_limit(60, 1).map(|limit| limit.interval(1, false));
+        assert_eq!(twice, Some(Duration::from_nanos(33_400_134)));
     }
 }

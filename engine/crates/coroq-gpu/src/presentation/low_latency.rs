@@ -212,7 +212,7 @@ fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
 }
 
 pub(super) fn own_takes_over() -> bool {
-    own_wait() == OwnWait::Always && super::lead::own_turn() && !crate::host::vsynced()
+    own_wait() == OwnWait::Always && super::lead::own_turn() && !crate::host::held_by_the_screen()
 }
 
 pub(super) fn own_at_work() -> bool {

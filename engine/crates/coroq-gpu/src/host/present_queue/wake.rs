@@ -31,9 +31,9 @@ fn on() -> bool {
         if on {
             tracing::info!(
                 target: "coroq_gpu::host",
-                "present queue: when a picture of frame generation has not left {:.1} ms after it was sent, two other queues of the \
-                 same priority are given one small work, which wakes the card's scheduler, and one more every {} ms while it \
-                 stays; once a picture stayed {} ms, none is given any more ({}, 0 off)",
+                "present queue: when a picture of frame generation has not left {:.1} ms after it was sent, and one refresh more where \
+                 it waits for the screen, two other queues of the same priority are given one small work, which wakes the card's \
+                 scheduler, and one more every {} ms while it stays; once a picture stayed {} ms, none is given any more ({}, 0 off)",
                 millis(AFTER),
                 AGAIN.as_millis(),
                 NO_LONGER.as_millis(),
@@ -55,6 +55,7 @@ pub(super) struct Wake {
     fence: ID3D12Fence,
     sent: AtomicU64,
     after: Duration,
+    refresh_ns: AtomicU64,
     told: HANDLE,
     leaves: HANDLE,
     given_up: AtomicBool,
@@ -97,6 +98,7 @@ impl Side {
 }
 
 static SIDES: [Side; 2] = [Side::new(), Side::new()];
+static LATE_FROM_NS: AtomicU64 = AtomicU64::new(AFTER.as_nanos() as u64);
 
 impl Wake {
     fn start(queue: &PresentQueue, after: Duration, works: Works) -> windows::core::Result<Arc<Wake>> {
@@ -108,7 +110,8 @@ impl Wake {
         let device = device.ok_or_else(windows::core::Error::empty)?;
         let fence = queue.fence.clone();
         let [given_up, over] = [const { AtomicBool::new(false) }; 2];
-        let wake = Arc::new(Wake { fence, sent: AtomicU64::new(0), after, told, leaves, given_up, over });
+        let [sent, refresh_ns] = [const { AtomicU64::new(0) }; 2];
+        let wake = Arc::new(Wake { fence, sent, after, refresh_ns, told, leaves, given_up, over });
         let watching = Arc::clone(&wake);
         std::thread::Builder::new().name("coroq-present-wake".into()).spawn(move || {
             if let Err(e) = works(&device).and_then(|mut works| watching.watch(&mut works)) {
@@ -119,12 +122,17 @@ impl Wake {
         Ok(wake)
     }
 
-    fn tell(&self, picture: u64) -> windows::core::Result<()> {
+    fn tell(&self, picture: u64, refresh: Duration) -> windows::core::Result<()> {
         if self.over.load(Relaxed) {
             return Ok(());
         }
+        self.refresh_ns.store(refresh.as_nanos() as u64, Relaxed);
         self.sent.fetch_max(picture, Relaxed);
         unsafe { SetEvent(self.told) }
+    }
+
+    fn after(&self) -> Duration {
+        self.after + Duration::from_nanos(self.refresh_ns.load(Relaxed))
     }
 
     fn left(&self, picture: u64) -> bool {
@@ -144,8 +152,10 @@ impl Wake {
             let pictures = seen.map_or(1, |seen| picture - seen);
             if pictures > 0 {
                 let wakes = wakes() && !self.given_up.load(Relaxed);
+                let after = self.after();
                 let stood = self.follow(picture, wakes, &timer, works)?;
-                SIDES[usize::from(wakes)].note(pictures, stood, self.after);
+                LATE_FROM_NS.store(after.as_nanos() as u64, Relaxed);
+                SIDES[usize::from(wakes)].note(pictures, stood, after);
                 seen = Some(picture);
             }
         }
@@ -157,7 +167,7 @@ impl Wake {
             return Ok(Duration::ZERO);
         }
         unsafe { self.fence.SetEventOnCompletion(picture, self.leaves)? };
-        let (mut look, mut given, mut last) = (self.after, 0, Duration::ZERO);
+        let (mut look, mut given, mut last) = (self.after(), 0, Duration::ZERO);
         loop {
             let stood = started.elapsed();
             if self.left(picture) {
@@ -238,11 +248,12 @@ fn not_woken(e: &windows::core::Error) {
 
 impl PresentQueue {
     pub(super) fn sees_it_leave(&self, picture: u64) {
-        if dlssfg::generated_each() == 0 || !on() || crate::host::vsynced() {
+        if dlssfg::generated_each() == 0 || !on() {
             return;
         }
+        let Some(refresh) = crate::host::refresh_waited_for() else { return };
         let told = match self.wake.get_or_init(|| Wake::start(self, AFTER, Beside::new)) {
-            Ok(wake) => wake.tell(picture),
+            Ok(wake) => wake.tell(picture, refresh),
             Err(e) => Err(e.clone()),
         };
         if let Err(e) = told {
@@ -267,7 +278,7 @@ pub(super) fn line() {
              after {:.1} ms; those left after {:.1} ms on average, {:.1} at most, {long} of them after {} ms or more; {woken} given a \
              small work beside, and {again} more works to those that stayed {} ms longer",
             if given { "woken" } else { "left to itself" },
-            millis(AFTER),
+            millis(Duration::from_nanos(LATE_FROM_NS.load(Relaxed))),
             millis(Duration::from_nanos(late_ns)) / late.max(1) as f64,
             millis(Duration::from_nanos(longest_ns)),
             LONG.as_millis(),

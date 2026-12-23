@@ -41,13 +41,16 @@ struct Pacer {
     asked: Option<displayed::Asked>,
     live: Option<live::Live>,
     vrr: Option<u32>,
+    screen: Option<displayed::Limit>,
+    synced: Option<Duration>,
     flip_interval: Duration,
     flip: Option<Arc<Mutex<flip_pace::Pacer>>>,
 }
 
 impl Pacer {
     fn paced(&self) -> Duration {
-        test_interval().or(self.cap).unwrap_or(self.guest_interval)
+        let paced = test_interval().or(self.cap).unwrap_or(self.guest_interval);
+        self.synced.map_or(paced, |least| paced.max(least))
     }
 
     fn base(&self) -> Duration {
@@ -216,6 +219,8 @@ static PACER: LazyLock<Mutex<Pacer>> = LazyLock::new(|| {
         asked: None,
         live: None,
         vrr: None,
+        screen: None,
+        synced: None,
         flip_interval: BASE_INTERVAL,
         flip: None,
     })
@@ -398,6 +403,21 @@ pub(crate) fn vrr_refresh(refresh: Option<(u32, u32)>) {
         "frame limit: the variable-refresh limit from the screen's refresh"
     );
     c.reselect(enabled);
+}
+
+pub(crate) fn screen_waited_for(refresh: Option<(u32, u32)>) {
+    let kept = refresh.filter(|_| displayed::keeps_under_the_screen());
+    let screen = kept.and_then(|(num, den)| displayed::screen_limit(num, den));
+    let mut c = lock_pacer();
+    c.screen = screen;
+    c.refresh_generation();
+    UNDER_THE_SCREEN.store(c.synced.is_some(), Ordering::Relaxed);
+}
+
+static UNDER_THE_SCREEN: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn under_the_screen() -> bool {
+    UNDER_THE_SCREEN.load(Ordering::Relaxed)
 }
 
 pub(crate) fn paced_interval() -> Duration {
@@ -773,6 +793,8 @@ mod tests {
             asked: None,
             live: None,
             vrr: None,
+            screen: None,
+            synced: None,
             flip_interval: interval,
             flip: None,
         }
@@ -897,6 +919,30 @@ mod tests {
         assert_eq!(allowed(&c), [Some(40); 3]);
         c.select_rate(Some(1000.0), false, true, true);
         assert_eq!(allowed(&c), [None; 3]);
+        c.screen = displayed::screen_limit(60, 1);
+        assert_eq!(allowed(&c), [Some(60), Some(30), Some(20)]);
+    }
+
+    #[test]
+    fn a_synced_screen_only_slows_the_title_that_generates_more_than_it_shows() {
+        let mut c = pacer_at(Instant::now(), Duration::from_micros(16_667));
+        let paced = |c: &Pacer| (1e10 / c.paced().as_nanos().max(1) as f64).round() / 10.0;
+        c.screen = displayed::screen_limit(144, 1);
+        c.select_rate(Some(1000.0), false, true, true);
+        for (generated, rate) in [(1, 71.9), (2, 47.9), (3, 35.9)] {
+            c.keep_under_the_screen(generated);
+            assert_eq!((c.synced.is_some(), paced(&c)), (true, rate), "{generated}");
+        }
+        c.keep_under_the_screen(0);
+        assert_eq!((c.synced, c.paced()), (None, Duration::ZERO));
+        c.select_rate(Some(60.0), false, true, false);
+        c.keep_under_the_screen(1);
+        assert_eq!(paced(&c), 60.0, "the title's own limit is lower");
+        c.keep_under_the_screen(3);
+        assert_eq!(paced(&c), 35.9);
+        c.screen = None;
+        c.keep_under_the_screen(3);
+        assert_eq!(paced(&c), 60.0);
     }
 
     #[test]

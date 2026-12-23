@@ -156,6 +156,28 @@ fn each_queue_beside_is_given_one_work_and_none_when_the_picture_is_left_to_itse
 }
 
 #[test]
+fn a_picture_that_waits_for_the_screen_has_a_refresh_more_to_leave() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_picture_that_waits_for_the_screen_has_a_refresh_more_to_leave", true);
+    }
+    let mut bench = Bench::new();
+    let wake = Wake::start(&bench.queue, AFTER, Beside::new).expect("a watcher");
+    let mut works = Beside::new(&bench.device).expect("two queues");
+    let refresh = Duration::from_secs(60);
+    wake.tell(0, refresh).expect("told");
+    assert_eq!(wake.after(), AFTER + refresh);
+    let screen = bench.behind_a_gate();
+    let sent = bench.picture().expect("a picture sent");
+    std::thread::scope(|scope| {
+        let follows = scope.spawn(|| wake.follow(sent, true, &Timer::new(), &mut works).map_err(|e| e.message()));
+        std::thread::sleep(LONG * 3);
+        opens(&screen);
+        follows.join().expect("a thread").expect("followed");
+    });
+    assert_eq!(works.given(), [0, 0], "it left within its refresh");
+}
+
+#[test]
 fn what_is_sent_behind_a_picture_that_stays_is_given_no_work_of_its_own() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "what_is_sent_behind_a_picture_that_stays_is_given_no_work_of_its_own", true);

@@ -253,21 +253,36 @@ fn vsync_period(vsync: bool) -> Option<std::time::Duration> {
 }
 
 pub(crate) fn screen_interval() -> Option<std::time::Duration> {
-    let refresh = vblanks::exact_refresh(shown_window()?)?;
-    (refresh.num != 0 && refresh.den != 0).then(|| {
-        std::time::Duration::from_nanos(u64::try_from(u128::from(refresh.den) * 1_000_000_000 / u128::from(refresh.num)).unwrap_or(u64::MAX))
-    })
+    vblanks::exact_refresh(shown_window()?).and_then(refresh_ns).map(std::time::Duration::from_nanos)
 }
 
-static SYNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn refresh_ns(refresh: vblanks::Refresh) -> Option<u64> {
+    let (num, den) = (u128::from(refresh.num), u128::from(refresh.den));
+    (num != 0 && den != 0).then(|| u64::try_from(den * 1_000_000_000 / num).unwrap_or(u64::MAX))
+}
 
-pub(crate) fn vsynced() -> bool {
-    SYNCED.load(Ordering::Relaxed)
+static SYNCED_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const SYNCED_TO_AN_UNKNOWN: u64 = u64::MAX;
+
+fn vsynced() -> bool {
+    SYNCED_NS.load(Ordering::Relaxed) != 0
+}
+
+pub(crate) fn refresh_waited_for() -> Option<std::time::Duration> {
+    let ns = SYNCED_NS.load(Ordering::Relaxed);
+    (ns != SYNCED_TO_AN_UNKNOWN).then(|| std::time::Duration::from_nanos(ns))
+}
+
+pub(crate) fn held_by_the_screen() -> bool {
+    vsynced() && !crate::submission::frame::under_the_screen()
 }
 
 fn note_vsync(swap_chain: &SwapChain) {
     let synced = swap_chain.vsync() && !swap_chain.tearing();
-    SYNCED.store(synced, Ordering::Relaxed);
+    let refresh = if synced { shown_window().and_then(vblanks::exact_refresh) } else { None };
+    let ns = refresh.and_then(refresh_ns).unwrap_or(SYNCED_TO_AN_UNKNOWN);
+    SYNCED_NS.store(if synced { ns } else { 0 }, Ordering::Relaxed);
+    crate::submission::frame::screen_waited_for(refresh.map(|refresh| (refresh.num, refresh.den)));
     crate::submission::frame::note_vsync(vsync_period(synced));
 }
 
