@@ -67,7 +67,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
   and between which bounds, or says that nothing is sure; `--passes` does the same pass by pass. Then it compares the
   pictures and what the card holds, on against off. Up to four switches take turns at once (`--turns A,B`), each on half
-  of the loops: any that is on and that `COROQ_TURNS` can name.
+  of the loops: any that is on and that `COROQ_TURNS` can name. `--for 60` begins no other round after a minute, `--for 0`
+  only compares the pictures; with `--short` the one round is always played.
 
 ### Changed
 

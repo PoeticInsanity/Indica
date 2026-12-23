@@ -3,11 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::io::Write;
+use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
 use coroq_hle::tape::{self, OnTheCard, Picture, Player};
 
-use super::{Asked, TIMES, said, table, times_of, written};
+use super::{Asked, TIMES, said, table, times_of};
 
 pub(super) const VARIABLE: &str = "COROQ_TURNS";
 const MOST_SWITCHES: usize = 4;
@@ -128,9 +130,19 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
     player.count_calls(false);
     let mut times: [Vec<f64>; TIMES.len()] = Default::default();
     let mut passes: HashMap<String, Vec<f64>> = HashMap::new();
-    let mut rows = format!("loop\tswitches off\tframe\t{}\n", TIMES.join("\t"));
-    let turns = asked.loops() as usize / size * size;
-    for turn in 0..turns {
+    let mut rows = match asked.out.as_ref().map(|folder| folder.join("turns.tsv")) {
+        Some(path) => Some(std::fs::File::create(&path).with_context(|| path.display().to_string())?),
+        None => None,
+    };
+    let mut told = |row: String| rows.as_mut().map_or(Ok(()), |rows| rows.write_all(row.as_bytes()));
+    told(format!("loop\tswitches off\tframe\t{}\n", TIMES.join("\t")))?;
+    let (began, most) = (Instant::now(), asked.time_for_rounds());
+    let mut turns = 0;
+    for turn in 0..asked.loops() as usize / size * size {
+        if turn % size == 0 && most.is_some_and(|most| began.elapsed() >= most) {
+            break;
+        }
+        turns = turn + 1;
         let off = off(turn, switches);
         tape::turn(off);
         player.again(asked.whole)?;
@@ -139,7 +151,7 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         for n in 0..frames {
             let of = times_of(&player.frame(n)?);
             all.iter_mut().zip(of).for_each(|(all, time)| *all += time / frames as f64);
-            rows += &format!("{turn}\t{off}\t{}\t{}\n", n + 1, of.map(|time| format!("{time:.4}")).join("\t"));
+            told(format!("{turn}\t{off}\t{}\t{}\n", n + 1, of.map(|time| format!("{time:.4}")).join("\t")))?;
         }
         times.iter_mut().zip(all).for_each(|(times, time)| times.push(time));
         for (name, ms) in tape::passes_taken() {
@@ -149,10 +161,8 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         }
     }
     passes.values_mut().for_each(|loops| loops.resize(turns, 0.0));
-    if let Some(folder) = &asked.out {
-        written(folder.join("turns.tsv"), rows.as_bytes())?;
-    }
     match turns / size {
+        0 => println!("turns: none, the pictures alone are compared"),
         1 => println!("turns: one round of {size} loops, each switch on and off: nothing is measured"),
         rounds => println!("turns: {rounds} rounds of {size} loops of {frames} frames, the first round not counted"),
     }

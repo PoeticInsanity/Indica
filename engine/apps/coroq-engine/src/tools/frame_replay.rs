@@ -48,6 +48,10 @@ pub(crate) struct Asked {
         --loops says otherwise), then the pictures are compared. It must be on, and be one that COROQ_TURNS can name")]
     #[arg(long, value_name = "SWITCH", value_delimiter = ',')]
     turns: Vec<String>,
+    #[arg(help = "With --turns: begin no other round after this many seconds, and tell what those played say; 0 compares the \
+        pictures alone. With --short the one round is always played")]
+    #[arg(long = "for", value_name = "SECONDS", requires = "turns")]
+    seconds: Option<u64>,
     #[arg(help = "Give the card back all it held at the start of each loop: the same work to the bit, but slower between loops")]
     #[arg(long)]
     whole: bool,
@@ -146,6 +150,10 @@ impl Asked {
 
     fn goes_back(&self) -> bool {
         self.loops() > 0 && !self.whole
+    }
+
+    fn time_for_rounds(&self) -> Option<Duration> {
+        self.seconds.filter(|_| self.short.is_none()).map(Duration::from_secs)
     }
 
     fn safe(&self, work: &str, frames: usize) -> Result<()> {
@@ -534,6 +542,8 @@ mod tests {
         assert!(by_turns(None).safe("c", 1).is_err_and(|error| error.to_string().contains("on and off")));
         by_turns(Some(500)).proved("c", 4).expect("written");
         assert!(by_turns(None).safe("c", 4).is_ok());
+        let timed = [Some(500), None].map(|short| Asked { seconds: Some(0), ..by_turns(short) }.time_for_rounds());
+        assert_eq!(timed, [None, Some(Duration::ZERO)], "the round that proves is played whatever the time given");
         assert_eq!(by_turns(None).asked_for().iter().find(|(name, _)| *name == "COROQ_TURNS").expect("asked").1, "COROQ_A:1f");
         assert!(asked(None, None).safe("a", 4).is_ok());
         assert!(asked(None, None).safe("b", 1).is_err(), "each engine, its settings and the driver have their own proof");
