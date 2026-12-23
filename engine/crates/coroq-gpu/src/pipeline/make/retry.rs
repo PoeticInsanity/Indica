@@ -385,6 +385,19 @@ pub(super) enum Attempt {
     Refused,
 }
 
+fn lasts() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PIPELINE_OOM_RETRY_LASTS").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "pipelines: one refused for want of memory at each attempt is {} (COROQ_PIPELINE_OOM_RETRY_LASTS)",
+            if on { "tried again about once a minute for as long as the game runs" } else { "given up after 3, and 64 a run at most are tried" }
+        );
+        on
+    })
+}
+
 #[derive(Clone, Copy)]
 struct Rules {
     delay: Duration,
@@ -392,6 +405,7 @@ struct Rules {
     poll: Duration,
     most: u64,
     tries: u32,
+    lasts: bool,
 }
 
 const RULES: Rules = Rules {
@@ -400,7 +414,22 @@ const RULES: Rules = Rules {
     poll: Duration::from_millis(250),
     most: 64,
     tries: 3,
+    lasts: false,
 };
+
+const WAITING_MOST: usize = 4096;
+
+const DOUBLINGS_MOST: u32 = 5;
+
+impl Rules {
+    fn full(&self, state: &State) -> bool {
+        if self.lasts { state.asks.len() >= WAITING_MOST } else { state.taken >= self.most }
+    }
+
+    fn again_after(&self, tries: u32) -> Option<Duration> {
+        (self.lasts || tries < self.tries).then(|| self.delay * 2u32.pow(tries.min(DOUBLINGS_MOST)))
+    }
+}
 
 const ROOM_MB: u64 = 1024;
 
@@ -479,13 +508,14 @@ impl Retrier {
         if state.asks.iter().any(|a| a.key == key) {
             return false;
         }
-        if state.taken >= self.rules.most {
+        if self.rules.full(&state) {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| {
                 tracing::warn!(
-                    most = self.rules.most,
-                    "pipelines: the run's cap on pipelines made again after a refusal for want of memory is \
-                     reached; the next ones stay refused"
+                    taken = state.taken,
+                    waiting = state.asks.len(),
+                    "pipelines: no more of those refused for want of memory are taken to be made again; the next ones \
+                     stay refused"
                 );
             });
             return false;
@@ -604,22 +634,22 @@ impl Retrier {
                          served from now on"
                     );
                 }
-                Attempt::ForMemory if tries < self.rules.tries => {
-                    let due = ended + self.rules.delay * 2u32.pow(tries);
-                    state.asks.push(Ask {
-                        due,
-                        tries,
-                        room_since: None,
-                        ..ask
-                    });
-                }
                 Attempt::ForMemory => {
-                    COUNTS[GAVE_UP].fetch_add(1, Relaxed);
-                    tracing::warn!(
-                        key = %ask.key,
-                        tries,
-                        "pipelines: refused for want of memory at each attempt, it stays refused for the run"
-                    );
+                    let again = self.rules.again_after(tries);
+                    if tries == self.rules.tries {
+                        tracing::warn!(
+                            key = %ask.key,
+                            tries,
+                            "pipelines: refused for want of memory at each attempt, {}",
+                            if again.is_some() { "it is tried again about once a minute" } else { "it stays refused for the run" }
+                        );
+                    }
+                    match again {
+                        Some(delay) => state.asks.push(Ask { due: ended + delay, tries, room_since: None, ..ask }),
+                        None => {
+                            COUNTS[GAVE_UP].fetch_add(1, Relaxed);
+                        }
+                    }
                 }
                 Attempt::Refused => {
                     COUNTS[REFUSED_AGAIN].fetch_add(1, Relaxed);
@@ -646,7 +676,7 @@ fn retrier() -> Option<&'static Retrier> {
         if !on() {
             return None;
         }
-        Retrier::start(RULES, Box::new(remake), Box::new(room), Box::new(live))
+        Retrier::start(Rules { lasts: lasts(), ..RULES }, Box::new(remake), Box::new(room), Box::new(live))
     })
 }
 
@@ -725,5 +755,83 @@ mod held_tests {
         assert!(state.holds("a") && state.holds("b"));
         state.trying = None;
         assert!(!state.holds("a") && state.holds("b"));
+    }
+}
+
+#[cfg(test)]
+mod lasting_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use super::*;
+
+    const SOON: Rules =
+        Rules { delay: Duration::from_millis(1), gap: Duration::ZERO, poll: Duration::from_millis(1), most: 4, tries: 3, lasts: true };
+
+    type Tried = Arc<Mutex<HashMap<String, (u32, bool)>>>;
+
+    fn a_pc_short_of_memory(rules: Rules, refusals: u32) -> (&'static Retrier, Tried) {
+        let tried = Tried::default();
+        let noted = tried.clone();
+        let remake = move |key: &str| {
+            let mut tried = noted.lock().unwrap();
+            let (times, made) = tried.entry(key.to_owned()).or_default();
+            *times += 1;
+            *made = *times > refusals;
+            if *made { Attempt::Made } else { Attempt::ForMemory }
+        };
+        (Retrier::start(rules, Box::new(remake), Box::new(|| true), Box::new(|| true)).expect("a thread"), tried)
+    }
+
+    fn settled(tried: &Tried, key: &str, refusals: u32) -> bool {
+        let since = Instant::now();
+        loop {
+            match tried.lock().unwrap().get(key) {
+                Some(&(_, true)) => return true,
+                Some(&(times, false)) if times > refusals => return false,
+                _ if since.elapsed() > Duration::from_secs(20) => return false,
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_pipeline_refused_for_memory_is_made_as_soon_as_the_pc_has_some_however_late() {
+        let (retrier, tried) = a_pc_short_of_memory(SOON, 8);
+        assert!(retrier.ask("late"));
+        assert!(settled(&tried, "late", 8), "{:?}", tried.lock().unwrap());
+        let (retrier, tried) = a_pc_short_of_memory(Rules { lasts: false, ..SOON }, 8);
+        assert!(retrier.ask("late"));
+        assert!(!settled(&tried, "late", 2));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(tried.lock().unwrap().get("late"), Some(&(3, false)), "given up for the run");
+    }
+
+    #[test]
+    fn a_long_run_has_no_end_of_pipelines_to_make_again() {
+        let (retrier, tried) = a_pc_short_of_memory(SOON, 0);
+        for n in 0..3 * SOON.most {
+            let key = format!("pipeline {n}");
+            assert!(retrier.ask(&key), "{key}");
+            assert!(settled(&tried, &key, 0), "{key}");
+        }
+        let (retrier, tried) = a_pc_short_of_memory(Rules { lasts: false, ..SOON }, 0);
+        let taken = (0..3 * SOON.most).take_while(|n| retrier.ask(&format!("pipeline {n}"))).count();
+        assert_eq!(taken as u64, SOON.most, "{:?}", tried.lock().unwrap());
+    }
+
+    #[test]
+    fn what_waits_is_bounded_and_the_wait_grows_to_a_minute() {
+        let now = Instant::now();
+        let ask = |n: usize| Ask { key: n.to_string(), due: now, tries: 0, asked: now, room_since: None };
+        let mut state = State { asks: (1..WAITING_MOST).map(ask).collect(), trying: None, taken: 1 << 20 };
+        let rules = Rules { lasts: true, ..RULES };
+        assert!(!rules.full(&state) && RULES.full(&state));
+        state.asks.push(ask(0));
+        assert!(rules.full(&state));
+        let waits = |rules: Rules| [1, 2, 3, 4, 5, 60].map(|tries| rules.again_after(tries).map(|d| d.as_secs()));
+        assert_eq!(waits(RULES), [Some(4), Some(8), None, None, None, None]);
+        assert_eq!(waits(rules), [Some(4), Some(8), Some(16), Some(32), Some(64), Some(64)]);
     }
 }

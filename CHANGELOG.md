@@ -673,6 +673,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   rounded up in each. When one of these processes ends, the others now take its threads, which stayed idle until the end.
   On a processor with 32 threads, going from "Normal" to "Maximum" while it works now uses all of them, not 24
   (`COROQ_PRECOMPILE_SHARES=0`: as before).
+- **Shaders:** On a PC short of memory, a shader refused for want of memory is tried again for as long as the game
+  runs, about once a minute after the first tries. It was given up after three, and only the first 64 of a session
+  were tried again at all: what the others draw stayed missing until the game was started again
+  (`COROQ_PIPELINE_OOM_RETRY_LASTS=0`: as before).
 - **Shaders:** With Ray tracing off in the settings, Shader Preparation makes the ray programs in the form the game then
   asks for. It made them for ray tracing, and the game made those it needs once more while it played. Arc cards start
   with Ray tracing off (`COROQ_PREP_RAY_SETTING=0`: as before).
