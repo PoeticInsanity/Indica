@@ -97,7 +97,7 @@
   "uninstalledRemoved": "设置和存档已移到回收站，仍可还原",
   "uninstalledPartly": "除以下内容外，数据已移到回收站",
   "uninstalledLeft": "数据保留在原处",
-  "leftChosen": "由您选择或添加",
+  "leftChosen": "由你选择或添加",
   "leftBin": "Windows 回收站无法接收",
   "leftUse": "正被其他程序使用",
   "uninstallFailed": "卸载未完成（代码 {0}）",
