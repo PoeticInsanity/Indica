@@ -28,11 +28,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   thread that presents really ran.
 - **Diagnostics:** The line of a frame spike says how long the heap pass took in that frame, the look at the buffer
   descriptors that changed before the first list of a frame uses them: how many it looked at, how long it waited for the
-  threads that help it, and how long a submission waited for its end. The line of that pass every five seconds gives
-  the longest one, and `COROQ_FRAME_CHAIN` tells it apart.
-- **Diagnostics:** The file of `COROQ_FRAME_CHAIN` names each of the game's own jobs that lasts 10 microseconds or more by
-  its function, with its thread and its time, and counts the shorter ones: it tells which of them the game's update waited
-  for (`COROQ_FRAME_CHAIN_JOBS_US=<microseconds>`, 0: no job). The file goes up to 3 GB instead of 1.
+  threads that help it, and how long a submission waited for its end. The line of that pass every five seconds gives the
+  longest one, and `COROQ_FRAME_CHAIN` tells it apart.
+- **Diagnostics:** The file of `COROQ_FRAME_CHAIN` names each of the game's own jobs that lasts 10 microseconds or more
+  by its function, with its thread and its time, and counts the shorter ones: it tells which of them the game's update
+  waited for (`COROQ_FRAME_CHAIN_JOBS_US=<microseconds>`, 0: no job). The file goes up to 3 GB instead of 1.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.
@@ -54,18 +54,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The log says how many joined. Off for everyone.
 - **Engine and performance:** `COROQ_GPU_PROFILE=pixel` tells the draws' time by pixel program: it times the long runs
   of draws one by one and one in sixteen of the short ones, so that it slows the card little (`COROQ_GPU_PROFILE_US`:
-  from how many microseconds a run is long, 10 by default). The measure of the card's work also says how many of the
-  ray tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
-- **Diagnostics:** `COROQ_GPU_UPLOAD_HEAPS=none`, for tests, plays as on a Windows before 11 24H2, where programs have
-  no memory of the card that the processor writes in place.
+  from how many microseconds a run is long, 10 by default). The measure of the card's work also says how many of the ray
+  tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
 - **Engine and performance:** `COROQ_STORAGE_HELPERS=1`, for trials, on a PC with more than twelve threads and 24 GB of
   memory or less, such as eight cores with 16 GB: when many of the game's file reads wait, up to four more workers of
-  low priority join the four that serve them today. The number was held back by the memory alone, and four more keep
-  32 MB at most. Off for everyone.
-- **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD and
-  Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
-  nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
-  place when the driver refuses it. Without it, the menus stay as they are.
+  low priority join the four that serve them today. The number was held back by the memory alone, and four more keep 32
+  MB at most. Off for everyone.
+- **Diagnostics:** `COROQ_GPU_UPLOAD_HEAPS=none`, for tests, plays as on a Windows before 11 24H2, where programs have
+  no memory of the card that the processor writes in place.
 - **Diagnostics:** `COROQ_DSTORAGE_RECORD=<file>`, for tests only: every request of the game's file reader goes to this
   file, with its queue, its class and its sizes, when it was sent, read and done, when the game first asked whether it
   was ready, and the processor time it took. 48 bytes a line, about 1 MB per second on a fast road. Nothing is written
@@ -76,8 +72,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   end.
 - **Diagnostics:** `COROQ_POPULATION_WATCH=1` writes one line a second on what lets the game bring vehicles in or keeps
   them out: the conditions it checks, the vehicle models it has loaded and wants, the memory it counts for them, its
-  texture jobs, and the reads waiting and running in each group of its storage queues. When its models stop arriving
-  for 0.6 s, it also notes where each of the game's threads stands, then again when they come back. The game's memory is
+  texture jobs, and the reads waiting and running in each group of its storage queues. When its models stop arriving for
+  0.6 s, it also notes where each of the game's threads stands, then again when they come back. The game's memory is
   only read, in the one build whose addresses are known. Off by default, and nothing is read then.
 - **Engine and performance:** The crash report and the log say which of the game's scripts was running, by its number
   and its place in it, with the scripts that had called it. The report also counts the reads that got 0 before the crash
@@ -85,6 +81,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_HEAP_SITES=<file>` tells which part of the engine holds its memory. One block in 256 KB asked
   for is looked at, and every ten seconds the file gets what each place in the program holds and has asked for since the
   start. The memory the game takes from its own heaps is told apart. Nothing is counted without it.
+- **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD
+  and Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
+  nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
+  place when the driver refuses it. Without it, the menus stay as they are.
 
 ### Changed
 
@@ -118,15 +118,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Copies of the picture that nothing has read for 600 frames are given back to the
   card. With DLSS Ray Reconstruction, that is the four copies of the colour its cleaning no longer needs: 53 MB at
   1712x960, 118 MB at 2560x1440.
-- **Frame generation:** While Coroq generates frames, with DLSS or FSR, the game's update now waits until the card is
-  about to need it, on every card. Frames used to queue up in front of the card, and Reflex hardly shortened that queue
-  once frames were generated. On a GeForce RTX 5080 at 2560x1440 with DLSS Quality, Ray Reconstruction, DLSS 5 and frame
-  generation 2x, the game's own picture is on the screen 68 ms after its update began instead of 92 in the city, and 80
-  instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The wait is the same on AMD and Intel
-  cards, but nobody has played it there yet: its effect was measured on that NVIDIA card alone. The performance panel
-  (F9) then names Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2 and XeLL keep their
-  place where the driver took them. As was already so for Reflex, low latency set to Off changes nothing to it while
-  frames are generated (`COROQ_TICK_PACE=0`: no such wait; `1`: with or without generated frames).
+- **Upscaling and frame generation:** While Coroq generates frames, with DLSS or FSR, the game's update now waits until
+  the card is about to need it, on every card. Frames used to queue up in front of the card, and Reflex hardly shortened
+  that queue once frames were generated. On a GeForce RTX 5080 at 2560x1440 with DLSS Quality, Ray Reconstruction, DLSS
+  5 and frame generation 2x, the game's own picture is on the screen 68 ms after its update began instead of 92 in the
+  city, and 80 instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The wait is the same on
+  AMD and Intel cards, but nobody has played it there yet: its effect was measured on that NVIDIA card alone. The
+  performance panel (F9) then names Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2 and
+  XeLL keep their place where the driver took them. As was already so for Reflex, low latency set to Off changes nothing
+  to it while frames are generated (`COROQ_TICK_PACE=0`: no such wait; `1`: with or without generated frames).
 - **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
   show, read where the game works it out. It had none, so a reflection passed for something painted on the water, which
   slides and blurs as the camera moves (`COROQ_RR_HIT_WATER=0`: no distance on the water, as before).
@@ -154,8 +154,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   its unit, and a long value is no longer cut beside a short name.
 - **Command line and MCP:** Frame Warp is among what waits for the next start when another program presents the game,
   and a sweep of the generators leaves XeSS out with Frame Warp on, and says why.
-- **Command line and MCP:** `coroq-cli profile list` names the files of `agent\profiles` that cannot be used, and why. It
-  left them out without a word.
+- **Command line and MCP:** `coroq-cli profile list` names the files of `agent\profiles` that cannot be used, and why.
+  It left them out without a word.
 - **Launcher:** Skipping the setup of the first start left the game as a Series X, without the preset and the texture
   memory advised for the PC: only the page about this PC wrote them. They are now written when the setup is skipped, or
   as soon as the graphics card is read, once, as long as nothing was picked in between. A launcher already installed
