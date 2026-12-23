@@ -306,7 +306,8 @@ internal sealed partial class Shell {
                 name + ": on, the same rows and " + makes + " (" + shell.RowNow(generator).Value + "; " + String.Join(", ",after.Except(before).Concat(before.Except(after))) + ")");
             shell.RowPick(generation,shell.M("off"));
             shell.RowPick(generator,"XeSS");
-            need(shell.demoGraphics.FrameGenerator == "xess" && shell.demoGraphics.FrameGeneration == "off" && shell.RowNow(generator).When == SettingRow.Next,name + ": off, XeSS chosen ahead for the next start");
+            need(shell.demoGraphics.FrameGenerator == (makes == "XeSS" ? null : "xess") && shell.demoGraphics.FrameGeneration == "off" && shell.RowNow(generator).Value == "XeSS" && shell.RowNow(generator).When == SettingRow.Next,
+                name + ": off, XeSS chosen ahead for the next start");
             cards++;
         };
         off(CardOf("NVIDIA GeForce RTX 5080",0x10de,16),null,true,"DLSS","RTX 5080");

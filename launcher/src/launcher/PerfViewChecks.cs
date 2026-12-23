@@ -43,7 +43,7 @@ internal sealed partial class Shell {
         need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
     }
     static void PerfLatencyChecks(string home) {
-        var shell = PerfShell(home,"en");
+        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { perfGame = new GameEntry { title = "Stand-in" } };
         foreach (var card in new[]{ new { Name = "NVIDIA GeForce RTX 5080", Vendor = 0x10de, Maker = (string)null, Said = "Reflex" },
                 new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Maker = LowLatency.AntiLag, Said = "AMD Anti-Lag 2" }, new { Name = "Intel Arc B580", Vendor = 0x8086, Maker = LowLatency.Xell, Said = "Intel XeLL" } }) {
             Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (latency): " + card.Name + ": " + what); };
@@ -51,7 +51,7 @@ internal sealed partial class Shell {
             Func<bool,string,Dictionary<string,object>> written = (asked,generation) => {
                 string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + asked + generation)).FullName;
                 var g = GraphicsSettings.Defaults(); g.Reflex = "on"; g.VendorLatency = asked; g.FrameGeneration = generation; g.Save(folder,"self-test");
-                shell.WriteBenchSettings(shell.prefs.library[0],folder,false,false,GraphicsSettings.PathIn(folder));
+                shell.WriteBenchSettings(shell.perfGame,folder,false,false,GraphicsSettings.PathIn(folder));
                 return Benchmark.ReadJson(Path.Combine(folder,Benchmark.SettingsFile));
             };
             var first = written(false,"off"); var second = written(true,"off"); var made = written(false,"2x");
