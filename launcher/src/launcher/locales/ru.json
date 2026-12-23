@@ -72,6 +72,8 @@
   "saveImportedMany": "Импортировано сохранений: {0}",
   "saveImportedData": "Импортировано",
   "saveImportedSame": "Уже на месте: импортировать нечего",
+  "saveLeftOne": "{0} не читается и пропущено.",
+  "saveLeftMany": "Не читаются и пропущены: {0}.",
   "saveRefused": "Не импортировано",
   "beforeDelete": "Перед удалением",
   "beforeImport": "Перед импортом",

@@ -1060,7 +1060,7 @@ internal sealed partial class Shell : Window {
         if (playing) Toast(T("whilePlaying"),null,"info");
         return playing;
     }
-    async void Work(Func<Task> action,string message,Action after = null,Action finished = null,string success = null,bool session = false,bool duringGame = false) {
+    async void Work(Func<Task> action,string message,Action after = null,Action finished = null,string success = null,bool session = false,bool duringGame = false,string also = null) {
         bool side = duringGame && playing && working;
         if (side ? beside : working || beside && !session) { RefusedWhilePlaying(); return; }
         if (side) beside = true; else working = true;
@@ -1075,6 +1075,7 @@ internal sealed partial class Shell : Window {
         }
         if (drawOwed && !DrawWaits) DrawOwed(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
         if (failure != null) Toast(T("failedTitle"),failure,"error",release ? ReleaseButton() : null,release);
+        else if (also != null) Toast(success ?? T("done"),also,"info",null,true);
         else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);
     }

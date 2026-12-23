@@ -72,6 +72,8 @@
   "saveImportedMany": "{0} saves imported",
   "saveImportedData": "Imported",
   "saveImportedSame": "Already there: nothing to import",
+  "saveLeftOne": "{0} cannot be read and was left out.",
+  "saveLeftMany": "{0} saves cannot be read and were left out.",
   "saveRefused": "Not imported",
   "beforeDelete": "Before a deletion",
   "beforeImport": "Before an import",

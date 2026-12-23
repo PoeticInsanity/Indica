@@ -72,6 +72,8 @@
   "saveImportedMany": "Zaimportowane zapisy: {0}",
   "saveImportedData": "Zaimportowano",
   "saveImportedSame": "Wszystko już jest na miejscu",
+  "saveLeftOne": "Nie można odczytać zapisu {0}, więc został pominięty.",
+  "saveLeftMany": "Zapisy pominięte, bo nie można ich odczytać: {0}.",
   "saveRefused": "Nie zaimportowano",
   "beforeDelete": "Przed usunięciem",
   "beforeImport": "Przed importem",

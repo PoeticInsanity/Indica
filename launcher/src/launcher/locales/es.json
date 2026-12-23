@@ -72,6 +72,8 @@
   "saveImportedMany": "{0} partidas importadas",
   "saveImportedData": "Importado",
   "saveImportedSame": "Ya están: nada que importar",
+  "saveLeftOne": "{0} no se puede leer y se ha dejado fuera.",
+  "saveLeftMany": "{0} partidas no se pueden leer y se han dejado fuera.",
   "saveRefused": "No importado",
   "beforeDelete": "Antes de eliminar",
   "beforeImport": "Antes de importar",

@@ -72,6 +72,8 @@
   "saveImportedMany": "已导入 {0} 个存档",
   "saveImportedData": "已导入",
   "saveImportedSame": "已存在，无需导入",
+  "saveLeftOne": "{0} 无法读取，已跳过。",
+  "saveLeftMany": "有 {0} 个存档无法读取，已跳过。",
   "saveRefused": "未导入",
   "beforeDelete": "删除前",
   "beforeImport": "导入前",

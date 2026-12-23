@@ -72,6 +72,8 @@
   "saveImportedMany": "{0} Spielstände importiert",
   "saveImportedData": "Importiert",
   "saveImportedSame": "Bereits vorhanden: nichts zu importieren",
+  "saveLeftOne": "{0} ist nicht lesbar und wurde ausgelassen.",
+  "saveLeftMany": "{0} Spielstände sind nicht lesbar und wurden ausgelassen.",
   "saveRefused": "Nicht importiert",
   "beforeDelete": "Vor dem Löschen",
   "beforeImport": "Vor dem Import",

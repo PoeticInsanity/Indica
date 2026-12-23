@@ -371,6 +371,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The import from Kelvaroq left every save out as soon as Coroq had one of its own, and said that the saves
   were copied. Each save is now copied on its own. One that Coroq already has under the same name stays as it is, and
   the launcher says how many were left out.
+- **Launcher:** One damaged save in the folder of another program, or in a folder you choose, no longer keeps the good
+  ones from coming. They come, and the launcher names the one it left out. When the last version of a save was cut
+  short, the one before it comes, which is the one the game reads.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.

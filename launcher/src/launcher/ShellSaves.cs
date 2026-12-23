@@ -266,18 +266,21 @@ internal sealed partial class Shell {
         SavesStep(() => SaveFiles.Plan(picked,folder,data),plan => ConfirmImport((SaveImport)plan));
     }
     void ConfirmImport(SaveImport plan) {
-        if (plan.Count == 0) { plan.Discard(); Say(T("saveImportedSame"),"Teal"); return; }
+        string left = LeftOut(plan);
+        if (plan.Count == 0) { plan.Discard(); SayNothingNew(left); return; }
         int n = plan.Slots.Count;
         string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData");
         string data = prefs.ActiveData;
         Action go = delegate {
             if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
-            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,null,done);
+            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,null,done,also: left);
         };
         if (plan.Replaced.Count == 0) { go(); return; }
         string title = plan.Replaced.Count == 1 ? T("saveReplaceOne",plan.Replaced[0]) : T("saveReplaceMany",plan.Replaced.Count);
         Ask(title,T("saveReplaceBody"),T("saveReplace"),go,false,plan.Discard);
     }
+    string LeftOut(SaveImport plan) { return plan.Unread.Count == 0 ? null : plan.Unread.Count == 1 ? T("saveLeftOne",plan.Unread[0].Key) : T("saveLeftMany",plan.Unread.Count); }
+    void SayNothingNew(string left) { if (left == null) Say(T("saveImportedSame"),"Teal"); else Toast(T("saveImportedSame"),left,"info",null,true); }
     async void SavesStep(Func<object> step,Action<object> then) {
         if (working) return;
         working = true; SetBusy(true,T("busy"));

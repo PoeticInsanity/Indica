@@ -95,7 +95,7 @@ internal static class SaveChecks {
         string active = Provider(p.ActiveData);
         switch (suite) {
             case "saveImportFiles": ImportFiles(root,p,history,active); break;
-            case "saveImportFolder": ImportFolder(root,p,history,active); break;
+            case "saveImportFolder": ImportFolder(root,p,history,active); Partly(root); break;
             case "saveDelete": Delete(root,p,history,active); break;
             case "saveRefuse": Refuse(root,p,history,active); break;
             case "saveZeroId": ZeroId(root,p,history); break;
@@ -267,6 +267,23 @@ internal static class SaveChecks {
             Refused(() => SaveFiles.Plan(new[]{Path.Combine(p.ActiveData,TitleId)},true,p.ActiveData)) == "saveSameFolder","the active folder refused");
         Console.WriteLine("saveImportFolder: a data folder (versioned and older saves, storage; no settings, copies or temporary files) from 4 levels, what it replaces said, held refused, snapshot first, the active folder refused; folders made by hand beside the saves neither imported nor touched");
     }
+    static void Partly(string root) {
+        string other = Path.Combine(root,"partly","data"), provider = Provider(other), here = Path.Combine(root,"partly-here","data");
+        Save(provider,"SARC0000","Harbor",12,4096,1);
+        File.Delete(Path.Combine(Save(provider,"SARC0000","Harbor, later",13,4096,2),"v13","0"));
+        File.WriteAllBytes(Path.Combine(Save(provider,"SARC0001","Night ferry",3,4096,3),"v3","manifest"),new byte[0]);
+        Save(provider,"SARC0002","Coastal road",3,4096,4);
+        Need(SaveFiles.List(other).Select(s => s.Damaged ? s.Name + " damaged" : s.Caption).OrderBy(s => s,StringComparer.Ordinal).SequenceEqual(new[]{"Coastal road","Harbor","SARC0001 damaged"}),
+            "the newest whole version of a save listed, as the game reads it");
+        var offered = ForeignSaves.Read(other,here);
+        Need(offered != null && offered.Slots == 2 && offered.Fresh == 2,"one unreadable save hides the good ones beside it");
+        var prefs = new Preferences { data = here, cache = Path.Combine(root,"partly-cache"), recent = 50 };
+        var plan = SaveFiles.Plan(new[]{other},true,here);
+        Need(plan.Slots.Count == 2 && plan.Unread.Count == 1 && plan.Unread[0].Key == "SARC0001" && plan.Unread[0].Value.Message == "saveManifest","the good saves planned, the unreadable one named: " + plan.Slots.Count + ", " + plan.Unread.Count);
+        SaveFiles.Apply(plan,here,Path.Combine(root,"partly-history"),"abc",prefs,Free);
+        Need(SaveFiles.List(here).Select(s => s.Caption).OrderBy(s => s,StringComparer.Ordinal).SequenceEqual(new[]{"Coastal road","Harbor"}),"the good saves imported, a version cut short left for the one before it");
+        Console.WriteLine("saveImportFolder: a folder with an unreadable save gives its good ones, and says which is left out; a version cut short gives the one before it");
+    }
     static void Delete(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);
         Save(active,"SARC0001","Night ferry",2,2048,2);
@@ -338,7 +355,7 @@ internal static class SaveChecks {
             foreach (var key in new[]{"saveFiles","saveFilesEmpty","saveDelete","saveImportFolder","saveFilesFilter","saveDamaged","saveDeleteBody",
                     "saveReplaceBody","saveReplace","saveImportedData","saveImportedSame","saveRefused","beforeDelete","beforeImport"})
                 Need(!String.IsNullOrEmpty(locale.T(key)),code + " " + key);
-            foreach (var key in new[]{"saveDeleteOne","saveDeleteMany","saveDeletedOne","saveDeletedMany","saveReplaceOne","saveReplaceMany","saveImportedOne","saveImportedMany"})
+            foreach (var key in new[]{"saveDeleteOne","saveDeleteMany","saveDeletedOne","saveDeletedMany","saveReplaceOne","saveReplaceMany","saveImportedOne","saveImportedMany","saveLeftOne","saveLeftMany"})
                 Need(locale.T(key,"7").Contains("7"),code + " " + key + " says its count or name");
         }
         Console.WriteLine("saveRefuse: not a save, wrong signature, header, manifest, missing blob, bad name, a lone data blob, an escaping or broken archive: each refused in one line in 7 languages, nothing written");

@@ -27,6 +27,7 @@ internal sealed class SaveImport {
     internal readonly List<KeyValuePair<SaveSlot,string>> Slots = new List<KeyValuePair<SaveSlot,string>>();
     internal readonly List<KeyValuePair<string,string>> Storage = new List<KeyValuePair<string,string>>();
     internal readonly List<string> Replaced = new List<string>();
+    internal readonly List<KeyValuePair<string,Problem>> Unread = new List<KeyValuePair<string,Problem>>();
     internal int Same;
     internal string Stage;
     internal int Count { get { return Slots.Count + Storage.Count; } }
@@ -194,6 +195,17 @@ internal static class SaveFiles {
             slot.Blobs.Add(new KeyValuePair<string,string>(names[i],Path.Combine(version,(i - 2).ToString(CultureInfo.InvariantCulture))));
         return slot;
     }
+    static SaveSlot ReadNewest(string container,IEnumerable<KeyValuePair<long,string>> versions) {
+        Problem first = null;
+        foreach (var version in versions.OrderByDescending(v => v.Key)) {
+            try {
+                var slot = ReadVersion(container,version.Value);
+                if (slot.Blobs.All(b => File.Exists(b.Value))) return slot;
+                first = first ?? new Problem("saveMissing",Shown(slot.Name));
+            } catch (Problem e) { first = first ?? e; }
+        }
+        throw first;
+    }
     static SaveSlot ReadOlder(string folder) {
         string name = Decode(Path.GetFileName(folder));
         if (name == null) throw new Problem("saveName",Shown(Path.GetFileName(folder)));
@@ -265,8 +277,9 @@ internal static class SaveFiles {
         return name.IndexOf('~') < 0 ? IsOlder(folder) : NamesSave(name);
     }
 
-    internal static List<SaveSlot> Scan(string root,bool strict,bool loose,bool own = false) {
-        var versions = new Dictionary<string,KeyValuePair<long,string>>(Files.Names);
+    static string Called(string folder) { return Shown(Decode(Path.GetFileName(folder).Split('~')[0]) ?? Path.GetFileName(folder)); }
+    internal static List<SaveSlot> Scan(string root,bool strict,bool loose,bool own = false,List<KeyValuePair<string,Problem>> unread = null) {
+        var versions = new Dictionary<string,List<KeyValuePair<long,string>>>(Files.Names);
         var bare = new List<string>(); var older = new List<string>(); var pairs = new List<KeyValuePair<string,string>>();
         var pending = new Stack<KeyValuePair<string,int>>();
         pending.Push(new KeyValuePair<string,int>(root,0));
@@ -281,10 +294,11 @@ internal static class SaveFiles {
             string name = Path.GetFileName(dir);
             long number;
             if (files.Any(f => Files.Names.Equals(Path.GetFileName(f),ManifestFile))) {
-                KeyValuePair<long,string> known;
+                List<KeyValuePair<long,string>> known;
                 string container = Path.GetDirectoryName(dir);
                 if (VersionName(name,out number) && container != null) {
-                    if (!versions.TryGetValue(container,out known) || known.Key < number) versions[container] = new KeyValuePair<long,string>(number,dir);
+                    if (!versions.TryGetValue(container,out known)) versions[container] = known = new List<KeyValuePair<long,string>>();
+                    known.Add(new KeyValuePair<long,string>(number,dir));
                 } else bare.Add(dir);
                 continue;
             }
@@ -325,6 +339,7 @@ internal static class SaveFiles {
                 Check(slot);
                 slots.Add(slot);
             } catch (Exception e) {
+                if (unread != null && e is Problem) { unread.Add(new KeyValuePair<string,Problem>(Called(folder),(Problem)e)); return; }
                 if (strict || !(e is Problem || e is IOException || e is UnauthorizedAccessException)) throw;
                 var broken = new SaveSlot { Folder = folder, Name = Decode(Path.GetFileName(folder).Split('~')[0]) ?? Path.GetFileName(folder), Damaged = true };
                 try { broken.Time = Directory.GetLastWriteTimeUtc(folder); broken.Size = Files.Size(folder); }
@@ -333,7 +348,7 @@ internal static class SaveFiles {
                 slots.Add(broken);
             }
         };
-        foreach (var pair in versions) { var p = pair; take(() => ReadVersion(p.Key,p.Value.Value),p.Key,true); }
+        foreach (var pair in versions) { var p = pair; take(() => ReadNewest(p.Key,p.Value),p.Key,true); }
         foreach (var dir in bare) { var d = dir; take(() => ReadVersion(d,d),d,false); }
         foreach (var dir in older) { var d = dir; take(() => ReadOlder(d),d,true); }
         foreach (var pair in pairs) { var p = pair; take(() => ReadPair(p.Key,p.Value),Path.GetDirectoryName(p.Key),false); }
@@ -380,9 +395,9 @@ internal static class SaveFiles {
             bool hidden;
             var roots = SavesRoots(root,out hidden);
             var slots = new List<SaveSlot>();
-            if (roots.Count > 0) foreach (var saves in roots) slots.AddRange(Scan(saves,true,false));
-            else if (!hidden) slots = Scan(root,true,true);
-            if (slots.Count == 0) throw new Problem("saveNone");
+            if (roots.Count > 0) foreach (var saves in roots) slots.AddRange(Scan(saves,true,false,false,plan.Unread));
+            else if (!hidden) slots = Scan(root,true,true,false,plan.Unread);
+            if (slots.Count == 0) throw plan.Unread.Select(u => u.Value).FirstOrDefault() ?? new Problem("saveNone");
             Target(plan,slots,data);
             return plan;
         } catch (InvalidDataException) {

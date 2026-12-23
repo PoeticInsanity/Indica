@@ -72,6 +72,8 @@
   "saveImportedMany": "{0} sauvegardes importées",
   "saveImportedData": "Importé",
   "saveImportedSame": "Déjà présentes : rien à importer",
+  "saveLeftOne": "{0} est illisible et a été laissée de côté.",
+  "saveLeftMany": "{0} sauvegardes illisibles ont été laissées de côté.",
   "saveRefused": "Non importé",
   "beforeDelete": "Avant une suppression",
   "beforeImport": "Avant un import",

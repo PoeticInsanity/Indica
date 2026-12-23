@@ -98,7 +98,8 @@ internal sealed partial class Shell {
         });
     }
     void ConfirmForeign(ForeignSource s,SaveImport plan,int newer) {
-        if (plan.Count == 0) { plan.Discard(); Say(T("saveImportedSame"),"Teal"); LookForForeign(true); return; }
+        string left = LeftOut(plan);
+        if (plan.Count == 0) { plan.Discard(); SayNothingNew(left); LookForForeign(true); return; }
         int n = plan.Slots.Count;
         string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData");
         string data = prefs.ActiveData;
@@ -107,7 +108,7 @@ internal sealed partial class Shell {
         Ask(T("foreignAsk",s.Name),body,T("foreignImport"),delegate {
             if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: import from " + Product.Shown(s.Data) + " (" + plan.Slots.Count + " saves, " + plan.Storage.Count + " files; " + newer + " newer here kept)");
-            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,delegate { LookForForeign(true); },done);
+            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,delegate { LookForForeign(true); },done,also: left);
         },false,plan.Discard);
     }
 
