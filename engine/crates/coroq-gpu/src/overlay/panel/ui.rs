@@ -267,7 +267,7 @@ pub(in crate::overlay) fn corner(out: &mut DrawList, i: &Inputs) -> (Rect, Optio
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::super::draw::GLYPH;
+    use super::super::draw::{GLYPH, PIECE};
     use super::super::given::{self, State};
     use super::super::words::LOCALES;
     use super::*;
@@ -430,6 +430,22 @@ pub(super) mod tests {
                 let [width, height] = FIRST_UNITS[view as usize];
                 assert_eq!([r.x, r.bottom()], [1318.0, 884.0], "{state:?} {view:?}");
                 assert!(r.w <= width * 0.41 + 1.0 && r.h < 1.3 * height * 0.41, "{state:?} {view:?}: {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sample_is_painted_on_the_menu_without_a_copy_of_the_picture() {
+        let font = font::build(0.41, Script::Latin, font::Set::Panel).unwrap();
+        for view in [View::Simple, View::Advanced] {
+            for (opacity, alpha) in [(0.44, 0.37), (0.88, 0.74), (1.0, 1.0)] {
+                let of = |place| drawn(&font, "en", State::Generation, view, |i| (i.place, i.opacity) = (place, opacity));
+                let (out, r) = of(Place::Foot([1318, 884]));
+                let ground = &out.verts[0];
+                assert!(out.panes.is_empty(), "{view:?} at {opacity}: {:?}", out.panes);
+                assert!(ground.pos[0] <= r.x && ground.pos[1] <= r.y && out.verts[3].pos[0] >= r.right() && out.verts[3].pos[1] >= r.bottom());
+                assert_eq!([ground.mode & 255, ground.color >> 24], [PIECE, (alpha * 255.0f32).round() as u32], "{view:?} at {opacity}");
+                assert_eq!(of(Place::Corner(0)).0.panes.len(), 1);
             }
         }
     }

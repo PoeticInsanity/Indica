@@ -121,17 +121,19 @@ impl DrawList {
 
     pub fn pane(&mut self, r: Rect, radius: f32, s: f32, veil: f32) {
         let look = glass::pane();
-        self.shadows(r, corner(radius, r.w, r.h), s, [(look.far, look.far_tone), (look.near, look.near_tone)]);
-        self.inlay(r, radius, s, veil);
+        let radius = corner(radius, r.w, r.h);
+        let alpha = ((veil.clamp(0.0, 1.0) * 255.0).round() as u32).min(255);
+        self.panes.push(Pane { rect: r, blur: look.blur * s });
+        self.shadows(r, radius, s, [(look.far, look.far_tone), (look.near, look.near_tone)]);
+        let color = Rgba::hex(look.tint.rgb, 1.0);
+        self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [color; 4], GLASS | (glass::PLAIN << 8) | (alpha << 16));
     }
 
     pub fn inlay(&mut self, r: Rect, radius: f32, s: f32, veil: f32) {
         let look = glass::pane();
-        let radius = corner(radius, r.w, r.h);
-        let alpha = ((veil.clamp(0.0, 1.0) * 255.0).round() as u32).min(255);
-        self.panes.push(Pane { rect: r, blur: look.blur * s });
-        let color = Rgba::hex(look.tint.rgb, 1.0);
-        self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [color; 4], GLASS | (glass::PLAIN << 8) | (alpha << 16));
+        let lift = (look.top >> 24) as f32 / 255.0 * self.fade;
+        self.piece(r, radius, s, [Rgba::hex(look.tint.rgb, veil.clamp(0.0, 1.0)); 2], lift, 0.0);
+        self.outline(r, radius, s.round().max(1.0), Rgba(look.rim));
     }
 
     pub fn drop_shadow(&mut self, r: Rect, radius: f32, s: f32) {
