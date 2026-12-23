@@ -159,6 +159,7 @@ pub(crate) fn window_report(frames: f64) {
 
 #[derive(Default)]
 pub(crate) struct State {
+    bare: bool,
     pipeline: usize,
     effects: u8,
     heaps: [usize; 2],

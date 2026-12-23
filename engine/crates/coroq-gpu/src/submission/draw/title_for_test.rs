@@ -20,6 +20,7 @@ use crate::textures::{events, mips};
 
 pub(super) mod calls;
 pub(super) mod ledger;
+pub(super) mod rooms;
 
 pub(super) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
 

@@ -15,6 +15,7 @@ use crate::textures::resource::PAGEABLE_IIDS;
 #[cfg(test)]
 mod compute_tests;
 mod readback_order;
+pub(crate) mod rooms;
 
 const ALLOCATOR_IIDS: [Iid; 4] = [
     guid(
@@ -347,7 +348,8 @@ fn idle_for_return(
 static SPARE_STATES: std::sync::Mutex<Vec<Box<crate::submission::draw::State>>> = std::sync::Mutex::new(Vec::new());
 
 fn spare_state() -> Box<crate::submission::draw::State> {
-    SPARE_STATES.lock().unwrap_or_else(|e| e.into_inner()).pop().unwrap_or_default()
+    let spare = SPARE_STATES.lock().unwrap_or_else(|e| e.into_inner()).pop();
+    spare.unwrap_or_else(rooms::bare)
 }
 
 fn pristine_reset() -> bool {
@@ -406,7 +408,11 @@ pub(crate) fn recycle(mut lists: Vec<Detached>, ran: &[usize]) {
     let ran = super::recycling::Ran::new(ran, lists.len(), super::recycling::enabled());
     for (i, Detached { host, _uploads, _state }) in lists.drain(..).enumerate() {
         if let Some(mut state) = _state {
-            state.clear();
+            if state.is_bare() {
+                state.lets_go();
+            } else {
+                state.clear();
+            }
             let mut spare = SPARE_STATES.lock().unwrap_or_else(|e| e.into_inner());
             if spare.len() < IDLE_MOST.0 {
                 spare.push(state);
@@ -985,6 +991,7 @@ extern "system" fn close(this: This) -> HRESULT {
     if let Some(host) = host_list(this) {
         host.close();
         crate::host::list_fence::title_list_closed_empty(host);
+        rooms::closed(unsafe { &(*this.cast::<List>()).state });
     }
     S_OK
 }
@@ -1004,7 +1011,8 @@ extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT
         list.taken.store(false, std::sync::atomic::Ordering::Relaxed);
         list.worked.store(false, std::sync::atomic::Ordering::Relaxed);
         list.syncs.store(0, std::sync::atomic::Ordering::Relaxed);
-        list.pristine.swap(false, std::sync::atomic::Ordering::AcqRel) && pristine_reset()
+        let fresh = list.pristine.swap(false, std::sync::atomic::Ordering::AcqRel);
+        (rooms::opened(&list.state) || fresh) && pristine_reset()
     };
     with_state(this, |host, state| {
         host.reset();

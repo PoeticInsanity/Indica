@@ -110,6 +110,7 @@ struct Side {
     state: State,
     list: HostList,
     asks_again: bool,
+    in_a_room: bool,
     worked: u64,
     in_place: u64,
     given: Vec<(usize, ledger::Written)>,
@@ -117,10 +118,14 @@ struct Side {
 
 impl Side {
     fn new(title: &Title, asks_again: bool) -> Self {
-        let list = crate::host::made().expect("a device").new_list().expect("a list");
         let mut state = State::default();
         state.set_heaps(&[title.heap as This]);
-        Side { state, list, asks_again, worked: 0, in_place: 0, given: Vec::new() }
+        Side { state, list: a_list(), asks_again, in_a_room: false, worked: 0, in_place: 0, given: Vec::new() }
+    }
+
+    fn moves_to_a_room(&mut self, title: &Title) {
+        self.in_a_room = true;
+        self.again(title);
     }
 
     fn set_table(&mut self, title: &Title, root: u8, table: u64, layout: Option<u64>) {
@@ -197,6 +202,10 @@ impl Side {
     }
 
     fn end(&mut self) {
+        if self.in_a_room {
+            let list = std::mem::replace(&mut self.list, a_list());
+            return rooms::sent(std::mem::take(&mut self.state), list, std::mem::take(&mut self.given));
+        }
         self.state.tables_done();
         self.state.clear();
         self.given.clear();
@@ -208,9 +217,16 @@ impl Side {
     }
 
     fn again(&mut self, title: &Title) {
-        self.list = crate::host::made().expect("a device").new_list().expect("a list");
+        self.list = a_list();
+        if self.in_a_room {
+            self.state = rooms::opened();
+        }
         self.state.set_heaps(&[title.heap as This]);
     }
+}
+
+fn a_list() -> HostList {
+    crate::host::made().expect("a device").new_list().expect("a list")
 }
 
 struct Pair {

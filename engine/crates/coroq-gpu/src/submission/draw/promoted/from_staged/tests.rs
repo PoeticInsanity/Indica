@@ -28,12 +28,14 @@ const COUNTED: [N; 5] = [N::BundleStaged, N::BundleRaw, N::BundleMade, N::Single
 struct Way {
     from_staged: bool,
     asks_again: bool,
+    in_a_room: bool,
 }
 
-const OLD: Way = Way { from_staged: false, asks_again: true };
-const STAGED: Way = Way { from_staged: true, asks_again: true };
-const NEW: Way = Way { from_staged: true, asks_again: false };
-const READY: Way = Way { from_staged: false, asks_again: false };
+const OLD: Way = Way { from_staged: false, asks_again: true, in_a_room: false };
+const STAGED: Way = Way { from_staged: true, ..OLD };
+const NEW: Way = Way { asks_again: false, ..STAGED };
+const READY: Way = Way { asks_again: false, ..OLD };
+const ROOM: Way = Way { in_a_room: true, ..NEW };
 
 struct Side {
     state: State,
@@ -54,10 +56,9 @@ struct Shown {
 
 impl Side {
     fn new(title: &Title, way: Way) -> Self {
-        let list = crate::host::made().expect("a device").new_list().expect("a list");
-        let mut state = State::default();
+        let mut state = if way.in_a_room { rooms::opened() } else { State::default() };
         state.set_heaps(&[title.heap as This]);
-        Side { state, list, way, given: Vec::new(), replayed: false }
+        Side { state, list: a_list(), way, given: Vec::new(), replayed: false }
     }
 
     fn begin(&mut self) -> ViewCtx {
@@ -133,6 +134,7 @@ impl Side {
     }
 
     fn shown(&mut self, ctx: ViewCtx, slot: u32) -> SlotShown {
+        assert!(self.state.names_its_own_for_test(ctx.host, slot), "a list names slot {slot}, which another list was given");
         let (at, shift, address) = ctx.host.slot_for_test(slot);
         let written = ledger::written(at).expect("a view written");
         self.given.push((at, written));
@@ -174,10 +176,18 @@ impl Side {
     }
 
     fn end(&mut self) {
+        if self.way.in_a_room {
+            let list = std::mem::replace(&mut self.list, a_list());
+            return rooms::sent(std::mem::take(&mut self.state), list, std::mem::take(&mut self.given));
+        }
         self.state.tables_done();
         self.state.clear();
         self.given.clear();
     }
+}
+
+fn a_list() -> HostList {
+    crate::host::made().expect("a device").new_list().expect("a list")
 }
 
 fn make_copies(title: &Title) {
@@ -418,6 +428,55 @@ fn ways_by_sort(title: &Title, objects: &mut Objects) -> BTreeMap<&'static str, 
     ways
 }
 
+fn any_step(title: &Title, objects: &mut Objects, pairs: &mut [Pair], dice: &mut Dice, what: &str) {
+    let pair = &mut pairs[dice.below(pairs.len() as u32) as usize];
+    match dice.below(100) {
+        0..=54 => pair.bind_bundle(title, dice, what),
+        55..=66 => pair.bind_alone(title, dice, what),
+        67..=74 => pair.build_entry(title, dice, what),
+        75..=77 => {
+            title.describe_some(objects);
+            make_copies(title);
+            title.describe_placed_again();
+            pairs.iter_mut().for_each(|pair| pair.fill(title));
+        }
+        78 => {
+            title.replace_object(objects);
+            make_copies(title);
+        }
+        98 => title.stream_some(objects),
+        79..=81 => title.tell_a_change(objects),
+        82..=84 => {
+            pair.set_tables(title, dice);
+            if dice.one_in(2) {
+                pair.plans = KINDS.map(|kind| title.plan(dice, pair.tables, kind)).into();
+            }
+        }
+        85..=87 => pair.sides.iter().for_each(|side| side.list.defer(|| {})),
+        88 => pair.sides.iter().for_each(|side| side.list.bump_indirect_epoch()),
+        89..=91 => {
+            let (object, desc) = dice.of(&objects.all);
+            if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
+                let state = dice.of(&[0x4, 0x400, 0x800]);
+                pair.sides.iter().for_each(|side| crate::submission::list::uses(&side.list, object as This, state));
+            }
+        }
+        92..=94 => {
+            let k = dice.below(KINDS.len() as u32) as usize;
+            pair.plans[k] = title.plan(dice, pair.tables, KINDS[k]);
+        }
+        95..=97 => {
+            crate::submission::frame::begun_for_test(if dice.one_in(6) { 40 } else { 1 });
+            if !dice.one_in(3) {
+                title.describe_placed_again();
+                pairs.iter_mut().for_each(|pair| pair.fill(title));
+            }
+            stage::sweep();
+        }
+        _ => pair.end(title, dice, what),
+    }
+}
+
 #[test]
 fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
     if !is_the_child() {
@@ -435,53 +494,7 @@ fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
         [([OLD, STAGED], false), ([OLD, NEW], true), ([STAGED, NEW], true), ([OLD, NEW], false), ([OLD, READY], true)];
     let mut pairs = ways.map(|(sides, fitting)| Pair::new(&title, &mut dice, Ways { sides, fitting }));
     for step in 0..30_000 {
-        let what = format!("step {step}");
-        let pair = &mut pairs[dice.below(5) as usize];
-        match dice.below(100) {
-            0..=54 => pair.bind_bundle(&title, &mut dice, &what),
-            55..=66 => pair.bind_alone(&title, &mut dice, &what),
-            67..=74 => pair.build_entry(&title, &mut dice, &what),
-            75..=77 => {
-                title.describe_some(&mut objects);
-                make_copies(&title);
-                title.describe_placed_again();
-                pairs.iter_mut().for_each(|pair| pair.fill(&title));
-            }
-            78 => {
-                title.replace_object(&mut objects);
-                make_copies(&title);
-            }
-            98 => title.stream_some(&mut objects),
-            79..=81 => title.tell_a_change(&mut objects),
-            82..=84 => {
-                pair.set_tables(&title, &mut dice);
-                if dice.one_in(2) {
-                    pair.plans = KINDS.map(|kind| title.plan(&mut dice, pair.tables, kind)).into();
-                }
-            }
-            85..=87 => pair.sides.iter().for_each(|side| side.list.defer(|| {})),
-            88 => pair.sides.iter().for_each(|side| side.list.bump_indirect_epoch()),
-            89..=91 => {
-                let (object, desc) = dice.of(&objects.all);
-                if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
-                    let state = dice.of(&[0x4, 0x400, 0x800]);
-                    pair.sides.iter().for_each(|side| crate::submission::list::uses(&side.list, object as This, state));
-                }
-            }
-            92..=94 => {
-                let k = dice.below(KINDS.len() as u32) as usize;
-                pair.plans[k] = title.plan(&mut dice, pair.tables, KINDS[k]);
-            }
-            95..=97 => {
-                crate::submission::frame::begun_for_test(if dice.one_in(6) { 40 } else { 1 });
-                if !dice.one_in(3) {
-                    title.describe_placed_again();
-                    pairs.iter_mut().for_each(|pair| pair.fill(&title));
-                }
-                stage::sweep();
-            }
-            _ => pair.end(&title, &mut dice, &what),
-        }
+        any_step(&title, &mut objects, &mut pairs, &mut dice, &format!("step {step}"));
     }
     pairs.iter().for_each(|pair| pair.compare("the end"));
     let counted = [0, 1].map(|k| pairs[1].counted[k]);
@@ -494,7 +507,7 @@ fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
         counted[1],
         ledger::ended()
     );
-    let [old, [.., alone_staged]] = counted;
+    let [old, [_, _, _, _, alone_staged, ..]] = counted;
     assert_eq!((old[0], old[1], old[4]), (0, 0, 0));
     assert!(alone_staged > 0 && ledger::ended() > 0);
     assert!(seen.iter().all(|seen| seen.carried > 0 && seen.streamed > 0) && seen[1].replayed > 0);
@@ -509,6 +522,34 @@ fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
             _ => assert_eq!(copied + raw, asked, "{sort}"),
         }
     }
+}
+
+#[test]
+fn a_list_recorded_where_the_one_before_was_shows_what_it_would_have_in_a_room_of_its_own() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_list_recorded_where_the_one_before_was_shows_what_it_would_have_in_a_room_of_its_own",
+            true,
+        );
+    }
+    on_warp();
+    let (title, mut objects) = Title::new(0x3C6E_F372_FE94_F82B, 96, 24);
+    make_copies(&title);
+    let mut dice = Dice(0xA54F_F53A_5F1D_36F1);
+    let ways = [([NEW, ROOM], true), ([NEW, ROOM], false), ([OLD, ROOM], true), ([STAGED, ROOM], true)];
+    let mut pairs = ways.map(|(sides, fitting)| Pair::new(&title, &mut dice, Ways { sides, fitting }));
+    for step in 0..40_000 {
+        any_step(&title, &mut objects, &mut pairs, &mut dice, &format!("step {step}"));
+    }
+    pairs.iter().for_each(|pair| pair.compare("the end"));
+    println!(
+        "{} lists landed after they were recorded where others were; {} host objects ended; stages bound again as kept: {:?}",
+        rooms::landed(),
+        ledger::ended(),
+        pairs.each_ref().map(|pair| pair.seen.replayed)
+    );
+    assert!(rooms::landed() > 300 && ledger::ended() > 0);
 }
 
 #[test]
@@ -564,7 +605,7 @@ fn bind_until(over: &AtomicBool, title: &Title, still: &RwLock<()>, seed: u64) -
     let mut dice = Dice(seed);
     let mut bound = [0; 2];
     while !over.load(Relaxed) {
-        let mut side = Side::new(title, dice.of(&[OLD, STAGED, NEW, NEW, NEW]));
+        let mut side = Side::new(title, dice.of(&[OLD, STAGED, NEW, ROOM, ROOM]));
         let (mut tables, mut plans) = ([0; 2], Vec::new());
         for _ in 0..40 + dice.below(80) {
             let _still = still.read().unwrap();
@@ -656,13 +697,14 @@ fn what_a_bundle_costs_each_way() {
     const BUNDLES: usize = 21;
     const DISTINCT: usize = 104;
     const ENTRIES: u8 = 25;
+    const WAYS: [Way; 3] = [OLD, STAGED, NEW];
     let host = crate::host::host().expect("a device");
     let (title, objects) = Title::new(0x5EED_0000_1111_2222, 4096, 400);
     make_copies(&title);
     let mut dice = Dice(objects.dice.0);
-    let mut sides = [OLD, STAGED, NEW].map(|way| Side::new(&title, way));
-    let mut times = [const { Vec::new() }; 3];
-    for round in 0..600 {
+    let mut sides = WAYS.map(|way| Side::new(&title, way));
+    let mut times = [const { Vec::new() }; WAYS.len()];
+    for round in 0..800 {
         let mut views: Vec<(u32, u8)> = Vec::new();
         while views.len() < DISTINCT {
             let slot = title.entry_for(&mut dice, 0, ResourceType::Srv);
@@ -680,7 +722,7 @@ fn what_a_bundle_costs_each_way() {
                 BundlePlan::new(0, ENTRIES, entries.collect())
             })
             .collect();
-        for way in [round, round + 1, round + 2].map(|k| k % 3) {
+        for way in (0..WAYS.len()).map(|k| (round + k) % WAYS.len()) {
             let side = &mut sides[way];
             side.list = host.new_list().expect("a list");
             side.state.set_heaps(&[title.heap as This]);
@@ -695,7 +737,7 @@ fn what_a_bundle_costs_each_way() {
         }
         crate::submission::frame::begun_for_test(1);
     }
-    let [old, staged, new] = times.map(|times| middle(times[100..].to_vec()));
+    let [old, staged, new] = times.map(|times| middle(times[200..].to_vec()));
     println!(
         "a bundle of {ENTRIES} views, {BUNDLES} to a list that names {DISTINCT}: {old:.0} ns made by the list, {staged:.0} ns \
          from the staged views, {new:.0} ns with the streamed textures asked for once by the list"

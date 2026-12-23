@@ -336,6 +336,7 @@ impl Drawn {
     fn new(tables: &Tables, dice: &mut Dice) -> Self {
         let mut sides = [(); 2].map(|()| Side::new(&tables.title, false));
         sides[0].state.sent.one_by_one_for_test();
+        sides[1].moves_to_a_room(&tables.title);
         let args = [(); 2].map(|()| Args::some(tables, dice));
         let mut drawn = Drawn { sides, follow: Default::default(), copies: Default::default(), given: Default::default(), args };
         drawn.give(tables);
@@ -502,12 +503,12 @@ fn a_draw_is_given_the_same_with_every_switch_off() {
         }
     }
     all.iter().for_each(|drawn| drawn.compare("the end"));
-    println!("{counted:?}; {} host objects ended", ledger::ended());
+    println!("{counted:?}; {} host objects ended, {} lists landed", ledger::ended(), rooms::landed());
     differences.told("before, now");
     assert!(differences.none());
     let Counted { drawn, dropped, arguments, entries, recorded, .. } = counted;
     assert!(drawn > 10_000 && dropped > 100 && arguments > 5 * drawn && entries > 5 * drawn);
-    assert!(recorded[1] <= recorded[0]);
+    assert!(recorded[1] <= recorded[0] && rooms::landed() > 100);
     all.iter_mut().for_each(|drawn| drawn.sides.iter_mut().for_each(Side::end));
 }
 

@@ -56,6 +56,7 @@ impl State {
     pub(crate) fn clear(&mut self) {
         use crate::host::Reuse;
         let State {
+            bare: _,
             pipeline,
             effects,
             heaps,
@@ -200,6 +201,31 @@ impl State {
         posed.forget();
         promoted.clear();
         *raw_chains = Default::default();
+    }
+
+    pub(crate) fn is_bare(&self) -> bool {
+        self.bare
+    }
+
+    pub(crate) fn bared(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
+    pub(crate) fn leaves_to(&mut self, bare: &mut State) {
+        std::mem::swap(&mut self.dynamic, &mut bare.dynamic);
+        std::mem::swap(&mut self.held, &mut bare.held);
+        std::mem::swap(&mut self.live, &mut bare.live);
+        bare.tables_gone = self.tables_gone;
+        (self.bare, bare.bare) = (false, true);
+    }
+
+    pub(crate) fn lets_go(&mut self) {
+        for run in self.dynamic.drain(..) {
+            crate::submission::descriptor::release_dynamic(run);
+        }
+        self.held.clear();
+        self.live.end();
+        self.tables_gone = false;
     }
 
     pub(crate) fn let_list_room_go(&mut self) {

@@ -22,12 +22,25 @@ struct Way {
     one_after_the_other: bool,
     asked_apart: bool,
     step_by_step: bool,
+    in_a_room: bool,
 }
 
-const NOW: Way =
-    Way { read_at_a_bind: false, one_by_one: false, one_after_the_other: false, asked_apart: false, step_by_step: false };
-const BEFORE: Way =
-    Way { read_at_a_bind: true, one_by_one: true, one_after_the_other: true, asked_apart: true, step_by_step: true };
+const NOW: Way = Way {
+    read_at_a_bind: false,
+    one_by_one: false,
+    one_after_the_other: false,
+    asked_apart: false,
+    step_by_step: false,
+    in_a_room: false,
+};
+const BEFORE: Way = Way {
+    read_at_a_bind: true,
+    one_by_one: true,
+    one_after_the_other: true,
+    asked_apart: true,
+    step_by_step: true,
+    in_a_room: false,
+};
 
 mod bound;
 
@@ -213,9 +226,15 @@ impl Side {
     }
 }
 
-fn pair(tables: &Tables, dice: &mut Dice) -> Pair {
+fn pair(tables: &Tables, dice: &mut Dice, ways: [Way; 2]) -> Pair {
     let mut pair = tables.pair(dice);
-    pair.sides.iter_mut().for_each(|side| side.asks_again = false);
+    for (side, way) in pair.sides.iter_mut().zip(ways) {
+        side.asks_again = false;
+        if way.in_a_room {
+            side.moves_to_a_room(&tables.title);
+        }
+    }
+    tables.fill(&mut pair, true);
     pair
 }
 
@@ -385,6 +404,20 @@ fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
     side.end();
 }
 
+#[test]
+fn lists_made_where_those_of_another_list_were_read_as_in_a_room_of_their_own() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "lists_made_where_those_of_another_list_were_read_as_in_a_room_of_their_own",
+            true,
+        );
+    }
+    programs_read_the_same([NOW, Way { in_a_room: true, ..NOW }]);
+    println!("{} lists landed after they were recorded where others were", rooms::landed());
+    assert!(rooms::landed() > 300);
+}
+
 fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
     on_warp();
     let (title, mut objects) = Title::fed(0x9B05_688C_2B3E_6C1F, 96, 24);
@@ -394,7 +427,7 @@ fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
     let layouts = (0..8).map(|k| Layout::of(&title, &mut dice, 2 * (k % 4))).collect();
     let tables = Tables { title, layouts, kept };
     tables.settle();
-    let mut pairs = [0; 3].map(|_| pair(&tables, &mut dice));
+    let mut pairs = [0; 3].map(|_| pair(&tables, &mut dice, ways));
     let mut given = [const { [const { Vec::new() }; 2] }; 3];
     let (mut binds, mut entries, mut shifted, mut written) = (0, 0, 0, 0);
     let (mut copied, mut asked) = ([0; 2], [0; 2]);
@@ -461,7 +494,7 @@ fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
                 assert!(given[k].iter().flatten().all(Read::stands), "{what}: the words of a list changed after its bind");
                 given[k].iter_mut().for_each(Vec::clear);
                 pairs[k].sides.iter_mut().for_each(Side::end);
-                pairs[k] = pair(&tables, &mut dice);
+                pairs[k] = pair(&tables, &mut dice, ways);
             }
         }
     }
