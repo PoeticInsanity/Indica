@@ -2906,10 +2906,10 @@ pub(crate) fn present(
             }
             fits && crate::presentation::framewarp::presenter_fits(host, size, format, &inputs.copies.depth)
         });
-    if warp_ready.is_some() && p.flushes_waiting() {
-        p.catch_up(host);
-    }
-    if warp_ready.is_some() {
+    if warp_ready.is_some() && !crate::presentation::framewarp::keeps_the_series() {
+        if p.flushes_waiting() {
+            p.catch_up(host);
+        }
         p.warps.clear();
     }
     let was_bare = p.was_bare;

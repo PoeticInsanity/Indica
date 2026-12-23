@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 use windows::Win32::Foundation::HANDLE;
@@ -235,6 +236,96 @@ fn turns_a_picture(host: &Host, format: DXGI_FORMAT) {
         }
         println!("{:.2} degrees, {furthest:.1} pixels at most, {compared} pixels compared", prediction.degrees);
         assert!(furthest > LEAST_PIXELS && compared > WIDE * HIGH * 3 / 4, "{furthest:.1} pixels, {compared} compared");
+    }
+}
+
+static STOOD: AtomicU64 = AtomicU64::new(0);
+
+fn shown_around_the_next(host: &Host, next_first: bool) -> Vec<Vec<u32>> {
+    let format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    let mut bench = Bench::new(host);
+    let words: Vec<Vec<u32>> = (0..6).map(|n| packed(&drawn(f64::from(n) * 0.7), format)).collect();
+    let pictures: Vec<ID3D12Resource> = words.iter().map(|words| bench.picture(words, format)).collect();
+    let depth = texture(SIZE, DXGI_FORMAT_R32_FLOAT, false, READ).expect("a depth");
+    let mut context = Context::new(host, SIZE, format, DXGI_FORMAT_R32_FLOAT, false).expect("Frame Warp on this card");
+    let start = STOOD.load(Relaxed);
+    let at = |frame: u64| Stamp { view: yaw_view(0.01 * frame as f64), input: mouse(start + 25_000 * frame, [2 * frame as i32, 0]) };
+    let motion = |frame: u64| Motion { earlier: at(frame - 1), current: at(frame), omega: [0.0; 2], cut: false };
+    let list = bench.list.clone();
+    let prepare = |context: &mut Context, frame: u64| {
+        let of = pictures.get(2 * frame as usize - 2..).expect("the pictures of an image");
+        let prepare = Prepare {
+            captured: &of[0],
+            captured_rest: Some(READ),
+            shown: &of[0],
+            depth: &depth,
+            render: SIZE,
+            motion: &motion(frame),
+            inverted: true,
+        };
+        assert_eq!(context.prepare(host, &list, &prepare), frame);
+    };
+    let mut read = Vec::new();
+    let mut show = |context: &mut Context, bench: &mut Bench, frame: u64| {
+        let of = pictures.get(2 * frame as usize - 2..).expect("the pictures of an image");
+        for (nth, (generated, fraction)) in [(Some(&of[1]), 0.5), (None, 1.0)].into_iter().enumerate() {
+            STOOD.store(start + 25_000 * (frame + 1) + 12_000 * nth as u64, Relaxed);
+            let record = Record {
+                frame,
+                shown: &of[0],
+                rest: None,
+                generated,
+                depth: &depth,
+                render: SIZE,
+                motion: &motion(frame),
+                fraction,
+                inverted: true,
+                stretch: false,
+            };
+            let Outcome::Warped(done) = context.record(host, &list, &record) else {
+                panic!("picture {nth} of image {frame} is not turned");
+            };
+            let rows = bench.buffer(D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
+            bench.copy((&rows, true), (&done.output, false), format);
+            read.push(rows);
+        }
+    };
+    prepare(&mut context, 1);
+    for frame in 1..3 {
+        if next_first {
+            prepare(&mut context, frame + 1);
+        }
+        show(&mut context, &mut bench, frame);
+        if !next_first {
+            prepare(&mut context, frame + 1);
+        }
+    }
+    show(&mut context, &mut bench, 3);
+    bench.done();
+    STOOD.store(start, Relaxed);
+    read.iter()
+        .map(|rows| unsafe {
+            let mut data = std::ptr::null_mut();
+            rows.Map(0, None, Some(&mut data)).expect("mapped");
+            std::slice::from_raw_parts(data.cast::<u32>(), WIDE * HIGH).to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn the_pictures_of_an_image_are_the_same_once_the_next_is_prepared() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_pictures_of_an_image_are_the_same_once_the_next_is_prepared", true);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("the software card");
+    input::set_input_source(|| mouse(STOOD.load(Relaxed), [11, 2]));
+    STOOD.store(1_000_000, Relaxed);
+    let [before, after] = [false, true].map(|next_first| shown_around_the_next(host, next_first));
+    assert_eq!(before.len(), 6);
+    for (n, (before, after)) in before.iter().zip(&after).enumerate() {
+        let apart = before.iter().zip(after).filter(|(a, b)| a != b).count();
+        assert_eq!(apart, 0, "picture {n}: {apart} pixels are not the same");
     }
 }
 

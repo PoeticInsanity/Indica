@@ -3,6 +3,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 
+use crate::diag::turns::Turns;
+
 #[cfg(test)]
 mod card_tests;
 mod frame;
@@ -84,7 +86,24 @@ fn switch_of(value: Option<&str>, default: bool) -> bool {
 
 pub fn with_fg() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| switch_of(std::env::var("COROQ_FRAME_WARP_WITH_FG").ok().as_deref(), true))
+    static TURNS: Turns = Turns::of("COROQ_FRAME_WARP_WITH_FG");
+    *ON.get_or_init(|| switch_of(std::env::var("COROQ_FRAME_WARP_WITH_FG").ok().as_deref(), true)) && TURNS.on()
+}
+
+const SERIES: &str = "COROQ_FRAME_WARP_SERIES";
+
+pub(crate) fn keeps_the_series() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TURNS: Turns = Turns::of(SERIES);
+    *ON.get_or_init(|| {
+        let on = switch_of(std::env::var(SERIES).ok().as_deref(), true);
+        tracing::info!(
+            on,
+            "frame warp: when the title gives its next image, the pictures of the one before that still wait are {} ({SERIES})",
+            if on { "shown in their turn" } else { "let go, the generated ones thrown away" }
+        );
+        on
+    }) && TURNS.on()
 }
 
 pub fn parallax_enabled() -> bool {

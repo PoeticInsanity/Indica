@@ -513,6 +513,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game made as many images. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as
   before, `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
   compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
+- **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures could go
+  missing, and the game's own come too early. Each time the game gave an image, the pictures of the one before that had
+  not been shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, nearly every generated
+  one still waits at that moment, by calculation. They are now shown in their turn, as without Frame Warp, and each still
+  follows the mouse up to its last moment (`COROQ_FRAME_WARP_SERIES=0`: as before). `COROQ_TURNS` can name this switch
+  and `COROQ_FRAME_WARP_WITH_FG`.
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds

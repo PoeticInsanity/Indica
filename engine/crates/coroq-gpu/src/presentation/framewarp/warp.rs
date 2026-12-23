@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::VecDeque;
 use std::sync::OnceLock;
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -214,6 +215,7 @@ pub(crate) struct Context {
     reservoir: [bool; FRAMES],
     parallax: Option<Parallax>,
     pose: pose::Conditioning,
+    begun: VecDeque<(u64, Motion)>,
     ngx: Option<ngx::Backend>,
     _memory: Held,
 }
@@ -224,6 +226,13 @@ fn card_bytes<'a>(textures: impl IntoIterator<Item = &'a ID3D12Resource>) -> u64
     let Some(host) = crate::host::host() else { return 0 };
     let desc = |t: &ID3D12Resource| unsafe { t.GetDesc() };
     textures.into_iter().map(|t| unsafe { host.device.GetResourceAllocationInfo(0, &[desc(t)]) }.SizeInBytes).sum()
+}
+
+fn begin_poses(pose: &mut pose::Conditioning, begun: &mut VecDeque<(u64, Motion)>, shown: u64) {
+    while begun.front().is_some_and(|(frame, _)| *frame <= shown) {
+        let Some((_, motion)) = begun.pop_front() else { break };
+        pose.begin_frame(&motion);
+    }
 }
 
 impl Context {
@@ -279,6 +288,7 @@ impl Context {
             reservoir: [false; FRAMES],
             parallax: None,
             pose: pose::Conditioning::default(),
+            begun: VecDeque::new(),
             ngx,
             _memory: memory,
         })
@@ -290,6 +300,7 @@ impl Context {
 
     pub(crate) fn invalidate(&mut self) {
         self.current = None;
+        self.begun.clear();
         self.history = [false; FRAMES];
         self.reservoir = [false; FRAMES];
     }
@@ -383,7 +394,8 @@ impl Context {
     pub(crate) fn begin(&mut self, motion: &Motion) -> u64 {
         let frame = self.frames.wrapping_add(1);
         self.frames = frame;
-        self.pose.begin_frame(motion);
+        self.begun.push_back((frame, *motion));
+        begin_poses(&mut self.pose, &mut self.begun, frame.saturating_sub(COVERAGES as u64));
         let at = (frame % FRAMES as u64) as usize;
         self.history[at] = self.current.is_some_and(|c| c + 1 == frame) && !motion.cut;
         self.reservoir[at] = false;
@@ -477,6 +489,7 @@ impl Context {
         if r.frame > newest || newest - r.frame >= (COVERAGES as u64).min(FRAMES as u64 - 1) {
             return Outcome::Missed;
         }
+        begin_poses(&mut self.pose, &mut self.begun, r.frame);
         let prediction = r.motion.predict(super::input::sample(), r.fraction, r.inverted, self.size, &mut self.pose, r.generated.is_none());
         if !prediction.active && r.generated.is_none() {
             return Outcome::Still;
