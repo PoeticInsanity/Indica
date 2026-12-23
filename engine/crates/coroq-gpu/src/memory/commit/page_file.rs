@@ -831,11 +831,11 @@ mod tests {
         }
     }
 
-    fn left_mb() -> u64 {
+    fn left_and_limit_mb() -> (u64, u64) {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         assert_ne!(unsafe { GlobalMemoryStatusEx(&mut m) }, 0);
-        m.ullAvailPageFile >> 20
+        (m.ullAvailPageFile >> 20, m.ullTotalPageFile >> 20)
     }
 
     fn at_rest_mb() -> u64 {
@@ -866,24 +866,25 @@ mod tests {
         let margin_mb = now().margin_mb;
         let (mb, aside_mb) = (margin_mb + STEP_MB, aside_mb_for(true, margin_mb));
         let (began, done) = (Instant::now(), AtomicBool::new(false));
-        let (given, then_mb, least_mb) = std::thread::scope(|threads| {
+        let (given, (least_mb, most_mb)) = std::thread::scope(|threads| {
             let watching = threads.spawn(|| {
-                let mut least_mb = u64::MAX;
+                let (mut least_mb, mut most_mb) = left_and_limit_mb();
                 while !done.load(Relaxed) {
-                    least_mb = least_mb.min(left_mb());
+                    let (left_mb, limit_mb) = left_and_limit_mb();
+                    (least_mb, most_mb) = (least_mb.min(left_mb), most_mb.max(limit_mb));
                 }
-                least_mb
+                (least_mb, most_mb)
             });
-            let (given, then_mb) = (ask(mb, aside_mb), pc_limit_mb());
+            let given = ask(mb, aside_mb);
             done.store(true, Relaxed);
-            (given, then_mb, watching.join().unwrap())
+            (given, watching.join().unwrap())
         });
         println!(
-            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, then {then_mb} MB, in {:?}; {least_mb} \
-             MB at the least for the others",
+            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, {most_mb} MB at the most, in {:?}; \
+             {least_mb} MB at the least for the others",
             began.elapsed()
         );
-        assert!(then_mb >= at_rest_mb + STEP_MB / 2);
+        assert!(most_mb >= at_rest_mb + STEP_MB / 2);
         assert!(least_mb >= aside_mb / 2, "the others were left {least_mb} MB while Windows was asked");
         let committed_mb = now().committed_mb;
         hold(2 * PART_MB);
