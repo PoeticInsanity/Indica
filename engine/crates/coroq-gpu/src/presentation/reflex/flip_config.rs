@@ -6,13 +6,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::HWND;
 use windows::core::Interface;
 
 use super::nvapi;
 use crate::diag::turns::Turns;
 
-const SWITCH: &str = "COROQ_FG_FLIP_METERING";
+pub(crate) const SWITCH: &str = "COROQ_FG_FLIP_METERING";
 const MOST_PICTURES: u32 = 8;
 const NOT_FLIPPED_ALONE: u32 = 1;
 const MIRRORED: u32 = 2;
@@ -124,13 +123,13 @@ static SPACING: Mutex<Spacing> = Mutex::new(Spacing::new());
 static SCREEN: AtomicU64 = AtomicU64::new(0);
 static ANSWERS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static LONGEST_US: AtomicU64 = AtomicU64::new(0);
+static TELL: OnceLock<Option<Tell>> = OnceLock::new();
 
 fn spacing() -> std::sync::MutexGuard<'static, Spacing> {
     SPACING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn function() -> Option<Tell> {
-    static TELL: OnceLock<Option<Tell>> = OnceLock::new();
     *TELL.get_or_init(|| {
         let found = nvapi::interface().and_then(|query| {
             nvapi::initialize(query)?;
@@ -146,13 +145,13 @@ fn function() -> Option<Tell> {
     })
 }
 
-pub(crate) fn follow(window: impl FnOnce() -> Option<HWND>) {
+pub(crate) fn follow() {
     const EVERY: Duration = Duration::from_secs(2);
     static READ: Mutex<Option<(usize, Instant)>> = Mutex::new(None);
     if asked() == Asked::No {
         return;
     }
-    let Some(window) = window() else { return };
+    let Some(window) = crate::host::shown_window() else { return };
     let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
     if read.is_some_and(|(of, at)| of == window.0 as usize && at.elapsed() < EVERY) {
         return;
@@ -237,6 +236,38 @@ pub(crate) fn line() {
             longest_us,
             "frame generation: series the card was asked to space since the last line, and its longest answer ({SWITCH})"
         );
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod for_test {
+    use std::sync::atomic::{AtomicI32, AtomicU32};
+
+    use super::*;
+
+    static TOLD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    static KEPT_FROM: AtomicU32 = AtomicU32::new(0);
+    static STATUS: AtomicI32 = AtomicI32::new(0);
+
+    unsafe extern "C" fn driver(_: *mut c_void, _: u32, config: *mut FlipConfig) -> i32 {
+        let config = unsafe { &mut *config };
+        TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(config.spaced);
+        config.kept_from = KEPT_FROM.load(Relaxed);
+        STATUS.load(Relaxed)
+    }
+
+    pub(crate) fn takes_the_place_of_the_driver() {
+        assert!(TELL.set(Some(driver)).is_ok(), "the driver was already asked");
+        SCREEN.store(1, Relaxed);
+    }
+
+    pub(crate) fn answers(kept_from: u32, status: i32) {
+        KEPT_FROM.store(kept_from, Relaxed);
+        STATUS.store(status, Relaxed);
+    }
+
+    pub(crate) fn told() -> Vec<u32> {
+        std::mem::take(&mut *TOLD.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
 

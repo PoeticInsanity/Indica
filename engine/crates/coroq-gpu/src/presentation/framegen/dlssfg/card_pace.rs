@@ -34,7 +34,7 @@ pub(super) struct Card<'queue> {
     pub(super) frame: u64,
     pub(super) reflex_frame: u64,
     start: Option<Start>,
-    spaced: Option<u64>,
+    pub(super) spaced: Option<u64>,
 }
 
 pub(super) struct Pending {
