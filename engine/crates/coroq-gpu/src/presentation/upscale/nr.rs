@@ -311,9 +311,11 @@ pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
     .as_ref()
 }
 
-pub(crate) fn clear() {
+const ANOTHER_CONTEXT_WITHIN: Duration = Duration::from_secs(2);
+
+pub(crate) fn context_gone(another_comes: bool) {
     if let Some(s) = held(&STATE).as_mut() {
-        s.retire_all();
+        s.context_gone(another_comes, Instant::now());
     }
 }
 
@@ -1200,6 +1202,7 @@ struct State {
     timer: Option<timing::Timer>,
     gap: bool,
     failures: u32,
+    alone: Option<Instant>,
 }
 
 unsafe impl Send for State {}
@@ -1281,6 +1284,23 @@ impl State {
             timer,
             gap: true,
             failures: 0,
+            alone: None,
+        }
+    }
+
+    fn context_gone(&mut self, another_comes: bool, now: Instant) {
+        if another_comes {
+            (self.gap, self.alone) = (true, Some(now));
+        } else {
+            self.retire_all();
+        }
+    }
+
+    fn no_context_came(&mut self, context: bool, now: Instant) {
+        let since = if context { None } else { self.alone };
+        self.alone = since.filter(|&since| now.duration_since(since) < ANOTHER_CONTEXT_WITHIN);
+        if since.is_some() && self.alone.is_none() {
+            self.retire_all();
         }
     }
 
@@ -2130,6 +2150,7 @@ fn evaluate(
     if GIVEN_UP.get().is_some() {
         return;
     }
+    s.no_context_came(dlss::context_upscale().is_some(), Instant::now());
     if s.epoch != current {
         s.epoch = current;
         s.gap = true;
@@ -2850,6 +2871,32 @@ mod tests {
         release(&mut rig.state);
         assert_eq!(released(), [2]);
         assert!(rig.state.is_none());
+    }
+
+    #[test]
+    fn a_model_outlives_the_title_s_reset_but_not_the_title_s_upscaler() {
+        use runtime::stand_in::released;
+        let now = Instant::now();
+        let later = |ms| now + Duration::from_millis(ms);
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().gap = false;
+        rig.state().context_gone(true, now);
+        assert!(rig.state().gap, "its history starts anew");
+        rig.state().no_context_came(false, later(1_999));
+        rig.state().no_context_came(true, later(2_500));
+        rig.state().no_context_came(false, later(60_000));
+        assert_eq!(rig.running(), Some((1.0, 1)), "another context took it up");
+
+        rig.state().context_gone(true, now);
+        rig.state().no_context_came(false, later(2_000));
+        assert_eq!(rig.running(), None, "none came");
+        rig.card_reaches(1);
+        assert_eq!(released(), [1]);
+
+        rig.runs(made(1.0), 2);
+        rig.state().context_gone(false, now);
+        assert_eq!(rig.running(), None, "the title left its upscaler");
     }
 
     #[test]

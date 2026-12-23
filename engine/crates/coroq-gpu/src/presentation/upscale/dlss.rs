@@ -2447,7 +2447,7 @@ pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const
     if DLSS_CONTEXTS.fetch_sub(1, Relaxed) <= 1 {
         DLSS_CONTEXTS.store(0, Relaxed);
         CONTEXT_UPSCALE.store(0, Relaxed);
-        super::nr::clear();
+        super::nr::context_gone(super::reset::under_way());
     }
     unsafe { context.write(std::ptr::null_mut()) };
     tracing::debug!("upscaler: the title destroyed its FidelityFX context");

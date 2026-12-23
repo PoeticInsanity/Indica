@@ -173,6 +173,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the textures kept in case they come back, then read them again over the next seconds. It counted all the new render
   targets on top of the old ones. It counts what the new ones add to them now, and when that fits it begins at once and
   keeps the textures.
+- **Upscaling and frame generation:** DLSS 5 loaded its model again after each change of DLSS mode, with a pause of 0.1 to
+  0.4 seconds. The model depends on the size of the screen and not on the mode, so it stays, and only its history starts
+  anew.
 - **Upscaling and frame generation:** Eleven seconds after a change of mode, the log says in one line how long the
   picture stood still and how many jolts of more than 50 ms followed.
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:

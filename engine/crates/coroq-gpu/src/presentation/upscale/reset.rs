@@ -146,6 +146,10 @@ pub(crate) fn letting_go(born: u64) -> bool {
     goes_with(LETTING_GO.load(Ordering::Acquire), born, crate::submission::frame::current()) && left::on()
 }
 
+pub(super) fn under_way() -> bool {
+    quick() && goes_with(LETTING_GO.load(Ordering::Acquire), 0, crate::submission::frame::current())
+}
+
 pub(crate) fn holding() -> bool {
     within_hold(RESET_FRAME.load(Ordering::Acquire), crate::submission::frame::current(), held_frames())
 }
