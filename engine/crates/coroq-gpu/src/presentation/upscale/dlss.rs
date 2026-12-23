@@ -654,6 +654,11 @@ pub fn dlaa_held() -> bool {
     f32::from_bits(ASKED_SCALE.load(Relaxed)) > most_scale()
 }
 
+pub(crate) fn changing() -> bool {
+    super::change::under_way()
+        || should_raise_reset_request(RESET_REQUEST.load(Relaxed), TAKEN.load(Relaxed), asked_for(), live())
+}
+
 fn asked_for() -> u64 {
     let (upscaler, in_place) = answered();
     let scale = scale_for(ASKED_SCALE.load(Relaxed), in_place);

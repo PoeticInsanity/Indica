@@ -41,6 +41,7 @@ mod pacer_timer;
 mod pairs;
 mod planes;
 mod replacement;
+mod under_menu;
 
 pub(crate) use camera::Reset;
 use camera::Sample;
@@ -1788,6 +1789,7 @@ struct Presenting {
     feature: Option<Arc<Feature>>,
     sizes: replacement::Sizes,
     refused: Option<Made>,
+    under_menu: Option<(u32, u32, i32)>,
     retiring: Retiring,
     waiting: VecDeque<Waiting>,
     cadence: cadence::Cadence,
@@ -1838,6 +1840,7 @@ impl Presenting {
             feature: None,
             sizes: replacement::Sizes::default(),
             refused: None,
+            under_menu: None,
             retiring: Retiring::default(),
             waiting: VecDeque::new(),
             cadence: cadence::Cadence::default(),
@@ -2761,6 +2764,9 @@ pub(crate) fn present(
     let settings = crate::presentation::framegen::streamline::settings_paused();
     if let Some(why) = left_as_it_is(generator, trace.read_now, super::title_menu_paused(), settings) {
         trace.note(|d| d.decision = why);
+        if settings {
+            p.make_under_the_menu(generator, (size[0], size[1], format.0), inputs.as_ref().map(|i| i.render), now);
+        }
         return aside(p, &STEPPED_ASIDE);
     }
     let recover = crate::presentation::upscale::recovery::enabled();

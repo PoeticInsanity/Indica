@@ -90,7 +90,8 @@ pub(crate) fn make_for(render: [u32; 2]) {
         return;
     }
     let made = held(&PRESENTING).as_mut().and_then(|p| {
-        let made = outgrown(latest(p.feature.as_deref(), &held(&AHEAD))?, generator, render)?;
+        let latest = latest(p.feature.as_deref(), &held(&AHEAD));
+        let made = latest.map_or_else(|| p.lacks(generator, render), |made| outgrown(made, generator, render))?;
         if let Some(old) = p.feature.take() {
             p.let_feature_go(old);
         }

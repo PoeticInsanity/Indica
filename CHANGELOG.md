@@ -286,6 +286,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   to half a minute, 300 to 500 of them beside a flat graph.
 - **Settings:** Water quality and Volumetrics quality say "Default" when the game itself picks a level above the ones
   they list, as it does on Series X. The in-game menu showed a bare "4", and the launcher nothing.
+- **Upscaling and frame generation:** The game no longer stands still just after the settings menu (F10) closes when DLSS
+  frame generation was turned on in it. NVIDIA's part takes 0.2 to 0.45 seconds to make, and that only began once the
+  menu was closed. It is now made as soon as the choice is applied, while the menu is still open, and along with the new
+  mode when both change at once. Closing the menu without `Apply` gives the choice then, so the wait still comes there.
+  `COROQ_FG_UNDER_MENU=0` goes back.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few

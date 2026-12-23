@@ -17,6 +17,7 @@ use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
 
+mod menu;
 mod neural;
 mod said;
 mod speed;
