@@ -33,7 +33,7 @@ internal static class CommitAdvice {
     }
 
     internal static string Hint(Locale locale) {
-        return HeadroomOnly ? locale.T("commitCloseApps") + " " + locale.T("commitShortAdvice")
+        return HeadroomOnly ? locale.Follow(locale.T("commitCloseApps"),locale.T("commitShortAdvice"))
             : locale.T("crashHint_pagefile");
     }
 
@@ -88,7 +88,7 @@ internal static class CommitAdvice {
             }
         }
         row.State = CheckState.Warn;
-        row.Advice = Hint(locale) + " " + locale.T("commitWhere",locale.T("commitPath"));
+        row.Advice = locale.Follow(Hint(locale),locale.T("commitWhere",locale.T("commitPath")));
         return row;
     }
 }

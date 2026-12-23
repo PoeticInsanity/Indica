@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{locks::refused, mfg_driver, tell, tr};
+use super::{locks::refused, mfg_driver, sentences, tell, tr};
 use crate::settings::{State, locale};
 use coroq_gpu::presentation::{
     framegen::{
@@ -60,7 +60,7 @@ pub(super) fn none_offered() -> Option<String> {
             Some(locale::format(&tr("fg.why.generator"), &[g.name(), &why]))
         })
         .collect();
-    (!each.is_empty()).then(|| each.join(" "))
+    (!each.is_empty()).then(|| sentences(&each))
 }
 
 fn why_key(id: &str) -> Option<&'static str> {
@@ -276,7 +276,8 @@ fn route_text(rtx2030: bool) -> Option<String> {
     let mut keys = route_keys(state, reason_id, code, files, rtx2030);
     with_hybrid(&mut keys, state, reason_id, files, unlocker::display_elsewhere() == Some(true));
     (!keys.is_empty()).then(|| {
-        keys.iter()
+        let said: Vec<String> = keys
+            .iter()
             .map(|&key| match (key, code) {
                 ("fg.route.turn_on", _) => locale::format(&tr(key), &[&tr("menu.dlss_fg_route")]),
                 ("fg.route.sl_refused" | "fg.route.sl_gave_up", Some(code)) => locale::format(
@@ -286,8 +287,8 @@ fn route_text(rtx2030: bool) -> Option<String> {
                 ("fg.route.sl_refused", None) => locale::format(&tr(key), &[&tr(FILES_REASON)]),
                 _ => tr(key),
             })
-            .collect::<Vec<_>>()
-            .join(" ")
+            .collect();
+        sentences(&said)
     })
 }
 

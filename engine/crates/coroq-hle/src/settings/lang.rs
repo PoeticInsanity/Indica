@@ -106,6 +106,14 @@ impl Lang {
     pub fn comma(self) -> bool {
         !matches!(self, Lang::En | Lang::ZhCn)
     }
+
+    pub fn stop(self) -> &'static str {
+        if self == Lang::ZhCn { "\u{3002}" } else { "." }
+    }
+
+    pub fn sentences(self, said: &[String]) -> String {
+        said.join(if self == Lang::ZhCn { "" } else { " " })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

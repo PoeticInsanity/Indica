@@ -944,7 +944,7 @@
   "fg.unlock_at_start": "使用 ×3 或更高倍率：选择后重启游戏；解锁仅在启动时加载。",
   "fg.unlock_next": "×3 及更高倍率：下次启动时生效。",
   "fg.unlock_not_loaded": "×3 及更高倍率：本次运行未加载解锁功能，原因见启动器。",
-  "fg.unlocker_hint": "非官方支持，作者 dashdogy. 更新显卡驱动后可能失效。",
+  "fg.unlocker_hint": "非官方支持，作者 dashdogy。更新显卡驱动后可能失效。",
   "menu.dlss_fg_route": "DLSS 帧生成（非官方）",
   "menu.dlss_fg_route.help": "通过 Streamline 实现，最高 ×4。所需文件已随附。若游戏无法随之启动，会自动关闭。",
   "search.menu.dlss_fg_route": "帧生成, fg, dlss, rtx 20, rtx 30, 解锁, 非官方",

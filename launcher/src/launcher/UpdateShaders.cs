@@ -43,7 +43,7 @@ internal sealed partial class Shell {
     }
     internal string UpdateReadyText() {
         string again = UpdateAgainText();
-        return T("updateReadyBody") + (again == null ? "" : " " + again);
+        return again == null ? T("updateReadyBody") : Follow(T("updateReadyBody"),again);
     }
 }
 }

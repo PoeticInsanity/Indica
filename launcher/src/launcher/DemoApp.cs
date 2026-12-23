@@ -71,7 +71,7 @@ internal sealed partial class Shell {
         if (state == "closed") return FeedAs(FeedPhase.Unwritable,next,T("updateAvailable",next),FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",@"C:\Program Files\Coroq","Access is denied") }));
         if (state == "refused") return FeedAs(FeedPhase.Refused,next,T("updateRefused"),T("updateUntrusted"));
         if (state != "login") return null;
-        var asked = FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),T("updateWhy." + UpdateFeed.Login) + " " + T("updateKeeps",Product.Version));
+        var asked = FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(T("updateWhy." + UpdateFeed.Login),T("updateKeeps",Product.Version)));
         asked.Page = true;
         return asked;
     }

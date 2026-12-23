@@ -55,8 +55,8 @@ internal static class CommitAdviceChecks {
             var l = new Locale(code);
             var low = CommitAdvice.Check(16 * G,20 * G,12 * G,Fixed(4),l);
             var large = CommitAdvice.Check(64 * G,88 * G,80 * G,Fixed(24),l);
-            string hint = headroom ? l.T("commitCloseApps") + " " + l.T("commitShortAdvice") : l.T("crashHint_pagefile");
-            Need(hint.Contains(labels[code]) && low.Advice == hint + " " + l.T("commitWhere",l.T("commitPath"))
+            string hint = headroom ? l.Follow(l.T("commitCloseApps"),l.T("commitShortAdvice")) : l.T("crashHint_pagefile");
+            Need(hint.Contains(labels[code]) && low.Advice == l.Follow(hint,l.T("commitWhere",l.T("commitPath")))
                 && large.Advice == (headroom ? null : low.Advice) && low.Value != large.Value,code + " recommendation");
             Need(!low.Advice.Any(Char.IsDigit),code + " numeric advice");
             Need(!l.Strings.Keys.Any(k => k.StartsWith("adviceCommit",StringComparison.Ordinal)),code + " retired advice");

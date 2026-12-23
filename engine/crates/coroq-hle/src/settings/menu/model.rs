@@ -48,6 +48,10 @@ pub(super) fn tell(key: &str, values: &[&str]) -> String {
     locale::format(&tr(key), values)
 }
 
+pub(super) fn sentences(said: &[String]) -> String {
+    lang::current().sentences(said)
+}
+
 thread_local! {
     static ASKED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
 }

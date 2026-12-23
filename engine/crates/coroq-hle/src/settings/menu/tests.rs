@@ -1055,6 +1055,15 @@ fn no_choice_moves_the_rows_above_the_one_it_is_made_on() {
     }
 }
 
+#[test]
+fn sentences_in_chinese_follow_without_a_gap() {
+    use crate::settings::lang::Lang;
+    let said = ["One.".to_owned(), "Two.".to_owned()];
+    for lang in Lang::ALL {
+        assert_eq!(lang.sentences(&said), if lang == Lang::ZhCn { "One.Two." } else { "One. Two." });
+    }
+}
+
 fn rows_on(s: &State, page: usize) -> Vec<Item> {
     placement::page(s, page).slots.iter().filter(|slot| slot.takes_focus()).map(|slot| slot.item).collect()
 }

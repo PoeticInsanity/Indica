@@ -483,7 +483,7 @@ internal sealed partial class Shell {
                     need(SiteHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
                 }
                 string closed = shell.FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",RepairInstallProbe,"denied") });
-                need(closed == shell.T("updateClosed",Unbroken(RepairInstallProbe)) + " " + shell.T(setup ? "updateClosedSetup" : "updateClosedMove") && !closed.Contains("denied"),lang + ", an update in a folder that refuses: " + closed);
+                need(closed == shell.Follow(shell.T("updateClosed",Unbroken(RepairInstallProbe)),shell.T(setup ? "updateClosedSetup" : "updateClosedMove")) && !closed.Contains("denied"),lang + ", an update in a folder that refuses: " + closed);
             }
             shell.Close();
         }

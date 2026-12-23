@@ -19,7 +19,7 @@ internal sealed class Reason {
     internal readonly List<Said> Parts = new List<Said>();
     internal Reason Add(string key,params object[] args) { Parts.Add(new Said(key,args)); return this; }
     internal Reason Add(Said said) { if (said != null) Parts.Add(said); return this; }
-    internal string Text(Locale l) { return String.Join(" ",Parts.Select(p => p.Text(l))); }
+    internal string Text(Locale l) { return l.Sentences(Parts.Select(p => p.Text(l))); }
     internal List<string> Keys { get { return Parts.SelectMany(p => p.Keys()).ToList(); } }
 }
 

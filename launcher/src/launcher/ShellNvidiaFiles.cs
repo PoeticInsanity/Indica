@@ -22,7 +22,7 @@ internal sealed partial class Shell {
     string NeuralWhyNot(Dictionary<string,object> caps) {
         string name = NvidiaFiles.NeuralRendering, why = NvidiaFileWhyNot(name);
         if (why == null && NvidiaState(name) == NvidiaFiles.State.OtherVersion && Dlss5.Unlocked(SettingsGpu,caps)) why = T("dlss5NotForRtx40",name);
-        return why == null ? null : why + " " + T("nvidiaFileFolder",Unbroken(NeuralFolder));
+        return why == null ? null : Follow(why,T("nvidiaFileFolder",Unbroken(NeuralFolder)));
     }
     static List<string> NvidiaFilesInUse(GraphicsSettings g) {
         var names = new List<string> { NvidiaFiles.Dlss };

@@ -66,7 +66,7 @@ internal static class GpuFamilyChecks {
             foreach (var g in older) {
                 var said = row(g,null);
                 Need(g.BeforeBarriers && !g.Compatible && !g.PreferredCandidate && said.State == CheckState.Fail,code + ": " + g.name + " has no enhanced barriers");
-                Need(said.Advice == l.T("missingHardware",named + ", " + l.T("meshShaders")) + " " + noDriver + " " + l.T("adviceGpu"),code + ": " + g.name + ": " + said.Advice);
+                Need(said.Advice == l.Sentences(new[]{ l.T("missingHardware",l.Series(new[]{ named, l.T("meshShaders") })), noDriver, l.T("adviceGpu") }),code + ": " + g.name + ": " + said.Advice);
                 Need(row(g,stopped).Advice == said.Advice,code + ": " + g.name + ", refused by the engine: the same words");
             }
             foreach (var g in others) Need(!g.BeforeBarriers && !(row(g,null).Advice ?? "").Contains(noDriver),code + ": " + g.name + " has them");

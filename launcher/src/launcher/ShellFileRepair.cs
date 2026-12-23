@@ -134,8 +134,8 @@ internal sealed partial class Shell {
     string RepairWhy(Problem reason) {
         string words = locale.Error(reason);
         if (!SiteHelps.Contains(reason.Message)) return words;
-        if (reason.Message == "repairUnwritable") return words + " " + ClosedFolderHelp();
-        return words + " " + T(reason.Message == "repairUnreachable" ? BySetup ? "repairInstallerElse" : "repairPackageElse" : BySetup ? "repairInstaller" : "repairPackage");
+        if (reason.Message == "repairUnwritable") return Follow(words,ClosedFolderHelp());
+        return Follow(words,T(reason.Message == "repairUnreachable" ? BySetup ? "repairInstallerElse" : "repairPackageElse" : BySetup ? "repairInstaller" : "repairPackage"));
     }
     static bool BySetup { get { return WindowsEntry.Installed(RepairInstall); } }
     internal string ClosedFolderHelp() { return T(BySetup ? "repairAllow" : "repairElsewhere"); }

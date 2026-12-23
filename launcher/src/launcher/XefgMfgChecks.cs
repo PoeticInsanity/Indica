@@ -237,7 +237,7 @@ internal sealed partial class Shell {
                     && generation.Any(t => t.EndsWith(text,StringComparison.Ordinal) && t.Substring(0,t.Length - text.Length).Contains(label));
                 Func<string,string,bool> refused = (label,key) => refusedWith(label,shell.T(key));
                 Func<string> said = () => String.Join(" | ",generation);
-                string model = shell.T("xefgNoMfgModel"), modelRoute = model + " " + shell.T("xefgTryRoute");
+                string model = shell.T("xefgNoMfgModel"), modelRoute = shell.Follow(model,shell.T("xefgTryRoute"));
                 string refusedHead = shell.T("xefgRefused","\u0001").Split('\u0001')[0];
                 Func<List<string>> rowTexts = () => shell.RowSaid(XefgMfg.Field);
 

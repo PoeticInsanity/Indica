@@ -26,10 +26,7 @@ internal sealed partial class Shell {
     static string Ended(string said) { return said.TrimEnd(' ','\u00A0',',','\uFF0C'); }
     string Uncap(string s) { return s.Length == 0 ? s : Char.ToLower(s[0],locale.Culture) + s.Substring(1); }
     string UncapNoun(string s) { return locale.Code == "de" ? s : Uncap(s); }
-    string Follow(string said,string next) {
-        if (String.IsNullOrEmpty(said)) return next;
-        return (said.EndsWith("..",StringComparison.Ordinal) ? said.Substring(0,said.Length - 1) : said) + (locale.Code == "zh-CN" ? "" : " ") + next;
-    }
+    internal string Follow(string said,string next) { return locale.Follow(said,next); }
     string Length(double seconds) {
         int s = (int)Math.Round(seconds);
         return (s / 60).ToString(CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00",CultureInfo.InvariantCulture);

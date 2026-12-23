@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         string key = TitleKey(g) + "|" + String.Join("|",warnings);
         if (warningsClosed.Contains(key)) return null;
         int n = ChangedIn(g,s).Count;
-        return Warning(String.Join(" ",warnings),DefaultsOffered(g,s,n) ? T("settingsDefaults") : null,delegate { AskDefaults(g); },delegate { warningsClosed.Add(key); RenderPage(false); });
+        return Warning(locale.Sentences(warnings),DefaultsOffered(g,s,n) ? T("settingsDefaults") : null,delegate { AskDefaults(g); },delegate { warningsClosed.Add(key); RenderPage(false); });
     }
     List<string> SettingsWarnings(GraphicsSettings s) {
         var list = new List<string>();

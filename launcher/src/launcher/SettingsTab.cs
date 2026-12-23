@@ -394,7 +394,7 @@ internal sealed partial class Shell {
         else if (g.ReadOnly) said = Warning(T("graphicsNewer"));
         else {
             var warnings = SettingsWarnings(g);
-            if (warnings.Count > 0) said = Warning(String.Join(" ",warnings),T("settingsShow"),delegate { ShowSetting(pane.Game,SettingsChanged.VramLimitOver(g,SettingsGpu) > 0 ? "vram_limit_mb" : "alias_share"); });
+            if (warnings.Count > 0) said = Warning(locale.Sentences(warnings),T("settingsShow"),delegate { ShowSetting(pane.Game,SettingsChanged.VramLimitOver(g,SettingsGpu) > 0 ? "vram_limit_mb" : "alias_share"); });
         }
         if (said != null) said.Margin = new Thickness();
         pane.Notice.Child = said;

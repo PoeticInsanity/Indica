@@ -42,7 +42,7 @@ internal sealed partial class Shell {
         if (row == null || n.Fit == null) return row;
         int at = Array.IndexOf(n.Fit.Parts.ToArray(),part);
         if (at >= 0 && n.Fit.Costs[at] > 0) row.Fact(M("menu.part.memory"),T("gigabytes",FitGb(n.Fit.Costs[at] / 1024.0)));
-        if (n.Fit.Flagged.Contains(part)) row.Warns(String.Join(" ",FitWords(n.Fit)));
+        if (n.Fit.Flagged.Contains(part)) row.Warns(locale.Sentences(FitWords(n.Fit)));
         return row;
     }
 
@@ -279,7 +279,7 @@ internal sealed partial class Shell {
         bool route = keys.Contains("xefgNoMfgModel") && RouteOffered(f);
         var reasons = keys.Select(key => key == null ? null
             : (key == "fgNoDlss" || key == "fgNotOffered" && !f.Dlss && generator == "dlss") && engineSays != null ? T(key) + " (" + engineSays + ")"
-            : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
+            : key == "xefgNoMfgModel" && route ? Follow(T(key),T("xefgTryRoute")) : T(key)).ToArray();
         var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? M("fg.dynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
         var kept = Enumerable.Range(0,words.Length).Where(i => reasons[i] == null || words[i] == chosen).ToArray();
         string help = LatencyMaker() == null ? CatalogueHelp(s) : M("ui.help.fg_other");

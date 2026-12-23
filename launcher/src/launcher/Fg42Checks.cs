@@ -308,7 +308,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(XefgMfg.Env,null);
             foreach (string code in new[]{"fr","en","ru"}) {
                 var shell = SettingsWindow(home,code);
-                string model = shell.T("xefgNoMfgModel"), route = shell.T("xefgTryRoute"), both = model + " " + route;
+                string model = shell.T("xefgNoMfgModel"), route = shell.T("xefgTryRoute"), both = shell.Follow(model,route);
                 Func<string,GraphicsSettings> settings = generator => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; g.FrameGenerator = generator; return g; };
                 Func<string,bool> refusedWith = text => {
                     var row = shell.RowNow("frame_generation");

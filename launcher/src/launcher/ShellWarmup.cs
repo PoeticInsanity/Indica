@@ -305,10 +305,10 @@ internal sealed partial class Shell {
             else if (String.Equals(root,cacheRoot,StringComparison.OrdinalIgnoreCase)) continue;
             long? free = Requirements.FreeBytes(where);
             if (!free.HasValue || !LowDisk(free.Value) || !lowDiskSaid.Add(root)) continue;
-            string body = T("diskValue",Size(free.Value),root) + ". " + (cache ? T("adviceDisk",Requirements.FreeWarnGiB) : T("lowDiskDriver",Requirements.FreeWarnGiB));
+            string body = T("diskValue",Size(free.Value),root) + Period + (cache ? T("adviceDisk",Requirements.FreeWarnGiB) : T("lowDiskDriver",Requirements.FreeWarnGiB));
             if (String.Equals(root,driverRoot,StringComparison.OrdinalIgnoreCase)) {
                 long old = DriverCache.Census(DriverCache.Folder).OldBytes;
-                if (old > 0) body += " " + T("lowDiskDriverOld",Size(old));
+                if (old > 0) body = Follow(body,T("lowDiskDriverOld",Size(old)));
             }
             Toast(T("lowDiskTitle"),body,Hardware.GiB(free.Value) < Requirements.FreeFailGiB ? "error" : "info");
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Low disk space on " + root + ": " + free.Value / (1L << 20) + " MB free (" + (cache ? "the cache" : "the graphics driver's cache") + ")");

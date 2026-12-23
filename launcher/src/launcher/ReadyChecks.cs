@@ -105,7 +105,7 @@ internal static class ReadyChecks {
     }
     static void Engine(List<HardwareCheck> rows,EngineOs os,Locale l) {
         string imports = os.MissingImports.Count == 0 ? null
-            : l.T("missingImports",String.Join(", ",os.MissingImports.Take(ShownImports)) + (os.MissingImports.Count > ShownImports ? ", …" : ""));
+            : l.T("missingImports",l.Series(os.MissingImports.Take(ShownImports).Concat(os.MissingImports.Skip(ShownImports).Take(1).Select(more => "…"))));
         if (os.Supported == false || os.Unsupported)
             rows.Add(Row("preflight",Shell.GlyphOf(0xE7BA),l.T("checkPreflight"),l.T("preflightRefused"),CheckState.Fail,
                 (StopWords.Why(l,os.UnsupportedReason) ?? os.UnsupportedReason ?? l.T("adviceWindowsOld")) + (imports == null ? "" : "\n" + imports)));
@@ -115,7 +115,7 @@ internal static class ReadyChecks {
         bool windows10 = os.Windows11 == false || (os.Build > 0 && os.Build < Requirements.Windows11Build);
         if (!windows10 || os.Missing.Count == 0) return;
         var names = os.Missing.Select(m => Feature(l,m.Key) + (m.Value > 0 ? " (build " + m.Value + ")" : ""));
-        rows.Add(Row("windows11",Shell.GlyphOf(0xE770),l.T("checkWindows11"),l.T("windows11Missing",os.Missing.Count),CheckState.Warn,l.T("adviceWindows11",String.Join(", ",names))));
+        rows.Add(Row("windows11",Shell.GlyphOf(0xE770),l.T("checkWindows11"),l.T("windows11Missing",os.Missing.Count),CheckState.Warn,l.T("adviceWindows11",l.Series(names))));
     }
     static string Feature(Locale l,string id) { return l.Strings.ContainsKey("os_" + id) ? l.T("os_" + id) : id; }
     static void ThisPc(List<HardwareCheck> rows,ReadyFacts f) {

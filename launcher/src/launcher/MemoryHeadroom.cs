@@ -36,8 +36,8 @@ internal sealed partial class Shell {
     internal string LowMemoryText(Headroom level,long? freeRam,long? freeCommit,bool fixedPageFile) {
         string value = freeRam.HasValue && freeCommit.HasValue ? T("lowMemoryValue",Size(freeRam.Value),Size(freeCommit.Value))
             : freeRam.HasValue ? T("lowMemoryRam",Size(freeRam.Value)) : T("lowMemoryCommit",Size(freeCommit ?? 0));
-        string body = value + ". " + T(level == Headroom.Critical ? "lowMemoryCritical" : "lowMemoryAdvice");
-        return fixedPageFile ? body + " " + T("commitShortAdvice") : body;
+        string body = value + Period + T(level == Headroom.Critical ? "lowMemoryCritical" : "lowMemoryAdvice");
+        return fixedPageFile ? Follow(body,T("commitShortAdvice")) : body;
     }
 
     void WarnLowMemory() {

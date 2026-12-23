@@ -868,7 +868,7 @@
   "fgWarnMemory": "显存为 8 GB 时可能出现延迟和伪影。",
   "fgLowBase": "渲染帧率过低。低于 30 FPS 时，帧生成会增加延迟。",
   "fgLowBaseVram": "8 GB 显存下生成所需的基础帧率不足。请降低分辨率或将超分辨率设为性能。",
-  "mfgHint": "非官方支持，作者 dashdogy. 更新显卡驱动后可能失效。",
+  "mfgHint": "非官方支持，作者 dashdogy。更新显卡驱动后可能失效。",
   "mfgLoaded": "上次游戏已加载，此显卡上 DLSS 帧生成最高可达 {0}。",
   "mfgLoadedForced": "上次启动时由环境变量强制加载，DLSS 帧生成最高可达 {0}。",
   "mfgNext": "下次游戏加载后，此 RTX 40 的 DLSS 帧生成最高可达 ×6。",

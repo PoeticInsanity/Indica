@@ -316,7 +316,7 @@ internal sealed partial class Shell {
     }
     internal static string PlaceKey(string part) { return "benchPlace_" + part.Replace('-','_'); }
     void BenchWaits(BenchRun run,string waiting) {
-        string body = T(Benchmark.WaitWords(waiting)) + " " + T("benchWaitWhat");
+        string body = Follow(T(Benchmark.WaitWords(waiting)),T("benchWaitWhat"));
         try { Benchmark.SaveNotice(run.Folder,"wait_" + waiting); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark run: the scenario waits for " + waiting + "; the run is held and the player told");
         if (perfCard == null) Toast(T("benchWaitTitle"),body,"info",Btn(T("perfToGame"),ToGame,"Button"),true);

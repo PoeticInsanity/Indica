@@ -424,7 +424,7 @@ internal static class PcReadiness {
         if (gpu == Possible.No) reasons.Add(l.T("rebarGpuOld"));
         if (processor == Possible.No) reasons.Add(l.T("rebarCpuOld"));
         else if (processor == Possible.Likely) reasons.Add(l.T("rebarCpuBoard"));
-        if (gpu == Possible.No || processor == Possible.No) return l.T("rebarOffWhy") + " " + String.Join(" ",reasons);
+        if (gpu == Possible.No || processor == Possible.No) return reasons.Aggregate(l.T("rebarOffWhy"),l.Follow);
         string vendor = f == null ? "generic" : BoardVendor(f.BoardMaker,f.SystemMaker);
         bool legacy = f != null && f.Firmware == "legacy";
         int? year = f == null ? null : BiosYear(f.BiosDate);
@@ -438,7 +438,7 @@ internal static class PcReadiness {
         steps.Add(l.T("rebarStepSave"));
         var text = new List<string> { l.T("rebarOffWhy") };
         text.AddRange(reasons);
-        string head = String.Join(" ",text);
+        string head = l.Sentences(text);
         return head + "\n" + String.Join("\n",steps.Select((s,i) => (i + 1).ToString(CultureInfo.InvariantCulture) + ". " + s));
     }
 

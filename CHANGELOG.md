@@ -55,6 +55,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** At a change of mode, NVIDIA's new parts are begun as soon as the game starts to
   make its render targets again. They were begun once it made its upscaler again, some 35 ms into the stop
   (`COROQ_DLSS_FROM_THE_RESET=0`: then).
+- **Launcher and in-game menu:** In Chinese, two sentences in a row follow each other without a gap, as Chinese is
+  written: the notices about updates, repairs, disk space and memory, the advice on the graphics card and what is
+  said about frame generation.
 
 ## [1.4.2] - 2026-12-23
 

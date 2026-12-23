@@ -219,7 +219,7 @@ internal sealed partial class Shell {
             shell.prefs.library = new List<GameEntry>();
             need(shell.UpdateReadyText() == shell.T("updateReadyBody"),code + ": the update's line without a game to prepare");
             shell.prefs.library = new List<GameEntry> { g };
-            need(shell.UpdateReadyText() == shell.T("updateReadyBody") + " " + shell.T("updateReadyShaders",shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay)),code + ": the update's line: " + shell.UpdateReadyText());
+            need(shell.UpdateReadyText() == shell.Follow(shell.T("updateReadyBody"),shell.T("updateReadyShaders",shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay))) && !shell.UpdateReadyText().Contains("\u3002 "),code + ": the update's line: " + shell.UpdateReadyText());
             shell.demoFeed = FeedAs(FeedPhase.Ready,newer,shell.T("updateReadyTitle",newer),shell.UpdateReadyText());
             var news = LogicalTexts(shell.NewsPage()).ToList();
             need(news.Contains("Coroq " + newer) && news.Contains(shell.T("updateLabel.ready")) && news.Contains(shell.UpdateReadyText()),code + ": What's new names the update that is ready, and says what follows");

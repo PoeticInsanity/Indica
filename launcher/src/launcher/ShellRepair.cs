@@ -108,7 +108,7 @@ internal sealed partial class Shell {
         if (second.Count == 0 && first == null) return T("repairNothing");
         var lines = new List<string>();
         if (first != null) lines.Add(first);
-        if (second.Count > 0) lines.Add(String.Join(" ",second));
+        if (second.Count > 0) lines.Add(locale.Sentences(second));
         return String.Join("\n",lines);
     }
 }

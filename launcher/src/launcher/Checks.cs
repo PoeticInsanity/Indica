@@ -3629,7 +3629,7 @@ internal static class Checks {
                     && words.IndexOf("://") < 0 && !System.Text.RegularExpressions.Regex.IsMatch(words,@"\b[a-z0-9-]+\.(com|net|org|io|gg|dev|app|me)\b"));
                 Check(words.Contains("dashdogy") == (key == "mfgHint"));
             }
-            Check(l.T("mfgHint").Contains(" dashdogy. "));
+            Check(l.T("mfgHint").Contains(code == "zh-CN" ? " dashdogy\u3002" : " dashdogy. "));
             Check(!l.Strings.ContainsKey("mfgCredit"));
             Check(!l.Strings.Keys.Any(k => k.StartsWith("fgUnlock")) && !l.Strings.ContainsKey("fgNeedsUnlock"));
             Check(!l.Strings.Values.Any(v => v.Contains("Coroq for now") || v.Contains("Coroq pour l’instant")));
@@ -4198,7 +4198,8 @@ internal static class Checks {
                 }
                 var english = new Locale("en").Strings;
                 foreach (string code in Locale.Codes) {
-                    var table = new Locale(code).Strings;
+                    var spoken = new Locale(code); var table = spoken.Strings; bool chinese = code == "zh-CN";
+                    Check(spoken.Sentences(new string[0]) == "" && spoken.Sentences(new[]{ "1.","2." }) == (chinese ? "1.2." : "1. 2.") && spoken.Series(new[]{ "1","2" }) == (chinese ? "1\u30012" : "1, 2"));
                     Check(table.Count == english.Count && english.Keys.All(k => table.ContainsKey(k) && !String.IsNullOrWhiteSpace(table[k])));
                     foreach (var key in english.Keys)
                         Check(ArgumentsIn(english[key]).SequenceEqual(ArgumentsIn(table[key])));

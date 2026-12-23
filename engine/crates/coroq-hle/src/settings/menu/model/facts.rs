@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::choices::{self, Entry};
-use super::{Item, Look, card, fg_reason, number, option, placement, render_size, size_words, tell, tr, visible, wanted, words};
+use super::{
+    Item, Look, card, fg_reason, number, option, placement, render_size, sentences, size_words, tell, tr, visible, wanted, words,
+};
 use crate::framewarp;
 use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status};
 use crate::modules::media::audio_start;
 use crate::settings::switches::SWITCHES;
-use crate::settings::{Opt, State, output_unchosen, retail_caps};
+use crate::settings::{Opt, State, lang, output_unchosen, retail_caps};
 use coroq_game::settings::Target;
 use coroq_gpu::device::console::{self, Console};
 use coroq_gpu::memory::card_budget::{self, small_profile};
@@ -301,7 +303,7 @@ fn generation(s: &State, i: usize, said: &mut Vec<String>) {
         said.push(tell("fg.warning.because", &[&reasons.join(", ")]));
     }
     if unlocker::lifts(dlssfg::ngx_most().max(1)) {
-        said.push(format!("{}. {}", tr("fg.unlocker"), tr("fg.unlocker_hint")));
+        said.push(sentences(&[tr("fg.unlocker") + lang::current().stop(), tr("fg.unlocker_hint")]));
     }
     let route = fg_reason::route_run_text();
     said.extend(route.or_else(|| option(s, "frame_generator").and_then(|i| without_dlss(s, i))));
@@ -327,7 +329,7 @@ fn applied_words(a: &dlssfg::Applied) -> String {
         Some(Shortfall::Fewer) => said.push(tell("fg.truth.fewer", &[name])),
         None => {}
     }
-    said.join(" ")
+    sentences(&said)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -190,8 +190,8 @@ internal sealed partial class Shell {
     static bool Stuck(FeedResult r) { return r.Version != null && r.Error is Problem && (r.Error.Message == "updateNoRoom" || r.Error.Message == UpdateFeed.Held); }
     string FeedReason(FeedResult r) {
         if (r == null || r.Error == null) return null;
-        if (!(r.Error is Problem)) return T("updateHelperFailed") + " " + Files.Reason(r.Error);
-        if (r.Error.Message == "updateFolderUnwritable") return T("updateClosed",Unbroken((string)((Problem)r.Error).Args[0])) + " " + T(BySetup ? "updateClosedSetup" : "updateClosedMove");
+        if (!(r.Error is Problem)) return Follow(T("updateHelperFailed"),Files.Reason(r.Error));
+        if (r.Error.Message == "updateFolderUnwritable") return Follow(T("updateClosed",Unbroken((string)((Problem)r.Error).Args[0])),T(BySetup ? "updateClosedSetup" : "updateClosedMove"));
         return locale.Error(r.Error);
     }
 
@@ -226,8 +226,8 @@ internal sealed partial class Shell {
             case UpdateFeed.Unreachable:
                 string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;
-                var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Have > 0 ? why + " " + FeedHave(r.Have) : why)
-                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),why + " " + T("updateKeeps",Product.Version));
+                var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Have > 0 ? Follow(why,FeedHave(r.Have)) : why)
+                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(why,T("updateKeeps",Product.Version)));
                 none.Page = open;
                 return none;
             case UpdateFeed.Off:

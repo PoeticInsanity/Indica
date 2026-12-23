@@ -43,9 +43,9 @@ internal sealed partial class Shell {
     internal static string WhenOf(MenuSetting s) { return s.When == "start" || QualityHeld(s.Key) ? "next" : "live"; }
     string LineOf(MenuSetting s) {
         string line = GameMenu.Label(s,locale.Code,true);
-        if (QualityHeld(s.Key)) return (line + " " + M("menu.status.next")).Trim();
-        if (GameMenu.RtHeld(s.Key)) line += " " + T("rtHeldNote");
-        return (s.When == "reset" ? line + " " + M("ui.reset_frame") : line).Trim();
+        if (QualityHeld(s.Key)) return Follow(line,M("menu.status.next"));
+        if (GameMenu.RtHeld(s.Key)) line = Follow(line,T("rtHeldNote"));
+        return (s.When == "reset" ? Follow(line,M("ui.reset_frame")) : line).Trim();
     }
     string MenuLock(MenuSetting s) {
         string imposed = s.Env == null ? null : Environment.GetEnvironmentVariable(s.Env);
