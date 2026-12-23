@@ -785,6 +785,9 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub const PANEL_KEYS: [u32; 2] = [PANEL, CYCLE];
+
+#[cfg(feature = "overlay-shot")]
 pub fn show_row(row: &str) -> bool {
     let mut guard = state();
     let Some(s) = guard.as_mut() else { return false };

@@ -126,6 +126,14 @@ fn panel_beside_menu() -> bool {
     *ON
 }
 
+fn now() -> std::time::Instant {
+    #[cfg(feature = "overlay-shot")]
+    if let Some(at) = shot::clock() {
+        return at;
+    }
+    std::time::Instant::now()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Middle = 0,

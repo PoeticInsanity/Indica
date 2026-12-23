@@ -61,7 +61,7 @@ pub use menu::{
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 #[cfg(feature = "overlay-shot")]
-pub use menu::{cut_texts, show_card, show_pad, show_row, show_sound, type_text};
+pub use menu::{PANEL_KEYS, cut_texts, show_card, show_pad, show_row, show_sound, type_text};
 pub use quality_change::quality_reset;
 pub use switches::{export as export_switches, report as report_switches};
 

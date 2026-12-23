@@ -332,6 +332,20 @@ pub(crate) fn rest() {
     HELD.store(!pool.is_empty(), Ordering::Release);
 }
 
+#[cfg(feature = "overlay-shot")]
+static TAKEN: Mutex<Vec<[u64; 3]>> = Mutex::new(Vec::new());
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn taken() -> Vec<[u64; 3]> {
+    std::mem::take(&mut *TAKEN.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn held() -> u64 {
+    let pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+    pool.iter().flat_map(|set| [&set.grab, &set.a, &set.b]).map(|buffer| buffer.bytes()).sum()
+}
+
 pub(crate) struct Backdrop {
     grab: Arc<Buffer>,
     a: Arc<Buffer>,
@@ -422,6 +436,8 @@ pub(crate) fn prepare(
         0,
     ];
     let groups = [qw.div_ceil(8), qh.div_ceil(8)];
+    #[cfg(feature = "overlay-shot")]
+    TAKEN.lock().unwrap_or_else(|e| e.into_inner()).push([a.address(), a.bytes(), u64::from(qw)]);
     unsafe {
         list.ResourceBarrier(&[
             transition(back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE),

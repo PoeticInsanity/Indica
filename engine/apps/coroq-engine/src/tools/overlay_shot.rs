@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, View};
+use coroq_hle::overlay_shot::{self, Film, Output, Panel, Shot, Sign, Stage, State, View};
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
@@ -13,6 +13,7 @@ const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
        coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--sound [<output that plays>][;<output that refuses>]] [--language <code>]
+       coroq-engine overlay-shot --background <picture> --film wait,f9,f9,f10,next,down,right,see,f10,... [--frames <n>] [--without-panel] [--late <frames>@<from frame>,...] [--keep <frame>,...] [--out <folder>] [--size 1920x1080] [--corner 0-3] [--dpi <n>] [--overlay <line;line>] [--warp]
        coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 const SPLASH_AT: f32 = 1.6;
@@ -46,6 +47,11 @@ struct Asked {
     language: String,
     warp: bool,
     cut: bool,
+    film: Vec<u32>,
+    frames: u32,
+    keep: Vec<u32>,
+    without_panel: bool,
+    late: Vec<[u32; 2]>,
     splash: bool,
     stage: String,
     scale: f32,
@@ -69,6 +75,10 @@ fn key(name: &str) -> Result<u32, String> {
         "find" => settings::FIND,
         "changes" => settings::CHANGES,
         "see" => settings::SEE,
+        "f10" => settings::TOGGLE,
+        "f9" => settings::PANEL_KEYS[0],
+        "insert" => settings::PANEL_KEYS[1],
+        "wait" => 0,
         other => return Err(format!("unknown key `{other}`")),
     })
 }
@@ -109,6 +119,11 @@ fn parse() -> Result<Asked, String> {
         language: "en".to_owned(),
         warp: false,
         cut: false,
+        film: Vec::new(),
+        frames: 14,
+        keep: Vec::new(),
+        without_panel: false,
+        late: Vec::new(),
         splash: false,
         stage: "shaders".to_owned(),
         scale: 1.0,
@@ -134,6 +149,12 @@ fn parse() -> Result<Asked, String> {
             "--card" => asked.card = Some(value()?),
             "--settings" => asked.settings = Some(PathBuf::from(value()?)),
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
+            "--film" => asked.film = value()?.split(',').map(key).collect::<Result<_, _>>()?,
+            "--frames" => asked.frames = value()?.parse().ok().filter(|&n| n > 0).ok_or("--frames takes a count")?,
+            "--keep" => {
+                let number = |text: &str| text.trim().parse().map_err(|_| "--keep takes frame numbers");
+                asked.keep = value()?.split(',').map(number).collect::<Result<_, _>>()?;
+            }
             "--type" => asked.typed = value()?,
             "--sound" => asked.sound = Some(value()?),
             "--pad" => asked.pad = Some(value()?),
@@ -172,6 +193,11 @@ fn parse() -> Result<Asked, String> {
             }
             "--repeat" => asked.repeat = value()?.parse().map_err(|_| "--repeat takes a count")?,
             "--language" => asked.language = value()?,
+            "--without-panel" => asked.without_panel = true,
+            "--late" => {
+                let pair = |text: &str| text.trim().split_once('@').and_then(|(late, from)| Some([late.parse().ok()?, from.parse().ok()?]));
+                asked.late = value()?.split(',').map(|text| pair(text).ok_or("--late takes <frames>@<from frame>,...")).collect::<Result<_, _>>()?;
+            }
             "--warp" => asked.warp = true,
             "--cut" => asked.cut = true,
             "--splash" => asked.splash = true,
@@ -188,8 +214,11 @@ fn parse() -> Result<Asked, String> {
         if asked.out.as_os_str().is_empty() {
             return Err("--out is needed".into());
         }
-    } else if !asked.cut && (asked.background.as_os_str().is_empty() || asked.out.as_os_str().is_empty()) {
-        return Err("--background and --out are needed".into());
+    } else if !asked.cut {
+        let writes = asked.film.is_empty() || !asked.keep.is_empty();
+        if asked.background.as_os_str().is_empty() || writes && asked.out.as_os_str().is_empty() {
+            return Err("--background and --out are needed".into());
+        }
     }
     Ok(asked)
 }
@@ -217,6 +246,43 @@ fn press(bits: u32) {
     settings::input(bits, true);
     if bits != settings::SEE {
         settings::input(0, false);
+    }
+}
+
+fn film(asked: &Asked, shot: &Shot) -> ExitCode {
+    let corners = |r: Option<[i32; 4]>| r.map_or_else(|| "-".to_owned(), |r| r.map(|side| side.to_string()).join(","));
+    let mut lost = false;
+    let played = overlay_shot::film(
+        shot,
+        &asked.background,
+        &Film { steps: asked.film.len(), frames: asked.frames, keep: &asked.keep, panel: !asked.without_panel, late: &asked.late },
+        |n| press(asked.film[n]),
+        |n, f| {
+            println!(
+                "frame {n} step {} ms {} sheet {} strip {} sample {} panel {} menu {:016x} zones {:016x} glass {} held {}",
+                n / asked.frames,
+                f.ms,
+                corners(f.sheet),
+                corners(f.strip),
+                corners(f.sample),
+                corners(f.panel),
+                f.menu,
+                f.zones,
+                f.glasses.iter().map(|[at, bytes, stride]| format!("{at:x}:{bytes}:{stride}")).collect::<Vec<_>>().join(","),
+                f.held,
+            );
+            if let Some(png) = f.png {
+                lost |= std::fs::write(asked.out.join(format!("{n:04}.png")), png).is_err();
+            }
+        },
+    );
+    match played {
+        Ok(()) if !lost => ExitCode::SUCCESS,
+        Ok(()) => ExitCode::from(1),
+        Err(e) => {
+            eprintln!("Error: {e}");
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -321,6 +387,14 @@ pub(crate) fn main() -> ExitCode {
         dpi: asked.dpi,
         repeat: asked.repeat,
     };
+    if !asked.film.is_empty() {
+        let done = film(&asked, &shot);
+        for line in overlay_shot::messages() {
+            eprintln!("d3d12 {line}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
+        return done;
+    }
     let taken = overlay_shot::take(&shot, &asked.background);
     for line in overlay_shot::messages() {
         eprintln!("d3d12 {line}");
