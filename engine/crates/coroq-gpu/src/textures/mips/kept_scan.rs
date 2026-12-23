@@ -14,7 +14,7 @@ use crate::textures::heap;
 static TURNS: Turns = Turns::of("COROQ_MIP_SCAN_LEAN");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Scan {
+pub(super) enum Scan {
     ByTexture,
     ByPass,
     Beside,
@@ -78,7 +78,7 @@ impl Store {
         self.pieces_by(scan, Instant::now())
     }
 
-    fn pieces_by(&self, scan: Scan, now: Instant) -> Vec<KeptPiece> {
+    pub(super) fn pieces_by(&self, scan: Scan, now: Instant) -> Vec<KeptPiece> {
         let made = |k: &Kept| self.by_name.get(&k.name).and_then(|s| s.hosted.made());
         let pieces: Vec<Option<(usize, u64)>> = match scan {
             Scan::ByTexture => self.kept.values().map(|k| made(k).and_then(heap::piece_of)).collect(),

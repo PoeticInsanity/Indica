@@ -137,6 +137,11 @@ fn let_go(handles: &[u64], before_some: impl Fn()) {
     LET_GO[2].fetch_max(handles.len() as u64, Relaxed);
 }
 
+#[cfg(test)]
+pub(super) fn let_go_by_its_thread() -> u64 {
+    LET_GO[0].load(Relaxed)
+}
+
 fn queue() -> Option<&'static SyncSender<()>> {
     static QUEUE: OnceLock<Option<SyncSender<()>>> = OnceLock::new();
     QUEUE

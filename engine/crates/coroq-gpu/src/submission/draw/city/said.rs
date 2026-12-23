@@ -13,7 +13,7 @@ const MOST: u32 = 600;
 
 static WARNED: AtomicU32 = AtomicU32::new(0);
 
-pub(super) struct Said {
+pub(crate) struct Said {
     level: Level,
     lines: AtomicU32,
 }
@@ -31,7 +31,7 @@ impl Visit for Line {
 }
 
 impl Said {
-    pub(super) fn aloud() {
+    pub(crate) fn aloud() {
         let level = match std::env::var("COROQ_TEST_CITY_LOG").as_deref() {
             Ok("debug") => Level::DEBUG,
             Ok("info") => Level::INFO,

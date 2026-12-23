@@ -20,7 +20,7 @@ pub(crate) mod compute_queue;
 mod copy_plan;
 mod copy_queue;
 pub(crate) mod create_times;
-mod debug_layer;
+pub(crate) mod debug_layer;
 mod deferred;
 mod depth_twins;
 mod dred;

@@ -36,6 +36,8 @@ use kept_scan::Kept;
 pub(crate) mod recorded;
 mod returns;
 mod spare;
+#[cfg(test)]
+mod stress;
 pub(crate) mod to_card;
 mod unshown;
 pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};

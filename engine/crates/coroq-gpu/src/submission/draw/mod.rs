@@ -16,7 +16,7 @@ macro_rules! once {
 mod bind;
 pub(crate) mod census;
 #[cfg(test)]
-mod city;
+pub(crate) mod city;
 mod constants;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;

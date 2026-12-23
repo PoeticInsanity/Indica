@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use load::{CITY, PHASES, Phase, ROAD, THREADS};
 use record::{Frame, Script};
-use said::Said;
+pub(crate) use said::Said;
 use stacks::Stacks;
 use world::{CHANGED, World};
 

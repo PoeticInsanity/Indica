@@ -25,6 +25,11 @@ pub(super) fn worth_a_line(id: i32, text: &str) -> Option<u64> {
     (*times <= EACH || times.is_power_of_two()).then_some(*times)
 }
 
+#[cfg(test)]
+pub(crate) fn messages() -> u64 {
+    SAID.lock().unwrap_or_else(|e| e.into_inner()).values().sum()
+}
+
 #[test]
 fn a_message_said_again_with_other_numbers_gets_fewer_and_fewer_lines() {
     let one = |i: u32| format!("Resource 0x{i:016X} (ID3D12Resource) of list {i}: Layout 3 where 5 was expected");
