@@ -162,6 +162,7 @@ fn arguments_recorded_in_one_go_reach_the_list_as_they_did_one_by_one() {
     }
     unsafe {
         std::env::set_var("COROQ_COMPUTE_QUEUE", "1");
+        std::env::set_var("COROQ_GPU_MARKERS", "0");
         std::env::remove_var("COROQ_CARD_TIMES");
     }
     crate::host::install_warp();
