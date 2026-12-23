@@ -233,8 +233,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   23 December. It still starts when the game asks for its controllers on an RTX 20 or 30 that starts with DLSS frame
   generation, and with `COROQ_PADS_AHEAD=0`.
 - **Picture:** Where the shadows of lamps are not ray traced, the two programs that draw them around hair take their
-  branches by the wave on NVIDIA and AMD cards, as the console does and as the other two already did. The picture is the
-  same, the programs are half as long, and they keep fewer values at once. What it saves on a card is not measured
+  branches by the wave on NVIDIA cards, as the console does and as the other two already did. The picture is the same,
+  the programs are half as long, and they keep fewer values at once. What it saves on a card is not measured
   (`COROQ_HAIR_SHADOWS_WIDE=0`).
 
 ### Fixed
