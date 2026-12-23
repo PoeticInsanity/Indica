@@ -239,13 +239,13 @@ fn a_lost_card_ends_the_watch_at_once() {
 }
 
 #[test]
-fn nvidia_cards_alone_are_looked_after_unless_asked() {
+fn no_card_is_looked_after_unless_asked() {
     const MAKERS: [u32; 4] = [0x10de, 0x1002, 0x8086, 0x1414];
     let state = |value, vendor| vendor_profile::state(Lever::PresentQueueWake, value, vendor) == Some(true);
-    for value in [None, Some("auto")] {
-        assert_eq!(MAKERS.map(|vendor| state(value, vendor)), [true, false, false, false]);
+    for value in [None, Some("auto"), Some("0")] {
+        assert_eq!(MAKERS.map(|vendor| state(value, vendor)), [false; 4]);
     }
-    assert!(MAKERS.iter().all(|&vendor| state(Some("1"), vendor) && !state(Some("0"), vendor)));
+    assert!(MAKERS.iter().all(|&vendor| state(Some("1"), vendor)));
 }
 
 #[test]

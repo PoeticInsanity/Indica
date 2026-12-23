@@ -135,6 +135,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   screen has gone, 2 milliseconds at most. It takes turns in a measured run (`COROQ_TURNS`). `=1` puts that wait behind
   the work the card already has, 10 to 20 milliseconds of it; `=2` puts it there beforehand, at the place in the frame
   where the card stood when the same picture of the last four frames was sent.
+- **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_WAKE=1`, off by default and still being measured: with
+  generated pictures, the card now and then leaves the picture to show waiting for 10 to 50 milliseconds although
+  nothing holds it, and the screen stays on the one before. With the switch, when a picture has not left
+  2.5 milliseconds after it was sent, two other queues of the same priority are given one small work, which wakes the
+  card's scheduler; the game's next frame never waits for it. On a GeForce RTX 5080 at 3440x1440, with DLSS and one
+  generated picture an image, a trial that acted after 9 milliseconds ended all 42 of these stops 1.3 to
+  3.6 milliseconds later, where they lasted 16 more without it (median of 30). The log gives the time these pictures
+  stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10` compares both in one run, without `COROQ_CARD_HELD`, whose own
+  small works do the same.
 
 ### Changed
 
@@ -329,16 +338,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for a list that the game had opened after letting it go. Where the card has no room for both, they now wait only for
   the lists open at that moment, and leave before the new ones come. Windows moved other programs' memory to the PC's
   to make that room, and a new target then took up to 0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: never, `=1`: always).
-- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the screen no longer stays on the same
-  picture while the next ones are ready. Now and then, the card left the picture to show waiting for 10 to 50
-  milliseconds, although nothing held it. When a picture has not left 2.5 milliseconds after it was sent, two other
-  queues of the same priority are now given one small work, which wakes the card's scheduler; the game's next frame
-  never waits for it. On a GeForce RTX 5080 at 3440x1440, with DLSS and one generated picture an image, a trial that
-  acted after 9 milliseconds ended all 42 of these stops 1.3 to 3.6 milliseconds later, where they lasted 16 more
-  without it (median of 30), and a picture stayed 34 milliseconds or more once a minute on a fast road instead of
-  almost seven times. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as before,
-  `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
-  compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
 - **Upscaling and frame generation:** After a long image, the game slowed down a second time a few images later: Coroq's
   own low latency took that one image for a slower card and held the next ones back. By calculation, an image of
   100 ms where the others take 21 cost 153 ms in all, and now costs 82. That wait was already at work in 1.4.1 while
