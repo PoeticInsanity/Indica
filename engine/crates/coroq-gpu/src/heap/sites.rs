@@ -23,6 +23,11 @@ const TITLE: u64 = 1;
 
 const EVERY: Duration = Duration::from_secs(10);
 
+const PAGE: usize = 4096;
+const PART: usize = 64 << 10;
+const PARTS: usize = 16;
+const AT_ONCE: usize = 4096;
+
 #[repr(C)]
 struct Site {
     hash: AtomicU64,
@@ -159,6 +164,29 @@ impl Tables {
         site.bytes.fetch_sub(bytes, Relaxed);
         site.blocks.fetch_sub(blocks, Relaxed);
     }
+
+    fn in_ram(&self) -> Vec<i64> {
+        let (mut pages, mut whose) = (Vec::new(), Vec::new());
+        for sample in self.samples.iter().flatten() {
+            let (at, what) = (sample.at.load(Acquire), sample.what.load(Acquire));
+            let size = (what >> 16) as usize;
+            if at == 0 || size == 0 {
+                continue;
+            }
+            let parts = size.div_ceil(PART).min(PARTS);
+            let each = stands_for(size).0 / parts as i64;
+            pages.extend((0..parts).map(|n| (at + size / parts * n) & !(PAGE - 1)));
+            whose.resize(pages.len(), ((what & 0xFFFF) as usize, each));
+        }
+        let mut held = vec![0; SITES];
+        for (pages, whose) in pages.chunks(AT_ONCE).zip(whose.chunks(AT_ONCE)) {
+            let there = crate::memory::census::in_ram(pages).unwrap_or_default();
+            for (&(site, bytes), _) in whose.iter().zip(there).filter(|&(_, there)| there) {
+                held[site] += bytes;
+            }
+        }
+        held
+    }
 }
 
 #[inline(never)]
@@ -285,9 +313,10 @@ impl<W: Write> Book<W> {
             self.began.elapsed().as_millis(),
             self.tables.lost.load(Relaxed)
         )?;
+        let in_ram = self.tables.in_ram();
         for (i, bytes, blocks, made) in live {
             if bytes != 0 || made >= 1 << 20 {
-                writeln!(self.out, "live,{i},{bytes},{},{made}", blocks / 1000)?;
+                writeln!(self.out, "live,{i},{bytes},{},{made},{}", blocks / 1000, in_ram[i])?;
             }
         }
         self.out.flush()
@@ -423,6 +452,26 @@ mod tests {
         let count = |start: &str| text.lines().filter(|l| l.starts_with(start)).count();
         assert_eq!((count("module,"), count("site,"), count("look,"), count("live,")), (1, 2, 2, 4), "{text}");
         assert!(text.lines().any(|l| l.starts_with("site,") && l.ends_with(",title")), "{text}");
+    }
+
+    #[test]
+    fn a_place_is_told_with_what_it_has_in_ram() {
+        const BLOCK: usize = 8 << 20;
+        let tables = Tables::new().expect("the tables");
+        let blocks = [vec![1u8; BLOCK], vec![1u8; BLOCK]];
+        for (n, block) in blocks.iter().enumerate() {
+            tables.keep(block.as_ptr() as usize, BLOCK, hashed(&[n + 1]), &[n + 1]);
+        }
+        let told = || -> i64 { tables.in_ram().iter().sum() };
+        assert!(near(told(), 2 * BLOCK as i64, 1), "{} bytes told in RAM", told());
+        let first = blocks[1].as_ptr() as usize & !(PAGE - 1);
+        let pages: Vec<usize> = (first..first + BLOCK).step_by(PAGE).collect();
+        crate::memory::census::out_of_ram(&pages, 64);
+        assert!(near(told(), BLOCK as i64, 10), "{} bytes told once one block left the RAM", told());
+        for block in &blocks {
+            tables.leave(block.as_ptr() as usize);
+        }
+        assert_eq!(told(), 0);
     }
 
     #[test]
