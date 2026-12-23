@@ -1129,6 +1129,15 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             crate::submission::keep_contents::entries(list, &mut read.textures, &read.says, &read.copies, &read.candidates);
             read.no_zeros_over_what_is_kept();
         }
+        if crate::submission::keep_contents::announced::on() {
+            crate::submission::keep_contents::announced::note(
+                list,
+                &mut read.textures,
+                &read.says,
+                &read.copies,
+                &read.candidates,
+            );
+        }
         let ours = !asked && stages::waits(&read.kept, &read.textures);
         coalesce::tally::add(coalesce::tally::KEPT_WAITS, u64::from(ours));
         #[cfg(feature = "diagnostics")]

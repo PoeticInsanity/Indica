@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod announced;
+
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -400,6 +402,7 @@ pub(crate) fn ahead(
         for (range, from) in moves(copy.shape(), *sub, &copy.layouts(), *to) {
             let mut barrier = onto(copy.texture.as_raw(), range, from, *to, *flags);
             COUNT[MOVED].fetch_add(1, Relaxed);
+            announced::moved(copy, [from, *to]);
             if from == LAYOUT_UNDEFINED {
                 COUNT[MOVED_UNDEFINED].fetch_add(1, Relaxed);
                 if copy.keeps_on_shared_pages() {
@@ -481,6 +484,7 @@ pub(crate) fn second() {
         c[WAITED_AHEAD],
         crate::memory::alias_pool::rules::line(),
     );
+    announced::second();
 }
 
 #[cfg(test)]

@@ -924,6 +924,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   barrier. That barrier waited for nothing and changed nothing, some 250 times an image, and Direct3D's control layer
   reported an error each time such a texture was taken again in the same submission. The picture is the same
   (`COROQ_DROP_IDLE_BARRIERS=0`: as before).
+- **Engine and performance:** With the game's second queue on a compute queue of Direct3D (`COROQ_ASYNC_COMPUTE=1`, off
+  by default), a texture is where the game says it is. The game lends some of them to that queue, the depth of every image
+  first, by noting that they are ready for it, without a barrier: on the console, a texture that a drawing reads and one
+  that a calculation reads are the same thing. On a PC they are not, and Direct3D's control layer reported an error in
+  every image. The texture is now taken there ahead of the list that says so, or the list's own barrier starts from the
+  right place (`COROQ_ANNOUNCED_LAYOUTS=0`: as before). Nothing changes without that queue.
 
 ## [1.4.2] - 2026-12-23
 

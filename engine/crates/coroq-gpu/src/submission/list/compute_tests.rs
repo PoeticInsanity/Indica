@@ -16,6 +16,7 @@ use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
 use crate::submission::queue::waits_given_to_the_card;
 use crate::textures::resource;
 
+const GRAPHICS_KIND: u32 = 0;
 const COMPUTE_KIND: u32 = 2;
 const TARGET: u32 = 1;
 const DEPTH: u32 = 2;
@@ -155,6 +156,7 @@ fn entry(resource: This, layout: [u32; 2], access: [u32; 2]) -> TextureEntry {
         (UNDEFINED, _) => 0,
         (7 | 8 | 28 | 29, _) => SYNC_COPY,
         (2, _) => 0x40,
+        (4, _) => 0x20,
         (19, _) => SYNC_COMPUTE | SYNC_PIXEL,
         _ => SYNC_COMPUTE,
     };
@@ -179,6 +181,11 @@ fn sent(list: This, queue: usize, what: &str) -> u64 {
 }
 
 fn landed(sent: u64, what: &str) {
+    let said = said_of(sent, what);
+    assert!(said.is_empty(), "{what}:\n{}", said.join("\n"));
+}
+
+fn said_of(sent: u64, what: &str) -> Vec<String> {
     let host = crate::host::host().expect("the host");
     let since = Instant::now();
     while crate::host::finished() < sent {
@@ -186,8 +193,7 @@ fn landed(sent: u64, what: &str) {
         std::thread::sleep(Duration::from_millis(2));
     }
     unsafe { host.device.GetDeviceRemovedReason() }.unwrap_or_else(|e| panic!("{what}: {e}"));
-    let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
-    assert!(said.is_empty(), "{what}:\n{}", said.join("\n"));
+    std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 type Execute = extern "system" fn(This, u32, *const This);
@@ -552,6 +558,72 @@ fn a_compute_queue_takes_every_list_recorded_for_it() {
     dispatch_x(list, 0, 0, 0, 0);
     run(list, "a list that waits for earlier work");
     queues_that_wait_for_each_other();
+}
+
+const TWO_QUEUES: [&str; 3] = ["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_QUEUE_WAIT_GPU"];
+
+fn lists_that_announce_a_layout_their_texture_is_not_in() -> Vec<(&'static str, Vec<String>)> {
+    const ACCESS_DEPTH: u32 = 0x20;
+    let depth = texture(R32G8X24_TYPELESS, DEPTH, 0);
+    let colour = texture(R32_UINT, UNORDERED, 0);
+    let slices = texture_of([64, 64, 2], R32_UINT, UNORDERED, 0);
+    let second = |entry: TextureEntry| TextureEntry { sub: [0, 1, 1, 1, 0, 1], ..entry };
+    let mut told = Vec::new();
+    let mut send = |queue: usize, what: &'static str, calls: &[&[TextureEntry]]| {
+        let list = list_of(if queue == COMPUTE { COMPUTE_KIND } else { GRAPHICS_KIND });
+        calls.iter().for_each(|entries| moves(list, entries));
+        told.push((what, said_of(sent(list, queue, what), what)));
+    };
+    let to_read = |resource: This| entry(resource, [3, 6], [ACCESS_UAV, ACCESS_READ]);
+    let to_write = |resource: This| entry(resource, [6, 3], [ACCESS_READ, ACCESS_UAV]);
+    let kept = entry(depth, [4, 19], [ACCESS_DEPTH, ACCESS_READ]);
+    let lent = entry(depth, [19, 6], [ACCESS_READ, ACCESS_READ]);
+    let [taken_back, drawn] = [6, 19].map(|from| entry(depth, [from, 4], [ACCESS_READ, ACCESS_DEPTH]));
+    send(
+        GRAPHICS,
+        "right: the textures are made ready",
+        &[
+            &[entry(depth, [0, 4], [ACCESS_COMMON, ACCESS_DEPTH]), entry(colour, [0, 3], [ACCESS_COMMON, ACCESS_UAV])],
+            &[kept, entry(slices, [0, 6], [ACCESS_COMMON, ACCESS_READ])],
+        ],
+    );
+    send(COMPUTE, "right: the other queue writes a slice", &[&[second(to_write(slices))]]);
+    send(GRAPHICS, "wrong: the depth taken back from the other queue, lent to it by no barrier", &[&[taken_back], &[kept]]);
+    send(GRAPHICS, "right: the depth is lent by a barrier", &[&[lent]]);
+    send(GRAPHICS, "wrong: the depth as before it was lent", &[&[drawn], &[kept]]);
+    send(GRAPHICS, "wrong: a texture still written as one read", &[&[to_write(colour)]]);
+    send(COMPUTE, "wrong: a texture still written as one read, on the other queue", &[&[to_write(colour)], &[to_read(colour)]]);
+    send(GRAPHICS, "wrong: all slices as the one left alone", &[&[to_write(slices)], &[to_read(slices)]]);
+    send(GRAPHICS, "wrong: the depth lent and drawn on in one list", &[&[lent], &[drawn], &[kept]]);
+    send(GRAPHICS, "right: the depth goes on from there", &[&[drawn], &[kept]]);
+    told
+}
+
+#[test]
+fn a_texture_is_taken_to_the_layout_a_list_announces_ahead_of_the_list() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_texture_is_taken_to_the_layout_a_list_announces_ahead_of_the_list", true);
+    }
+    host_that_says_what_is_wrong(&TWO_QUEUES);
+    for (what, said) in lists_that_announce_a_layout_their_texture_is_not_in() {
+        assert!(said.is_empty(), "{what}:\n{}", said.join("\n"));
+    }
+}
+
+#[test]
+fn a_list_that_announces_a_layout_its_texture_is_not_in_is_wrong_without_it() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_list_that_announces_a_layout_its_texture_is_not_in_is_wrong_without_it", true);
+    }
+    unsafe { std::env::set_var("COROQ_ANNOUNCED_LAYOUTS", "0") };
+    let host = host_that_says_what_is_wrong(&TWO_QUEUES);
+    let checked = host.device.cast::<ID3D12InfoQueue1>().is_ok();
+    for (what, said) in lists_that_announce_a_layout_their_texture_is_not_in() {
+        let refused = said.iter().any(|line| line.starts_with("1334 "));
+        println!("{what}: {}", if said.is_empty() { "nothing".to_owned() } else { said.join("\n") });
+        assert_eq!(refused, checked && what.starts_with("wrong"), "{what}:\n{}", said.join("\n"));
+        assert!(refused || said.is_empty(), "{what}:\n{}", said.join("\n"));
+    }
 }
 
 #[test]
