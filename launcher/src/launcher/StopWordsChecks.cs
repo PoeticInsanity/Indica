@@ -55,7 +55,7 @@ internal sealed partial class Shell {
             var known = StopWords.Of(start,found,l);
             need(known.Title == l.T("diagCacheFull") && known.Why == "1 GB, D:",code + ": the cause the check found is the title: " + known.Title);
             var unknown = StopWords.Of(start,StartObstacle.Find(new List<HardwareCheck>(),@"D:\Coroq\cache","C:",null),l);
-            need(unknown.Why == null && String.Equals(unknown.Title,l.T("reasonStart").TrimEnd('.','\u3002'),StringComparison.CurrentCultureIgnoreCase),code + ": nothing known, the plain reason: " + unknown.Title);
+            need(unknown.Why == null && String.Equals(unknown.Title,l.T("reasonStart").TrimEnd('.','\u3002'),StringComparison.InvariantCultureIgnoreCase),code + ": nothing known, the plain reason: " + unknown.Title);
         }
         need(StopWords.Cause(null) == null && StopWords.Cause("failed (os error 50)") == null && StopWords.Why(english,null) == null && StopWords.Why(english," ") == null && StopWords.Why(english,"The engine stopped on an internal error: index out of bounds") == null
             && StopWords.Why(english,"failed (os error 50)") == null,"a line that says nothing known: nothing");
