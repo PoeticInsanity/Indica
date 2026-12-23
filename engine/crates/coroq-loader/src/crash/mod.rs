@@ -11,6 +11,7 @@ mod fallback;
 mod first_chance;
 pub(crate) mod frame_watch;
 mod handler;
+mod heap_checks;
 mod heap_report;
 mod journal;
 mod last_words;
@@ -103,6 +104,14 @@ pub(crate) fn note_panic(info: &std::panic::PanicHookInfo<'_>) {
 pub(crate) fn note_the_end(text: &str) {
     journal::append(text);
     coroq_base::logging::append(&coroq_base::logging::plain(tracing::Level::WARN, text));
+}
+
+pub(crate) fn debugger_attached() -> bool {
+    use windows_sys::Win32::System::Diagnostics::Debug::CheckRemoteDebuggerPresent;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    let mut there = 0;
+    unsafe { CheckRemoteDebuggerPresent(GetCurrentProcess(), &mut there) != 0 && there != 0 }
 }
 
 pub(crate) fn crash_instruction_on() -> bool {

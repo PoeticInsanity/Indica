@@ -68,6 +68,7 @@ pub(super) fn install() {
     super::first_chance::read_switch();
     let _ = unsafe { AddVectoredExceptionHandler(0, Some(first_pass)) };
     let _ = unsafe { SetUnhandledExceptionFilter(Some(super::unhandled_filter)) };
+    super::heap_checks::begin();
 }
 
 pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -> i32 {
@@ -79,6 +80,13 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     if code == super::HEAP_CORRUPTION {
         unsafe { super::heap_report::report(info) };
         return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if code == super::heap_checks::PRINTED {
+        super::heap_checks::hear(record);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if code == EXCEPTION_BREAKPOINT && unsafe { super::heap_checks::found(info) } {
+        return EXCEPTION_CONTINUE_EXECUTION;
     }
     let context = unsafe { &mut *(*info).ContextRecord };
     if code == EXCEPTION_BREAKPOINT && record.ExceptionFlags == 0

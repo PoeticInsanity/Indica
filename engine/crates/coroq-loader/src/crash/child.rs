@@ -14,7 +14,10 @@ pub(super) struct Ended {
     pub(super) stderr: String,
 }
 
-pub(super) fn run_this_test(variables: &[(&str, &OsStr)]) -> Ended {
+fn run_this_test(variables: &[(&str, &OsStr)], checked_heaps: bool) -> Ended {
+    use std::os::windows::process::CommandExt as _;
+    use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
+
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
@@ -26,8 +29,12 @@ pub(super) fn run_this_test(variables: &[(&str, &OsStr)]) -> Ended {
         .envs(variables.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .creation_flags(if checked_heaps { CREATE_SUSPENDED } else { 0 })
         .spawn()
         .unwrap();
+    if checked_heaps {
+        super::heap_checks::ask(&child);
+    }
     let drain = |mut pipe: Box<dyn Read + Send>| {
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
@@ -64,13 +71,21 @@ pub(super) struct Told {
 pub(super) const CRASHES: &str = "crashes.log";
 
 pub(super) fn told_by_this_test(variables: &[(&str, &OsStr)]) -> Told {
+    told(variables, false)
+}
+
+pub(super) fn told_with_checked_heaps(variables: &[(&str, &OsStr)]) -> Told {
+    told(variables, true)
+}
+
+fn told(variables: &[(&str, &OsStr)], checked_heaps: bool) -> Told {
     let name = std::thread::current().name().unwrap().replace("::", "-");
     let dir = std::env::temp_dir().join(format!("coroq-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut variables = variables.to_vec();
     variables.extend([("COROQ_LOG_DIR", dir.as_os_str()), ("COROQ_CRASH_PARACHUTE_MB", "0".as_ref())]);
-    let child = run_this_test(&variables);
+    let child = run_this_test(&variables, checked_heaps);
     let written = |extension: &str| -> Vec<String> {
         let files = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path());
         let named = files.filter(|path| path.extension().is_some_and(|e| e == extension));

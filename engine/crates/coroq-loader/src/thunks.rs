@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::bail;
-use windows_sys::Win32::System::Diagnostics::Debug::{DebugBreak, IsDebuggerPresent};
+use windows_sys::Win32::System::Diagnostics::Debug::DebugBreak;
 
 use crate::callhook::emit::{Asm, RAX, RCX};
 use crate::report::{Cause, stop};
@@ -71,10 +71,8 @@ unsafe extern "system" fn on_call(unbound: *const Unbound) -> u64 {
     }
     tracing::error!(dll, symbol, "unimplemented import: called");
     crate::log_crash(&format!("coroq: unimplemented import {dll}!{symbol} called"));
-    unsafe {
-        if IsDebuggerPresent() != 0 {
-            DebugBreak();
-        }
+    if crate::crash::debugger_attached() {
+        unsafe { DebugBreak() };
     }
     stop(
         Cause::Crash,

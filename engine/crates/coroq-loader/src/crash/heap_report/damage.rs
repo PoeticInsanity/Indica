@@ -7,6 +7,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_RECORD;
 use windows_sys::Win32::System::Memory::GetProcessHeap;
 
 use super::super::unwind::diagnostic_bytes;
+use super::{Site, image_base};
 
 const TOLD: usize = 0x48;
 const TOLD_MOST: usize = 0x2000;
@@ -19,7 +20,7 @@ const WIDE_LETTERS: usize = 2;
 pub(super) struct Damage {
     kind: u32,
     heap: usize,
-    block: usize,
+    pub(super) block: usize,
     before: usize,
     after: usize,
 }
@@ -40,26 +41,42 @@ impl Damage {
             return Ok(());
         }
         if self.before != 0 && self.before < self.block.saturating_sub(AROUND + BEGINNING) {
-            self.write_rows(out, self.before, self.before + BEGINNING)?;
+            write_rows(out, self.block, self.before, self.before + BEGINNING)?;
             out.write_str("  ...\n")?;
         }
-        self.write_rows(out, self.block.saturating_sub(AROUND), self.block.saturating_add(AROUND))
+        write_rows(out, self.block, self.block.saturating_sub(AROUND), self.block.saturating_add(AROUND))
     }
+}
 
-    fn write_rows(&self, out: &mut impl Write, from: usize, to: usize) -> fmt::Result {
-        for at in (from..to).step_by(ROW) {
-            write!(out, "  {at:#x}:")?;
-            for at in (at..at + ROW).step_by(8) {
-                match diagnostic_bytes::<8>(at) {
-                    None => out.write_str(" unreadable")?,
-                    Some(word) if is_text(word) => out.write_str(" (text)")?,
-                    Some(word) => write!(out, " {:016x}", u64::from_le_bytes(word))?,
-                }
-            }
-            out.write_str(if at == self.block { "  the block's head\n" } else { "\n" })?;
-        }
-        Ok(())
+pub(super) fn write_block(out: &mut impl Write, block: usize, at: usize) -> fmt::Result {
+    if block == 0 {
+        return Ok(());
     }
+    write_rows(out, block, block.saturating_sub(BEGINNING), block.saturating_add(AROUND))?;
+    if at > block.saturating_add(AROUND) {
+        out.write_str("  ...\n")?;
+        let row = at - (at - block) % ROW;
+        write_rows(out, block, row.saturating_sub(BEGINNING), row.saturating_add(BEGINNING))?;
+    }
+    Ok(())
+}
+
+fn write_rows(out: &mut impl Write, block: usize, from: usize, to: usize) -> fmt::Result {
+    for at in (from..to).step_by(ROW) {
+        write!(out, "  {at:#x}:")?;
+        for at in (at..at + ROW).step_by(8) {
+            match diagnostic_bytes::<8>(at) {
+                None => out.write_str(" unreadable")?,
+                Some(word) if is_text(word) => out.write_str(" (text)")?,
+                Some(word) => match u64::from_le_bytes(word) {
+                    word if image_base(word as usize).is_some() => write!(out, " {}", Site(word as usize))?,
+                    word => write!(out, " {word:016x}")?,
+                },
+            }
+        }
+        out.write_str(if at == block { "  the block's head\n" } else { "\n" })?;
+    }
+    Ok(())
 }
 
 impl fmt::Display for Damage {
@@ -149,5 +166,38 @@ mod tests {
         assert_eq!(around.lines().count(), 16, "{around}");
         let head = format!("  {block:#x}: {:016x} {:016x} {:016x} {:016x}  the block's head\n", 0x40, 0x41, 0x42, 0x43);
         assert!(around.contains(&head), "{around}");
+    }
+
+    #[test]
+    fn the_end_of_a_long_block_is_shown_too() {
+        let room: [u64; 256] = std::array::from_fn(|i| i as u64);
+        let block = room.as_ptr() as usize + BEGINNING;
+        let shown = |at| {
+            let mut shown = String::new();
+            write_block(&mut shown, block, at).unwrap();
+            shown
+        };
+        let long = shown(block + 0x688);
+        assert_eq!(long.lines().count(), 21, "{long}");
+        for (at, word) in [(0, 0x10), (0xE0, 0x2C), (0x600, 0xD0), (0x680, 0xE0), (0x6E0, 0xEC)] {
+            assert!(long.contains(&format!("  {:#x}: {word:016x} ", block + at)), "{at:#x}\n{long}");
+        }
+        assert!(long.contains(&format!("  {:#x}: {:016x} ", block - BEGINNING, 0)), "{long}");
+        assert_eq!(shown(block + 0x74).lines().count(), 12);
+        let mut nothing = String::new();
+        write_block(&mut nothing, 0, 0x74).unwrap();
+        assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn a_word_that_points_into_a_module_is_told_with_its_name() {
+        let ours = Damage::told_by as *const () as usize;
+        let base = image_base(ours).unwrap();
+        let room: [usize; 4] = [ours, 1, 0, 0x10_0000];
+        let mut shown = String::new();
+        write_rows(&mut shown, 0, room.as_ptr() as usize, room.as_ptr() as usize + ROW).unwrap();
+        let named = format!("{}+{:#x} {:016x} {:016x} ", super::super::Module::of(ours).unwrap(), ours - base, 1, 0);
+        assert!(shown.contains(&named), "no {named:?} in {shown}");
+        assert!(shown.ends_with(" 0000000000100000\n"), "{shown}");
     }
 }

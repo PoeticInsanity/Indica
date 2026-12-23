@@ -226,7 +226,11 @@ pub fn last_report() -> String {
 }
 
 fn debugged() -> bool {
-    unsafe { windows_sys::Win32::System::Diagnostics::Debug::IsDebuggerPresent() != 0 }
+    use windows_sys::Win32::System::Diagnostics::Debug::CheckRemoteDebuggerPresent;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    let mut there = 0;
+    unsafe { CheckRemoteDebuggerPresent(GetCurrentProcess(), &mut there) != 0 && there != 0 }
 }
 
 pub(crate) fn start() {

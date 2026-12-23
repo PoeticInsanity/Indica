@@ -13,6 +13,8 @@ enum Test {
     Hang,
     OutOfMemory,
     Pagefile,
+    Heap,
+    HeapEnd,
 }
 
 pub fn arm() {
@@ -30,10 +32,12 @@ pub fn arm() {
         "hang" => Test::Hang,
         "out-of-memory" => Test::OutOfMemory,
         "pagefile" => Test::Pagefile,
+        "heap" => Test::Heap,
+        "heap-end" => Test::HeapEnd,
         _ => {
             tracing::warn!(
                 "crash test: COROQ_CRASH_TEST={asked} names no test (panic, exception, stack-overflow, abort, \
-                 device-removed, hang, out-of-memory, pagefile); none is run"
+                 device-removed, hang, out-of-memory, pagefile, heap, heap-end); none is run"
             );
             return;
         }
@@ -75,6 +79,27 @@ fn run(test: Test) {
             let e = std::io::Error::from_raw_os_error(1455);
             panic!("crash test: a commit failure asked for by COROQ_CRASH_TEST: {e}");
         }
+        Test::Heap => damage_a_heap(|block, give_back| {
+            give_back(block);
+            give_back(block);
+        }),
+        Test::HeapEnd => damage_a_heap(|block, give_back| {
+            unsafe { block.add(HEAP_BLOCK).write(1) };
+            give_back(block);
+        }),
+    }
+}
+
+const HEAP_BLOCK: usize = 100;
+
+fn damage_a_heap(damage: impl FnOnce(*mut u8, &dyn Fn(*mut u8))) {
+    use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapAlloc, HeapFree};
+
+    let heap = unsafe { GetProcessHeap() };
+    let give_back = |block: *mut u8| _ = unsafe { HeapFree(heap, 0, block.cast()) };
+    let block: *mut u8 = unsafe { HeapAlloc(heap, 0, HEAP_BLOCK) }.cast();
+    if !block.is_null() {
+        damage(block, &give_back);
     }
 }
 

@@ -24,6 +24,7 @@ pub(super) use self::file::prepare;
 use self::modules::image_name;
 use super::{
     MAX_FRAMES,
+    heap_checks::{self, Text},
     journal::SEH_LOG,
     unwind::{Walk, diagnostic_bytes},
 };
@@ -190,6 +191,12 @@ fn stack_word(rsp: usize, index: usize, low: usize, high: usize) -> Result<u64, 
     diagnostic_bytes::<8>(at).map(u64::from_le_bytes).ok_or("unreadable")
 }
 
+fn write_thread(handle: HANDLE) {
+    let mut line = Line::new();
+    let _ = write!(line, "  thread {} \"{ThreadName}\"", unsafe { GetCurrentThreadId() });
+    write_all(handle, line.finish());
+}
+
 fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low: usize, high: usize) {
     let emit = |line: &mut Line| write_all(handle, line.finish());
 
@@ -201,9 +208,7 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
     );
     let _ = write!(line, "{} (heap corruption)", Site(record.ExceptionAddress as usize));
     emit(&mut line);
-    let mut line = Line::new();
-    let _ = write!(line, "  thread {} \"{ThreadName}\"", unsafe { GetCurrentThreadId() });
-    emit(&mut line);
+    write_thread(handle);
     if let Some(damage) = Damage::told_by(record) {
         let mut line = Line::new();
         let _ = write!(line, "  damage: {damage}");
@@ -219,6 +224,11 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
         }
         emit(&mut line);
     }
+    write_state(handle, context, low, high);
+}
+
+fn write_state(handle: HANDLE, context: &CONTEXT, low: usize, high: usize) {
+    let emit = |line: &mut Line| write_all(handle, line.finish());
 
     let mut line = Line::new();
     let _ = write!(
@@ -272,11 +282,22 @@ fn write_frames(handle: HANDLE, frames: &[u64], walk: &Walk) {
     }
 }
 
+fn write_beside(out: &mut impl Write, block: usize) -> fmt::Result {
+    for past in heap_checks::beside(block) {
+        let mark = if heap_checks::mark_is_whole(past.block, past.bytes) { "whole" } else { "OVERWRITTEN" };
+        write!(out, "  guarded block of {} bytes at {:#x}, its mark {mark}, asked for by", past.bytes, past.block)?;
+        past.asked_by.iter().filter(|&&at| at != 0).try_for_each(|&at| write!(out, " {}", Site(at)))?;
+        out.write_str("\n")?;
+    }
+    Ok(())
+}
+
 struct Finder<'a>(&'a [u64]);
 
 impl fmt::Display for Finder<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut callers = self.0.iter().filter_map(|&pc| Module::of(pc as usize));
+        let named = self.0.iter().filter(|&&pc| !heap_checks::guards_own(pc as usize));
+        let mut callers = named.filter_map(|&pc| Module::of(pc as usize));
         let Some(module) = callers.find(|module| !HEAPS.iter().any(|heap| module.is(heap))) else { return Ok(()) };
         match () {
             () if module.starts_with("coroq-image-") => f.write_str(" found in the game's code"),
@@ -329,6 +350,10 @@ fn write_report(
         out.write_str("\nmemory around the block, words that read as text left out:\n")?;
         damage.write_around(out)?;
     }
+    if let Some(found) = heap_checks::guarded() {
+        writeln!(out, "\nheap guard: on, {found} damaged blocks found before this one; crashes.log says where")?;
+        damage.iter().try_for_each(|damage| write_beside(out, damage.block))?;
+    }
     if let Some(state) = last_state::read_here(&mut [0; last_state::TEXT_BYTES]) {
         out.write_str("\nengine state: as the engine left it:\n")?;
         state.lines().try_for_each(|line| writeln!(out, "  {line}"))?;
@@ -338,35 +363,150 @@ fn write_report(
     )
 }
 
-pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
-    if REPORTED.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
-    let stderr = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+fn outputs() -> [HANDLE; 2] {
     let log = SEH_LOG.get().map_or(std::ptr::null_mut(), |file| file.as_raw_handle());
-    let has_log = !log.is_null() && log != INVALID_HANDLE_VALUE;
+    [log, unsafe { GetStdHandle(STD_ERROR_HANDLE) }]
+}
+
+fn stack_limits() -> (usize, usize) {
     let (mut low, mut high) = (0, 0);
     unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (low, high)
+}
 
+fn write_when(handle: HANDLE) {
     let mut line = Line::new();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let _ = write!(line, "unix time {now}, process {}", std::process::id());
-    write_all(log, line.finish());
+    write_all(handle, line.finish());
+}
+
+fn walk_into(pcs: &mut [u64; MAX_FRAMES], walk: &mut Walk) -> usize {
+    let mut count = 0;
+    for pc in walk {
+        pcs[count] = pc;
+        count += 1;
+    }
+    count
+}
+
+pub(super) fn in_ntdll(address: usize) -> bool {
+    Module::of(address).is_some_and(|module| module.is("ntdll.dll"))
+}
+
+struct Rows(HANDLE, Line);
+
+impl fmt::Write for Rows {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        for part in s.split_inclusive('\n') {
+            let whole = part.ends_with('\n');
+            self.1.write_str(part.trim_end_matches('\n'))?;
+            if whole {
+                write_all(self.0, self.1.finish());
+                self.1 = Line::new();
+            }
+        }
+        Ok(())
+    }
+}
+
+fn one_at_a_time(tell: impl FnOnce()) {
+    static TELLING: AtomicBool = AtomicBool::new(false);
+
+    if !TELLING.swap(true, Ordering::Acquire) {
+        tell();
+        TELLING.store(false, Ordering::Release);
+    }
+}
+
+pub(super) unsafe fn found(info: *const EXCEPTION_POINTERS, text: &Text) {
+    let context = unsafe { &*(*info).ContextRecord };
+    let (low, high) = stack_limits();
+    let mut pcs = [0u64; MAX_FRAMES];
+    let mut walk = Walk::new(*context, low, high);
+    let count = walk_into(&mut pcs, &mut walk);
+    if !heap_checks::told(heap_checks::times(pcs[..count].iter().copied())) {
+        return;
+    }
+    let mut addresses = text.addresses();
+    let (block, at) = (addresses.next().unwrap_or(0), addresses.next().unwrap_or(0));
+    one_at_a_time(|| {
+        for handle in outputs() {
+            write_when(handle);
+            let mut line = Line::new();
+            let _ = write!(line, "Coroq: Windows' heap checks: {}", text.as_str());
+            write_all(handle, line.finish());
+            write_thread(handle);
+            write_state(handle, context, low, high);
+            write_frames(handle, &pcs[..count], &walk);
+            let _ = damage::write_block(&mut Rows(handle, Line::new()), block, at);
+        }
+    });
+}
+
+pub(super) struct Told<'a> {
+    pub(super) what: &'static str,
+    pub(super) block: usize,
+    pub(super) bytes: usize,
+    pub(super) from: Option<usize>,
+    pub(super) asked_by: &'a [usize],
+    pub(super) given_back_by: &'a [usize],
+}
+
+impl Told<'_> {
+    fn write(&self, out: &mut impl Write) -> fmt::Result {
+        write!(out, "Coroq: heap guard: a block of {} bytes at {:#x} {}", self.bytes, self.block, self.what)?;
+        if let Some(from) = self.from {
+            write!(out, ", from its byte {from}")?;
+        }
+        for (did, places) in [("asked for by", self.asked_by), ("given back by", self.given_back_by)] {
+            write!(out, "\n  {did}")?;
+            places.iter().filter(|&&at| at != 0).try_for_each(|&at| write!(out, " {}", Site(at)))?;
+        }
+        out.write_str("\n")
+    }
+}
+
+pub(super) fn tell(told: &Told) {
+    heap_checks::count();
+    let site = told.asked_by.iter().chain(told.given_back_by).map(|&at| at as u64);
+    if !heap_checks::told(heap_checks::times(site)) {
+        return;
+    }
+    one_at_a_time(|| {
+        for handle in outputs() {
+            write_when(handle);
+            let _ = told.write(&mut Rows(handle, Line::new()));
+            write_thread(handle);
+            let end = told.block + told.bytes.max(told.from.unwrap_or(0));
+            let _ = damage::write_block(&mut Rows(handle, Line::new()), told.block, end);
+        }
+    });
+}
+
+pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
+    if REPORTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
+    let [log, stderr] = outputs();
+    let has_log = !log.is_null() && log != INVALID_HANDLE_VALUE;
+    let (low, high) = stack_limits();
+
+    write_when(log);
     write_core(log, record, context, low, high);
+    if let Some(damage) = Damage::told_by(record).filter(|_| heap_checks::guarded().is_some()) {
+        let _ = write_beside(&mut Rows(log, Line::new()), damage.block);
+    }
     if !has_log {
         write_core(stderr, record, context, low, high);
     }
 
     let mut pcs = [0u64; MAX_FRAMES];
-    let mut count = 0;
     let mut walk = Walk::new(*context, low, high);
-    for pc in &mut walk {
-        pcs[count] = pc;
-        count += 1;
-    }
+    let count = walk_into(&mut pcs, &mut walk);
     write_frames(log, &pcs[..count], &walk);
     if let Some(code) = ending().filter(|_| file::prepared()) {
         let mut line = Line::new();

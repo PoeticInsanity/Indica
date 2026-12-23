@@ -137,6 +137,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).
 - **Launcher:** "Copy a summary", in the window shown after a stop, also gives the last calls before it, as module names
   and offsets: a pasted message is now enough to know where the game stopped.
+- **Diagnostics:** `COROQ_HEAP_GUARD=1`, for tests only, looks for what damages the memory that Windows keeps for the
+  graphics driver, Direct3D, the sound and the other libraries. The engine puts a mark after each block they ask for,
+  looks at it when the block is given back, and keeps the last blocks given back for a while. A library that writes past
+  its block, that writes in a block it gave back, or that gives it back twice, is told in `crashes.log` with the one
+  that had asked for the block, and the game goes on. `COROQ_HEAP_WALK_EVERY=30` also looks at every block each 30
+  seconds. What Windows' own checks find, in an engine started with them, is told the same way. Until now such damage
+  only showed once Windows stopped the game (code 0xC0000374), long after it was done.
 - **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is
