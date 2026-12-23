@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
+mod clock;
 mod job_packets;
 mod native_jobs;
 mod priority_scan;
@@ -1320,6 +1321,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let read_first_on = env_default_on("COROQ_READ_BIT_FIRST");
     let job_packets_on = env_opt_in("COROQ_JOB_PACKETS");
     let sim_pieces_on = env_opt_in("COROQ_SIM_PIECES");
+    let clock_carry_on = env_default_on("COROQ_CLOCK_CARRY");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1334,7 +1336,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_READ_BIT_FIRST = u8::from(read_first_on),
         COROQ_JOB_PACKETS = u8::from(job_packets_on),
         COROQ_SIM_PIECES = u8::from(sim_pieces_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={} COROQ_JOB_PACKETS={} COROQ_SIM_PIECES={}",
+        COROQ_CLOCK_CARRY = u8::from(clock_carry_on),
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={} COROQ_JOB_PACKETS={} COROQ_SIM_PIECES={} COROQ_CLOCK_CARRY={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
@@ -1346,6 +1349,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         u8::from(read_first_on),
         u8::from(job_packets_on),
         u8::from(sim_pieces_on),
+        u8::from(clock_carry_on),
     );
     if !(pso_on
         || cas_on
@@ -1357,7 +1361,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         || native_jobs_on
         || read_first_on
         || job_packets_on
-        || sim_pieces_on)
+        || sim_pieces_on
+        || clock_carry_on)
     {
         return;
     }
@@ -1448,6 +1453,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if job_packets_on {
         job_packets::install(base, info);
+    }
+    if clock_carry_on {
+        clock::carry_milliseconds(base, info);
     }
 }
 

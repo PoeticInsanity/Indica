@@ -477,6 +477,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   asked for yet. One the game waits for is now made next, in play too. In a replay of the start, the game waits 0 to 1.5
   seconds less on a common PC of 32 GB, the slower its processor the more, and several seconds less where the memory
   is nearly full (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
+- **Game:** Timers no longer run slow. The game also gives the length of each frame in whole milliseconds, and what was
+  left of a millisecond was lost for all that adds these lengths up or takes them off: some 3 % of the time at 60 frames
+  per second and 5 % at 100. What is left now goes to the next frame, as it already did for the game's own clock
+  (`COROQ_CLOCK_CARRY=0`: it is lost).
 - **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
   rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
   performance panel now agree with FPS, as the choices of the large figure do.
