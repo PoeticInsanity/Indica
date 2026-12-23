@@ -21,6 +21,7 @@ const WHOLE: Duration = Duration::from_secs(60 * 60 * 24);
 
 pub(super) struct Maker {
     compiler: Offline,
+    chip: String,
     pixel: HostShader,
     folder: PathBuf,
     part: String,
@@ -54,13 +55,15 @@ pub(super) fn open() -> Result<Option<Maker>> {
     let folder = given("COROQ_OFFLINE_OUT").context("COROQ_OFFLINE_OUT: the folder of the results")?;
     std::fs::create_dir_all(&folder)?;
     let part = std::env::var("COROQ_OFFLINE_PART").unwrap_or_default();
-    let table = folder.join(format!("{family}{part}.tsv"));
+    let chip = family.replace(':', "_");
+    let table = folder.join(format!("{chip}{part}.tsv"));
     let done = std::fs::read_to_string(&table).unwrap_or_default();
     let done = done.lines().filter_map(|line| line.split('\t').next()).map(str::to_owned).collect();
-    let database = folder.join(format!("{family}{part}.psdb"));
+    let database = folder.join(format!("{chip}{part}.psdb"));
     let limit = std::env::var("COROQ_OFFLINE_SECONDS").ok().and_then(|s| s.trim().parse().ok());
     Ok(Some(Maker {
         compiler: Offline::open(&compiler, &plugin, &family, &database).map_err(anyhow::Error::msg)?,
+        chip,
         pixel: stub_ps(),
         folder,
         part: if part.is_empty() { "now".to_owned() } else { format!("{}.now", part.trim_start_matches('-')) },
@@ -98,7 +101,7 @@ impl Maker {
             Ok(shader) => shader,
             Err(error) => return t.fail(format!("emit: {error}"), site),
         };
-        let mark = self.folder.join(format!("{hash}.{}.{}", self.compiler.family(), self.part));
+        let mark = self.folder.join(format!("{hash}.{}.{}", self.chip, self.part));
         let _ = std::fs::write(&mark, "");
         let made = self.compiler.compile(hash, &shader, &self.pixel);
         let _ = std::fs::remove_file(&mark);
@@ -112,11 +115,11 @@ impl Maker {
         let _ = writeln!(lock(&self.table), "{line}");
         if let (Some(folder), Ok(made)) = (&self.code, &made) {
             let _ = std::fs::create_dir_all(folder);
-            let _ = std::fs::write(folder.join(format!("{hash}.{}.code", self.compiler.family())), &made.code);
+            let _ = std::fs::write(folder.join(format!("{hash}.{}.code", self.chip)), &made.code);
         }
         match made {
             Ok(_) => t.pipelines += 1,
-            Err(why) => t.fail(format!("{}: {why}", self.compiler.family()), site),
+            Err(why) => t.fail(format!("{}: {why}", self.chip), site),
         }
     }
 }

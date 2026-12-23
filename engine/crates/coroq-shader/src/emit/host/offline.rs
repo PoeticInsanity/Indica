@@ -80,7 +80,6 @@ pub struct Made {
 pub struct Offline {
     compiler: IUnknown,
     session: IUnknown,
-    family: String,
 }
 
 unsafe impl Send for Offline {}
@@ -221,11 +220,7 @@ impl Offline {
             create(factory.as_raw(), session.as_raw(), &COMPILER, &mut object)
         };
         let compiler = made("the compiler", result, object)?;
-        Ok(Offline { compiler, session, family: family.to_owned() })
-    }
-
-    pub fn family(&self) -> &str {
-        &self.family
+        Ok(Offline { compiler, session })
     }
 
     pub fn compile(&self, name: &str, shader: &HostShader, pixel: &HostShader) -> Result<Made, String> {
