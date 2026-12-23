@@ -1649,6 +1649,7 @@
   "reportCopy": "Копировать текст",
   "reportCopied": "Текст скопирован",
   "crashFaultModule": "Модуль сбоя: {0}",
+  "crashDamageModule": "Повреждение памяти обнаружил модуль: {0}",
   "crashRuleAmdCompiler": "Сбой произошёл в компиляторе шейдеров AMD.",
   "crashRuleFrameGen": "Сбой произошёл в видеодрайвере или в компоненте генерации кадров.",
   "crashRuleOverlay": "Сбой произошёл в оверлее {0}.",

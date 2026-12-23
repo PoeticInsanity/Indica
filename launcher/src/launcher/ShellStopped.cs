@@ -79,7 +79,7 @@ internal sealed partial class Shell {
         var facts = new StackPanel { Margin = new Thickness(0,0,0,10) }; fold.Children.Add(facts);
         Action<string> fact = text => facts.Children.Add(Words(text,13,19,P("Muted"),400,true));
         fact(T("crashCopyCode",crash.Status));
-        if (crash.Named != null && crash.Named.Module != null) fact(T("crashFaultModule",crash.Named.Line));
+        if (crash.Named != null && crash.Named.Module != null) fact(T(crash.Named.Code == CrashRules.Heap ? "crashDamageModule" : "crashFaultModule",crash.Named.Line));
         if (crash.Explained != null) fact(T("crashReportSummary",crash.Explained));
         fact(crash.ReportPath == null ? T("crashNoReport") : T("crashReportAt",Product.Shown(crash.ReportPath)));
         var tail = LogTail(crash,8);

@@ -71,7 +71,7 @@ When a game ends with a code other than 0, the launcher opens a window.
 - What happened, in plain words, then what to do. If the game cannot start on this PC, the window says why; the main button then opens the place to fix it, and **Report a problem** moves to **Details**.
 - **Play again**, or **Play once without mods** when mods were loaded, and **Report a problem**: see [Report a problem](#report-a-problem).
 - The saves from before the session are in the game's **Saves** tab, under **Copies**.
-- **Details**: the exit code, the module at fault when it is known, the engine's own sentence, the crash report's path and the last lines of `session.log`; **Open the report**, **Copy a summary** (versions, cause, code and duration: no path, no name), **Logs folder**, **Check this PC**.
+- **Details**: the exit code, the module at fault when it is known, the engine's own sentence, the crash report's path and the last lines of `session.log`; **Open the report**, **Copy a summary** (versions, cause, code, duration and the last calls: no path, no name), **Logs folder**, **Check this PC**.
 
 | Exit code | The cause |
 | --- | --- |
@@ -87,7 +87,8 @@ Codes that come from Windows rather than the engine:
 
 | Code | The cause |
 | --- | --- |
-| `0xC0000005`, `0xC0000374`, `0xC00000FD` | the engine stopped on a memory access error. |
+| `0xC0000005`, `0xC00000FD` | the engine stopped on a memory access error. |
+| `0xC0000374` | Windows found a damaged block of the game's memory. The module shown is the one that found it, not always the one that damaged it. |
 | `0xC0000135`, `0xC0000142`, `0xC000007B` | a library (DLL) is missing or could not load. |
 | `0xC000013A` | the game was closed by Windows or another program. |
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped responding (driver reset or card lost). |

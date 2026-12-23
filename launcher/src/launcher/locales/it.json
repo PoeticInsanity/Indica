@@ -1649,6 +1649,7 @@
   "reportCopy": "Copia il testo",
   "reportCopied": "Testo copiato",
   "crashFaultModule": "Modulo che ha causato l’errore: {0}",
+  "crashDamageModule": "Memoria danneggiata, rilevata da: {0}",
   "crashRuleAmdCompiler": "Il crash è avvenuto nel compilatore di shader di AMD.",
   "crashRuleFrameGen": "Il crash è avvenuto nel driver grafico o in un componente della generazione di fotogrammi.",
   "crashRuleOverlay": "Il crash è avvenuto nell’overlay di {0}.",

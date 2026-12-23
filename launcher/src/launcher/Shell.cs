@@ -1291,6 +1291,7 @@ internal sealed partial class Shell : Window {
             sessionFolder = null;
             if (crash != null) {
                 crash.EngineCode = journal.EngineCode; FindCrashReport(crash,started,journal);
+                CrashLog.Complete(crash,command.EnvironmentVariables["COROQ_DATA_DIR"] ?? prefs.ActiveData);
                 crash.NoteAntiLag(journal);
                 if (crash.Frozen && run != null) crash.BenchTeleport = Crash.AtTeleport(Benchmark.Events(run.Folder));
                 MfgFallBack(crash,titleHome,mfgOn,mfgForced,journal,started);

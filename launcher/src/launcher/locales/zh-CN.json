@@ -1649,6 +1649,7 @@
   "reportCopy": "复制文本",
   "reportCopied": "已复制文本",
   "crashFaultModule": "出错模块：{0}",
+  "crashDamageModule": "发现内存损坏的模块：{0}",
   "crashRuleAmdCompiler": "崩溃发生在 AMD 着色器编译器中。",
   "crashRuleFrameGen": "崩溃发生在显卡驱动或帧生成组件中。",
   "crashRuleOverlay": "崩溃发生在 {0} 的叠加层中。",

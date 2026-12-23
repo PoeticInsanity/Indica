@@ -1649,6 +1649,7 @@
   "reportCopy": "Copiar texto",
   "reportCopied": "Texto copiado",
   "crashFaultModule": "Módulo com falha: {0}",
+  "crashDamageModule": "Memória danificada, encontrada por: {0}",
   "crashRuleAmdCompiler": "A falha ocorreu no compilador de shaders da AMD.",
   "crashRuleFrameGen": "A falha ocorreu no driver de vídeo ou em um componente de geração de quadros.",
   "crashRuleOverlay": "A falha ocorreu na sobreposição do {0}.",

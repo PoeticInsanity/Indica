@@ -101,7 +101,7 @@ internal static class LauncherBatchChecks {
         Func<string[],string> stack = list => "backtrace:\n" + String.Concat(list.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n"));
         foreach (uint exit in new uint[]{ CrashRules.Access, FastFail }) {
             var c = ReadCrash(exit,exception,stack(frames));
-            need(c.Frames.Count == CrashRules.StackFrames && c.Frames[0] == "0x7ffb522b0000" && c.Frames[7] == "sl.interposer.dll+0x29158","the first eight frames (" + String.Join(" ",c.Frames) + ")");
+            need(c.Frames.SequenceEqual(frames),"the frames in order (" + String.Join(" ",c.Frames) + ")");
             need(c.PrimaryApplies && c.Named.Module == null && c.Rule != null && c.Rule.Id == "rtss-frame-generation" && c.Rule.Cause == "crashRuleRtssFg"
                 && c.Rule.Steps.SequenceEqual(new[]{"crashStepRtss","crashStepFgOff"}) && c.Status == Journal.Hex(unchecked((int)exit)),
                 "NvPresent64, RTSSHooks64 and sl.dlss_g in a row choose the RTSS card (exit 0x" + exit.ToString("X") + ")");

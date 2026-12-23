@@ -51,13 +51,14 @@ internal sealed partial class Shell {
         internal List<string> NamedFrames { get { return PrimaryApplies ? Frames : null; } }
         internal static readonly uint[] TerminalCodes = { 3, 0x40000015, 0xC0000409 };
         bool OfThisRun { get { return Started == default(DateTime) || (ReportTime.HasValue && ReportTime.Value >= Started.AddSeconds(-1)); } }
-        internal bool PrimaryApplies {
-            get {
-                if (Primary == null || !EngineCode.HasValue || !OfThisRun) return false;
-                uint exit = (uint)EngineCode.Value;
-                return Array.IndexOf(TerminalCodes,exit) >= 0 || exit == Primary.Code;
-            }
+        internal bool EndsWith(uint exception) {
+            if (!EngineCode.HasValue) return false;
+            uint exit = (uint)EngineCode.Value;
+            return Array.IndexOf(TerminalCodes,exit) >= 0 || exit == exception;
         }
+        internal bool PrimaryApplies { get { return Primary != null && OfThisRun && EndsWith(Primary.Code); } }
+        internal const int CallsMost = 12;
+        internal string Calls { get { return NamedFrames == null || Frames.Count == 0 ? null : String.Join(" < ",Frames.Take(CallsMost)); } }
         internal WindowsEvents.Fault Named { get { return PrimaryApplies ? Primary : Fault; } }
         static readonly System.Text.RegularExpressions.Regex ExceptionLine = new System.Text.RegularExpressions.Regex(
             @"^0x([0-9a-f]{8})\b.*\sat\s+(\S+)\s*$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -175,7 +176,7 @@ internal sealed partial class Shell {
         string exception;
         crash.Frames.Clear(); crash.States.Clear();
         crash.Frozen = Crash.TitleWatchdog(reader,out exception,crash.Frames,crash.States);
-        crash.Primary = Crash.PrimaryFrom(exception);
+        crash.Primary = CrashRules.Finder(Crash.PrimaryFrom(exception),crash.Frames);
         crash.FindRule();
     }
     internal static readonly string[] KnownHints = {"nvidia-capture","pagefile"};
@@ -242,6 +243,7 @@ internal sealed partial class Shell {
         var named = crash.Named;
         if (named != null && named.Module != null) text.Append('\n').Append("module: ").Append(named.Line);
         else if (named != null && crash.PrimaryApplies) text.Append('\n').Append("exception: 0x").Append(named.Code.ToString("X8",System.Globalization.CultureInfo.InvariantCulture));
+        if (crash.Calls != null) text.Append('\n').Append("calls: ").Append(crash.Calls);
         if (crash.Rule != null) text.Append('\n').Append("likely: ").Append(crash.Rule.Id);
         foreach (string hint in crash.Hints) text.Append('\n').Append("hint: ").Append(hint);
         return text.ToString();

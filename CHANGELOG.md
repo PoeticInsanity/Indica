@@ -92,6 +92,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
   refusal says why. Your file is copied, never moved or changed, and DLSS 5 can be turned on without restarting the
   launcher. The row no longer shows a memory cost while DLSS 5 cannot run.
+- **Launcher:** When the game stops without a report of its own, the launcher looks for the calls of that run in
+  `crashes.log`, which the engine writes even when its memory is damaged, and names the module that found the damage.
+  This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).
+- **Launcher:** "Copy a summary", in the window shown after a stop, also gives the last calls before it, as module names
+  and offsets: a pasted message is now enough to know where the game stopped.
 - **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is

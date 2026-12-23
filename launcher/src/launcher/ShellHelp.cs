@@ -78,6 +78,7 @@ internal sealed partial class Shell {
             if (Directory.Exists(home))
                 foreach (var file in new DirectoryInfo(home).GetFiles("crash-*.txt").Where(f => f.LastWriteTimeUtc >= since).OrderByDescending(f => f.LastWriteTimeUtc).Take(3 * StopsShown)) {
                     var crash = ReadStop(file.FullName);
+                    if (crash != null) CrashLog.Complete(crash,prefs.ActiveData);
                     if (crash != null) found.Add(new PastStop { Crash = crash, At = crash.ReportTime ?? file.LastWriteTimeUtc });
                 }
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }

@@ -1649,6 +1649,7 @@
   "reportCopy": "Kopiuj tekst",
   "reportCopied": "Tekst skopiowany",
   "crashFaultModule": "Moduł awarii: {0}",
+  "crashDamageModule": "Uszkodzoną pamięć wykrył moduł: {0}",
   "crashRuleAmdCompiler": "Awaria nastąpiła w kompilatorze shaderów AMD.",
   "crashRuleFrameGen": "Awaria nastąpiła w sterowniku graficznym lub w komponencie generowania klatek.",
   "crashRuleOverlay": "Awaria nastąpiła w nakładce {0}.",

@@ -13,9 +13,10 @@ internal static class CrashRules {
     }
     internal const string GenerationState = "frame generation", BackgroundState = "driver background work", DeveloperPage = "ms-settings:developers";
     internal static readonly string[] States = { GenerationState, BackgroundState };
-    internal const uint Access = 0xC0000005, Instruction = 0xC000001D, Breakpoint = 0x80000003;
+    internal const uint Access = 0xC0000005, Instruction = 0xC000001D, Breakpoint = 0x80000003, Heap = 0xC0000374;
     internal const string ModsHint = "mods";
-    internal const int StackFrames = 8;
+    internal const int StackFrames = 8, FramesMost = 24;
+    static readonly string[] Heaps = { "ntdll.dll", "kernelbase.dll", "kernel32.dll", "ucrtbase.dll", "ucrtbased.dll", "msvcrt.dll", "combase.dll", "oleaut32.dll", "vcruntime140.dll" };
     internal static bool WithoutModsFirst(bool modsLoaded,bool unsupported,bool game) { return modsLoaded && !unsupported && game; }
     static readonly string[] FrameGeneration = { "nvwgf2umx.dll", "sl.interposer.dll", "sl.dlss_g.dll", "nvngx_dlssg.dll", "mfgunlocker.dll",
         "amd_fidelityfx_dx12.dll", "amdxcffx64.dll", "libxess_fg.dll" };
@@ -32,7 +33,7 @@ internal static class CrashRules {
 
     internal static Rule Match(WindowsEvents.Fault fault) { return Match(fault,null,null); }
     internal static Rule Match(WindowsEvents.Fault fault,IList<string> frames,IDictionary<string,string> states) {
-        if (fault == null) return null;
+        if (fault == null || fault.Code == Heap) return null;
         string module = (fault.Module ?? "").ToLowerInvariant();
         string name;
         if (fault.Code == Breakpoint && TitleImage.IsMatch(module) && TitleAssertions.TryGetValue(fault.Offset,out name))
@@ -59,7 +60,7 @@ internal static class CrashRules {
         return states != null && states.TryGetValue(name,out value) ? value : "";
     }
     internal static bool TakeFrame(List<string> frames,string line) {
-        if (frames == null || frames.Count >= StackFrames) return false;
+        if (frames == null || frames.Count >= FramesMost) return false;
         var m = Frame.Match(line ?? "");
         int index;
         if (!m.Success || !Int32.TryParse(m.Groups[1].Value,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out index)
@@ -76,6 +77,16 @@ internal static class CrashRules {
             if (all) return true;
         }
         return false;
+    }
+    internal static WindowsEvents.Fault Finder(WindowsEvents.Fault fault,IList<string> frames) {
+        if (fault == null || fault.Code != Heap || frames == null) return fault;
+        string caller = frames.FirstOrDefault(f => ModuleOf(f) != null && !Heaps.Contains(ModuleOf(f)));
+        return caller == null ? fault : Shell.Crash.PrimaryFrom("0x" + Heap.ToString("X8",System.Globalization.CultureInfo.InvariantCulture) + " at " + caller);
+    }
+    internal static string Where(WindowsEvents.Fault fault) {
+        string module = fault.Module ?? Heaps[0];
+        if (Heaps.Contains(module,StringComparer.OrdinalIgnoreCase)) return null;
+        return TitleImage.IsMatch(module) ? "the game's code" : Product.EngineNames.Contains(module,StringComparer.OrdinalIgnoreCase) ? "the engine" : module;
     }
     static string ModuleOf(string location) {
         int at = (location ?? "").IndexOf("+0x",StringComparison.OrdinalIgnoreCase);
