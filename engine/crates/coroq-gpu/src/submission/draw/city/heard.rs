@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 use coroq_shader::emit::{BYTES_IN_HEAP, TABLE_SLOT_MASK};
@@ -69,7 +70,15 @@ static PROGRAMS: OnceLock<HashMap<usize, Program>> = OnceLock::new();
 static MEMORY: Mutex<BTreeMap<u64, (usize, u64)>> = Mutex::new(BTreeMap::new());
 static ADDRESS: OnceLock<unsafe extern "system" fn(*mut c_void) -> u64> = OnceLock::new();
 
+static BY_THE_STREAMS: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn by_the_streams() -> u64 {
+    BY_THE_STREAMS.load(Relaxed)
+}
+
 fn note(this: *mut c_void, name: &'static str, args: Vec<Arg>) {
+    let by_a_stream = std::thread::current().name().is_some_and(|name| name.starts_with("coroq-stream-"));
+    BY_THE_STREAMS.fetch_add(by_a_stream.into(), Relaxed);
     MADE.lock().unwrap().get_or_insert_default().entry(this as usize).or_default().push(Call { name, args, seen: Vec::new() });
 }
 

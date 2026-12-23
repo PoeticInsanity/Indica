@@ -780,10 +780,22 @@ fn lists_whose_calls_are_noted_ask_the_card_for_the_same() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "lists_whose_calls_are_noted_ask_the_card_for_the_same", false);
     }
+    ask_the_card_for_the_same(false);
+}
+
+#[test]
+fn noted_lists_recorded_by_the_stream_threads_ask_the_card_for_the_same() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "noted_lists_recorded_by_the_stream_threads_ask_the_card_for_the_same", false);
+    }
+    ask_the_card_for_the_same(true);
+}
+
+fn ask_the_card_for_the_same(by_the_streams: bool) {
     let settings = [
         ("COROQ_D3D12_WARP", "1"),
         ("COROQ_GPU_UPLOAD_HEAPS", "1"),
-        ("COROQ_DEFERRED_RECORD", "0"),
+        ("COROQ_DEFERRED_RECORD", if by_the_streams { "1" } else { "0" }),
         ("COROQ_GPU_MARKERS", "0"),
         ("COROQ_GPU_TIMING", "0"),
     ];
@@ -915,6 +927,9 @@ fn lists_whose_calls_are_noted_ask_the_card_for_the_same() {
     let ends = notes::ends();
     println!("{shown_a_while} views, read by the draws, of a texture let go right after them; {ends} ends that waited for noted calls");
     println!("noted: {}", notes::counts(ROUNDS as f64));
+    let streams = heard::by_the_streams();
+    println!("{streams} calls to the card made by the threads that record the lists later");
+    assert_eq!(streams > calls as u64, by_the_streams, "the lists were not recorded by the threads they should be");
     control.told("two lists recorded at once");
     noted_ones.told("a noted list");
     assert!(control.none() && noted_ones.none(), "the lists did not ask for the same");
