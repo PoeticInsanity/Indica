@@ -108,7 +108,8 @@ extern "system" fn worked() -> usize {
     thread_local! {
         static WRITTEN: RefCell<(Vec<[u64; 8]>, usize)> = RefCell::new((vec![[0; 8]; DRIVER_LINES], 0));
     }
-    WRITTEN.with_borrow_mut(|(lines, at)| {
+    let _ = WRITTEN.try_with(|written| {
+        let (lines, at) = &mut *written.borrow_mut();
         let from = unsafe { _rdtsc() };
         let mut mixed = from;
         loop {
@@ -118,10 +119,11 @@ extern "system" fn worked() -> usize {
             *at = (*at + 1) % DRIVER_LINES;
             lines[*at][0] = mixed;
             if unsafe { _rdtsc() } - from >= DRIVER_TICKS.load(Relaxed) {
-                return 0;
+                break;
             }
         }
-    })
+    });
+    0
 }
 
 extern "system" fn counted<const SLOT: usize>() -> usize {
