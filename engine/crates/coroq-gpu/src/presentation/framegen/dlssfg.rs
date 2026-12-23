@@ -1508,10 +1508,16 @@ struct OwnList {
     sent: u64,
 }
 
+#[derive(Default)]
+struct Uses {
+    on_compute: AtomicBool,
+    read_at: AtomicU64,
+}
+
 struct Pictures {
     kept: ID3D12Resource,
     generated: Vec<ID3D12Resource>,
-    on_compute: Arc<AtomicBool>,
+    uses: Arc<Uses>,
     over: Vec<(ID3D12Resource, DXGI_FORMAT)>,
     made_for: (u32, u32, i32),
     over_for: Vec<(u64, u32, i32)>,
@@ -2086,6 +2092,7 @@ impl Presenting {
         }
         if ran && let Some(card) = self.card.as_mut() {
             card.shown_at = card.sent;
+            pictures.uses.read_at.store(card.sent, Relaxed);
         }
         if skipped {
             DROPPED.fetch_add(1, Relaxed);
@@ -2854,7 +2861,7 @@ pub(crate) fn present(
     let swap_chain = p.swap_chain.raw.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let mut pair = None;
-    if let Err(e) = p.graphics_waits() {
+    if let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some()) {
         trace.note(|d| d.decision = "queue_wait_failed");
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {

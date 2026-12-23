@@ -1,7 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::{
@@ -11,7 +10,7 @@ use windows::Win32::Graphics::Direct3D12::{
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 
-use super::{OVER_REST, Over, PICTURE_REST, Pictures, describe};
+use super::{OVER_REST, Over, PICTURE_REST, Pictures, Uses, describe};
 
 pub(super) fn can_copy(scene: DXGI_FORMAT, output: DXGI_FORMAT, guard: bool) -> bool {
     !guard || scene == output
@@ -53,7 +52,7 @@ pub(super) fn prepare(
     if let Some(p) = matching.filter(|p| p.over_for == over_for) {
         return Some(p.clone());
     }
-    let (kept, generated, on_compute) = scene(
+    let (kept, generated, uses) = scene(
         matching.filter(|_| reuse).map(Arc::as_ref),
         key,
         count,
@@ -71,7 +70,7 @@ pub(super) fn prepare(
     Some(Arc::new(Pictures {
         kept,
         generated,
-        on_compute,
+        uses,
         over,
         made_for: key,
         over_for,
@@ -83,9 +82,9 @@ fn scene(
     key: (u32, u32, i32),
     count: usize,
     mut make: impl FnMut(&D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES) -> Option<ID3D12Resource>,
-) -> Option<(ID3D12Resource, Vec<ID3D12Resource>, Arc<AtomicBool>)> {
+) -> Option<(ID3D12Resource, Vec<ID3D12Resource>, Arc<Uses>)> {
     if let Some(p) = slot {
-        return Some((p.kept.clone(), p.generated.clone(), p.on_compute.clone()));
+        return Some((p.kept.clone(), p.generated.clone(), p.uses.clone()));
     }
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,

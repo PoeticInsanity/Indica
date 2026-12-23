@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HANDLE;
@@ -17,7 +17,10 @@ use super::{
     DROPPED, GenerationNames, LATE, Marks, OwnList, PRESENTING, Pictures, Presenting, Shown, Turn, WAITING,
     frame_hold, held,
 };
+use crate::diag::turns::Turns;
 use crate::host::{Host, PresentQueue};
+
+pub(super) const WAIT_SWITCH: &str = "COROQ_FG_WAIT_BY_PICTURES";
 
 pub(super) struct Card<'queue> {
     pub(super) queue: &'queue PresentQueue,
@@ -132,6 +135,29 @@ impl<'queue> Card<'queue> {
         DROPPED.fetch_add(self.waiting.len() as u64, Relaxed);
         self.waiting.clear();
         self.start = None;
+    }
+}
+
+fn waits_by_pictures() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var(WAIT_SWITCH).is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "frame generation: the title's next image waits for the last list that showed {} ({WAIT_SWITCH}, off by default)",
+            if on { "the pictures it writes over" } else { "a picture, whichever it is" }
+        );
+        on
+    })
+}
+
+impl Card<'_> {
+    pub(super) fn before_drawing(&self, pictures: &Pictures, turned_late: bool) -> windows::core::Result<()> {
+        static TURNS: Turns = Turns::of(WAIT_SWITCH);
+        let read_at = pictures.uses.read_at.load(Relaxed);
+        let by_pictures = waits_by_pictures() && !turned_late && TURNS.on();
+        self.queue.graphics_after(&self.queue.fence, if by_pictures { read_at } else { self.shown_at })
     }
 }
 

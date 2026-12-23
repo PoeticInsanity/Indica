@@ -128,7 +128,7 @@ pub(super) struct Side {
 
 impl Pictures {
     pub(super) fn bring_to_rest(&self, list: &ID3D12GraphicsCommandList) {
-        if !self.on_compute.load(Relaxed) {
+        if !self.uses.on_compute.load(Relaxed) {
             return;
         }
         let kept = transition(&self.kept, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, PICTURE_REST);
@@ -138,7 +138,7 @@ impl Pictures {
     }
 
     pub(super) fn left(&self, on_compute: bool) {
-        self.on_compute.store(on_compute, Relaxed);
+        self.uses.on_compute.store(on_compute, Relaxed);
     }
 }
 
@@ -151,9 +151,9 @@ impl Presenting {
         queue
     }
 
-    pub(super) fn graphics_waits(&self) -> windows::core::Result<()> {
+    pub(super) fn graphics_waits(&self, pictures: &Pictures, turned_late: bool) -> windows::core::Result<()> {
         let Some(card) = &self.card else { return Ok(()) };
-        card.queue.graphics_after(&card.queue.fence, card.shown_at)?;
+        card.before_drawing(pictures, turned_late || !self.warps.is_empty())?;
         match self.side.written {
             0 => Ok(()),
             written => card.queue.graphics_after(&self.fence, written),
