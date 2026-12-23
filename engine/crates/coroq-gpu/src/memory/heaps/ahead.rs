@@ -536,31 +536,50 @@ fn make_ahead(kind: Kind) -> bool {
     true
 }
 
-fn stock_uploads() {
-    let Some(host) = crate::host::made() else { return };
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stocked {
+    All,
+    NoRoom,
+    Refused,
+}
+
+impl Stocked {
+    fn told(self) -> &'static str {
+        match self {
+            Self::All => "",
+            Self::NoRoom => "; no room for the others",
+            Self::Refused => "; the others refused",
+        }
+    }
+}
+
+fn stock_uploads() -> Option<Stocked> {
+    let host = crate::host::made()?;
     let device = &host.device;
     crate::host::gpu_upload::on(device);
     let key = key_of(Kind::Upload, device);
     let size = heap_size(Kind::Upload);
     let stock = stock::uploads(device);
     let (began, mut stocked) = (Instant::now(), 0);
-    for _ in 0..stock {
+    let ended = loop {
+        let Some(_turn) = making_turn(Kind::Upload) else { continue };
         {
             let mut pools = pools();
             let pool = &mut pools[Kind::Upload as usize];
             let (heaps, held, ..) = pool.held();
-            let full = heaps >= stock || held.saturating_add(size) > UPLOAD_BOUND;
-            if full || pool.creation(key).refused(Instant::now) {
-                break;
+            if heaps >= stock || held.saturating_add(size) > UPLOAD_BOUND {
+                break Stocked::All;
+            }
+            if pool.creation(key).refused(Instant::now) {
+                break Stocked::Refused;
             }
         }
-        let Some(_hold) = room_for(Kind::Upload, size) else { break };
-        let Some(_turn) = making_try(Kind::Upload) else { break };
+        let Some(_hold) = room_for(Kind::Upload, size) else { break Stocked::NoRoom };
         let tracked = activity::tracking().then(|| activity::of(Kind::Upload));
         let name = "a heap of placed buffers (upload, made at the start)";
         let Ok(heap) = make_heap(device, Kind::Upload, size, tracked, name) else {
             add(FAILED, 1);
-            break;
+            break Stocked::Refused;
         };
         add(STOCKED, 1);
         stocked += 1;
@@ -568,15 +587,18 @@ fn stock_uploads() {
             PC_AHEAD.fetch_add(1, Relaxed);
         }
         install(Kind::Upload, key, heap, size);
-    }
+    };
     tracing::info!(
-        "placed buffer heaps: {stocked} upload heaps of {} MB made at the start in {:.1} ms, of {stock} asked for ({}: \
-         {} as before)",
+        "placed buffer heaps: {} upload heaps held at the start, {stocked} of them of {} MB made ahead in {:.1} ms, of \
+         {stock} asked for{} ({}: {} as before)",
+        pools()[Kind::Upload as usize].held().0,
         size >> 20,
         began.elapsed().as_secs_f64() * 1e3,
+        ended.told(),
         stock::SWITCH,
         stock::UPLOADS,
     );
+    Some(ended)
 }
 
 pub(super) fn uploads_stock(left: bool) -> u64 {
@@ -661,6 +683,70 @@ fn say() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ALL_MADE: &str = "the_heaps_of_the_start_are_all_made_while_the_game_makes_the_first";
+    const FIRST_SENT: &str = "the_first_thing_sent_leaves_the_heaps_of_the_start_behind_it";
+    const PC_SHORT: &str = "a_pc_short_of_memory_gets_no_heap_at_the_start";
+
+    fn on_the_software_card(name: &str) -> Option<&'static crate::host::Host> {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), name, true);
+            return None;
+        }
+        unsafe { std::env::set_var("COROQ_GPU_UPLOAD_HEAPS", "none") };
+        crate::host::install_warp();
+        crate::host::host()
+    }
+
+    fn uploads_held() -> usize {
+        pools()[Kind::Upload as usize].held().0
+    }
+
+    #[test]
+    fn the_heaps_of_the_start_are_all_made_while_the_game_makes_the_first() {
+        let Some(host) = on_the_software_card(ALL_MADE) else { return };
+        assert_eq!(uploads_held(), 0, "nothing sent yet");
+        let game = making_turn(Kind::Upload).expect("nobody else makes one");
+        let maker = std::thread::spawn(stock_uploads);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(uploads_held(), 0, "one at a time");
+        let size = heap_size(Kind::Upload);
+        let heap = make_heap(&host.device, Kind::Upload, size, None, "the game's first heap").expect("a heap");
+        install(Kind::Upload, key_of(Kind::Upload, &host.device), heap, size);
+        drop(game);
+        assert_eq!(maker.join().expect("the maker of heaps"), Some(Stocked::All));
+        assert_eq!(uploads_held(), stock::UPLOADS, "the game's own is one of them");
+        assert_eq!(stock_uploads(), Some(Stocked::All));
+        assert_eq!(uploads_held(), stock::UPLOADS, "asked again, it makes none");
+    }
+
+    #[test]
+    fn the_first_thing_sent_leaves_the_heaps_of_the_start_behind_it() {
+        let Some(host) = on_the_software_card(FIRST_SENT) else { return };
+        let (_sent, at) = host.upload_buffer(crate::memory::host_pools::Pool::Upload, 64 << 10).expect("upload memory");
+        assert!(!at.is_null());
+        let began = Instant::now();
+        while uploads_held() < stock::UPLOADS && began.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(uploads_held(), stock::UPLOADS);
+    }
+
+    #[test]
+    fn a_pc_short_of_memory_gets_no_heap_at_the_start() {
+        if crate::submission::draw::title_for_test::is_the_child() {
+            for (name, mb) in [("", "16384"), ("OTHERS_", "16200"), ("FREE_", "100")] {
+                unsafe { std::env::set_var(format!("COROQ_RAM_EMULATE_{name}MB"), mb) };
+            }
+        }
+        if on_the_software_card(PC_SHORT).is_none() {
+            return;
+        }
+        assert!(crate::memory::commit::room().pressed());
+        assert_eq!(stock_uploads(), Some(Stocked::NoRoom));
+        assert_eq!(uploads_held(), 0);
+    }
 
     #[test]
     fn the_line_is_the_use_over_the_lead_between_its_bounds() {

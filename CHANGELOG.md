@@ -489,6 +489,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** At a change of mode, NVIDIA's new parts are begun as soon as the game starts to
   make its render targets again. They were begun once it made its upscaler again, some 35 ms into the stop
   (`COROQ_DLSS_FROM_THE_RESET=0`: then).
+- **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
+  milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
+  whole card while it gave it. The engine takes seven of these heaps at the start, as many as a few minutes on the road
+  came to need. It was to take four, and took none: the game was making its first one at that moment, and the thread
+  that makes the others gave up instead of waiting for its turn. On the other cards that thread now makes the four.
+  `COROQ_UPLOAD_HEAPS_STOCK=4` gives four on every card, `0` none ahead.
 - **Launcher and in-game menu:** In Chinese, two sentences in a row follow each other without a gap, as Chinese is
   written: the notices about updates, repairs, disk space and memory, the advice on the graphics card and what is
   said about frame generation.
@@ -800,10 +806,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12
   seconds in a session of ours. A thread of its own now reads it once the card has written it. The loading screen goes
   by the same rules, two or three images later at most (`COROQ_CURTAIN_LOOK_LATER=0`: read at once, as before).
-- **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
-  milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
-  whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
-  minutes on the road came to need. `COROQ_UPLOAD_HEAPS_STOCK=4` gives the former number.
 - **Upscaling and frame generation:** After a change of mode, a card that was behind the game kept the old render targets
   longer than it needed them: each time Coroq looked at one, its wait started over, for all that had been sent to the
   card by then. A target now waits for the card once (`COROQ_ENDED_SLOT_WAITS_ONCE=0`: as before).
