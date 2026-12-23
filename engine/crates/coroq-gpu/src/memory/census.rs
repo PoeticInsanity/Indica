@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 mod blocks;
@@ -111,12 +112,16 @@ fn pool_counters() {
          their file), translations {translations} ({} MiB), container copies avoided since start {} MiB, arena \
          committed {} MiB, placed pages decommitted now {} MiB, recommit faults {faults}",
         bytes >> 20,
-        crate::memory::commit::host_part::PROGRAMS_IN_FILE.load(std::sync::atomic::Ordering::Relaxed) >> 20,
+        crate::memory::commit::host_part::PROGRAMS_IN_FILE.load(Relaxed) >> 20,
         dxil >> 20,
         crate::pipeline::container_copies_saved() >> 20,
         crate::memory::pager::committed() >> 20,
         returned >> 20,
     );
+    static FAULTS: AtomicU32 = AtomicU32::new(0);
+    let (in_ram, faults) = crate::platform::ram::in_ram_and_faults();
+    let since = faults.wrapping_sub(FAULTS.swap(faults, Relaxed));
+    tracing::info!("memory pools: {} MB of the game in RAM, {since} page faults since the last line", in_ram >> 20);
     tracing::info!("memory pools: {}", crate::textures::resource::ages::text());
     if let Some(contents) = crate::memory::alias_pool::contents::text() {
         tracing::info!("memory pools: {contents}");

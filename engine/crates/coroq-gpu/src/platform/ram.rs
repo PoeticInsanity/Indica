@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
@@ -56,9 +57,15 @@ pub(crate) fn seen_total(real: u64) -> u64 {
     emulated_mb().map_or(real, |mb| mb << 20)
 }
 
+static HELD_TO_ITS_RAM: AtomicBool = AtomicBool::new(false);
+
+fn held_by_the_game() -> u64 {
+    if HELD_TO_ITS_RAM.load(Relaxed) { in_ram_and_faults().0 } else { crate::memory::commit::private_and_peak()[0] }
+}
+
 pub(crate) fn seen_free(real: u64) -> u64 {
     match emulated() {
-        Some(pc) => pc.free_mb(real >> 20, crate::memory::commit::private_and_peak()[0] >> 20) << 20,
+        Some(pc) => pc.free_mb(real >> 20, held_by_the_game() >> 20) << 20,
         None => real,
     }
 }
@@ -79,6 +86,45 @@ pub fn report() {
     let Some(pc) = emulated() else { return };
     let real = status().map_or(0, |m| m.ullTotalPhys >> 20);
     tracing::warn!("{}", line(pc, real));
+    if strict(std::env::var("COROQ_RAM_EMULATE_STRICT").ok().as_deref()) {
+        let most = pc.total_mb.saturating_sub(pc.others_mb);
+        tracing::warn!(
+            held = held_to(most as usize * (1 << 20)),
+            "memory simulation: SIMULATED, the game keeps {most} MB in RAM at most (COROQ_RAM_EMULATE_STRICT=1); what is \
+             over leaves it, and comes back by a page fault from this PC's RAM where a PC of that size reads its disk; \
+             what it has in RAM counts against the memory seen free, not all it has committed"
+        );
+    }
+}
+
+fn strict(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "1")
+}
+
+fn held_to(most: usize) -> bool {
+    use windows_sys::Win32::System::Memory::{
+        GetProcessWorkingSetSizeEx, QUOTA_LIMITS_HARDWS_MAX_DISABLE, QUOTA_LIMITS_HARDWS_MAX_ENABLE,
+        SetProcessWorkingSetSizeEx,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let (mut min, mut max, mut how) = (0, 0, 0);
+    let held = unsafe {
+        let this = GetCurrentProcess();
+        GetProcessWorkingSetSizeEx(this, &mut min, &mut max, &mut how) != 0 && {
+            let how = how & !QUOTA_LIMITS_HARDWS_MAX_DISABLE | QUOTA_LIMITS_HARDWS_MAX_ENABLE;
+            SetProcessWorkingSetSizeEx(this, min.min(most / 2), most, how) != 0
+        }
+    };
+    HELD_TO_ITS_RAM.store(held, Relaxed);
+    held
+}
+
+pub(crate) fn in_ram_and_faults() -> (u64, u32) {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+    (c.WorkingSetSize as u64, c.PageFaultCount)
 }
 
 fn line(pc: Emulated, real_mb: u64) -> String {
@@ -107,6 +153,30 @@ mod tests {
         for none in [None, Some(""), Some("0"), Some("16 GB")] {
             assert_eq!(Emulated::of(none, Some("2048"), None), None);
         }
+    }
+
+    #[test]
+    fn a_game_held_to_its_ram_keeps_no_more_of_it_and_loses_nothing() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        const NAME: &str = "a_game_held_to_its_ram_keeps_no_more_of_it_and_loses_nothing";
+        const MOST: usize = 96 << 20;
+        const PAGE: usize = 4096;
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, false);
+        }
+        assert!(strict(Some(" 1 ")) && !strict(Some("0")) && !strict(None));
+        let mut held = vec![0u8; 4 * MOST];
+        assert!(held_by_the_game() >= 4 * MOST as u64, "all it has committed counts");
+        assert!(held_to(MOST));
+        assert!(held_by_the_game() <= (MOST + (4 << 20)) as u64, "what it has in RAM counts alone");
+        for (n, page) in held.chunks_mut(PAGE).enumerate() {
+            page.fill(n as u8);
+        }
+        let (in_ram, faults) = in_ram_and_faults();
+        assert!(in_ram <= (MOST + (4 << 20)) as u64, "{in_ram} bytes in RAM");
+        assert!(held.chunks(PAGE).enumerate().all(|(n, page)| page.iter().all(|&b| b == n as u8)));
+        let more = in_ram_and_faults().1.wrapping_sub(faults) as usize;
+        assert!(more >= MOST / PAGE, "{more} pages came back");
     }
 
     #[test]
