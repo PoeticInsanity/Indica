@@ -64,6 +64,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   map has 3072 by 12288: a point of it is a third narrower on the ground, near and far, by day and by night. By
   calculation it takes 70 to 190 MB more of the card's memory, the most with the finest shadows of leaves and smoke: it
   is not meant for a card of 6 GB. It is read once, when the game starts.
+- **Picture:** `COROQ_SUN_SHADOW_SPLIT=0.83`, off by default and still being measured, for High and Ultra sun shadows. The
+  game cuts the distance in four slices, each with a quarter of the map: the nearest, the sharpest, ends a few metres
+  from the camera. The number says how hard the slices are drawn to the camera, about 0.9 in the game: with a smaller
+  one the first three end farther, each a little coarser for it. Where the game follows nobody, they end at 6, 17 and
+  50 metres by themselves, and at 9, 23 and 56 with 0.83. It is meant to go with a map of 3072 points.
+  `COROQ_TURNS=COROQ_SUN_SHADOW_SPLIT:7` compares both in one run.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A

@@ -30,13 +30,10 @@ const SETTINGS_BODY: (usize, [u8; 50]) = (
     ],
 );
 const QUALITY_READ: (usize, [u8; 3]) = (0xCC_38BC, [0x8B, 0x51, QUALITY as u8]);
-const KNOWN: [(usize, &[u8]); 5] = [
-    (HALF_SIZE, &HALF_SIZE_ENTRY),
-    (ASKED.0, &ASKED.1),
-    (SETTINGS, &SETTINGS_ENTRY),
-    (SETTINGS_BODY.0, &SETTINGS_BODY.1),
-    (QUALITY_READ.0, &QUALITY_READ.1),
-];
+const PLAYERS: [(usize, &[u8]); 3] =
+    [(SETTINGS, &SETTINGS_ENTRY), (SETTINGS_BODY.0, &SETTINGS_BODY.1), (QUALITY_READ.0, &QUALITY_READ.1)];
+const KNOWN: [(usize, &[u8]); 5] =
+    [(HALF_SIZE, &HALF_SIZE_ENTRY), (ASKED.0, &ASKED.1), PLAYERS[0], PLAYERS[1], PLAYERS[2]];
 const QUALITY: usize = 0x50;
 const HIGH: i32 = 2;
 
