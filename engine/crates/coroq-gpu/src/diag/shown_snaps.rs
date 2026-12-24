@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 
 use crate::diag::capture::Texels;
 use crate::diag::snaps::{self, Writer};
+use crate::host::transition;
 use crate::presentation::keep_alive::By;
 
 const POOL: usize = 8;
@@ -100,6 +101,30 @@ pub(crate) struct Snap {
     slot: usize,
     at: Duration,
     texels: Texels,
+    window: Option<usize>,
+}
+
+pub(crate) fn asked() -> bool {
+    setup().is_some() && !STOPPED.load(Relaxed)
+}
+
+fn room_for(most: usize) -> bool {
+    let pool = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
+    pool.as_ref().is_none_or(|p| p.slots.iter().filter(|s| s.busy).count() + most <= POOL)
+}
+
+pub(crate) fn record_window(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, newest_first: &[ID3D12Resource]) -> Vec<Snap> {
+    if !due(false) || !room_for(newest_first.len()) {
+        return Vec::new();
+    }
+    let (rest, read) = (D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    let mut taken = Vec::with_capacity(newest_first.len());
+    for (age, buffer) in newest_first.iter().enumerate() {
+        unsafe { list.ResourceBarrier(&[transition(buffer, rest, read)]) };
+        taken.extend(record(device, list, buffer).map(|snap| Snap { window: Some(age), ..snap }));
+        unsafe { list.ResourceBarrier(&[transition(buffer, read, rest)]) };
+    }
+    taken
 }
 
 pub(crate) fn record(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource) -> Option<Snap> {
@@ -132,7 +157,7 @@ pub(crate) fn record(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, ba
     unsafe { snaps::record_copy(list, back, &slot.buffer, slot.footprint) };
     let at = base().elapsed();
     LAST.store((at.as_nanos() as u64).max(1), Relaxed);
-    Some(Snap { slot: index, at, texels })
+    Some(Snap { slot: index, at, texels, window: None })
 }
 
 pub(crate) fn sent(host: &crate::host::Host, snap: Snap, by: By) {
@@ -205,10 +230,11 @@ fn write(receive: Receiver<(Snap, u64, By)>, fence: ID3D12Fence, folder: PathBuf
             free(snap.slot);
             if let Some(png) = png {
                 n += 1;
-                let by = match by {
-                    By::Title => "title",
-                    By::Generated => "generated",
-                    By::KeepAlive => "keep",
+                let by = match (snap.window, by) {
+                    (Some(age), _) => format!("window{age}"),
+                    (None, By::Title) => "title".to_owned(),
+                    (None, By::Generated) => "generated".to_owned(),
+                    (None, By::KeepAlive) => "keep".to_owned(),
                 };
                 let name = format!("shown-{n:05}-{}-{by}.png", snap.at.as_millis());
                 let path = folder.join(&name);
@@ -231,5 +257,64 @@ fn write(receive: Receiver<(Snap, u64, By)>, fence: ID3D12Fence, folder: PathBuf
         } else {
             free(snap.slot);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn the_pictures_of_the_window_are_kept_with_their_age_and_only_together() {
+        let name = "the_pictures_of_the_window_are_kept_with_their_age_and_only_together";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        let folder = std::env::temp_dir().join(format!("coroq-shown-snaps-{}", std::process::id()));
+        unsafe {
+            std::env::set_var("COROQ_SHOWN_SNAPS", &folder);
+            std::env::set_var("COROQ_SHOWN_SNAPS_MS", "16");
+        }
+        crate::host::install_warp();
+        let device = crate::host::host().expect("the host").device.clone();
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: 64,
+            Height: 32,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            ..Default::default()
+        };
+        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let buffers = [(); 2].map(|()| {
+            let mut made: Option<ID3D12Resource> = None;
+            unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_PRESENT, None, &mut made) }
+                .expect("a texture");
+            made.expect("a texture")
+        });
+        let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        let list: ID3D12GraphicsCommandList = unsafe {
+            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+            device.CreateCommandList(0, kind, &allocator, None).expect("a list")
+        };
+        let mut kept = Vec::new();
+        for _ in 0..POOL {
+            std::thread::sleep(Duration::from_millis(20));
+            let taken = record_window(&device, &list, &buffers);
+            if taken.is_empty() {
+                break;
+            }
+            assert_eq!(taken.iter().map(|s| s.window).collect::<Vec<_>>(), [Some(0), Some(1)]);
+            kept.extend(taken);
+        }
+        assert_eq!(kept.len(), POOL);
+        not_sent(kept.pop().expect("one"));
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(record_window(&device, &list, &buffers).is_empty(), "one free place is not enough for two pictures");
+        unsafe { list.Close() }.expect("closed");
+        std::fs::remove_dir_all(&folder).expect("the folder gone");
     }
 }

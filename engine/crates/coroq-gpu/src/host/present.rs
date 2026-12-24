@@ -886,7 +886,17 @@ impl Host {
             #[cfg(feature = "diagnostics")]
             let rows = crate::diag::pass_recorder::rows(list, texture, frame);
             crate::submission::barriers::record_textures(list, &unread);
-            let snap = snap(&self.device, list, target, true);
+            let in_the_window = if streamline && crate::diag::shown_snaps::asked() {
+                crate::presentation::framegen::streamline::pictures_in_the_window(&p.swap_chain.raw)
+            } else {
+                Vec::new()
+            };
+            let snaps = if in_the_window.is_empty() {
+                Vec::from_iter(snap(&self.device, list, target, true))
+            } else {
+                crate::diag::shown_snaps::record_window(&self.device, list, &in_the_window)
+            };
+            drop(in_the_window);
             list.ResourceBarrier(&[transition(target, D3D12_RESOURCE_STATE_COPY_DEST, rest)]);
             if crate::presentation::framegen::fsrswap::taken() {
                 let hudless = (crate::presentation::framegen::hudless::looking() && !lit)
@@ -956,7 +966,7 @@ impl Host {
             }
             #[cfg(feature = "diagnostics")]
             crate::diag::pass_recorder::mark_rows_submitted(rows, flown);
-            if let Some(snap) = snap {
+            for snap in snaps {
                 crate::diag::shown_snaps::sent(self, snap, crate::presentation::keep_alive::By::Title);
             }
             if let Some(shot) = shot {

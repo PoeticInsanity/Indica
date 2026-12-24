@@ -21,7 +21,9 @@ use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_QUEUE_DESC, ID3D12CommandQueue, ID3D12Device, ID3D12Resource,
 };
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory2, IDXGIFactory4};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory2, IDXGIFactory4, IDXGISwapChain3,
+};
 use windows::core::{IUnknown, Interface};
 
 use crate::memory::card_budget::features::{Feature, Reported};
@@ -820,6 +822,20 @@ pub(crate) fn swap_chain_made(made: Result<(), String>) {
         }
         Err(why) => swap_chain_refused(Refused::at(RouteStep::SwapChain, why)),
     }
+}
+
+pub(crate) fn pictures_in_the_window(swap_chain: &IDXGISwapChain3) -> Vec<ID3D12Resource> {
+    let Some(sl) = SL.get().filter(|_| PROXIED.load(Acquire)) else { return Vec::new() };
+    let mut native = std::ptr::null_mut();
+    let result = unsafe { (sl.get_native_interface)(swap_chain.as_raw(), &mut native) };
+    if !recovery::accepted(result) || native.is_null() {
+        return Vec::new();
+    }
+    let Ok(native) = unsafe { IUnknown::from_raw(native) }.cast::<IDXGISwapChain3>() else { return Vec::new() };
+    let Ok(desc) = (unsafe { native.GetDesc1() }) else { return Vec::new() };
+    let count = desc.BufferCount.max(1);
+    let next = unsafe { native.GetCurrentBackBufferIndex() };
+    (1..=count).filter_map(|age| unsafe { native.GetBuffer((next + count - age) % count) }.ok()).collect()
 }
 
 fn swap_chain_refused(refused: Refused) {

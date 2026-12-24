@@ -268,6 +268,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Arc A380 or A750, draws everything that reads them: wire fences, foliage, clothes, car paint. Direct3D 12 refused one
   drawing pipeline in seven there, which left holes in the picture. The log says at the start which way the card takes
   and why (`COROQ_BARYCENTRICS_FALLBACK`: 0 for none, as before; `force` on any card, to compare).
+- **Diagnostics:** With frame generation through Streamline, `COROQ_SHOWN_SNAPS` keeps the pictures Streamline itself
+  put in the window, the generated one among them, named `window0` for the newest and `window1` for the one before.
 - **Engine and performance:** A graphics card without mesh shaders, such as a GeForce GTX 10 or a Radeon RX 5000, draws
   what the game draws with them, five drawing pipelines in six, which Direct3D 12 refused there. Each mesh program runs
   as a vertex program that finds its triangle again, and the groups are drawn as instances. The log says at the start
