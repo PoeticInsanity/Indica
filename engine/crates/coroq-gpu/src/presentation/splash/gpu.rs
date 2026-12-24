@@ -5,7 +5,8 @@ use std::mem::ManuallyDrop;
 
 use windows::Win32::Foundation::{HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+    D2D1_COMPOSITE_MODE_SOURCE_COPY, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_FILL_MODE_WINDING,
     D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::*;
@@ -18,9 +19,8 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{BOOL, Interface, PCWSTR, Result, w};
 
 use super::Stage;
-use super::lockup::{self, BAR, BAR_RADIUS, GLOW, GLOW_STOPS, Glow, LINE, Lockup, MARGIN, TRACK};
-use super::logotype::Logotype;
-use super::mark;
+use super::lockup::{self, BAR, BAR_RADIUS, BAR_W, DETAIL, GLOW, GLOW_CENTER, GLOW_STOPS, Glow, LABEL, READOUT, TRACK, WARNING};
+use super::lockup_art::{self, Paint, Shape};
 use super::text::Language;
 use crate::overlay::design::fonts::{self as design_fonts, Embedded};
 use crate::overlay::design::{self, Tone, tokens};
@@ -37,7 +37,8 @@ pub struct What<'a> {
     pub t: f32,
     pub still: bool,
     pub stage: Stage,
-    pub done: Option<f32>,
+    pub counts: Option<(u64, u64)>,
+    pub pressure: Option<(usize, usize)>,
     pub left: &'a str,
     pub language: Language,
 }
@@ -71,16 +72,23 @@ struct Inset {
 
 struct Fonts {
     stage: IDWriteTextFormat,
-    left: IDWriteTextFormat,
-    logotype: Logotype,
+    detail: IDWriteTextFormat,
+    count: IDWriteTextFormat,
+    percent: IDWriteTextFormat,
+    warning: IDWriteTextFormat,
     _embedded: Option<Embedded>,
+}
+
+enum ArtItem {
+    Fill(ID2D1PathGeometry, ID2D1LinearGradientBrush),
+    Stroke(ID2D1PathGeometry, ID2D1LinearGradientBrush, f32),
 }
 
 struct Look {
     key: (u32, u32, u32, u8),
     layer: ID2D1Bitmap1,
-    lockup: Lockup,
-    ring: ID2D1PathGeometry,
+    items: Vec<ArtItem>,
+    stroke_style: ID2D1StrokeStyle,
     glow: ID2D1RadialGradientBrush,
     fill: ID2D1LinearGradientBrush,
 }
@@ -245,25 +253,28 @@ fn fonts(chinese: bool) -> Result<Fonts> {
             c.FindFamilyName(PCWSTR(text_name.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool()
         });
         let ours_ref = ours.as_deref();
-        let logotype = ours_ref.zip(embedded.as_ref()).and_then(|(c, e)| Logotype::embedded(&dwrite, e, c).ok());
-        let logotype = match logotype {
-            Some(logotype) => logotype,
-            None => {
-                let display = font_family(&dwrite, &[w!("Segoe UI Variable Display"), w!("Segoe UI")]);
-                Logotype::new(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL)?
-            }
-        };
         let (words, words_ref) = match (chinese.then(chinese_family).flatten(), ours_ref) {
             (Some(family), _) => (family, None),
             (None, Some(_)) => (PCWSTR(text_name.as_ptr()), ours_ref),
             (None, None) => (font_family(&dwrite, &[w!("Segoe UI Variable Text"), w!("Segoe UI")]), None),
         };
         Ok(Fonts {
-            stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_MEDIUM, 13.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
-            left: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.5, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
-            logotype,
+            stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_SEMI_BOLD, 14.5, DWRITE_TEXT_ALIGNMENT_CENTER)?,
+            detail: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.5, DWRITE_TEXT_ALIGNMENT_CENTER)?,
+            count: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
+            percent: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_SEMI_BOLD, 13.5, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
+            warning: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.0, DWRITE_TEXT_ALIGNMENT_CENTER)?,
             _embedded: embedded,
         })
+    }
+}
+
+fn rgb(rgb: u32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: ((rgb >> 16) & 255) as f32 / 255.0,
+        g: ((rgb >> 8) & 255) as f32 / 255.0,
+        b: (rgb & 255) as f32 / 255.0,
+        a: 1.0,
     }
 }
 
@@ -299,6 +310,34 @@ fn radial(dc: &ID2D1DeviceContext, at: (f32, f32), radius: (f32, f32), stops: &[
             None,
             &collection,
         )
+    }
+}
+
+fn lockup_geometry(factory: &ID2D1Factory, shape: &Shape) -> Result<ID2D1PathGeometry> {
+    unsafe {
+        let geometry = factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+        for figure in &shape.figures {
+            sink.BeginFigure(point(figure.start[0], figure.start[1]), D2D1_FIGURE_BEGIN_FILLED);
+            for op in &figure.ops {
+                match *op {
+                    lockup_art::Op::Line(to) => {
+                        sink.AddLine(point(to[0], to[1]));
+                    }
+                    lockup_art::Op::Cubic(c1, c2, to) => {
+                        sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                            point1: point(c1[0], c1[1]),
+                            point2: point(c2[0], c2[1]),
+                            point3: point(to[0], to[1]),
+                        });
+                    }
+                }
+            }
+            sink.EndFigure(if figure.closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+        }
+        sink.Close()?;
+        Ok(geometry)
     }
 }
 
@@ -413,14 +452,46 @@ impl Painter {
             dc.DrawRoundedRectangle(&line, &rim, EDGE, None::<&ID2D1StrokeStyle>);
             dc.EndDraw(None, None)?;
             dc.SetTarget(None);
-            let lockup = Lockup::new(&self.fonts.logotype.metrics);
-            let ring = mark::ring(&lockup.place).geometry(&dc.GetFactory()?)?;
+            let factory = dc.GetFactory()?;
+            let stroke_style = factory.CreateStrokeStyle(
+                &D2D1_STROKE_STYLE_PROPERTIES {
+                    startCap: D2D1_CAP_STYLE_ROUND,
+                    endCap: D2D1_CAP_STYLE_ROUND,
+                    lineJoin: D2D1_LINE_JOIN_ROUND,
+                    ..Default::default()
+                },
+                None,
+            )?;
+            let overall = lockup::card_matrix();
+            let light_theme = design::light();
+            let mut items = Vec::new();
+            for path in lockup_art::art() {
+                let geometry = lockup_geometry(&factory, &lockup_art::transform(&path.shape, overall))?;
+                let base = match path.paint {
+                    Paint::Leaf => &lockup_art::LEAF_STOPS[..],
+                    Paint::Vein => &lockup_art::VEIN_STOPS[..],
+                    Paint::Ink if light_theme => &lockup_art::INK_LIGHT_STOPS[..],
+                    Paint::Ink => &lockup_art::INK_DARK_STOPS[..],
+                };
+                let stops: Vec<(D2D1_COLOR_F, f32)> = base.iter().map(|&(at, value)| (rgb(value), at)).collect();
+                let start = overall.point(path.gradient.0);
+                let end = overall.point(path.gradient.1);
+                let brush = linear(dc, (start[0], start[1]), (end[0], end[1]), &stops)?;
+                if path.opacity < 1.0 {
+                    brush.SetOpacity(path.opacity);
+                }
+                if path.width <= 0.0 {
+                    items.push(ArtItem::Fill(geometry, brush));
+                } else {
+                    items.push(ArtItem::Stroke(geometry, brush, path.width * overall.scale_factor()));
+                }
+            }
             let light = lockup::light();
             let stops = GLOW_STOPS.map(|(at, alpha)| (color(light, alpha), at));
-            let glow = radial(dc, (lockup.glow[0], lockup.glow[1]), (GLOW[0], GLOW[1]), &stops)?;
+            let glow = radial(dc, (GLOW_CENTER[0], GLOW_CENTER[1]), (GLOW[0], GLOW[1]), &stops)?;
             let [from, to] = lockup::fill().map(|tone| color(tone, 1.0));
-            let fill = linear(dc, (MARGIN, 0.0), (w - MARGIN, 0.0), &[(from, 0.0), (to, 1.0)])?;
-            self.look = Some(Look { key, layer, lockup, ring, glow, fill });
+            let fill = linear(dc, ((w - BAR_W) / 2.0, 0.0), (w - (w - BAR_W) / 2.0, 0.0), &[(from, 0.0), (to, 1.0)])?;
+            self.look = Some(Look { key, layer, items, stroke_style, glow, fill });
         }
         Ok(())
     }
@@ -430,13 +501,8 @@ impl Painter {
         let Some(look) = &self.look else {
             return Ok(());
         };
-        let w = width as f32 * 96.0 / dpi;
+        let (w, h) = (width as f32 * 96.0 / dpi, height as f32 * 96.0 / dpi);
         let p = design::pal();
-        let pose = if what.still { mark::rest() } else { mark::pose(what.t) };
-        let [ring_tone, drop_tone] = lockup::tones();
-        let factory = unsafe { self.d2d.GetFactory()? };
-        let drop = mark::drop(&look.lockup.place, &pose).geometry(&factory)?;
-        let bead = mark::bead(&look.lockup.place, &pose).map(|bead| bead.geometry(&factory)).transpose()?;
         let dc = &self.d2d;
         let b = &self.brush;
         unsafe {
@@ -446,39 +512,61 @@ impl Painter {
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             dc.DrawImage(&look.layer, None, None, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
             look.glow.SetOpacity(lockup::glow_strength(what.t, what.still));
-            dc.FillEllipse(&ellipse(look.lockup.glow[0], look.lockup.glow[1], GLOW[0], GLOW[1]), &look.glow);
-            b.SetColor(&color(ring_tone, 1.0));
-            dc.FillGeometry(&look.ring, b, None::<&ID2D1Brush>);
-            if let Some(bead) = &bead {
-                b.SetColor(&color(drop_tone, pose.opacity));
-                dc.FillGeometry(bead, b, None::<&ID2D1Brush>);
+            dc.FillEllipse(&ellipse(GLOW_CENTER[0], GLOW_CENTER[1], GLOW[0], GLOW[1]), &look.glow);
+            for item in &look.items {
+                match item {
+                    ArtItem::Fill(geometry, brush) => {
+                        dc.FillGeometry(geometry, brush, None::<&ID2D1Brush>);
+                    }
+                    ArtItem::Stroke(geometry, brush, width) => {
+                        dc.DrawGeometry(geometry, brush, *width, Some(&look.stroke_style));
+                    }
+                }
             }
-            b.SetColor(&color(drop_tone, 1.0));
-            dc.FillGeometry(&drop, b, None::<&ID2D1Brush>);
-            b.SetColor(&color(p.ink, 1.0));
-            let logotype = &self.fonts.logotype;
-            let scale = dpi / 96.0;
-            let word_y = look.lockup.baseline(&logotype.metrics, scale) / scale - logotype.metrics.baseline;
-            dc.DrawTextLayout(point(look.lockup.word[0], word_y), &logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
-            let ([bar_y, bar_h], bar_w) = (BAR, w - 2.0 * MARGIN);
+
+            let (bar_x, bar_w) = ((w - BAR_W) / 2.0, BAR_W);
+            let (bar_y, bar_h) = (BAR[0], BAR[1]);
             b.SetColor(&color(p.ink, TRACK));
-            dc.FillRoundedRectangle(&rounded(rect(MARGIN, bar_y, bar_w, bar_h), BAR_RADIUS), b);
-            let (from, to) = what.done.map_or_else(|| lockup::glide(what.t), |done| (0.0, done.clamp(0.0, 1.0)));
-            if to > from {
-                let span = bar_w * (to - from);
-                dc.FillRoundedRectangle(&rounded(rect(MARGIN + bar_w * from, bar_y, span, bar_h), BAR_RADIUS.min(span / 2.0)), &look.fill);
+            dc.FillRoundedRectangle(&rounded(rect(bar_x, bar_y, bar_w, bar_h), BAR_RADIUS), b);
+            let readout = what.counts.filter(|&(_, total)| total > 0).map(|(ready, total)| {
+                let ready = ready.min(total);
+                let fraction = (ready as f64 / total as f64).clamp(0.0, 1.0) as f32;
+                let percent = format!("{}%", u128::from(ready) * 100 / u128::from(total));
+                (fraction, percent, what.language.pipelines(ready, total))
+            });
+            match &readout {
+                Some((fraction, ..)) => {
+                    let span = bar_w * fraction.clamp(0.0, 1.0);
+                    if span > 0.0 {
+                        dc.FillRoundedRectangle(&rounded(rect(bar_x, bar_y, span, bar_h), BAR_RADIUS.min(span / 2.0)), &look.fill);
+                    }
+                }
+                None => {
+                    let span = bar_w * 0.20;
+                    let quiet = Tone { rgb: 0xe2b8ff, alpha: 1.0 };
+                    b.SetColor(&color(quiet, 0.55));
+                    dc.FillRoundedRectangle(&rounded(rect(bar_x + (bar_w - span) / 2.0, bar_y, span, bar_h), BAR_RADIUS), b);
+                }
             }
-            let text = |words: &str, format: &IDWriteTextFormat, tone: Tone| {
+            let draw = |words: &str, format: &IDWriteTextFormat, r: D2D_RECT_F, tone: Tone| {
                 b.SetColor(&color(tone, 1.0));
-                let line = rect(MARGIN, LINE[0], bar_w, LINE[1]);
-                dc.DrawText(&wide(words), format, &line, b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+                dc.DrawText(&wide(words), format, &r, b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             };
-            text(what.language.stage(what.stage), &self.fonts.stage, p.ink);
+            draw(what.language.stage(what.stage), &self.fonts.stage, rect(bar_x, LABEL[0], bar_w, LABEL[1]), p.ink);
             if !what.left.is_empty() {
-                text(what.left, &self.fonts.left, p.muted);
+                draw(what.left, &self.fonts.detail, rect(bar_x, DETAIL[0], bar_w, DETAIL[1]), p.muted);
+            }
+            if let Some((_, percent, counts)) = &readout {
+                draw(percent, &self.fonts.percent, rect(bar_x + bar_w - 100.0, READOUT[0], 100.0, READOUT[1]), p.ink);
+                draw(counts, &self.fonts.count, rect(bar_x, READOUT[0], bar_w - 112.0, READOUT[1]), p.muted);
+            }
+            if let Some((slots, ceiling)) = what.pressure {
+                let line = what.language.pressure(slots, ceiling);
+                draw(&line, &self.fonts.warning, rect(bar_x, WARNING[0], bar_w, WARNING[1]), p.amber);
             }
             dc.EndDraw(None, None)?;
         }
+        let _ = h;
         Ok(())
     }
 }

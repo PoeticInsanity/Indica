@@ -183,7 +183,7 @@ internal static class LauncherBatchChecks {
         var english = new Locale("en","en");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            need(l.T("crashRuleNvidiaBackground").Contains("NVIDIA") && l.T("crashStepDeveloperMode").Contains("Windows") && l.T("crashStepDeveloperMode").Contains("Coroq")
+            need(l.T("crashRuleNvidiaBackground").Contains("NVIDIA") && l.T("crashStepDeveloperMode").Contains("Windows") && l.T("crashStepDeveloperMode").Contains("Indica")
                 && l.T("crashOpenWindowsSettings").Contains("Windows") && (code == "en" || new[]{"crashRuleNvidiaBackground","crashStepDeveloperMode","crashOpenWindowsSettings"}.All(k => l.T(k) != english.T(k))),
                 "the NVIDIA driver card's words in " + code);
         }

@@ -8,7 +8,7 @@ Find the logs, read what the launcher says after a stop, and save a report you c
 
 ## Where the logs are
 
-Everything is in `%APPDATA%\Coroq`: **Help**, then **Open** under **Logs**.
+Everything is in `%APPDATA%\Indica`: **Help**, then **Open** under **Logs**.
 
 | File | Content |
 | --- | --- |
@@ -22,7 +22,7 @@ Everything is in `%APPDATA%\Coroq`: **Help**, then **Open** under **Logs**.
 | `launcher-crash-<date>.txt` | the launcher's own crash report |
 | `benchmarks\<date>\` | each benchmark run, with the benchmark's logs |
 
-Saves, caches and mods live in `%LOCALAPPDATA%\Coroq`.
+Saves, caches and mods live in `%LOCALAPPDATA%\Indica`.
 
 > [!NOTE]
 > The 20 most recent crash reports are kept, each with its snapshot; older ones are deleted.
@@ -42,13 +42,13 @@ Settings › **Privacy** decides what is written:
 
 | Row | What it does |
 | --- | --- |
-| **Folder** | **Open** shows `%APPDATA%\Coroq` |
+| **Folder** | **Open** shows `%APPDATA%\Indica` |
 | **Summary of this PC** | **Copy** takes the version, the card, its driver, the checks and the last session, to paste in a message: no path, no name |
 | **Diagnostics** | **Export…** saves every part below as a ZIP that stays on this PC |
 
 **Delete the logs…** is in Settings › **Shaders and storage**, in the menu of the logs' row: the logs and crash reports go; settings, saves and shaders stay.
 
-From a command prompt, `Coroq.exe --dump-logs [folder]` saves the diagnostics without opening the window.
+From a command prompt, `Indica.exe --dump-logs [folder]` saves the diagnostics without opening the window.
 
 ## Log window
 
@@ -133,14 +133,14 @@ Mods that cause stops: [Mods](mods.md).
 | **Crash logs** | the crash reports found |
 | **Shader logs** | what was prepared, and the engine's messages |
 | **Launcher log** | launcher starts, sessions and the engine profile used |
-| **System summary** | GPU, driver, Windows, memory, the PC check, Coroq's and the game's settings |
+| **System summary** | GPU, driver, Windows, memory, the PC check, Indica's and the game's settings |
 
 From Help, the engine log, the shader logs, the launcher log and the system summary are on. After a stop, and with **Export…**, every part found is on.
 
 1. Say **what happened, and when**. It goes into the ZIP as `problem.txt`, masked like the rest. Leave out anything personal.
 2. Choose the parts. **Preview as text** shows a summary with the end of the engine log, masked, that you can edit and copy instead.
 3. **Save report…** writes one ZIP in a folder you choose; its `README.txt` lists what was left out. **Show in folder** then shows it.
-4. To ask for help, attach the ZIP yourself to your message on the Coroq Fluxer server (link in Settings › About). Sharing it is your choice: it is a plain ZIP you can read first.
+4. To ask for help, attach the ZIP yourself to your message to the Indica project (link in Settings › About). Sharing it is your choice: it is a plain ZIP you can read first.
 
 Reports that an earlier version kept for sending stay on this PC and are never sent.
 

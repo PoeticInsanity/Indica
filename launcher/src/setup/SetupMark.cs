@@ -41,9 +41,9 @@ internal sealed class SetupMark {
         View.Children.Add(body);
         shine = new Rectangle { Width = size, Height = size, Opacity = 0 };
         var band = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,1) };
-        band.GradientStops.Add(new GradientStop(Color.FromArgb(0,255,246,235),0.36));
-        band.GradientStops.Add(new GradientStop(Color.FromArgb(190,255,246,235),0.5));
-        band.GradientStops.Add(new GradientStop(Color.FromArgb(0,255,246,235),0.64));
+        band.GradientStops.Add(new GradientStop(Color.FromArgb(0,244,236,255),0.36));
+        band.GradientStops.Add(new GradientStop(Color.FromArgb(190,244,236,255),0.5));
+        band.GradientStops.Add(new GradientStop(Color.FromArgb(0,244,236,255),0.64));
         sweep = new TranslateTransform(-1,0);
         band.RelativeTransform = sweep;
         shine.Fill = band;

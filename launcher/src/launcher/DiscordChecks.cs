@@ -24,10 +24,20 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(flag,null);
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
             RequireDiscord(PresenceConfig.GameEnabled,"feature default");
+            RequireDiscord(!PresenceConfig.Configured && PresenceConfig.ClientId == "","no built-in application ID without an environment override");
+            RequireDiscord(new Preferences().discordHidden,"Discord presence is off by default");
+            RequireDiscord(Files.Json.Deserialize<Preferences>("{\"language\":\"fr\"}").discordHidden,"a settings file without the switch stays off");
             var p = Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}");
             RequireDiscord(!p.discordHidden && !p.discordGameTitle,"old consent");
             var shell = new Shell(home,p,true);
             try {
+                string offline = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(offline + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    shell.ConnectPresence(offline);
+                    RequireDiscord(shell.discord == null && !connected.Wait(500),"no Discord connection without INDICA_DISCORD_APP_ID");
+                }
+                Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,TestId);
                 shell.CheckDiscordPipe(root);
                 foreach (string code in Locale.Codes) {
                     var words = new Locale(code);
@@ -35,7 +45,7 @@ internal sealed partial class Shell {
                         RequireDiscord(!String.IsNullOrWhiteSpace(words.T(key)),key + " " + code);
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
-            Console.WriteLine("discordGame: pipe, consent, session, privacy and rollback OK");
+            Console.WriteLine("discordGame: off by default, no connection without INDICA_DISCORD_APP_ID, pipe, consent, session, privacy and rollback OK");
         } finally { Environment.SetEnvironmentVariable(flag,saved); Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,savedId); }
     }
 
@@ -44,6 +54,8 @@ internal sealed partial class Shell {
     }
 
     const string RetiredAppIdSha256 = "6c98687db80560b0836ade3fc85e91c879e441834b1c7173c20d87591483a750";
+    const string CoroqAppIdSha256 = "2bcf512125c115ad371ceda816c2f75f9db672e3adb3917d5d276ae66439adfe";
+    const string TestId = "1234567890123456789";
     const int AppIdDigits = 19;
     static readonly string[] SkippedFolders = {".git","target","st-tmp",".vs","__pycache__",".venv"};
     static readonly string[] SkippedFiles = {".log",".etl",".dmp",".dump",".profraw",".pgd",".pgc"};
@@ -53,52 +65,81 @@ internal sealed partial class Shell {
         UiContext();
         try {
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
-            RequireDiscordApp(PresenceConfig.DiscordAppId == "1584682324371701854","the Coroq application");
-            RequireDiscordApp(PresenceConfig.ValidId(PresenceConfig.DiscordAppId) && PresenceConfig.ClientId == PresenceConfig.DiscordAppId && PresenceConfig.Configured,"the built-in application by default");
-            string current = Sha256(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId));
-            RequireDiscordApp(current != RetiredAppIdSha256,"the built-in application is not the retired one");
-            foreach (string around in new[]{"{0}","id = \"{0}\";","x{0}y","42{0}7"}) {
-                string text = String.Format(around,PresenceConfig.DiscordAppId);
-                RequireDiscordApp(HoldsId(Encoding.UTF8.GetBytes(text),current) && HoldsId(Encoding.Unicode.GetBytes(text),current) &&
-                    HoldsId(new byte[]{0x41}.Concat(Encoding.Unicode.GetBytes(text)).ToArray(),current),"the scan finds an ID in " + text);
-            }
-            RequireDiscordApp(!HoldsId(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId.Substring(1)),current) &&
-                !HoldsId(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId.Insert(9," ")),current),"the scan needs the whole ID");
-            RequireDiscordApp(PresenceConfig.LogoAsset == "coroq_logo" && PresenceConfig.SeriesXAsset == "series_x" && PresenceConfig.SeriesSAsset == "series_s","asset keys");
-            foreach (string wrong in new[]{""," ","abc","123","0158468232437170185","1584682324371701854 "," 1584682324371701854","+1584682324371701854",
-                                          "-1584682324371701854","1584682324371","158468232437170185412","99999999999999999999",
-                                          "1584682324371701854\n","\uff11584682324371701854","15846823x4371701854"}) {
+            RequireDiscordApp(PresenceConfig.ClientId == "" && !PresenceConfig.Configured,"no built-in Discord application ID");
+            RequireDiscordApp(typeof(PresenceConfig).GetField("DiscordAppId",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) == null,"the built-in Coroq application ID is removed");
+            RequireDiscordApp(new Preferences().discordHidden,"Discord presence is hidden by default");
+            RequireDiscordApp(Files.Json.Deserialize<Preferences>("{\"language\":\"fr\"}").discordHidden,"a settings file without the switch stays hidden");
+            RequireDiscordApp(PresenceConfig.LogoAsset == "indica_logo" && PresenceConfig.SeriesXAsset == "series_x" && PresenceConfig.SeriesSAsset == "series_s","asset keys");
+            foreach (string wrong in new[]{""," ","abc","123","0158468232437170185","1234567890123456","12345678901234567890x",
+                                          "+1234567890123456789","-1234567890123456789","12345678901234567 "," 1234567890123456789",
+                                          "0000000000000000001","123456789012345678901","99999999999999999999",
+                                          "1234567890123456789\n","\uff1134567890123456789","12345678x0123456789"}) {
                 Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,wrong);
-                RequireDiscordApp(PresenceConfig.ClientId == PresenceConfig.DiscordAppId,"an invalid override is ignored: \"" + wrong + "\"");
+                RequireDiscordApp(PresenceConfig.ClientId == "" && !PresenceConfig.Configured,"an invalid override gives no ID: \"" + wrong + "\"");
             }
-            const string chosen = "1234567890123456789";
+            const string chosen = TestId;
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,chosen);
-            RequireDiscordApp(PresenceConfig.ClientId == chosen && PresenceConfig.Configured,"the override");
-            var shell = new Shell(home,Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}"),true);
+            RequireDiscordApp(PresenceConfig.ClientId == chosen && PresenceConfig.Configured,"the environment override");
+            foreach (string around in new[]{"{0}","id = \"{0}\";","x{0}y","42{0}7"}) {
+                string text = String.Format(around,chosen);
+                RequireDiscordApp(HoldsId(Encoding.UTF8.GetBytes(text),Sha256(Encoding.ASCII.GetBytes(chosen))) && HoldsId(Encoding.Unicode.GetBytes(text),Sha256(Encoding.ASCII.GetBytes(chosen))) &&
+                    HoldsId(new byte[]{0x41}.Concat(Encoding.Unicode.GetBytes(text)).ToArray(),Sha256(Encoding.ASCII.GetBytes(chosen))),"the scan finds an ID in " + text);
+            }
+            RequireDiscordApp(!HoldsId(Encoding.ASCII.GetBytes(chosen.Substring(1)),Sha256(Encoding.ASCII.GetBytes(chosen))) &&
+                !HoldsId(Encoding.ASCII.GetBytes(chosen.Insert(9," ")),Sha256(Encoding.ASCII.GetBytes(chosen))),"the scan needs the whole ID");
+            var visible = Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}");
+            var hidden = new Preferences { onboarded = true, language = "fr" };
+            var shell = new Shell(home,visible,true);
             try {
-                foreach (string id in new[]{chosen,null}) {
-                    Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,id);
-                    string prefix = "coroq-test-" + Guid.NewGuid().ToString("N") + "-";
-                    using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
-                        var connected = pipe.WaitForConnectionAsync();
-                        shell.ConnectPresence(prefix);
-                        RequireDiscordApp(connected.Wait(5000),"local pipe");
-                        var hello = DiscordFrame(pipe,0);
-                        RequireDiscordApp(hello.Count == 2 && (string)hello["client_id"] == (id ?? PresenceConfig.DiscordAppId),"handshake with " + (id ?? "the built-in application"));
-                        var activity = DiscordActivity(pipe);
-                        RequireDiscordApp((string)((JsonMap)activity["assets"])["large_image"] == PresenceConfig.LogoAsset,"the logo");
-                        shell.PresenceStop();
-                    }
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    shell.ConnectPresence(prefix);
+                    RequireDiscordApp(connected.Wait(5000),"local pipe");
+                    var hello = DiscordFrame(pipe,0);
+                    RequireDiscordApp(hello.Count == 2 && (string)hello["client_id"] == chosen,"handshake with the configured application");
+                    var activity = DiscordActivity(pipe);
+                    RequireDiscordApp((string)((JsonMap)activity["assets"])["large_image"] == PresenceConfig.LogoAsset,"the Indica logo asset");
+                    shell.PresenceStop();
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+            var offline = new Shell(home,visible,true);
+            try {
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    offline.ConnectPresence(prefix);
+                    RequireDiscordApp(offline.discord == null && !connected.Wait(500),"no connection without INDICA_DISCORD_APP_ID");
+                }
+                var rows = new StackPanel();
+                offline.PresenceRows(rows);
+                RequireDiscordApp(!LogicalAll<CheckBox>(rows).Any(),"no Discord switch without an application ID");
+            } finally { offline.PresenceStop(); offline.Close(); }
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,chosen);
+            var quiet = new Shell(home,hidden,true);
+            try {
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    quiet.ConnectPresence(prefix);
+                    RequireDiscordApp(quiet.discord == null && !connected.Wait(500),"hidden by default: no connection");
+                }
+                var cards = new StackPanel();
+                quiet.PresenceRows(cards);
+                RequireDiscordApp(LogicalAll<CheckBox>(cards).Any(c => NameOf(c) == quiet.T("discordPresence") && c.IsChecked == false),"the switch is shown off when hidden");
+            } finally { quiet.PresenceStop(); quiet.Close(); }
             string tree = SourceTree();
             int scanned = 0;
             foreach (string file in tree == null ? new string[0] : TreeFiles(tree)) {
                 scanned++;
-                RequireDiscordApp(!HoldsId(File.ReadAllBytes(file),RetiredAppIdSha256),"the retired application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
+                byte[] data = File.ReadAllBytes(file);
+                RequireDiscordApp(!HoldsId(data,RetiredAppIdSha256),"the retired application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
+                RequireDiscordApp(!HoldsId(data,CoroqAppIdSha256),"the former Coroq application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
             }
             RequireDiscordApp(tree == null || scanned > 100,"files scanned: " + scanned);
-            Console.WriteLine("discordApp: the Coroq application, the validated " + PresenceConfig.AppIdVariable + " override in the handshake, the assets, " + (tree == null ? "no source tree here to look through" : "the retired ID absent from " + scanned + " files of " + tree + " (bin aside)"));
+            Console.WriteLine("discordApp: no built-in application ID, Discord off by default, " + PresenceConfig.AppIdVariable + " validated override in the handshake, indica_logo asset, " +
+                (tree == null ? "no source tree here to look through" : "retired and former Coroq IDs absent from " + scanned + " files of " + tree + " (bin aside)"));
         } finally { Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,saved); }
     }
 
@@ -174,7 +215,7 @@ internal sealed partial class Shell {
             control.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         };
         var start = new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
-        string prefix = "coroq-test-" + Guid.NewGuid().ToString("N") + "-";
+        string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
         using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
             var connected = pipe.WaitForConnectionAsync();
             select(master,false);
@@ -187,7 +228,7 @@ internal sealed partial class Shell {
             ConnectPresence(prefix);
             RequireDiscord(connected.Wait(5000),"local pipe");
             var hello = DiscordFrame(pipe,0);
-            RequireDiscord(hello.Count == 2 && (int)hello["v"] == 1 && (string)hello["client_id"] == PresenceConfig.DiscordAppId,"handshake");
+            RequireDiscord(hello.Count == 2 && (int)hello["v"] == 1 && (string)hello["client_id"] == PresenceConfig.ClientId,"handshake");
             CheckDiscordActivity(pipe,null,false);
 
             playing = true; playGame = game; playStarted = start;
@@ -251,7 +292,7 @@ internal sealed partial class Shell {
         var activity = DiscordActivity(pipe);
         RequireDiscord((string)activity["state"] == (inGame ? "En jeu" : "Dans le lanceur"),"state");
         var assets = (JsonMap)activity["assets"];
-        RequireDiscord(assets.Count == 1 && (string)assets["large_image"] == "coroq_logo","logo only");
+        RequireDiscord(assets.Count == 1 && (string)assets["large_image"] == "indica_logo","logo only");
         RequireDiscord(title == null ? !activity.ContainsKey("details") : (string)activity["details"] == title,"library title in details");
         if (inGame) {
             var times = (JsonMap)activity["timestamps"];

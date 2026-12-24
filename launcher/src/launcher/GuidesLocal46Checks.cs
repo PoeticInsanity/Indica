@@ -31,7 +31,7 @@ internal static class GuidesLocal46Checks {
             IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json","the update feed is the Indica repository over HTTPS");
         Console.WriteLine("guidesLocal46: every guide button a file of the package (" + topics.Count + " topics, French for fr and English for "
             + (InterfaceLanguages.Bundled.Length - 1) + " other languages), the mods guide and the release notes their own files; "
-            + "the program's only web addresses coroq.app's, Fluxer's and the benchmark tool's, for About, and the repository's and its copy's on GitHub, for the updates and the latest release");
+            + "the program's web addresses the Indica releases page, repository and benchmark tool page");
     }
 }
 }

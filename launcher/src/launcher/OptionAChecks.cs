@@ -179,14 +179,60 @@ internal static class OptionAChecks {
             RunCli(profile,"settings catalogue --json");
             Need(unchanged(),"the CLI leaves Coroq, Kelvaroq and VODKA folders untouched");
 
-            // 5. Decoys outside the profile root stay untouched.
+            // 5. Normal launcher flows in the isolated profile: settings, screenshots path, mods,
+            //    storage/update cleanup, player profiles and save snapshots only use Indica folders.
+            prefs = Preferences.Load(home);
+            prefs.language = "en"; prefs.theme = "dark"; prefs.Write(home);
+            string screenshots = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+            Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",null);
+            try { Need(Path.GetFileName(Shell.ScreenshotsFolder()) == "Indica","screenshots folder is Pictures\\Indica (" + Shell.ScreenshotsFolder() + ")"); }
+            finally { Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",screenshots); }
+            var modFolders = Mods.Folders();
+            Need(modFolders.Length == 1 && Files.Names.Equals(modFolders[0],Path.Combine(local,"Indica","mods")),"mods folder is %LOCALAPPDATA%\\Indica\\mods (" + String.Join(",",modFolders) + ")");
+            Directory.CreateDirectory(modFolders[0]);
+            File.WriteAllBytes(Path.Combine(modFolders[0],"probe.dll"),new byte[0]);
+            Need(Mods.Scan(modFolders).Count == 1 && Mods.Scan(modFolders)[0].Name == "probe.dll","Mods.Scan reads the Indica mods folder");
+            Need(unchanged(),"settings write, screenshots path and Mods.Scan leave the legacy folders untouched");
+
+            var places = StoreClean.Places.Of(prefs,home);
+            Need(Files.Names.Equals(places.Home,home) && Files.Names.Equals(places.Cache,prefs.ActiveCache) && Files.Names.Equals(places.Data,prefs.ActiveData) &&
+                Files.Names.Equals(places.Updates,Path.Combine(local,"Indica","updates")),"StoreClean places resolve under Indica (" + places.Updates + ")");
+            string isolatedTemp = Directory.CreateDirectory(Path.Combine(profile,"Temp")).FullName;
+            var isolated = new StoreClean.Places { Home = home, Logs = home, Updates = Path.Combine(local,"Indica","updates"),
+                Install = Path.Combine(local,"Programs","Indica"), Cache = prefs.ActiveCache, Data = prefs.ActiveData, Temp = isolatedTemp, Version = Product.Version };
+            StoreClean.Run(isolated,() => false,DateTime.UtcNow,line => {});
+            StoreClean.Measure(isolated,DateTime.UtcNow);
+            Need(unchanged(),"StoreClean.Run and Measure leave the legacy folders untouched");
+
+            var made = PlayerProfiles.Create(prefs,home,"Decoy flow",PlayerProfiles.Player,null,null,DateTime.UtcNow);
+            Need(Files.Names.Equals(PlayerProfiles.Root(prefs),Path.Combine(local,"Indica","profiles")) &&
+                made.folder.StartsWith(Path.Combine(local,"Indica","profiles") + "\\",StringComparison.OrdinalIgnoreCase) && Directory.Exists(PlayerProfiles.DataIn(made)),
+                "a new profile lives under %LOCALAPPDATA%\\Indica\\profiles (" + made.folder + ")");
+            PlayerProfiles.Rename(prefs,home,made.id,"Decoy flow 2");
+            Need(Preferences.Load(home).profiles.Any(x => x.id == made.id && x.name == "Decoy flow 2"),"profile rename persisted");
+            Need(unchanged(),"profile create and rename leave the legacy folders untouched");
+            PlayerProfiles.Remove(prefs,home,made.id,Product.Version,() => false);
+            Need(!Directory.Exists(made.folder) && Preferences.Load(home).profiles.All(x => x.id != made.id),"profile removal deletes only the Indica profile folder");
+            Need(unchanged(),"profile removal leaves the legacy folders untouched");
+
+            string saveData = Path.Combine(prefs.ActiveData,"7E3B2A41");
+            Put(Path.Combine(saveData,"saves","slot"),"decoy save probe");
+            string history = Path.Combine(home,"snapshots");
+            string snapshot = Archives.Write(prefs.ActiveData,history,Product.Version,"manual","decoy probe");
+            Need(snapshot != null && File.Exists(snapshot) && snapshot.StartsWith(history + "\\",StringComparison.OrdinalIgnoreCase) &&
+                Archives.History(history).Any(s => Files.Names.Equals(s.Path,snapshot)),"save snapshot written under the Indica home");
+            string copy = SaveCopy.Put(snapshot,Path.Combine(local,"Indica","saves-copies"));
+            Need(copy != null && File.Exists(copy) && copy.StartsWith(Path.Combine(local,"Indica","saves-copies") + "\\",StringComparison.OrdinalIgnoreCase),"save copy written under %LOCALAPPDATA%\\Indica");
+            Need(unchanged(),"save snapshot and copy leave the legacy folders untouched");
+
+            // 6. Decoys outside the profile root stay untouched.
             Need(Print(decoy) == outside0,"the outside decoy folder is unchanged");
         } finally {
             Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",previous);
             Motion.Still = still;
             Shell.ReopenedCount = 0; Shell.ReopenPage = null; Shell.ReopenQuiet = false;
         }
-        Console.WriteLine(Suite + ": Option A decoys: fresh Indica folders; launch, relaunch, update store and CLI never create, modify or delete Coroq, Kelvaroq or VODKA folders");
+        Console.WriteLine(Suite + ": Option A decoys: fresh Indica folders; launch, relaunch, update store, CLI, settings, screenshots path, mods, storage cleanup, profiles and save snapshots never create, modify or delete Coroq, Kelvaroq or VODKA folders");
     }
 }
 }

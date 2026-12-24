@@ -148,9 +148,9 @@ internal sealed partial class Shell {
     }
     internal static string McpConfig(string kind,string cli) {
         string quoted = Files.Json.Serialize(cli);
-        if (kind == "claude-code") return "claude mcp add coroq -- \"" + cli + "\" mcp";
-        if (kind == "claude-desktop") return "{\n  \"mcpServers\": {\n    \"coroq\": {\n      \"command\": " + quoted + ",\n      \"args\": [\"mcp\"]\n    }\n  }\n}";
-        return "{\n  \"name\": \"coroq\",\n  \"transport\": \"stdio\",\n  \"command\": " + quoted + ",\n  \"args\": [\"mcp\"]\n}";
+        if (kind == "claude-code") return "claude mcp add indica -- \"" + cli + "\" mcp";
+        if (kind == "claude-desktop") return "{\n  \"mcpServers\": {\n    \"indica\": {\n      \"command\": " + quoted + ",\n      \"args\": [\"mcp\"]\n    }\n  }\n}";
+        return "{\n  \"name\": \"indica\",\n  \"transport\": \"stdio\",\n  \"command\": " + quoted + ",\n  \"args\": [\"mcp\"]\n}";
     }
 
     DispatcherTimer holderTimer;

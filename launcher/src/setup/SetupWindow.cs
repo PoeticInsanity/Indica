@@ -45,7 +45,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     internal string SamplePhase; internal long SampleDone, SampleTotal;
 
     internal SetupWindow(string language,Payload payload,Installed installed,bool uninstall,bool capturing = false,bool? forceDark = null,
-            Installed personal = null,Installed shared = null) : base(forceDark ?? SystemDark(),"Coroq",ResizeMode.CanMinimize) {
+            Installed personal = null,Installed shared = null) : base(forceDark ?? SystemDark(),ProductNames.Product,ResizeMode.CanMinimize) {
         personalCopy = personal;
         sharedCopy = shared;
         this.payload = payload; this.installed = installed; this.uninstall = uninstall; Capturing = capturing;
@@ -71,7 +71,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(delegate { WindowFit.Keep(this); }),DispatcherPriority.Background); };
         FontFamily = SetupType.Text;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("indica.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         Closing += (s,e) => { if (removing || run != null && !run.Finished && !Capturing) { e.Cancel = true; AskCancel(); } };
         Activated += delegate { if (page == "uninstall" && !Capturing && !weighing && SetupPlaces.RemovalRefused != removalRefused) Show("uninstall",false); };
@@ -86,6 +86,16 @@ internal sealed partial class SetupWindow : GlassWindow {
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                 return key == null || !(key.GetValue("AppsUseLightTheme") is int) || (int)key.GetValue("AppsUseLightTheme") == 0;
         } catch (Exception) { return true; }
+    }
+    // A folder with Indica markers but no matching uninstall entry is updated only after the player confirms.
+    internal static bool ConfirmUncertain(Window owner,string language,SetupTarget target,string version) {
+        var messages = new SetupText(language);
+        string act = SetupTarget.Action(target.Existing,version);
+        string shown = SetupVersion.Shown(target.Existing.Version,"?");
+        var ask = GlassDialog.Words.Of(messages.T("confirmExistingAsk",SetupPlaces.Shown(target.Folder),shown),
+            messages.T(act == "reinstall" ? "reinstall" : "update"),messages.T("cancel"));
+        ask.SafeDefault = true;
+        return GlassDialog.Show(owner,SystemDark(),GlassDialog.Tone.Question,ask);
     }
     string T(string key,params object[] args) { return text.T(key,args); }
     Brush P(string key) { return look.Brush(key); }
@@ -118,7 +128,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         TextOptions.SetTextFormattingMode(t,TextFormattingMode.Ideal);
         return t;
     }
-    FrameworkElement Logotype(double size) { return Theme.Logotype(size,P("Ink")); }
     FrameworkElement Glyph(string name,double size,Brush color) {
         var icon = Icons.Draw(name,size,color);
         icon.VerticalAlignment = VerticalAlignment.Center;
@@ -270,9 +279,8 @@ internal sealed partial class SetupWindow : GlassWindow {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         mark = new SetupMark(196,false,0.22,P("Copper"));
         mark.View.HorizontalAlignment = HorizontalAlignment.Center;
-        stack.Children.Add(mark.View);
-        word = Logotype(40);
-        word.HorizontalAlignment = HorizontalAlignment.Center; word.Margin = new Thickness(0,24,0,0);
+        word = Theme.BrandLockup(240,dark);
+        word.HorizontalAlignment = HorizontalAlignment.Center; word.Margin = new Thickness(0,0,0,0);
         stack.Children.Add(word);
         intro.Children.Add(stack);
         Glass.SetDark(intro,dark);
@@ -291,7 +299,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         bool gone = false;
         Action leave = delegate {
             if (gone) return; gone = true;
-            var stack = (FrameworkElement)mark.View.Parent;
+            var stack = (FrameworkElement)word.Parent;
             var shrink = new ScaleTransform(1,1); stack.RenderTransformOrigin = new Point(0.5,0.5); stack.RenderTransform = shrink;
             shrink.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(1,0.92,TimeSpan.FromMilliseconds(420)) { EasingFunction = smooth });
             shrink.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1,0.92,TimeSpan.FromMilliseconds(420)) { EasingFunction = smooth });
@@ -330,11 +338,13 @@ internal sealed partial class SetupWindow : GlassWindow {
 
     InstallCancellation cancelState = new InstallCancellation();
     SetupProfile profile;
+    volatile InstallBackup backup;
     void ReleaseProfile() {
         if (profile != null) profile.Dispose();
         profile = null;
     }
     void ResetAttempt() {
+        if (backup != null) { backup.Discard(); backup = null; }
         ReleaseProfile();
         cancelState = new InstallCancellation();
         run = null;
@@ -353,7 +363,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         confirmed.Recheck();
         if (payload == null) throw new SetupProblem("failNoPayload",ProductNames.LatestShown);
         Room(folder,Needed);
-        Room(System.IO.Path.GetTempPath(),payload.size + SpareBytes);
+        Room(System.IO.Path.GetTempPath(),payload.size + SpareBytes + (installed != null ? Math.Max(0,payload.installed_bytes) : 0));
         run = new BackendRun(BackendRun.NewFolder());
         Show("progress");
         var work = run;
@@ -367,9 +377,11 @@ internal sealed partial class SetupWindow : GlassWindow {
                 string exe = payload.Extract(work.Folder,v => {});
                 confirmed.Recheck();
                 profile.BeforeCopy();
+                if (confirmed.Existing != null) backup = InstallBackup.Capture(confirmed.Folder,Version);
                 string args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART " + (allUsers ? "/ALLUSERS " : "/CURRENTUSER ") + options;
                 run.Start(exe,args,false);
             } catch (Exception ex) {
+                if (backup != null) { backup.Discard(); backup = null; }
                 ReleaseProfile();
                 work.DropInstaller();
                 var p = ex as SetupProblem;
@@ -383,7 +395,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         try {
             var current = Installed.Find(allUsers);
             new SetupTarget { AllUsers = allUsers, Folder = folder }.Verify(current);
-            if (!cancelState.CanUndo(run,installed) || current.Version != Version)
+            if (!cancelState.CanUndo(run,installed) || !SetupVersion.Same(current.Version,Version))
                 throw new SetupProblem("failTarget");
             var undo = new BackendRun(BackendRun.NewFolder());
             undo.Start(current.Uninstaller,undo.UninstallArguments(),true);
@@ -437,12 +449,24 @@ internal sealed partial class SetupWindow : GlassWindow {
             return;
         }
         if (code == 0) {
+            Installed actual;
             try {
                 var choice = new SetupTarget { AllUsers = allUsers, Folder = folder };
-                var actual = Installed.Find(allUsers);
+                actual = Installed.Find(allUsers);
                 choice.Verify(actual);
-                profile.Retire(actual,Version);
             }
+            catch (Exception ex) {
+                if (ex is OutOfMemoryException) throw;
+                if (backup != null && backup.Rollback()) backup = null;
+                ExitStatus = 1;
+                SetupPlaces.Refusal(ex is SetupProblem ? "failPayload" : ex.GetType().Name);
+                var problem = ex as SetupProblem;
+                failure = problem != null && (problem.Message == "failTarget" || problem.Message == "failInUse") ? T(problem.Message) : T("failError",1);
+                Show("failed");
+                return;
+            }
+            if (backup != null) { backup.Discard(); backup = null; }
+            try { profile.Retire(actual,Version); }
             catch (Exception ex) {
                 if (ex is OutOfMemoryException) throw;
                 ExitStatus = 1;
@@ -456,7 +480,11 @@ internal sealed partial class SetupWindow : GlassWindow {
             Show("done");
             return;
         }
-        if (code == 2 || (code == 7 && run.Phase == "cancelled")) { Show("cancelled"); return; }
+        if (code == 2 || (code == 7 && run.Phase == "cancelled")) {
+            if (backup != null) { backup.Discard(); backup = null; }
+            Show("cancelled"); return;
+        }
+        if (backup != null && backup.Rollback()) backup = null;
         SetupPlaces.Refusal("backend " + code);
         if (code == 5) { string who = run.LockedBy(); failure = who != null ? T("failLocked",who) : T("failInUse"); }
         else if (code == 7 || code == 8) failure = T("failStop",code);
@@ -595,7 +623,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             return;
         }
         AddButton(buttons,Btn(T("close"),delegate { ApplyShortcuts(); Close(); }));
-        var launch = Main(T("launch"),"Coroq " + Version,"play",delegate {
+        var launch = Main(T("launch"),ProductNames.Product + " " + Version,"play",delegate {
             try { Installed.RequireIdleProfile(); }
             catch (SetupProblem problem) {
                 GlassDialog.Show(this,dark,GlassDialog.Tone.Info,GlassDialog.Words.Of(T(problem.Message),T("ok")));
@@ -611,7 +639,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     void Failed(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T(uninstall ? "uninstallFailedTitle" : "failedTitle")));
         var why = Text(failure ?? "",Pt("body"),P("Ink")); why.Margin = new Thickness(0,16,0,0); content.Children.Add(why);
-        var tail = run != null ? run.LogTail(8).ToList() : (Capturing ? new List<string>{ "2026-12-06 14:02:11.410   RestartManager found an application using one of our files: Coroq", "2026-12-06 14:02:11.412   Can use RestartManager to avoid reboot? No (0: Not shut down)", "2026-12-06 14:02:11.420   Setup cannot continue." } : new List<string>());
+        var tail = run != null ? run.LogTail(8).ToList() : (Capturing ? new List<string>{ "2026-12-06 14:02:11.410   RestartManager found an application using one of our files: Indica", "2026-12-06 14:02:11.412   Can use RestartManager to avoid reboot? No (0: Not shut down)", "2026-12-06 14:02:11.420   Setup cannot continue." } : new List<string>());
         if (tail.Count > 0) {
             var details = new DockPanel { Margin = new Thickness(0,16,0,0) };
             var copy = Btn(T("copy"),delegate { Clipboard.SetText(String.Join("\r\n",tail)); },"ButtonSmall","copy");
@@ -628,13 +656,13 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (run != null && File.Exists(run.LogFile))
             AddButton(buttons,Btn(T("openLog"),delegate { Process.Start(new ProcessStartInfo(run.LogFile) { UseShellExecute = true }); },"Button","file-text"));
         AddButton(buttons,Btn(T("close"),delegate { Close(); }));
-        if (!uninstall) AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
+        if (!uninstall) AddButton(buttons,Main(T("retry"),ProductNames.Product + " " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
     }
     void Cancelled(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T(installed != null ? "cancelledUpdate" : "cancelledTitle")));
         var l = Text(T(installed != null ? "keptVersion" : "cancelledLine"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
         AddButton(buttons,Btn(T("close"),delegate { Close(); }));
-        AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
+        AddButton(buttons,Main(T("retry"),ProductNames.Product + " " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
     }
 
     void UninstallConfirm(StackPanel content,StackPanel buttons) {

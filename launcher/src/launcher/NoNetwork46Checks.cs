@@ -97,7 +97,7 @@ internal sealed partial class Shell {
     internal static void NoNetwork46Checks(string root) {
         UiContext();
         Motion.Still = true;
-        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Coroq")).FullName;
+        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Indica")).FullName;
         string updates = Directory.CreateDirectory(Path.Combine(root,"nonetwork","updates")).FullName;
         string[] variables = { "COROQ_UPDATE_URL","COROQ_UPDATE_STREAM","COROQ_IMMEDIATE_UPDATE","COROQ_TEST_UPDATE_SECONDS",
             "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable };
@@ -187,7 +187,7 @@ internal sealed partial class Shell {
             }
         }
         Console.WriteLine("noNetwork46: updates off (COROQ_LAUNCHER_UPDATES=0): a 45's profile started; " + pages + " pages, " + sections + " Settings sections, " + clicks +
-            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links coroq.app's, Fluxer's and the benchmark's only;"
+            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links the Indica releases page and local guides only;"
             + " the 45's update confirmed at start (applied, then confirmed), nothing rolled back; updates on: " + onRequests + " request(s) and " + onSeen
             + " connection(s), all to the update host, but for the archive of a new version, taken from the signed Indica feed; a 404 at start taken quietly with one log line");
     }

@@ -25,7 +25,7 @@ internal sealed partial class Shell {
         if (feedReady == null || !g.preload || !Product.PreloadAllowed) return null;
         if (!demo && updateShadersOf != feedReady) {
             updateRebuilds = UpdateShaders.Rebuild(feedReady,CacheKey); updateShadersOf = feedReady;
-            if (updateRebuilds) ShadersLog("Update: Coroq " + feedReady + " has another shader cache key, the shaders are prepared again after it");
+            if (updateRebuilds) ShadersLog("Update: Indica " + feedReady + " has another shader cache key, the shaders are prepared again after it");
         }
         if (!updateRebuilds) return null;
         var after = Files.Json.Deserialize<GameEntry>(Files.Json.Serialize(g));

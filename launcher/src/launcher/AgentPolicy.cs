@@ -64,7 +64,7 @@ internal static class AgentPolicy {
     internal static int Closed(Preferences p) {
         var s = Of(p);
         if (!s.Available) return Cli.Fail(Cli.Refused,"agent_unavailable",UnavailableMessage);
-        if (!s.Enabled) return Cli.Fail(Cli.Refused,"agent_disabled","AI agents are off: the player turns them on in Coroq, Settings › AI agents");
+        if (!s.Enabled) return Cli.Fail(Cli.Refused,"agent_disabled","AI agents are off: the player turns them on in Indica, Settings › AI agents");
         return Cli.Ok;
     }
     internal static Dictionary<string,object> Json(Settings s) {
@@ -156,7 +156,7 @@ internal static class AgentPolicy {
 
     internal static Tuple<int,string,string> Refusal(Settings s,IDictionary env) {
         if (!s.Available) return Tuple.Create(Cli.Refused,"agent_unavailable",UnavailableMessage);
-        if (!s.Enabled) return Tuple.Create(Cli.Refused,"agent_disabled","AI agents are off: the player turns them on in Coroq, Settings › AI agents");
+        if (!s.Enabled) return Tuple.Create(Cli.Refused,"agent_disabled","AI agents are off: the player turns them on in Indica, Settings › AI agents");
         string heavy = HeavyInherited(env);
         if (heavy != null) return Tuple.Create(Cli.Refused,"heavy_instrumentation",heavy + " is set: a measure with it measures itself; unset it first");
         var power = PowerNow();

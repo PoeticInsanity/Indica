@@ -826,7 +826,7 @@ internal static class Checks {
     }
     static void ModsFolder(string root,string home,Preferences p) {
         var local = Path.Combine(root,"local");
-        Check(Mods.Folders(local).SequenceEqual(new[]{Path.Combine(local,"Coroq","mods")}));
+        Check(Mods.Folders(local).SequenceEqual(new[]{Path.Combine(local,"Indica","mods")}));
         var folders = new[]{Mods.Folders(local)[0],Path.Combine(local,"second","mods")};
         Check(Mods.Scan(folders).Count == 0);
         foreach (var name in new[]{"b.dll","A.DLL","notes.txt","c.dllx","semi;colon.dll"}) {
@@ -3198,7 +3198,7 @@ internal static class Checks {
         var graphics = GraphicsSettings.Ensure(home,"en");
         var start = Product.Command(game,p,locale,true,null,"series-s");
         graphics.Apply(start,GraphicsSettings.PathIn(home));
-        string appdata = Path.Combine(root,"appdata"); Directory.CreateDirectory(Path.Combine(appdata,"Coroq"));
+        string appdata = Path.Combine(root,"appdata"); Directory.CreateDirectory(Path.Combine(appdata,"Indica"));
         start.EnvironmentVariables["APPDATA"] = appdata;
         Console.WriteLine("engine folder: " + Engine.Folder);
         Console.WriteLine("play command: " + start.FileName + " " + start.Arguments);
@@ -3219,7 +3219,7 @@ internal static class Checks {
             Console.WriteLine("play command exit " + child.ExitCode + ": " + error.Trim());
             Console.WriteLine("journal window lines: " + journal.Result.Split('\n').Length);
         }
-        string log = Path.Combine(appdata,"Coroq","session.log");
+        string log = Path.Combine(appdata,"Indica","session.log");
         Console.WriteLine("engine output (session.log):");
         Console.WriteLine(File.Exists(log) ? File.ReadAllText(log).Trim() : "(none)");
         Check(File.Exists(log) && File.ReadAllText(log).Trim().Length > 0);
@@ -3234,7 +3234,7 @@ internal static class Checks {
         string path = OverlayKey.PathIn(home);
         OverlayKey.Save(home,0x7B);
         Check(File.ReadAllText(path) == "[overlay]\nkey = \"F12\"\n" && OverlayKey.Load(home) == 0x7B);
-        string engine = "# Coroq: the in-game panel's and the window's settings, written by the panel.\n# The graphics settings are in graphics.json, shared with the launcher.\n\n" +
+        string engine = "# Indica: the in-game panel's and the window's settings, written by the panel.\n# The graphics settings are in graphics.json, shared with the launcher.\n\n" +
             "[overlay]\nkey = \"Insert\"\ncorner = \"top-right\"\nopacity = 70\n\n[window]\nmode = \"fullscreen\"\nmaximized = false\n";
         File.WriteAllText(path,engine);
         OverlayKey.Save(home,0xBF);
@@ -4757,6 +4757,8 @@ internal static class Checks {
             case "brandMarks":
                 BrandMarksChecks();
                 break;
+            case "brandLockup": Shell.BrandLockupChecks(); break;
+            case "brandLockupProof": Shell.BrandLockupProofChecks(home); break;
             case "benchNote":
                 BenchNoteChecks(root,home);
                 break;
@@ -5276,6 +5278,9 @@ internal static class Checks {
             case "aboutClean46":
                 Shell.AboutClean46Checks();
                 OutdatedNotice(root,"aboutClean46Inside");
+                break;
+            case "brandGuard":
+                BrandingGuardChecks.Run();
                 break;
             case "aboutClean46Inside":
                 Shell.AboutClean46WindowChecks(home);

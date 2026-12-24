@@ -13,7 +13,7 @@ internal static class CrashLogChecks {
 
     static string Stack(string[] frames) { return String.Concat(frames.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n")); }
     static string Entry(long at,int pid,string code,string[] frames) {
-        return "unix time " + at + ", process " + pid + "\nCoroq: unhandled exception " + code + " at " + frames[0] + " (heap corruption)\n  parameters: 0x7ffd55b420e0\n"
+        return "unix time " + at + ", process " + pid + "\nIndica: unhandled exception " + code + " at " + frames[0] + " (heap corruption)\n  parameters: 0x7ffd55b420e0\n"
             + "  rax 0x0 rbx 0xc0000374 rcx 0x0\n  stack rsp+0x00: 0x000001dad0330b20 0x00000000c0000374 0x0000000000000001 0x00007ffd55b420e0\n" + Stack(frames);
     }
     static Shell.Crash Read(string text,uint exit) {
@@ -67,7 +67,7 @@ internal static class CrashLogChecks {
         need(own.Calls.StartsWith("ntdll.dll+0x112f75 < ",StringComparison.Ordinal) && own.Calls.Contains("coroq-engine.exe+0x75cce"),"its calls (" + own.Calls + ")");
 
         string guarded = Path.Combine(root,"crash-log","guarded"), watched = Directory.CreateDirectory(Path.Combine(guarded,"7952987A")).FullName;
-        Func<long,int,string,string> block = (at,pid,callers) => "unix time " + at + ", process " + pid + "\nCoroq: heap guard: a block of 100 bytes at 0x1d79cf2ecd0 was written past its end, from its byte 100\n  asked for by" + callers
+        Func<long,int,string,string> block = (at,pid,callers) => "unix time " + at + ", process " + pid + "\nIndica: heap guard: a block of 100 bytes at 0x1d79cf2ecd0 was written past its end, from its byte 100\n  asked for by" + callers
             + "\n  given back by other.dll+0x1\n  thread 17172 \"coroq-present\"\n  0x1d79cf2ec50: 0000000000000000\n";
         File.WriteAllText(Path.Combine(watched,CrashLog.FileName),block(end - 86400,5,"") + block(end,5," ucrtbase.dll+0x1 nvwgf2umx.dll+0x2 KERNEL32.DLL+0x3") + mine + block(end + 1,6," ntdll.dll+0x1") + block(end + 1,7,"") + block(end + 1,8," other.dll+0x1").Replace("guard: a","guard, not sure: a"));
         need(CrashLog.Damaged(guarded,5,ended.AddMinutes(-3)) == "nvwgf2umx.dll","the owner of a damaged block, in the run's own entry");

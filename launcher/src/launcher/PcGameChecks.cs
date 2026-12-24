@@ -139,7 +139,7 @@ internal sealed partial class Shell {
             string home = Directory.CreateDirectory(Path.Combine(root,"home")).FullName;
             var shell = ShellIn(home,new Preferences { onboarded = true, language = "fr", updateChecks = false });
             shell.hardware = Hardware.Sample(); shell.defenderState = DefenderState.Unknown; shell.defenderReadAt = DateTime.UtcNow;
-            need(shell.SummaryText().StartsWith("Coroq " + Product.Version + ", engine ",StringComparison.Ordinal) && !shell.SummaryText().Contains("Last session"),"without a game: " + shell.SummaryText());
+            need(shell.SummaryText().StartsWith(ProductNames.Product + " " + Product.Version + ", engine ",StringComparison.Ordinal) && !shell.SummaryText().Contains("Last session"),"without a game: " + shell.SummaryText());
             var g = new GameEntry { path = Path.Combine(root,"title","default.exe") };
             shell.prefs.library.Add(g);
             var at = new DateTime(2026,12,20,21,5,0,DateTimeKind.Utc);

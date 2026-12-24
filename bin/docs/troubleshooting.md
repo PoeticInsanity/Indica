@@ -4,7 +4,7 @@
 
 The game stops, freezes, shows orange dots, runs short of memory or does not find your saves: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · [The game stops in the NVIDIA driver](#the-game-stops-in-the-nvidia-driver) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [Your saves do not show up](#your-saves-do-not-show-up) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · [The game stops in the NVIDIA driver](#the-game-stops-in-the-nvidia-driver) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [Your saves do not show up](#your-saves-do-not-show-up) · [A file of Indica is missing or damaged](#a-file-of-indica-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -31,7 +31,7 @@ The window says **The crash happened in the NVIDIA driver.**, and the crash repo
 It helps because the engine asks Windows to suspend that work while the game's world is on screen, and Windows allows it only in Developer Mode. Without it, `engine.log` says "the device refuses its hold (0x887a002d …)".
 
 > [!NOTE]
-> Coroq never turns this mode on: the choice is yours. It can cost a few FPS, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
+> Indica never turns this mode on: the choice is yours. It can cost a few FPS, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
 
 ## "The game froze, then stopped by itself"
 
@@ -83,7 +83,7 @@ Before **Play**, the same check says "Not enough memory to start the game", with
 
 - **Graphics driver**, in the PC check, gives the version and its date. An NVIDIA driver shows as NVIDIA publishes it (621.14, not Windows' 32.0.16.2114). A driver more than a year old gets "This driver dates from …": install the latest one from the card's maker.
 - After a driver update, the launcher says **Graphics driver updated**: the shaders prepared for the previous driver no longer apply. It prepares them again in the background, or says how many games are to be prepared, with **Prepare**.
-- On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Coroq's profile?**
+- On an NVIDIA card, Indica's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Indica's profile?**
 - **Repair** (Settings › This PC › **Repair the NVIDIA settings**) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
 - **NVIDIA driver cache** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) deletes the driver's cache of the engine; the driver creates a new one the next time the game starts, which takes longer.
 
@@ -107,30 +107,30 @@ Prepare them again: finished work is kept. If it happens again, check that your 
 
 ## Your saves do not show up
 
-Coroq keeps your saves in `%LOCALAPPDATA%\Coroq\data`, or in the folder set in Settings › Shaders and storage. An update neither moves nor deletes them, and a new version reads the same folder wherever you extract it.
+Indica keeps your saves in `%LOCALAPPDATA%\Indica\data`, or in the folder set in Settings › Shaders and storage. An update neither moves nor deletes them, and a new version reads the same folder wherever you extract it.
 
 1. Open the game's page, then **Saves**. Saves found in another program, or in an earlier folder, are offered there: **Import…**.
 2. If nothing is offered: **Import…** › **A folder…**, then choose the program's folder or its `data` folder. **Files or an archive…** takes a ZIP or single files.
-3. If a save you have here is newer, Coroq shows how far each side is, with its date, and you choose. Before it replaces anything, it copies the saves you have here: they are under **Copies**, on the same page.
+3. If a save you have here is newer, Indica shows how far each side is, with its date, and you choose. Before it replaces anything, it copies the saves you have here: they are under **Copies**, on the same page.
 
-- "Windows can't find drive …": the drive that holds your saves is not connected. Connect it and open Coroq again. If you use another folder instead, your saves stay on that drive, and Coroq offers to import them once it can read it.
+- "Windows can't find drive …": the drive that holds your saves is not connected. Connect it and open Indica again. If you use another folder instead, your saves stay on that drive, and Indica offers to import them once it can read it.
 - "Another program is using one of these files": close that program, then try again.
-- "These folders overlap", as Coroq opens: it was installed or extracted in the folder of your saves. Put the program in another folder, such as `D:\Games\Coroq`, and open it from there. Do not delete the folder of your saves.
+- "These folders overlap", as Indica opens: it was installed or extracted in the folder of your saves. Put the program in another folder, such as `D:\Games\Indica`, and open it from there. Do not delete the folder of your saves.
 
-## A file of Coroq is missing or damaged
+## A file of Indica is missing or damaged
 
-An antivirus, a full drive or a copy cut short can leave Coroq without one of its files. The launcher says so when it opens and on the game's page, and offers **Repair**.
+An antivirus, a full drive or a copy cut short can leave Indica without one of its files. The launcher says so when it opens and on the game's page, and offers **Repair**.
 
 - **Repair** downloads the same version again, checks it against its published SHA-256, then replaces only the files that are missing or changed. Games, saves and settings stay. Nothing is replaced while a game runs.
 - When one of the launcher's own files was replaced, it offers to restart.
-- If the server does not respond, or no longer offers this version, download the latest Coroq Setup from the Releases page of Coroq's repository and run it. A portable copy: download the latest package there and extract it over its folder.
-- If the same file goes missing again, your antivirus removes it: restore it and allow Coroq there (Windows Security › Protection history).
+- If the server does not respond, or no longer offers this version, download the latest Indica Setup from the Releases page of Indica's repository and run it. A portable copy: download the latest package there and extract it over its folder.
+- If the same file goes missing again, your antivirus removes it: restore it and allow Indica there (Windows Security › Protection history).
 
 **Windows or an antivirus refuses to start one of these files.** They are not code-signed. The message names the file and the reason:
 
-- "Smart App Control refuses programs that are not signed": this protection, on some Windows 11 PCs, allows no exception for a single program, so Coroq only runs with it turned off (Windows Security › App & browser control › Smart App Control settings). It protects the whole PC, so the choice is yours. Recent Windows updates usually let you turn it on again later.
-- "Your antivirus flagged … as a threat": allow the file in your antivirus, then start Coroq again.
-- "… is set to run as administrator": right-click the file › **Properties** › **Compatibility**, and uncheck **Run this program as an administrator**. Coroq does not need administrator rights.
+- "Smart App Control refuses programs that are not signed": this protection, on some Windows 11 PCs, allows no exception for a single program, so Indica only runs with it turned off (Windows Security › App & browser control › Smart App Control settings). It protects the whole PC, so the choice is yours. Recent Windows updates usually let you turn it on again later.
+- "Your antivirus flagged … as a threat": allow the file in your antivirus, then start Indica again.
+- "… is set to run as administrator": right-click the file › **Properties** › **Compatibility**, and uncheck **Run this program as an administrator**. Indica does not need administrator rights.
 
 ## The launcher window turns black or grey
 

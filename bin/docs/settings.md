@@ -44,7 +44,7 @@ A preset holds the resolution, the frame rate limit and the graphics settings of
 
 The preset in use is ticked in the list. Change a setting it holds and the row says **Custom**, with the preset it comes from and how many settings changed: **Revert** goes back to that preset, **Save** keeps your mix under a name. Right after a pick, **Undo** puts back what was there before. If you pick a preset while the row says **Custom**, those settings stay in the list as **Custom**, *as before*: pick it and they all come back. The icons beside your own presets rename, export and delete them. Each game has its own preset in use, written under the key `preset` of its `graphics.json`; the settings from before it are under `custom`.
 
-An imported file must be a Indica preset of at most 64 KB in plain JSON. A setting given twice, an unknown setting, this PC's monitor, audio device, language or console, or a value the game's settings refuse stops the import before anything is written; replacing a preset of the same name asks first.
+An imported file must be an Indica preset of at most 64 KB in plain JSON. A setting given twice, an unknown setting, this PC's monitor, audio device, language or console, or a value the game's settings refuse stops the import before anything is written; replacing a preset of the same name asks first.
 
 ## Keys of `graphics.json`
 

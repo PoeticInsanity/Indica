@@ -107,7 +107,7 @@ internal sealed partial class Shell : Window {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         if (!demo) ShareLanguage();
-        Title = "Coroq";
+        Title = ProductNames.Product;
         Width = Math.Min(1280,SystemParameters.WorkArea.Width); Height = Math.Min(800,SystemParameters.WorkArea.Height);
         MinWidth = Math.Min(960,Width); MinHeight = Math.Min(620,Height);
         TextSize.Choose(prefs.textSize);
@@ -744,10 +744,9 @@ internal sealed partial class Shell : Window {
         var games = RailList();
         railSelected = RailKey(games);
         var rail = new DockPanel { Background = Brushes.Transparent, LastChildFill = true };
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24,20,12,26), Height = 24, HorizontalAlignment = HorizontalAlignment.Left };
-        brand.Children.Add(Theme.Logo(24,P("Copper")));
-        var word = Theme.Logotype(17.5,P("Ink"),Cyrillic ? Theme.DisplayPlain : null); word.Margin = new Thickness(6,0,0,0); brand.Children.Add(word);
-        AutomationProperties.SetName(brand,"Coroq");
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24,20,12,26), HorizontalAlignment = HorizontalAlignment.Left };
+        brand.Children.Add(Theme.BrandLockup(104,dark));
+        AutomationProperties.SetName(brand,"Indica");
         DockPanel.SetDock(brand,Dock.Top); rail.Children.Add(brand);
         var foot = new StackPanel { Margin = new Thickness(12,8,12,18) };
         var steps = new StackPanel { Margin = new Thickness(12,0,12,12) };

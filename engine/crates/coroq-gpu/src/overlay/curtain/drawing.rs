@@ -17,29 +17,31 @@ use crate::overlay::panel::draw::{DrawList, Rect, Rgba};
 use crate::overlay::panel::gpu::{self, Buffer, Painter};
 use crate::overlay::panel::{Fonts, PAINTER, painter};
 use crate::overlay::{figures, kit};
-use crate::presentation::splash::lockup::{self, BAR, BAR_RADIUS, GLOW, GLOW_STOPS, LINE, Lockup, MARGIN, TRACK};
+use crate::presentation::splash::lockup::{self, BAR, BAR_LEFT, BAR_RADIUS, BAR_W, GLOW, GLOW_STOPS, LINE, TRACK};
+use crate::presentation::splash::lockup_art::{self, Affine};
 use crate::presentation::splash::mask::{self, Mask};
-use crate::presentation::splash::{clock, logotype, mark, still};
+use crate::presentation::splash::{clock, still};
 use crate::presentation::window::Script;
 
 const HALO_SIDES: usize = 64;
 
 struct Art {
     stand: Stand,
-    lockup: Lockup,
     sheet: Font,
     atlas: Arc<Buffer>,
 }
 
 impl Art {
     fn new(host: &Host, stand: Stand) -> Option<Art> {
-        let (lockup, word) = logotype::draw(stand.at, stand.scale)
-            .map_err(|e| tracing::warn!(error = %e, "world curtain: the logotype could not be drawn"))
-            .ok()?;
-        let ring = mask::fill(&mark::ring(&lockup.place.scaled(stand.scale, stand.at)).points());
-        let sheet = sheet(&[ring, word]);
+        let overall = Affine::mul(
+            Affine::translate(stand.at[0] as f32, stand.at[1] as f32),
+            Affine::mul(Affine::scale(stand.scale), lockup::card_matrix()),
+        );
+        let leaf = mask::fill_many(&lockup_art::leaf_polygons_at(overall, 12));
+        let word = mask::stroke_many(&lockup_art::wordmark_strokes_at(overall));
+        let sheet = sheet(&[leaf, word]);
         let atlas = Arc::new(gpu::atlas(host, &sheet)?);
-        Some(Art { stand, lockup, sheet, atlas })
+        Some(Art { stand, sheet, atlas })
     }
 }
 
@@ -116,14 +118,6 @@ pub(in crate::overlay) fn record_curtain(
     }
     bar(out, &stand, view, t);
     canvas.paint(out, font, atlas);
-    if let Some(art) = art {
-        let (sheet, tones) = drop(art, &if still { mark::rest() } else { mark::pose(t) });
-        if let Some(atlas) = canvas.painter.upload(host, &sheet.pixels) {
-            start(out);
-            stamp(out, &sheet, &tones);
-            canvas.paint(out, &sheet, &atlas);
-        }
-    }
     if let Some((font, atlas)) = &glyphs {
         start(out);
         sentence(out, font, &stand, view);
@@ -152,7 +146,7 @@ fn backdrop(out: &mut DrawList, [w, h]: [f32; 2]) {
 
 fn halo(out: &mut DrawList, art: &Art, strength: f32) {
     let light = lockup::light();
-    let [cx, cy] = art.lockup.glow;
+    let [cx, cy] = lockup::GLOW_CENTER;
     let rim = |side: usize, reach: f32| {
         let (sin, cos) = (side as f32 / HALO_SIDES as f32 * std::f32::consts::TAU).sin_cos();
         art.stand.point([cx + GLOW[0] * reach * cos, cy + GLOW[1] * reach * sin])
@@ -186,19 +180,10 @@ fn stamp(out: &mut DrawList, sheet: &Font, tones: &[Rgba]) {
     }
 }
 
-fn drop(art: &Art, pose: &mark::Pose) -> (Font, Vec<Rgba>) {
-    let place = art.lockup.place.scaled(art.stand.scale, art.stand.at);
-    let [_, tone] = lockup::tones();
-    let bead = mark::bead(&place, pose).map(|bead| (bead, pose.opacity));
-    let shapes = bead.into_iter().chain([(mark::drop(&place, pose), 1.0)]);
-    let (masks, tones): (Vec<_>, Vec<_>) = shapes.map(|(shape, opacity)| (mask::fill(&shape.points()), kit::ink(tone, opacity))).unzip();
-    (sheet(&masks), tones)
-}
-
 fn bar(out: &mut DrawList, stand: &Stand, view: View, t: f32) {
     let s = stand.scale;
-    let [x, y] = stand.point([MARGIN, BAR[0]]);
-    let rail = Rect::new(x, y, stand.width(), BAR[1] * s);
+    let [x, y] = stand.point([BAR_LEFT, BAR[0]]);
+    let rail = Rect::new(x, y, BAR_W * s, BAR[1] * s);
     out.round(rail, BAR_RADIUS * s, kit::ink(pal().ink, TRACK));
     let (from, to) = view.bar.map_or_else(|| lockup::glide(t), |done| (0.0, f32::from(done.min(100)) / 100.0));
     if to <= from {
@@ -212,7 +197,7 @@ fn bar(out: &mut DrawList, stand: &Stand, view: View, t: f32) {
 
 fn sentence(out: &mut DrawList, font: &Font, stand: &Stand, view: View) {
     let words = crate::overlay::perf::translated(if view.shaders { "sign.shaders" } else { "sign.world" });
-    let [x, top] = stand.point([MARGIN, LINE[0]]);
+    let [x, top] = stand.point([BAR_LEFT, LINE[0]]);
     let base = figures::base_in(font, Style::Step, top, LINE[1] * stand.scale);
     out.text(font, Style::Step, x, base, &words, kit::ink(pal().ink, 1.0), 0.0);
 }

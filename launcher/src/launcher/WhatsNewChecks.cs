@@ -73,7 +73,7 @@ internal sealed partial class Shell {
         string shipped = ShippedChangelog();
         NeedNews(shipped != null,"changelog.json beside the program or in the tree");
         string packagedBefore = Changelog.PackagedForTests, channelBefore = Changelog.ChannelForTests;
-        string home = Path.Combine(root,"whatsnew","Roaming","Coroq"), cache = Path.Combine(home,Changelog.CacheName);
+        string home = Path.Combine(root,"whatsnew","Roaming","Indica"), cache = Path.Combine(home,Changelog.CacheName);
         Directory.CreateDirectory(home);
         int languages = 0, bad = 0;
         try {
@@ -92,7 +92,7 @@ internal sealed partial class Shell {
             foreach (string lang in Locale.Codes) {
                 var shell = ShellIn(home,new Preferences { onboarded = true, language = lang });
                 var texts = NewsTexts(shell);
-                NeedNews(versions.All(v => texts.Contains("Coroq " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
+                NeedNews(versions.All(v => texts.Contains(ProductNames.Product + " " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
                 Func<ChangelogRelease,List<string>> told = r => Changelog.Groups.SelectMany(g => r.notes[lang].Group(g) ?? new List<string>()).Select(Tied).ToList(), brought = r => r.highlights[lang].items.Select(Tied).ToList();
                 var open = file.releases.First(r => r.version == installed);
                 var known = (open.notes[lang].known ?? new List<string>()).Select(Tied).ToList();
@@ -119,7 +119,7 @@ internal sealed partial class Shell {
             NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(new[]{ "9.9.9" }.Concat(versions)),"a newer cache wins");
             var en = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             var shown = NewsTexts(en);
-            NeedNews(shown.Contains("Coroq 9.9.9") && !shown.Contains("Cache note") && shown.Contains("Coroq " + newest),"What's new names the coming version, folded");
+            NeedNews(shown.Contains(ProductNames.Product + " 9.9.9") && !shown.Contains("Cache note") && shown.Contains(ProductNames.Product + " " + newest),"What's new names the coming version, folded");
             en.newsShown = "9.9.9";
             NeedNews(NewsTexts(en).Contains("Cache note"),"the coming version's notes open");
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(newest,"Later copy") }));
@@ -139,7 +139,7 @@ internal sealed partial class Shell {
                 NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(versions) && read.releases[0].notes["fr"].@fixed.SequenceEqual(file.releases[0].notes["fr"].@fixed),
                     "a bad cache (" + (text.Length > 40 ? text.Substring(0,40) : text) + "): the packaged notes");
                 var page = NewsTexts(ShellIn(home,new Preferences { onboarded = true, language = "en" }));
-                NeedNews(versions.All(v => page.Contains("Coroq " + v)) && !page.Contains("Coroq 9.9.9"),"a bad cache: What's new shows the packaged notes");
+                NeedNews(versions.All(v => page.Contains(ProductNames.Product + " " + v)) && !page.Contains(ProductNames.Product + " 9.9.9"),"a bad cache: What's new shows the packaged notes");
                 bad++;
             }
             File.WriteAllText(cache,ChangelogText("beta",null,newer));
@@ -151,7 +151,7 @@ internal sealed partial class Shell {
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",newer));
             NeedNews(feed.News.releases[0].version == newest,"the notes kept in memory until a refresh");
             feed.FeedDone(new FeedResult { Outcome = UpdateFeed.Absent, Version = "9.9.9", Line = "test", Notes = true, When = DateTime.UtcNow },false);
-            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains("Coroq 9.9.9"),"after the online refresh: What's new shows the coming version");
+            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains(ProductNames.Product + " 9.9.9"),"after the online refresh: What's new shows the coming version");
 
             CliNotes(home,file,shipped,installed);
         } finally {

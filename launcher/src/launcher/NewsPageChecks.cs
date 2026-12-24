@@ -96,7 +96,7 @@ internal sealed partial class Shell {
         var known = lines(first,"known");
         string comma = Listed(new[]{ "","" });
         foreach (var r in file.releases) {
-            string name = "Coroq " + r.version, at = code + ": " + r.version;
+            string name = ProductNames.Product + " " + r.version, at = code + ": " + r.version;
             if (r != first) Push(RowNamed(stage,name + comma));
             var now = said();
             need(newsShown == (r == first ? null : r.version) && brief(r).All(now.Contains) && known.All(now.Contains),at + ": what it brings, with the known issues of this version");
