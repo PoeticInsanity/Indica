@@ -519,6 +519,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The graphics card opened at the start to see whether it can run the game stays open until
   the game's device is made on it. It was closed, then opened again, which took 0.2 s on an RTX 5080
   (`COROQ_OPENED_CARD_HELD=0`: opened twice, as before).
+- **Engine and performance:** The world no longer waits for shaders that no run ever drew and that this version has not
+  made yet. While it loads, the game creates thousands of pipelines nobody has drawn so far, and the engine made up to
+  4,096 of them ahead before the world began. They are quick to load again, but on a first start after an update each is
+  a real compile: in one of our benchmarks 813 of them took 19.9 seconds, with 30 threads, where the world otherwise
+  waits for less than one. None of them was drawn, there or in 28 other benchmarks. They are now left to the complete
+  Shader Preparation or to their first draw, like those past that number (`COROQ_KEEP_WORLD_LOAD=all`: waited for, as
+  before).
 - **Engine and performance:** The searches the engine makes in the game's code at every start now go on up to eight
   threads at once. They find the same places in the same order; on a test program with the game's file, the ones before
   the first frame go from about a quarter of a second to a tenth. The one for the game's thread-local variables

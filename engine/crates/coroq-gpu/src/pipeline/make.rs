@@ -1442,7 +1442,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     let world = !p.computes()
         && p.base.is_none()
         && p.asked.load(Ordering::Relaxed) == u64::MAX
-        && world_load::admits()
+        && world_load::admits(|| super::offline::warm(&p.key))
         && p.asked.compare_exchange(u64::MAX, 0, Ordering::Relaxed, Ordering::Relaxed).is_ok();
     if world {
         p.world.store(true, Ordering::Relaxed);

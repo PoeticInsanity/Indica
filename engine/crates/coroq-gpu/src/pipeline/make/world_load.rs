@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Off,
-    WaitedFor,
+    MadeBefore,
+    All,
     Behind,
 }
 
@@ -38,7 +39,16 @@ fn asked(value: Option<&str>) -> Mode {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("0" | "off" | "false" | "no") => Mode::Off,
         Some("behind") => Mode::Behind,
-        _ => Mode::WaitedFor,
+        Some("all") => Mode::All,
+        _ => Mode::MadeBefore,
+    }
+}
+
+fn takes(mode: Mode, made_before: impl FnOnce() -> bool) -> bool {
+    match mode {
+        Mode::Off => false,
+        Mode::MadeBefore => made_before(),
+        Mode::All | Mode::Behind => true,
     }
 }
 
@@ -76,6 +86,7 @@ fn reading() -> Option<(u64, (u64, u64))> {
 static CAP: AtomicUsize = AtomicUsize::new(FLOOR);
 static MARKED: AtomicU64 = AtomicU64::new(0);
 static KEPT: AtomicU64 = AtomicU64::new(0);
+static NEVER_MADE: AtomicU64 = AtomicU64::new(0);
 static HOOKED: AtomicBool = AtomicBool::new(false);
 static PHASES_DONE: AtomicBool = AtomicBool::new(false);
 static HOLD_ENDED_MS: AtomicU64 = AtomicU64::new(0);
@@ -133,8 +144,10 @@ pub(super) fn phases_built() {
             world_load_kept = KEPT.load(Relaxed),
             world_load_marked = MARKED.load(Relaxed),
             world_load_cap = CAP.load(Relaxed),
-            "pipelines: the world's load is over, no more of its pipelines are marked to keep \
-             (COROQ_KEEP_WORLD_LOAD=0 to disable)"
+            never_made_creations = NEVER_MADE.load(Relaxed),
+            "pipelines: the world's load is over, no more of its pipelines are marked to keep; a creation whose pipeline \
+             this version of the engine never made is not waited for (COROQ_KEEP_WORLD_LOAD=all: it is, as before; =0: \
+             none is marked)"
         );
     }
 }
@@ -143,8 +156,12 @@ fn in_window(hooked: bool, phases_done: bool, ended_ms: u64, now_ms: u64) -> boo
     hooked && !phases_done && ended_ms != 0 && now_ms.saturating_sub(ended_ms) < WINDOW_MS
 }
 
-pub(super) fn admits() -> bool {
+pub(super) fn admits(made_before: impl FnOnce() -> bool) -> bool {
     if !on() || !in_window(HOOKED.load(Relaxed), PHASES_DONE.load(Relaxed), HOLD_ENDED_MS.load(Relaxed), crate::host::now_ms()) {
+        return false;
+    }
+    if !takes(mode(), made_before) {
+        NEVER_MADE.fetch_add(1, Relaxed);
         return false;
     }
     let cap = CAP.load(Relaxed);
@@ -219,12 +236,23 @@ mod world_load_tests {
         assert!(!paused(false, 4 * GIB));
         assert!(paused(true, 6 * GIB - 1));
         assert!(!paused(true, 6 * GIB));
-        assert_eq!(asked(None), Mode::WaitedFor);
-        assert_eq!(asked(Some("1")), Mode::WaitedFor);
+        assert_eq!(asked(None), Mode::MadeBefore);
+        assert_eq!(asked(Some("1")), Mode::MadeBefore);
+        assert_eq!(asked(Some(" All ")), Mode::All);
         for off in ["0", "off", "false", "no", " 0 "] {
             assert_eq!(asked(Some(off)), Mode::Off);
         }
         assert_eq!(asked(Some(" Behind ")), Mode::Behind);
+    }
+
+    #[test]
+    fn only_a_pipeline_this_version_made_is_waited_for() {
+        assert!(takes(Mode::MadeBefore, || true));
+        assert!(!takes(Mode::MadeBefore, || false));
+        for all in [Mode::All, Mode::Behind] {
+            assert!(takes(all, || unreachable!("the receipts are not read")));
+        }
+        assert!(!takes(Mode::Off, || unreachable!("the receipts are not read")));
     }
 
     #[test]
