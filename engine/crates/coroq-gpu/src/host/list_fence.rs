@@ -10,13 +10,13 @@ use std::sync::{Mutex, OnceLock};
 use super::compute_queue::work;
 use super::lists::HostList;
 
-pub(crate) struct Kept(Box<dyn std::any::Any>, u64);
+pub(crate) struct Kept(Box<dyn std::any::Any>, u64, &'static str);
 
 unsafe impl Send for Kept {}
 
 impl Kept {
-    pub(super) fn into_inner(self) -> Box<dyn std::any::Any> {
-        self.0
+    pub(super) fn into_inner(self) -> (Box<dyn std::any::Any>, &'static str) {
+        (self.0, self.2)
     }
 
     pub(super) fn since(&self) -> u64 {
@@ -32,6 +32,10 @@ impl Drop for FenceNumber {
         let old = self.0.swap(0, Ordering::AcqRel);
         LIST_FENCE.lists.closed(old);
     }
+}
+
+pub(super) fn held_bytes(object: &dyn std::any::Any) -> u64 {
+    bytes::held_bytes(object)
 }
 
 pub(crate) fn on() -> bool {
@@ -120,10 +124,10 @@ pub(super) fn take<T: 'static>(object: T) -> Result<(), T> {
         return Err(object);
     }
     let bytes = bytes::held_bytes(&object as &dyn std::any::Any);
-    let kept = Kept(Box::new(object), super::now_ms());
+    let kept = Kept(Box::new(object), super::now_ms(), std::any::type_name::<T>());
     match LIST_FENCE.with_waiting(|waiting| waiting.hold(&LIST_FENCE.lists, kept, bytes)) {
         None => Ok(()),
-        Some(Kept(back, _)) => match back.downcast::<T>() {
+        Some(Kept(back, ..)) => match back.downcast::<T>() {
             Ok(object) => Err(*object),
             Err(other) => {
                 std::mem::forget(other);

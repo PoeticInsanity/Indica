@@ -35,6 +35,43 @@ pub(crate) fn note(what: &'static str, micros: u64) {
     }
 }
 
+const OBJECT_US: u64 = 5_000;
+
+#[inline]
+pub(crate) fn one_object(named: &str, bytes: u64, micros: u64, batch: u64) {
+    if micros >= OBJECT_US {
+        say_object(named, bytes, micros, batch);
+    }
+}
+
+#[cold]
+fn say_object(named: &str, bytes: u64, micros: u64, batch: u64) {
+    static OBJECTS: AtomicU32 = AtomicU32::new(0);
+    if super::on() && OBJECTS.fetch_add(1, Relaxed) < LINES {
+        let current = std::thread::current();
+        let line = object_line(named, bytes, micros, batch, current.name());
+        tracing::info!(target: "coroq_gpu::host", "{line}");
+    }
+}
+
+fn object_line(named: &str, bytes: u64, micros: u64, batch: u64, thread: Option<&str>) -> String {
+    let ms = micros as f64 / 1e3;
+    let size = if bytes == 0 { "no size known".to_owned() } else { format!("{} KB", bytes.div_ceil(1024)) };
+    format!(
+        "one object let go took {ms:.1} ms, now over, in a batch of {batch}: {named}, {size} (thread {})",
+        thread.unwrap_or("without a name")
+    )
+}
+
+#[test]
+fn the_object_that_was_long_to_let_go_is_said_with_its_size() {
+    let said = object_line("Arc<Shadow>", 1_376_256, 98_740, 843, Some("coroq-drops"));
+    let text = "one object let go took 98.7 ms, now over, in a batch of 843: Arc<Shadow>, 1344 KB (thread coroq-drops)";
+    assert_eq!(said, text);
+    let unknown = object_line("Fenced", 0, 5_000, 1, None);
+    assert_eq!(unknown, "one object let go took 5.0 ms, now over, in a batch of 1: Fenced, no size known (thread without a name)");
+}
+
 #[cold]
 fn say(what: &str, micros: u64) {
     if super::on()

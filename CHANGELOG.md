@@ -255,6 +255,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The log says each call that Windows or the driver held for 20 milliseconds or more, when memory of the
   card is made or let go and when work is sent to it: what it was, how long it took, and its thread. When the whole card
   stops, such calls end together, and the one that began first tells what stopped it.
+- **Diagnostics:** When one object takes 5 milliseconds or more to be freed after the card's work, the log names its kind
+  and its size. A batch of 851 objects took 99 milliseconds in a game, while the card stood still for 75, and nothing said
+  which of them it was.
 - **Diagnostics:** `COROQ_DEFERRED_WORKERS`, how many threads hand the game's draws to the graphics driver, can take
   turns: `COROQ_TURNS=COROQ_DEFERRED_WORKERS:8f` compares the number asked for with the engine's own in one run.
 - **Diagnostics:** `COROQ_FG_REFLEX_MARKERS=1` can take turns: `COROQ_TURNS=COROQ_FG_REFLEX_MARKERS:10` compares both in

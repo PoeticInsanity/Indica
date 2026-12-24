@@ -1388,7 +1388,7 @@ impl Shadow {
         (self.start + width).saturating_sub(address)
     }
 
-    fn copy_width(&self) -> u64 {
+    pub(crate) fn copy_width(&self) -> u64 {
         let own = || self.width.unwrap_or(self.len.next_multiple_of(1 << 16));
         self.direct_slab.as_ref().map_or_else(own, |s| s.0)
     }

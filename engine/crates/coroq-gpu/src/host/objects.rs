@@ -11,8 +11,14 @@ pub(super) mod waits;
 static DEFERRED_DROPS: Mutex<super::retirement::RetirementQueue<DeferredDrop>> =
     Mutex::new(super::retirement::RetirementQueue::new());
 
-struct DeferredDrop(#[allow(dead_code)] Box<dyn std::any::Any>, u64);
+struct DeferredDrop(Box<dyn std::any::Any>, u64, &'static str);
 unsafe impl Send for DeferredDrop {}
+
+impl DeferredDrop {
+    fn new<T: 'static>(object: T) -> Self {
+        Self(Box::new(object), now_ms(), std::any::type_name::<T>())
+    }
+}
 
 pub(crate) fn references(object: &impl Interface) -> u32 {
     type RefCountFn = unsafe extern "system" fn(*mut std::ffi::c_void) -> u32;
@@ -271,7 +277,7 @@ pub(crate) fn retire_sent<T: 'static>(object: T) {
     DEFERRED_DROPS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(started, DeferredDrop(Box::new(object), now_ms()));
+        .push(started, DeferredDrop::new(object));
 }
 
 pub(crate) fn lists_open_now() -> std::sync::Weak<()> {
@@ -292,7 +298,7 @@ impl<T: 'static> Drop for Later<T> {
 }
 
 fn off_this_thread<T: 'static>(object: T) {
-    let one = vec![(0, DeferredDrop(Box::new(object), now_ms()))];
+    let one = vec![(0, DeferredDrop::new(object))];
     drop(if drops_apart() { handed_over(one) } else { Err(one) });
 }
 
@@ -331,7 +337,8 @@ pub(super) fn queue_behind(this: u64, kept: Vec<super::list_fence::Kept>) {
     waits::note(waits::At::OpenLists, now, kept.iter().map(super::list_fence::Kept::since));
     let mut retired = DEFERRED_DROPS.lock().unwrap_or_else(|e| e.into_inner());
     for object in kept {
-        retired.push(this, DeferredDrop(object.into_inner(), now));
+        let (object, named) = object.into_inner();
+        retired.push(this, DeferredDrop(object, now, named));
     }
 }
 
@@ -429,13 +436,44 @@ fn apart_from(now: u64, slow_until: u64) -> usize {
 fn let_go(done: Vec<(u64, DeferredDrop)>, kind: crate::diag::hitch::Activity) {
     let n = done.len() as u64;
     let started = std::time::Instant::now();
-    drop(done);
+    let longest = one_by_one(done, started);
     let us = started.elapsed().as_micros() as u64;
+    crate::diag::hitch::long_calls::one_object(longest.named, longest.bytes, longest.us, n);
     waits::took(kind == crate::diag::hitch::Activity::DropsApart, n, us);
     if slow(us, n) && slow_apart() {
         SLOW_UNTIL.fetch_max(now_ms() + SLOW_FOR_MS, Ordering::Relaxed);
     }
     crate::diag::hitch::note_timed(kind, us, n);
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Longest {
+    us: u64,
+    named: &'static str,
+    bytes: u64,
+}
+
+fn one_by_one(done: Vec<(u64, DeferredDrop)>, started: std::time::Instant) -> Longest {
+    let mut longest = Longest::default();
+    let mut from = started;
+    for (_, DeferredDrop(object, _, named)) in done {
+        let bytes = bytes_let_go(&*object);
+        drop(object);
+        let to = std::time::Instant::now();
+        let us = (to - from).as_micros() as u64;
+        if us > longest.us {
+            longest = Longest { us, named, bytes };
+        }
+        from = to;
+    }
+    longest
+}
+
+fn bytes_let_go(object: &dyn std::any::Any) -> u64 {
+    match object.downcast_ref::<std::sync::Arc<crate::memory::shadow::Shadow>>() {
+        Some(copy) => copy.copy_width(),
+        None => super::list_fence::held_bytes(object),
+    }
 }
 
 static APART: Mutex<Vec<(u64, Vec<(u64, DeferredDrop)>)>> = Mutex::new(Vec::new());
@@ -500,6 +538,21 @@ fn small_batches_go_apart_only_while_the_system_is_slow() {
 
 #[cfg(test)]
 #[test]
+fn the_object_that_takes_the_longest_is_named() {
+    struct Slow;
+    impl Drop for Slow {
+        fn drop(&mut self) {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+    }
+    let batch = vec![(0, DeferredDrop::new(7u64)), (0, DeferredDrop::new(Slow)), (0, DeferredDrop::new([1u8; 64]))];
+    let longest = one_by_one(batch, std::time::Instant::now());
+    assert!(longest.named.ends_with("::Slow") && longest.us >= 29_000 && longest.bytes == 0, "{longest:?}");
+    assert_eq!(one_by_one(Vec::new(), std::time::Instant::now()), Longest::default());
+}
+
+#[cfg(test)]
+#[test]
 fn what_is_handed_over_is_dropped_on_the_thread_of_the_drops() {
     struct Tells(std::sync::mpsc::Sender<Option<String>>);
     impl Drop for Tells {
@@ -508,7 +561,7 @@ fn what_is_handed_over_is_dropped_on_the_thread_of_the_drops() {
         }
     }
     let (tell, told) = std::sync::mpsc::channel();
-    let one = || (0, DeferredDrop(Box::new(Tells(tell.clone())), now_ms()));
+    let one = || (0, DeferredDrop::new(Tells(tell.clone())));
     assert!(handed_over(vec![one(), one()]).is_ok());
     for _ in 0..2 {
         let thread = told.recv_timeout(std::time::Duration::from_secs(60)).expect("it is dropped");
