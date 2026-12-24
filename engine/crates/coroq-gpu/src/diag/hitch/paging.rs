@@ -78,6 +78,12 @@ fn hard_faults(bytes: &[u8], program: u32) -> Option<u32> {
     }
 }
 
+fn read_of_files() -> Option<u64> {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessIoCounters, IO_COUNTERS};
+    let mut counts = IO_COUNTERS::default();
+    (unsafe { GetProcessIoCounters(GetCurrentProcess(), &mut counts) } != 0).then_some(counts.ReadTransferCount)
+}
+
 fn hard_faults_of_the_game() -> Option<u32> {
     let mut words = 1 << 17;
     while words <= MOST_WORDS {
@@ -138,18 +144,20 @@ impl Paging {
 struct Minute {
     paging: Paging,
     game: u32,
+    files: u64,
 }
 
 impl Minute {
     fn now() -> Option<Minute> {
-        Some(Minute { paging: Paging::read()?, game: hard_faults_of_the_game()? })
+        Some(Minute { paging: Paging::read()?, game: hard_faults_of_the_game()?, files: read_of_files()? })
     }
 
     fn line(&self, before: &Minute, least_in_ram: u64, least_free: u64) -> String {
         let (now, then) = (&self.paging, &before.paging);
         format!(
             "paging: over the last {} s Windows brought back {} pages of the game, of {} in {} reads for all programs; \
-             the game had {} page faults and {} MB in RAM (at least {}), {} MB free (at least {}) (COROQ_PAGING_LOG)",
+             the game had {} page faults and {} MB in RAM (at least {}), {} MB free (at least {}); it read {} MB of \
+             files (COROQ_PAGING_LOG)",
             EVERY.as_secs(),
             self.game.wrapping_sub(before.game),
             now.brought_back.wrapping_sub(then.brought_back),
@@ -159,6 +167,7 @@ impl Minute {
             least_in_ram.min(now.in_ram) >> 20,
             now.free >> 20,
             least_free.min(now.free) >> 20,
+            self.files.wrapping_sub(before.files) >> 20,
         )
     }
 }
@@ -209,15 +218,23 @@ mod tests {
 
     #[test]
     fn a_minute_says_the_game_s_own_pages_and_the_least_it_had() {
-        let before = Minute { paging: paging(10, 5, 1_000, 9 * GB, 2 * GB), game: 7 };
-        let now = Minute { paging: paging(20_010, 3_005, 51_000, 8 * GB, GB), game: 12_352 };
+        let before = Minute { paging: paging(10, 5, 1_000, 9 * GB, 2 * GB), game: 7, files: 5 * GB };
+        let now = Minute { paging: paging(20_010, 3_005, 51_000, 8 * GB, GB), game: 12_352, files: 12 * GB };
         assert_eq!(
             now.line(&before, 7 * GB, 312 << 20),
             "paging: over the last 60 s Windows brought back 12345 pages of the game, of 20000 in 3000 reads for all \
-             programs; the game had 50000 page faults and 8192 MB in RAM (at least 7168), 1024 MB free (at least 312) \
-             (COROQ_PAGING_LOG)"
+             programs; the game had 50000 page faults and 8192 MB in RAM (at least 7168), 1024 MB free (at least 312); \
+             it read 7168 MB of files (COROQ_PAGING_LOG)"
         );
         assert!(now.line(&before, u64::MAX, u64::MAX).contains("8192 MB in RAM (at least 8192), 1024 MB free (at least 1024)"));
+    }
+
+    #[test]
+    fn what_the_game_reads_of_its_files_is_counted() {
+        let program = std::env::current_exe().unwrap();
+        let before = read_of_files().unwrap();
+        let read = std::fs::read(program).unwrap().len() as u64;
+        assert!(read > 0 && read_of_files().unwrap() - before >= read);
     }
 
     #[test]

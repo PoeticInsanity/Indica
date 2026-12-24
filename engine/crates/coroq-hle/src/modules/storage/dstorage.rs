@@ -1336,7 +1336,7 @@ fn bcpack_fast() -> bool {
 static WORKERS: AtomicU32 = AtomicU32::new(0);
 static PRIORITY: AtomicI32 = AtomicI32::new(0);
 
-static RUN: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+static RUN: [std::sync::atomic::AtomicU64; 9] = [const { std::sync::atomic::AtomicU64::new(0) }; 9];
 
 static RUN_LINE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1347,12 +1347,12 @@ fn run_line() {
     if now < last + 30_000 || RUN_LINE_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let [runs, bytes, us, longest, waiting, held, held_us, queued_us] =
+    let [runs, bytes, us, longest, waiting, held, held_us, queued_us, read] =
         RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
     tracing::info!(
         "storage over the last {} s: workers={} priority={} requests={runs} written_mb={:.1} run_ms_average={:.2} \
          run_ms_longest={:.1} waiting_most={waiting} queued_ms_longest={:.1} held_while_simulating={held} \
-         held_ms_longest={:.1}",
+         held_ms_longest={:.1} read_mb={:.1}",
         (now - last) / 1000,
         WORKERS.load(Ordering::Relaxed),
         if PRIORITY.load(Ordering::Relaxed) == 0 { "normal" } else { "below" },
@@ -1361,6 +1361,7 @@ fn run_line() {
         longest as f64 / 1e3,
         queued_us as f64 / 1e3,
         held_us as f64 / 1e3,
+        read as f64 / 1e6,
     );
 }
 
@@ -2700,6 +2701,7 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     }
     let entry = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
     let result = read_exact_at(entry.for_this_thread(), out, request.offset);
+    RUN[8].fetch_add(out.len() as u64, Ordering::Relaxed);
     result.map_err(|(done, hr)| fail(request, hr, format_args!("reading the source after {done} bytes")))
 }
 
