@@ -422,6 +422,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of seventeen on an 8 GB one, 200 milliseconds at the most. Letting 2,300 go only gave some 100 MB of the card back.
   They are now let go only when the PC itself is short of memory: under 4 GB left of what Windows can promise
   (`COROQ_KEPT_PAST_CEILING=0`: from six tenths on, as before).
+- **Engine and performance:** Radeon RX 6000 cards of 8 GB or less give back part of the VRAM that ray tracing takes.
+  The structures that come ready in the game's files are made smaller once the card has built them, as on NVIDIA cards
+  before the RTX 50. Tested on an AMD graphics processor of the same generation with structures of our own: those made
+  smaller keep 36 % of their size, and every ray still meets the same triangles. How much the game saves is not
+  measured yet. Other AMD cards keep them whole, and the in-game menu can change it
+  (`COROQ_RT_COMPACT_PREBUILT=0`: whole, as before).
 - **Engine and performance:** While other threads record the lighting (`COROQ_LISTS_NOTED`), the thirteen threads of the
   game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
   0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains

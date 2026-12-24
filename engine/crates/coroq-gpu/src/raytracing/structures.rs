@@ -962,6 +962,11 @@ fn disjoint_copy(source: u64, source_size: u64, dest: u64, dest_size: u64) -> bo
             .is_some_and(|(source_end, dest_end)| source_end <= dest || dest_end <= source)
 }
 
+#[cfg(test)]
+pub(crate) fn compacts_prebuilt() -> bool {
+    compaction::prebuilt_on()
+}
+
 struct SizeReadback {
     resource: ID3D12Resource,
     data: *mut u8,

@@ -87,6 +87,8 @@ fn decided(sheet: &Sheet) -> String {
     assert_eq!(host.mesh_shaders(), sheet.offer.features.has(Feature::Mesh), "{}", sheet.word);
     assert_eq!(standing == Standing::On, sheet.offer.ray_tracing >= 11, "{}: {standing:?}", sheet.word);
     assert_eq!(structures::queries(), standing == Standing::On, "{}", sheet.word);
+    let compacts = if vendor == vendor_profile::NVIDIA { tier != Tier::Rtx50 } else { sheet.word == "rx6600" };
+    assert_eq!(structures::compacts_prebuilt(), compacts, "{}", sheet.word);
     assert_eq!(offer::video_memory_mb(), Some(sheet.own_mb), "{}", sheet.word);
     let figures = card_budget::figures_now().expect("the card's budget");
     let budget = figures.budget >> 20;

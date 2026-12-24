@@ -1044,7 +1044,7 @@
   "menu.sw.rt_hold_frames": "Espera tras la carga",
   "menu.sw.rt_hold_frames.help": "Auto: en tarjetas AMD, el trazado de rayos espera cerca de un segundo.",
   "menu.sw.rt_compact_prebuilt": "Compactar estructuras precompiladas",
-  "menu.sw.rt_compact_prebuilt.help": "Ahorra memoria del trazado de rayos. Auto: en tarjetas NVIDIA.",
+  "menu.sw.rt_compact_prebuilt.help": "Ahorra memoria del trazado de rayos. Auto: según la tarjeta.",
   "menu.sw.indirect_guard": "Protección de draw calls indirectas",
   "menu.sw.indirect_guard.help": "Más estable en algunas tarjetas, a costa de FPS.",
   "menu.sw.amd_glass_prepass": "Prepase del vidrio rompible",

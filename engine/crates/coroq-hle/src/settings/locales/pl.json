@@ -1241,7 +1241,7 @@
   "menu.sw.rt_hold_frames": "Wstrzymanie po wczytaniu",
   "menu.sw.rt_hold_frames.help": "Auto: na kartach AMD ray tracing czeka około sekundy.",
   "menu.sw.rt_compact_prebuilt": "Kompaktuj gotowe struktury",
-  "menu.sw.rt_compact_prebuilt.help": "Oszczędza pamięć ray tracingu. Auto: na kartach NVIDIA.",
+  "menu.sw.rt_compact_prebuilt.help": "Oszczędza pamięć ray tracingu. Auto: zależnie od karty.",
   "menu.sw.indirect_guard": "Ochrona pośrednich draw calli",
   "menu.sw.indirect_guard.help": "Stabilniej na niektórych kartach, kosztem FPS.",
   "menu.sw.amd_glass_prepass": "Wstępny przebieg tłukącego się szkła",

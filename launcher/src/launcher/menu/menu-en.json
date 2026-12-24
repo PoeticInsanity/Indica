@@ -1044,7 +1044,7 @@
   "menu.sw.rt_hold_frames": "Delay after loading",
   "menu.sw.rt_hold_frames.help": "Auto: on AMD cards, ray tracing waits about a second.",
   "menu.sw.rt_compact_prebuilt": "Compact prebuilt structures",
-  "menu.sw.rt_compact_prebuilt.help": "Saves ray tracing memory. Auto: on NVIDIA cards.",
+  "menu.sw.rt_compact_prebuilt.help": "Saves ray tracing memory. Auto: depends on the card.",
   "menu.sw.indirect_guard": "Indirect draw guard",
   "menu.sw.indirect_guard.help": "More stable on some cards, at a cost in FPS.",
   "menu.sw.amd_glass_prepass": "Breakable glass prepass",

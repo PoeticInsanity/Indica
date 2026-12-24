@@ -1044,7 +1044,7 @@
   "menu.sw.rt_hold_frames": "加载后暂缓",
   "menu.sw.rt_hold_frames.help": "自动：在 AMD 显卡上，光线追踪等待约一秒。",
   "menu.sw.rt_compact_prebuilt": "压缩预建结构",
-  "menu.sw.rt_compact_prebuilt.help": "节省光线追踪显存。自动：在 NVIDIA 显卡上启用。",
+  "menu.sw.rt_compact_prebuilt.help": "节省光线追踪显存。自动：按显卡决定。",
   "menu.sw.indirect_guard": "间接绘制保护",
   "menu.sw.indirect_guard.help": "在部分显卡上更稳定，但会降低帧率。",
   "menu.sw.amd_glass_prepass": "可碎玻璃预处理",

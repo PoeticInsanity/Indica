@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 
-use crate::host::vendor_profile::{self, Lever};
+use crate::host::vendor_profile::{self, Lever, Setting};
 
 static INHERIT: LazyLock<bool> = LazyLock::new(|| {
     std::env::var("COROQ_RT_KEEP_COMPACTION").map_or(true, |s| s.trim() != "0")
@@ -22,7 +22,8 @@ pub(super) fn prebuilt_on() -> bool {
         let switch = Lever::RtCompactPrebuilt.switch();
         let value = std::env::var(switch).ok();
         let card = vendor_profile::card();
-        let on = prebuilt_for(value.as_deref(), card, crate::platform::compat::active());
+        let small = small_card(crate::host::dedicated_memory(), crate::host::gpu_upload::shares_memory());
+        let on = prebuilt_for(value.as_deref(), card, crate::platform::compat::active(), small);
         if on && vendor_profile::chip_of(card.0, card.1) == Some(vendor_profile::Chip::Rdna4) {
             tracing::warn!("host ray tracing: {switch}=1 can make an RDNA 4 card lose its device");
         }
@@ -32,9 +33,9 @@ pub(super) fn prebuilt_on() -> bool {
             most_past_target = compact_most(true),
             frame_mb = FRAME_BYTES >> 20,
             frame_past_target_mb = FRAME_BYTES_PRESSED >> 20,
-            "host ray tracing: rehydrated bottom levels {} ({switch}: 1 on, 0 off; NVIDIA under Windows by default, \
-             except RTX 50 cards; COROQ_RT_COMPACT_MOST: copies a frame at most, shared by every call, \
-             COROQ_RT_COMPACT_PER_FRAME=0: a call)",
+            "host ray tracing: rehydrated bottom levels {} ({switch}: 1 on, 0 off; by default under Windows, on NVIDIA \
+             cards but the RTX 50 and on RX 6000 cards of 8 GB or less; COROQ_RT_COMPACT_MOST: copies a frame at most, \
+             shared by every call, COROQ_RT_COMPACT_PER_FRAME=0: a call)",
             if on {
                 "built with ALLOW_COMPACTION and compacted once their build has run, with no wait; a title build waits \
                  8 frames, the sources copied a frame are bounded by their bytes, and past the card's target the \
@@ -47,11 +48,19 @@ pub(super) fn prebuilt_on() -> bool {
     })
 }
 
-fn prebuilt_for(value: Option<&str>, card: (u32, u32), wine: bool) -> bool {
-    match vendor_profile::asked(value) {
-        Some(on) => on,
-        None => !wine && vendor_profile::default_on(Lever::RtCompactPrebuilt, card) == vendor_profile::Setting::On,
-    }
+const BELOW: u64 = 9 << 30;
+
+fn small_card(dedicated: u64, shares_memory: bool) -> bool {
+    !shares_memory && dedicated != 0 && dedicated < BELOW
+}
+
+fn prebuilt_for(value: Option<&str>, card: (u32, u32), wine: bool, small: bool) -> bool {
+    let by_default = || match vendor_profile::default_on(Lever::RtCompactPrebuilt, card) {
+        Setting::On => true,
+        Setting::Off => false,
+        Setting::Auto => small,
+    };
+    vendor_profile::asked(value).unwrap_or_else(|| !wine && by_default())
 }
 
 pub(super) fn rehydrate_flags(flags: u32, top: bool, on: bool) -> u32 {
@@ -388,21 +397,37 @@ mod tests {
     }
 
     #[test]
+    fn a_small_card_has_8_gb_of_its_own_at_most() {
+        let small = |mb: u64, shares_memory| small_card(mb << 20, shares_memory);
+        assert!(small(4080, false) && small(8176, false));
+        assert!(!small(10224, false) && !small(12272, false));
+        assert!(!small(0, false) && !small(2021, true));
+    }
+
+    #[test]
     fn the_default_follows_the_maker_and_a_switch_wins() {
         use vendor_profile::{AMD, INTEL, NVIDIA};
         const ADA: u32 = 0x2684;
         const RTX_5070: u32 = 0x2f04;
-        assert!(prebuilt_for(None, (NVIDIA, ADA), false));
-        assert!(!prebuilt_for(None, (NVIDIA, ADA), true));
-        assert!(!prebuilt_for(None, (NVIDIA, RTX_5070), false));
-        assert!(!prebuilt_for(None, (AMD, 0x7550), false));
-        assert!(!prebuilt_for(None, (INTEL, 0xe20b), false));
-        assert!(prebuilt_for(Some("1"), (AMD, 0x7550), false));
-        assert!(prebuilt_for(Some(" 1 "), (NVIDIA, RTX_5070), false));
-        assert!(prebuilt_for(Some("on"), (NVIDIA, ADA), true));
-        assert!(!prebuilt_for(Some("0"), (NVIDIA, ADA), false));
-        assert!(!prebuilt_for(Some("unknown"), (NVIDIA, RTX_5070), false));
-        assert!(prebuilt_for(Some("unknown"), (NVIDIA, ADA), false));
+        const RX_6600: u32 = 0x73ff;
+        const RX_9070: u32 = 0x7550;
+        for small in [false, true] {
+            assert!(prebuilt_for(None, (NVIDIA, ADA), false, small));
+            assert!(!prebuilt_for(None, (NVIDIA, ADA), true, small));
+            assert!(!prebuilt_for(None, (NVIDIA, RTX_5070), false, small));
+            assert!(!prebuilt_for(None, (AMD, RX_9070), false, small));
+            assert!(!prebuilt_for(None, (INTEL, 0xe20b), false, small));
+            assert_eq!(prebuilt_for(None, (AMD, RX_6600), false, small), small);
+            assert!(!prebuilt_for(None, (AMD, RX_6600), true, small));
+            assert!(!prebuilt_for(Some("0"), (AMD, RX_6600), false, small));
+            assert!(prebuilt_for(Some("1"), (AMD, RX_6600), false, small));
+            assert!(prebuilt_for(Some("1"), (AMD, RX_9070), false, small));
+            assert!(prebuilt_for(Some(" 1 "), (NVIDIA, RTX_5070), false, small));
+            assert!(prebuilt_for(Some("on"), (NVIDIA, ADA), true, small));
+            assert!(!prebuilt_for(Some("0"), (NVIDIA, ADA), false, small));
+            assert!(!prebuilt_for(Some("unknown"), (NVIDIA, RTX_5070), false, small));
+            assert!(prebuilt_for(Some("unknown"), (NVIDIA, ADA), false, small));
+        }
     }
 
     #[test]

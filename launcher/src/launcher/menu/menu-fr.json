@@ -1044,7 +1044,7 @@
   "menu.sw.rt_hold_frames": "Attente après un chargement",
   "menu.sw.rt_hold_frames.help": "Auto : sur les cartes AMD, le ray tracing attend environ une seconde.",
   "menu.sw.rt_compact_prebuilt": "Compacter les structures préconstruites",
-  "menu.sw.rt_compact_prebuilt.help": "Économise la mémoire du ray tracing. Auto : sur les cartes NVIDIA.",
+  "menu.sw.rt_compact_prebuilt.help": "Économise la mémoire du ray tracing. Auto : selon la carte.",
   "menu.sw.indirect_guard": "Protection des draw calls indirects",
   "menu.sw.indirect_guard.help": "Plus stable sur certaines cartes, au prix de quelques FPS.",
   "menu.sw.amd_glass_prepass": "Prépasse du verre cassable",

@@ -1241,7 +1241,7 @@
   "menu.sw.rt_hold_frames": "Pause nach dem Laden",
   "menu.sw.rt_hold_frames.help": "Auto: Auf AMD-Karten wartet Raytracing etwa eine Sekunde.",
   "menu.sw.rt_compact_prebuilt": "Vorgebaute Strukturen verdichten",
-  "menu.sw.rt_compact_prebuilt.help": "Spart Raytracing-Speicher. Auto: auf NVIDIA-Karten.",
+  "menu.sw.rt_compact_prebuilt.help": "Spart Raytracing-Speicher. Auto: je nach Karte.",
   "menu.sw.indirect_guard": "Schutz für indirekte Draw Calls",
   "menu.sw.indirect_guard.help": "Stabiler auf manchen Karten, kostet FPS.",
   "menu.sw.amd_glass_prepass": "Vorpass für zerbrechliches Glas",
