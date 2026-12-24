@@ -11,13 +11,12 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal static class PresenceConfig {
-    internal const string DiscordAppId = "1584682324371701854";
-    internal const string AppIdVariable = "COROQ_DISCORD_APP_ID";
-    internal const string LogoAsset = "coroq_logo", SeriesXAsset = "series_x", SeriesSAsset = "series_s";
+    internal const string AppIdVariable = "INDICA_DISCORD_APP_ID";
+    internal const string LogoAsset = "indica_logo", SeriesXAsset = "series_x", SeriesSAsset = "series_s";
     internal static string ClientId {
         get {
             string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
-            return ValidId(chosen) ? chosen : ValidId(DiscordAppId) ? DiscordAppId : "";
+            return ValidId(chosen) ? chosen : "";
         }
     }
     internal static bool ValidId(string id) {

@@ -431,7 +431,7 @@ internal sealed class Preferences {
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
         theme = "system"; textSize = "small"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
-        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
+        sessionLog = true; discordHidden = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
         profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Indica");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");

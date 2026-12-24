@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "Registro sessione",
   "sessionLogHint": "Conserva gli ultimi due, per i rapporti sui crash",
-  "nothingSent": "Non viene inviato nulla, tranne la tua attività su Discord se è attiva qui sotto. Il launcher si connette solo a {0}, ai suoi server di download e a GitHub, per aggiornarsi o ripararsi.",
+  "nothingSent": "Non viene inviato nulla, tranne la tua attività su Discord se su questo PC è configurato un ID applicazione Discord (INDICA_DISCORD_APP_ID) e l’interruttore qui sotto è attivo. Il launcher si connette solo a {0}, ai suoi server di download e a GitHub, per aggiornarsi o ripararsi.",
   "shaders": "Shader",
   "shadersEveryGame": "Shader di tutti i giochi",
   "deleteShadersOf": "Elimina gli shader {0}…",

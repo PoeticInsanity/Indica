@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "Registro da sessão",
   "sessionLogHint": "Guarda os dois últimos, para os relatórios de falha",
-  "nothingSent": "Nada é enviado, exceto sua atividade no Discord se ela estiver ativada abaixo. O inicializador só se conecta a {0}, aos servidores de download dele e ao GitHub, para se atualizar ou se reparar.",
+  "nothingSent": "Nada é enviado, exceto sua atividade no Discord se houver um ID de aplicativo do Discord configurado neste PC (INDICA_DISCORD_APP_ID) e a chave abaixo estiver ativada. O inicializador só se conecta a {0}, aos servidores de download dele e ao GitHub, para se atualizar ou se reparar.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders de todos os jogos",
   "deleteShadersOf": "Excluir os shaders do {0}…",

@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "Journal de la partie",
   "sessionLogHint": "Garde les deux derniers, pour les rapports de plantage",
-  "nothingSent": "Rien n’est envoyé, sauf votre activité Discord si elle est activée ici. Le lanceur ne se connecte qu’à {0}, à ses serveurs de téléchargement et à GitHub, pour se mettre à jour ou se réparer.",
+  "nothingSent": "Rien n’est envoyé, sauf votre activité Discord si un ID d’application Discord est configuré sur ce PC (INDICA_DISCORD_APP_ID) et que l’interrupteur ci-dessous est activé. Le lanceur ne se connecte qu’à {0}, à ses serveurs de téléchargement et à GitHub, pour se mettre à jour ou se réparer.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders de tous les jeux",
   "deleteShadersOf": "Supprimer les shaders {0}…",

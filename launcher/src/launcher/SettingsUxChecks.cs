@@ -52,6 +52,8 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsUx: " + what); };
         var en = new Locale("en","en");
+        string savedDiscordId = Environment.GetEnvironmentVariable(PresenceConfig.AppIdVariable);
+        Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,"1234567890123456789");
         int rows = 0, pages = 0;
         foreach (string code in Locale.Codes) {
             var p = new Preferences { onboarded = true, language = code };
@@ -157,6 +159,14 @@ internal sealed partial class Shell {
                 need(!names.Contains(shell.T("clearData")) && !names.Contains(shell.T("clearLogs")),code + ": what deletes stays in a folder's menu");
             } finally { shell.Close(); Motion.Asked = false; }
         }
+        Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+        var open = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
+        try {
+            var panel = new StackPanel(); open.BuildSection("privacy",panel);
+            need(!LogicalAll<CheckBox>(panel).Any(c => NameOf(c) == open.T("discordPresence") || NameOf(c) == open.T("discordGameTitle")),
+                "no Discord switches without a configured application ID");
+            need(LogicalTexts(panel).Any(t => t != null && t.Contains("INDICA_DISCORD_APP_ID")),"privacy text names the optional application ID");
+        } finally { open.Close(); Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,savedDiscordId); }
         Console.WriteLine("settingsUx: seven pages, " + rows + " rows in " + Locale.Codes.Length + " languages, each in one place; " + pages
             + " pages laid out at 960 x 620, no text cut, trimmed or over another; the search finds a row of every page; what deletes is in a menu");
     }

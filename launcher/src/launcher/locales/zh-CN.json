@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "会话日志",
   "sessionLogHint": "保留最近两份，用于崩溃报告",
-  "nothingSent": "除了下方开启的 Discord 动态，不会发送任何内容。启动器只连接 {0}、其下载服务器和 GitHub，用于更新或修复自身。",
+  "nothingSent": "除了下方开启且本机已配置 Discord 应用 ID（INDICA_DISCORD_APP_ID）时的 Discord 动态外，不会发送任何内容。启动器只连接 {0}、其下载服务器和 GitHub，用于更新或修复自身。",
   "shaders": "着色器",
   "shadersEveryGame": "所有游戏的着色器",
   "deleteShadersOf": "删除 {0} 着色器…",
