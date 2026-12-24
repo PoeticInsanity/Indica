@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList;
 use super::LEASE_OWN;
 use crate::diag::turns::Turns;
 use crate::submission::allocators::{self, Lease};
+use crate::submission::list::notes;
 use crate::submission::record_workers;
 
 const SWITCH: &str = "COROQ_LISTS_OPENED_LATE";
@@ -27,10 +28,10 @@ pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     static TURNS: Turns = Turns::of(SWITCH);
     let on = *ON.get_or_init(|| {
-        let on = asked(std::env::var(SWITCH).ok().as_deref());
+        let on = asked(std::env::var(SWITCH).ok().as_deref(), notes::on());
         tracing::info!(
             on,
-            "command lists: a list is opened for the card's driver {} ({SWITCH})",
+            "command lists: a list is opened for the card's driver {} ({SWITCH}, by default as COROQ_LISTS_NOTED)",
             if on { "by the thread that writes its first command there" } else { "by the thread that resets it" }
         );
         on
@@ -38,8 +39,11 @@ pub(super) fn on() -> bool {
     on && TURNS.on()
 }
 
-fn asked(value: Option<&str>) -> bool {
-    matches!(value.map(str::trim), Some("1" | "on" | "true"))
+fn asked(value: Option<&str>, noted: bool) -> bool {
+    match value.map(str::trim) {
+        None | Some("") => noted,
+        Some(value) => matches!(value, "1" | "on" | "true"),
+    }
 }
 
 #[derive(Default)]
@@ -135,5 +139,19 @@ pub(crate) fn log(frames: f64) {
              {never:.1} closed empty and never opened; {:.3} ms in all",
             ns / 1e6
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asked;
+
+    #[test]
+    fn the_lists_are_opened_late_where_others_record_the_lighting_unless_told_otherwise() {
+        for noted in [false, true] {
+            assert_eq!([None, Some(""), Some(" ")].map(|value| asked(value, noted)), [noted; 3]);
+            assert_eq!([Some("1"), Some(" on "), Some("true")].map(|value| asked(value, noted)), [true; 3]);
+            assert_eq!([Some("0"), Some("off")].map(|value| asked(value, noted)), [false; 2]);
+        }
     }
 }

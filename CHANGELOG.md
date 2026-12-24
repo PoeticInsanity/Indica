@@ -376,6 +376,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   log says whether it acts (`COROQ_LISTS_NOTED=0`: as before, `1`: on every processor, `all`: every list of the game;
   `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out; `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's
   threads).
+- **Engine and performance:** While other threads record the lighting, a command list the game resets is opened for the
+  graphics driver by the engine thread that writes its first command. The game's own thread did it, for some two hundred
+  lists in every image, between the pieces of work the others wait for. A list the game closes empty, some forty of
+  them, is not opened at all. The picture comes about 0.1 ms sooner in the city and on the fast road, measured by turns
+  in one run (`COROQ_LISTS_OPENED_LATE=0`: as before, `1`: also where the game records its lighting itself).
 - **Memory and streaming:** When the game asks for more than the card has, Windows now moves the ray tracing structures
   and the render targets out last on every card, as it already did on cards under 7 GB. Read from the PC's memory, the
   structures slow down every ray. From 7 GB up, they could leave as readily as the copies of the game's memory, which
