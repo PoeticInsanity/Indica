@@ -1122,7 +1122,7 @@ fn jitter_in_clip_space() -> bool {
             target: "coroq_gpu::host",
             on,
             "DLSS frame generation (NGX): the jitter {} (COROQ_FG_JITTER_CLIP: in pixels unless 1)",
-            if on { "in clip space" } else { "in pixels, as DLSS itself reads it" }
+            if on { "in clip space" } else { "in pixels, as NVIDIA's public code gives it" }
         );
         on
     })
