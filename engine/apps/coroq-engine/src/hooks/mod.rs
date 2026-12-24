@@ -20,6 +20,7 @@ pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
 pub(crate) mod indoors;
 pub(crate) mod instance_list;
+mod jitter_steps;
 pub(crate) mod job_pool;
 pub(crate) mod job_queue;
 pub(crate) mod job_waits;
@@ -1399,6 +1400,7 @@ pub fn upscaler_mode(base: usize, mode: &coroq_game::hooks::UpscalerChoice) -> b
             );
             renderer_reset(base, mode, true);
             upscaler_masks::install(base, &mode.masks);
+            jitter_steps::install(base, &mode.jitter);
             true
         }
         Err(e) => {

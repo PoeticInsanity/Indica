@@ -33,6 +33,7 @@ pub mod title_sizes;
 pub mod chain;
 mod inputs;
 mod series_s;
+pub mod steps;
 #[cfg(test)]
 mod refused_tests;
 
@@ -3114,6 +3115,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return FFX_PARAMETER;
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
+    steps::of_the_next_image();
     if super::rr::reads_what_lists_keep() {
         crate::submission::list::all_done();
     }

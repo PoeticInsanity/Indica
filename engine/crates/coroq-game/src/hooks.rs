@@ -218,6 +218,7 @@ pub struct UpscalerChoice {
     pub own_resolve_size: GuestFunction,
     pub reset_request: usize,
     pub masks: UpscalerMasks,
+    pub jitter: JitterSteps,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -225,6 +226,13 @@ pub struct UpscalerMasks {
     pub textures: PatchedLoad,
     pub upscale: GuestFunction,
     pub asked: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JitterSteps {
+    pub at: usize,
+    pub steps: [u32; 2],
+    pub reads: [(usize, &'static [u8]); 2],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1235,6 +1243,11 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
                 rip_relative: &[],
             },
             asked: 0x98,
+        },
+        jitter: JitterSteps {
+            at: 0x616_3760,
+            steps: [0x3F41_3FA9, 0x3F11_E10D],
+            reads: [(0x28E_F59B, &[0xC5, 0xFA, 0x10, 0x05]), (0x28E_F5A8, &[0xC4, 0xE2, 0x71, 0xB9, 0x15])],
         },
     }),
     bvh_alloc: Some(GuestFunction { rva: 0x56A_BF90, entry: &[0x48, 0x83, 0xEC, 0x28, 0xB2, 0x01], rip_relative: &[] }),

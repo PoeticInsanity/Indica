@@ -141,15 +141,7 @@ pub(super) fn phase_of(d: &Dispatched) -> Option<(u32, u32)> {
             .map(|(_, _, phases)| phases)?,
         answered => answered,
     };
-    let phase = (0..phases).find(|&i| {
-        let at = |step: f32| 0.5 - step.mul_add(i as f32, 0.5).fract();
-        d.jitter
-            == [
-                at(f32::from_bits(0x3f41_3fa9)),
-                at(f32::from_bits(0x3f11_e10d)),
-            ]
-    })?;
-    Some((phase, phases))
+    Some((super::steps::phase(d.jitter, phases)?, phases))
 }
 
 impl Sample {
