@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 
 use coroq_gpu::overlay::advisor;
 use windows_sys::Win32::Foundation::{
-    ERROR_CRC, ERROR_DEV_NOT_EXIST, ERROR_DEVICE_HARDWARE_ERROR, ERROR_DEVICE_NOT_CONNECTED, ERROR_FILE_INVALID,
-    ERROR_GEN_FAILURE, ERROR_IO_DEVICE, ERROR_MEDIA_CHANGED, ERROR_NETNAME_DELETED, ERROR_NO_MEDIA_IN_DRIVE,
-    ERROR_NO_SUCH_DEVICE, ERROR_NOT_READY, ERROR_SECTOR_NOT_FOUND, ERROR_SEM_TIMEOUT, ERROR_UNEXP_NET_ERR,
-    ERROR_WRONG_DISK,
+    ERROR_BAD_NETPATH, ERROR_CRC, ERROR_DEV_NOT_EXIST, ERROR_DEVICE_HARDWARE_ERROR, ERROR_DEVICE_NOT_CONNECTED,
+    ERROR_DEVICE_REMOVED, ERROR_DEVICE_UNREACHABLE, ERROR_DISK_OPERATION_FAILED, ERROR_FILE_INVALID, ERROR_GEN_FAILURE,
+    ERROR_HOST_UNREACHABLE, ERROR_IO_DEVICE, ERROR_MEDIA_CHANGED, ERROR_NETNAME_DELETED, ERROR_NETWORK_UNREACHABLE,
+    ERROR_NO_MEDIA_IN_DRIVE, ERROR_NO_SUCH_DEVICE, ERROR_NOT_READY, ERROR_SECTOR_NOT_FOUND, ERROR_SEM_TIMEOUT,
+    ERROR_UNEXP_NET_ERR, ERROR_UNRECOGNIZED_MEDIA, ERROR_WRONG_DISK,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX, SetThreadErrorMode,
@@ -50,7 +51,14 @@ impl Trouble {
             | ERROR_MEDIA_CHANGED
             | ERROR_NO_MEDIA_IN_DRIVE
             | ERROR_IO_DEVICE
-            | ERROR_DEVICE_NOT_CONNECTED => Some(Trouble::Away),
+            | ERROR_DEVICE_NOT_CONNECTED
+            | ERROR_DEVICE_REMOVED
+            | ERROR_DEVICE_UNREACHABLE
+            | ERROR_DISK_OPERATION_FAILED
+            | ERROR_UNRECOGNIZED_MEDIA
+            | ERROR_BAD_NETPATH
+            | ERROR_NETWORK_UNREACHABLE
+            | ERROR_HOST_UNREACHABLE => Some(Trouble::Away),
             _ => None,
         }
     }
@@ -268,6 +276,46 @@ pub(super) mod tests {
         assert!(!GIVEN_UP.load(Ordering::Relaxed), "the disk answers, and the next outage would not be waited for");
         release(file);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn every_answer_of_a_drive_that_went_away_is_waited_for() {
+        use windows_sys::Win32::Foundation as win;
+        let away = [
+            win::STATUS_DEVICE_REMOVED,
+            win::STATUS_NO_SUCH_DEVICE,
+            win::STATUS_DEVICE_DOES_NOT_EXIST,
+            win::STATUS_DEVICE_NOT_CONNECTED,
+            win::STATUS_DEVICE_NOT_READY,
+            win::STATUS_DEVICE_OFF_LINE,
+            win::STATUS_DEVICE_POWER_FAILURE,
+            win::STATUS_DEVICE_UNREACHABLE,
+            win::STATUS_VOLUME_DISMOUNTED,
+            win::STATUS_FILE_INVALID,
+            win::STATUS_WRONG_VOLUME,
+            win::STATUS_NO_MEDIA_IN_DEVICE,
+            win::STATUS_UNRECOGNIZED_MEDIA,
+            win::STATUS_VERIFY_REQUIRED,
+            win::STATUS_IO_DEVICE_ERROR,
+            win::STATUS_IO_TIMEOUT,
+            win::STATUS_DISK_OPERATION_FAILED,
+            win::STATUS_NETWORK_NAME_DELETED,
+            win::STATUS_UNEXPECTED_NETWORK_ERROR,
+            win::STATUS_CONNECTION_DISCONNECTED,
+            win::STATUS_BAD_NETWORK_PATH,
+            win::STATUS_NETWORK_UNREACHABLE,
+            win::STATUS_HOST_UNREACHABLE,
+        ];
+        let bad = [win::STATUS_DEVICE_DATA_ERROR, win::STATUS_NONEXISTENT_SECTOR, win::STATUS_DEVICE_HARDWARE_ERROR];
+        let ours =
+            [win::STATUS_END_OF_FILE, win::STATUS_INVALID_HANDLE, win::STATUS_NO_MEMORY, win::STATUS_ACCESS_DENIED];
+        let answers = [(&away[..], Some(Trouble::Away)), (&bad, Some(Trouble::BadPlace)), (&ours, None)];
+        for (statuses, trouble) in answers {
+            for &status in statuses {
+                let code = unsafe { win::RtlNtStatusToDosError(status) };
+                assert_eq!(Trouble::of(told(code)), trouble, "{status:#010x}: {code}");
+            }
+        }
     }
 
     #[test]
