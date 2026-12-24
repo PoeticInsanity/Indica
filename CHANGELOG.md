@@ -975,6 +975,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   that a calculation reads are the same thing. On a PC they are not, and Direct3D's control layer reported an error in
   every image. The texture is now taken there ahead of the list that says so, or the list's own barrier starts from the
   right place (`COROQ_ANNOUNCED_LAYOUTS=0`: as before). Nothing changes without that queue.
+- **Launcher:** When the drive of the paging file, usually C:, is almost full, the launcher says how many GB to free up,
+  with a button that opens Windows' Storage page: before Play, in Settings › This PC and after the game has run out of
+  memory. When the paging file can't grow enough on that drive, it says how to add one on another drive. Settings showed
+  the memory for the game in green, "managed by Windows", and the game could still run out of it
+  (`COROQ_PAGEFILE_DISK=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

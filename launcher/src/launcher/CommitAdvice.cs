@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Coroq {
@@ -10,9 +12,11 @@ internal enum PageFileKind { Unknown, Managed, Chosen }
 internal static class CommitAdvice {
     internal const string Switch = "COROQ_PAGEFILE_MARGIN";
     internal const string HeadroomSwitch = "COROQ_PAGEFILE_HEADROOM";
+    internal const string DiskSwitch = "COROQ_PAGEFILE_DISK";
     internal const string LargeFile = "pageFileLarge";
     internal const int SessionGiB = 34;
     internal const long SessionBytes = (long)SessionGiB << 30;
+    internal const long ManagedLeast = 26L << 30;
     const long MaxPageBytes = 32L << 30;
     const long ExcessBytes = 24L << 30;
 
@@ -69,25 +73,40 @@ internal static class CommitAdvice {
         return PageFileKind.Chosen;
     }
 
-    internal static HardwareCheck Now(Locale locale) {
+    internal static HardwareCheck Now(Locale locale,long least = ManagedLeast) {
         long ram, limit, available;
-        return HardwareProbe.CommitLimit(out ram,out limit,out available) ? Check(ram,limit,available,Requirements.PagingFiles(),locale) : null;
+        return HardwareProbe.CommitLimit(out ram,out limit,out available) ? Check(ram,limit,available,Requirements.PagingFiles(),locale,PageFileRoom.Now(),least) : null;
     }
 
     internal static bool Warns(HardwareCheck row) {
         return row != null && row.State == CheckState.Warn;
     }
 
-    internal static HardwareCheck Check(long ram,long limit,long available,string[] entries,Locale locale) {
+    static HardwareCheck Managed(HardwareCheck row,long ram,long available,List<PageFileRoom> files,Locale locale,long least) {
+        row.Value = locale.T("commitManaged",SessionGiB);
+        if (files == null || files.Count == 0 || !Product.Enabled(DiskSwitch)) return row;
+        long room = available + files.Sum(f => f.Growth);
+        if (room >= least) return row;
+        var file = files.OrderByDescending(f => f.Held).First();
+        bool full = file.Held >= least - room;
+        if (!full && !files.All(f => f.SizedByWindows(ram))) return row;
+        row.State = CheckState.Warn;
+        row.ByWindows = true;
+        row.Value = locale.T("commitRoom",SessionGiB,room >> 30);
+        row.Fix = full ? CheckFix.FreeSpace : file.Alone ? CheckFix.None : CheckFix.PagingDrive;
+        row.Advice = full ? locale.T("commitDiskFull",file.Drive,(Math.Min(SessionBytes - room,file.Held) + (1L << 30) - 1) >> 30)
+            : file.Alone ? locale.T("commitCloseApps")
+            : locale.Follow(locale.T("commitOtherDrive",file.Drive),locale.T("commitWhere",locale.T("commitPath")));
+        return row;
+    }
+
+    internal static HardwareCheck Check(long ram,long limit,long available,string[] entries,Locale locale,List<PageFileRoom> files = null,long least = ManagedLeast) {
         if (!Product.Enabled(Switch)) return null;
         long most;
         var kind = Kind(entries,out most);
         if (kind == PageFileKind.Unknown) return null;
         var row = new HardwareCheck { Key = "commit", Glyph = "\uE964", Label = locale.T("checkCommit"), State = CheckState.Ok };
-        if (kind == PageFileKind.Managed) {
-            row.Value = locale.T("commitManaged",SessionGiB);
-            return row;
-        }
+        if (kind == PageFileKind.Managed) return Managed(row,ram,available,Valid(ram,limit,available) ? files : null,locale,least);
         if (!Valid(ram,limit,available)) return null;
         long room = Room(ram,limit,available,most);
         row.Value = locale.T("commitRoom",SessionGiB,room >> 30);

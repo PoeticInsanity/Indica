@@ -38,10 +38,10 @@ internal sealed partial class Shell {
         SayChecks();
         if (!Locked && page == "setup") RenderPage(false);
     }
-    HardwareCheck CommitRow() {
+    HardwareCheck CommitRow(long least = CommitAdvice.ManagedLeast) {
         if (SessionUsesCommit) return null;
         if (CommitRowProbe != null) return CommitRowProbe();
-        return demo ? CommitAdvice.Check(32L << 30,64L << 30,52L << 30,new[]{@"?:\pagefile.sys"},locale) : CommitAdvice.Now(locale);
+        return demo ? CommitAdvice.Check(32L << 30,64L << 30,52L << 30,new[]{@"?:\pagefile.sys"},locale) : CommitAdvice.Now(locale,least);
     }
     bool commitAccepted;
     bool CommitGate(GameEntry g,bool playNow,BenchRun run) {

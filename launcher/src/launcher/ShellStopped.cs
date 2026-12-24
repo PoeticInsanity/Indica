@@ -35,8 +35,11 @@ internal sealed partial class Shell {
                 page.HorizontalAlignment = HorizontalAlignment.Left; page.Margin = new Thickness(0,10,0,0); sheet.Body.Children.Add(page);
             }
         }
-        foreach (string hint in crash.Hints)
-            if (hint != "pagefile" || CommitAdvice.Warns(CommitRow())) StopLine(sheet.Body,hint == "pagefile" ? CommitAdvice.Hint(locale) : T("crashHint_" + hint),"Ink",12);
+        foreach (string hint in crash.Hints) {
+            var memory = hint == "pagefile" ? CommitRow(CommitAdvice.SessionBytes) : null;
+            if (hint != "pagefile" || CommitAdvice.Warns(memory))
+                StopLine(sheet.Body,memory == null ? T("crashHint_" + hint) : memory.ByWindows ? memory.Advice : CommitAdvice.Hint(locale),"Ink",12);
+        }
         if (!never && Requirements.OldMicrocode(hardware) && (crash.Rule == null || crash.Rule.Steps.Contains("crashStepDriver") || crash.Rule.Steps.Contains("crashStepHardware")))
             StopLine(sheet.Body,T("adviceMicrocode",Requirements.MicrocodeName(hardware)),"Ink",12);
         if (crash.MfgFallback != null && (demo || crash.Game == null || crash.Game.mfgFallback != null))

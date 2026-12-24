@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal enum CheckGroup { Pc, Game }
-internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, OpenCache, OpenGame, WindowsUpdate, PowerSettings }
+internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, FreeSpace, PagingDrive, OpenCache, OpenGame, WindowsUpdate, PowerSettings }
 
 internal sealed class MemoryRoom {
     internal long Need, Free;
@@ -167,7 +167,7 @@ internal static class ReadyChecks {
             case "engineFiles": return CheckFix.Repair;
             case "shaders": return f.Shaders.Offers(ShaderAct.Prepare) || f.Shaders.Offers(ShaderAct.Resume) || f.Shaders.Offers(ShaderAct.Retry) ? CheckFix.PrepareShaders : CheckFix.None;
             case "antivirus": return CheckFix.Exclude;
-            case "commit": case CommitAdvice.LargeFile: return f.PageFileFixed ? CheckFix.PageFile : CheckFix.None;
+            case "commit": case CommitAdvice.LargeFile: return row.ByWindows ? row.Fix : f.PageFileFixed ? CheckFix.PageFile : CheckFix.None;
             case "disk": return CheckFix.OpenCache;
             case "gameFiles": return CheckFix.OpenGame;
             case "windows": return CheckFix.WindowsUpdate;
@@ -230,6 +230,8 @@ internal sealed partial class Shell {
             case CheckFix.PrepareShaders: return T("prepareShaders");
             case CheckFix.Exclude: return T("fixExclude");
             case CheckFix.PageFile: return T("pageFileRestore");
+            case CheckFix.FreeSpace: return T("fixFreeSpace");
+            case CheckFix.PagingDrive: return T("diagPerformanceOptions");
             case CheckFix.OpenCache: case CheckFix.OpenGame: return T("diagOpenLocation");
             case CheckFix.WindowsUpdate: return T("diagWindowsUpdate");
             case CheckFix.PowerSettings: return T("fixPowerSettings");
@@ -243,6 +245,8 @@ internal sealed partial class Shell {
             case CheckFix.PrepareShaders: FixShaders(g); break;
             case CheckFix.Exclude: DefenderChange(true,SayChecks); break;
             case CheckFix.PageFile: LetWindowsManagePageFile(); break;
+            case CheckFix.FreeSpace: Open(StoragePage); break;
+            case CheckFix.PagingDrive: Open(PerformanceOptions); break;
             case CheckFix.OpenCache: Reveal(Directory.Exists(prefs.ActiveCache) ? prefs.ActiveCache : Path.GetPathRoot(prefs.ActiveCache)); break;
             case CheckFix.OpenGame: if (g != null) Reveal(Path.GetDirectoryName(g.path)); break;
             case CheckFix.WindowsUpdate: Open("ms-settings:windowsupdate"); break;
@@ -255,6 +259,8 @@ internal sealed partial class Shell {
         DoShaders(g,now.Offers(ShaderAct.Retry) ? ShaderAct.Retry : now.Offers(ShaderAct.Resume) ? ShaderAct.Resume : ShaderAct.Prepare);
     }
     internal void LetWindowsManagePageFile() { RestorePageFile(SayChecks); }
+    internal const string StoragePage = "ms-settings:storagesense";
+    internal static string PerformanceOptions { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"SystemPropertiesPerformance.exe"); } }
 
     internal MemoryRoom RoomForSession() {
         if (demo) return new MemoryRoom { Need = CommitAdvice.SessionBytes, Free = 52L << 30 };

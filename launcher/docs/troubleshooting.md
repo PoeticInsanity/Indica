@@ -73,11 +73,11 @@ The values the launcher picks for each card: [Recommended settings](recommendati
 The checks of this PC (Settings › This PC, and Help) have two rows for them.
 
 - **RAM**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
-- **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the paging file has a fixed size. The figure counts RAM and paging file together. It comes from the largest sessions measured with a 16 GB card.
+- **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the paging file has a fixed size or can't grow enough. The figure counts RAM and paging file together. It comes from the largest sessions measured with a 16 GB card.
 
-When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the paging file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.
+When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the paging file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC. Even when Windows manages it, the paging file needs room on its drive, usually C:. If that drive is almost full, the game can still run out of memory: the row then says how many GB to free up.
 
-Before **Play**, the same check says "Not enough memory to start the game", with what is needed and what is free, **Play anyway** and **Let Windows manage it**. It does not ask again while the launcher stays open.
+Before **Play**, the same check says "Not enough memory to start the game", with what is needed and what is free, **Play anyway** and a button that depends on the cause, such as **Let Windows manage it** or **Free up space**. It does not ask again while the launcher stays open.
 
 ## Graphics driver
 

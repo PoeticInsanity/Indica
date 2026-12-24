@@ -72,7 +72,9 @@ internal sealed partial class Shell {
             case StartObstacle.Act.WindowsUpdate:
                 return Btn(label,delegate { Open("ms-settings:windowsupdate"); },"Button");
             case StartObstacle.Act.PerformanceOptions:
-                return Btn(label,delegate { Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"SystemPropertiesPerformance.exe")); },"Button");
+                return Btn(label,delegate { Open(PerformanceOptions); },"Button");
+            case StartObstacle.Act.FreeSpace:
+                return Btn(label,delegate { Open(StoragePage); },"Button");
             case StartObstacle.Act.Report:
                 return Btn(label,report,"Button");
             default:

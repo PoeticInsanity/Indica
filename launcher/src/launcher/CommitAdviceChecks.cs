@@ -47,7 +47,7 @@ internal static class CommitAdviceChecks {
     static void Languages(bool headroom) {
         var labels = new Dictionary<string,string> {
             {"en","System managed size"}, {"fr","Taille gérée par le système"}, {"es","Tamaño administrado por el sistema"},
-            {"de","Vom System verwaltete Größe"}, {"it","Dimensioni gestite dal sistema"},
+            {"de","Größe wird vom System verwaltet"}, {"it","Dimensioni gestite dal sistema"},
             {"pt-BR","Tamanho gerenciado pelo sistema"}, {"ru","Размер по выбору системы"},
             {"pl","Rozmiar kontrolowany przez system"}, {"zh-CN","系统管理的大小"}
         };
@@ -56,6 +56,7 @@ internal static class CommitAdviceChecks {
             var low = CommitAdvice.Check(16 * G,20 * G,12 * G,Fixed(4),l);
             var large = CommitAdvice.Check(64 * G,88 * G,80 * G,Fixed(24),l);
             string hint = headroom ? l.Follow(l.T("commitCloseApps"),l.T("commitShortAdvice")) : l.T("crashHint_pagefile");
+            Need(l.T("commitOtherDrive","C:").Contains(labels[code]) && l.T("crashHint_pagefile").Contains(labels[code]),code + ": the words of Windows");
             Need(hint.Contains(labels[code]) && low.Advice == l.Follow(hint,l.T("commitWhere",l.T("commitPath")))
                 && large.Advice == (headroom ? null : low.Advice) && low.Value != large.Value,code + " recommendation");
             Need(!low.Advice.Any(Char.IsDigit),code + " numeric advice");

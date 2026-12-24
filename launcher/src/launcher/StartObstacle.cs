@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace Coroq {
 internal static class StartObstacle {
-    internal enum Act { None, Reveal, WindowsUpdate, PerformanceOptions, Report }
+    internal enum Act { None, Reveal, WindowsUpdate, PerformanceOptions, FreeSpace, Report }
 
     internal sealed class Finding {
         internal HardwareCheck Check;
@@ -58,7 +58,7 @@ internal static class StartObstacle {
                 found.Action = check.State == CheckState.Fail ? Act.None : Act.WindowsUpdate;
                 break;
             case "commit":
-                found.Action = Act.PerformanceOptions;
+                found.Action = !check.ByWindows || check.Fix == CheckFix.PagingDrive ? Act.PerformanceOptions : check.Fix == CheckFix.FreeSpace ? Act.FreeSpace : Act.None;
                 break;
             default:
                 found.Action = Act.None;
@@ -124,6 +124,7 @@ internal static class StartObstacle {
             case Act.Reveal: return "diagOpenLocation";
             case Act.WindowsUpdate: return "diagWindowsUpdate";
             case Act.PerformanceOptions: return "diagPerformanceOptions";
+            case Act.FreeSpace: return "fixFreeSpace";
             case Act.Report: return "diagReport";
             default: return null;
         }
