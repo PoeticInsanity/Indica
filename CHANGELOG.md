@@ -412,6 +412,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
   0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains
   nothing and stays off (`COROQ_JOB_PRIORITY=off`: as before).
+- **Engine and performance:** Also while other threads record the lighting, up to two of the threads of the game's update
+  stay up for 50 microseconds when they run out of work, and are asked first when work comes. In the city, seven times
+  out of ten a thread is called back within that time, and the update waited while Windows woke it. They rest without
+  spinning, so this is on only on processors that can do so: AMD's since the first Ryzen, Intel's since the 12th
+  generation (`COROQ_JOB_DOOR=0`: as before; `<threads>:<microseconds>` sets both numbers).
 - **Picture:** With DLSS Ray Reconstruction, full-resolution reflections are sharper and brighter on polished floors
   where "RT denoiser tuning" is not Off, as in the RTX 5090 presets. The game blurred them a last time before Ray
   Reconstruction cleaned them in its turn, and that setting lowered the bright lights in them. In our tests, the windows
