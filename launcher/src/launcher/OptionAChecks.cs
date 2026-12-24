@@ -144,6 +144,8 @@ internal static class OptionAChecks {
             SeedDecoys(profile);
             foreach (string name in Legacy) Put(Path.Combine(decoy,name,"settings"),"{\"schema_version\":2}");
             Put(Path.Combine(decoy,"Coroq-data","7952987A","saves","x","v1","slot"),"save");
+            Put(Path.Combine(decoy,"old-indica","settings"),"{\"schema_version\":2}");
+            Put(Path.Combine(decoy,"Indica-old","settings"),"{}");
             Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",profile);
             string roaming = Path.Combine(profile,"Roaming"), local = Path.Combine(profile,"Local"), home = Path.Combine(roaming,"Indica");
             Directory.CreateDirectory(home);

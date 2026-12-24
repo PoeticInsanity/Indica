@@ -420,15 +420,19 @@ internal static class SaveChecks {
 
         string local = Path.Combine(root,"former","Local"), home = Path.Combine(root,"former","Roaming"), former = Path.Combine(local,"Earlier","data"), today = FormerFolders.Today(local,"data");
         twoSaves(former);
-        foreach (string file in new[]{ Path.Combine(former,TitleId,"storage","settings","s"),Path.Combine(today,"notes.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file,"x"); }
+        string notes = Path.Combine(today,"notes.txt");
+        foreach (string file in new[]{ Path.Combine(former,TitleId,"storage","settings","s"),notes }) { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file,"x"); }
         var prefs = new Preferences { data = former, cache = Path.Combine(root,"former","cache") }; Directory.CreateDirectory(home); prefs.Write(home);
-        var done = FormerFolders.Run(prefs,home,local,() => false,(a,b) => false,f => 1L << 40,DateTime.UtcNow).Single();
-        Need(done.Result == "merged",done.Result + " " + done.Error);
-        kept(today,"brought from the folder of an earlier launcher"); kept(done.Backup,"copied before that");
+        string settingsText = File.ReadAllText(Path.Combine(former,TitleId,"storage","settings","s"));
+        var done = FormerFolders.Run(prefs,home,local,() => false,(a,b) => false,f => 1L << 40,DateTime.UtcNow);
+        Need(done.Count == 0 && Files.Names.Equals(prefs.data,former) && File.ReadAllText(Path.Combine(former,TitleId,"storage","settings","s")) == settingsText
+            && File.ReadAllText(notes) == "x" && !Directory.EnumerateFileSystemEntries(local,FormerFolders.BackupPrefix + "*",SearchOption.TopDirectoryOnly).Any(),
+            "Option A: FormerFolders.Run leaves the earlier folder, today's and the settings untouched");
+        kept(former,"left in the folder of an earlier launcher");
 
         foreach (string file in Directory.GetFiles(SaveFiles.List(moved).Last().Version)) File.SetLastWriteTimeUtc(file,DateTime.UtcNow);
         Need(SaveFiles.List(moved).First().Name == "SARC0000","a save whose files took a later date is given as the latest one");
-        Console.WriteLine("saveDates: imported, put back from a copy, taken from a starting point, moved, or brought from an earlier launcher's folder on another disk, each save keeps its date and the latest one stays first");
+        Console.WriteLine("saveDates: imported, put back from a copy, taken from a starting point, moved, each save keeps its date and the latest one stays first; Option A leaves an earlier launcher's folder untouched");
     }
     static void Busy(string root) {
         string place = Path.Combine(root,"busy"), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), history = Path.Combine(place,"history");
