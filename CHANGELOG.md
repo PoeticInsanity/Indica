@@ -292,6 +292,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_ASYNC_COMPUTE=1` and `COROQ_QUEUE_WAIT_GPU=1` send them to a compute queue of Direct3D, a second graphics queue
   takes them otherwise. The log says how often a task waited for a context, and how long.
   `COROQ_TURNS=COROQ_ASYNC_LENT:5` compares both in one run.
+- **Engine and performance:** `COROQ_READS_LEAVE_FIRST=auto`, off by default and still to be measured. The game reads its
+  archives all along the road, several gigabytes a minute, and Windows keeps a copy of what was read in the memory that is
+  free. On a PC of 16 GB that memory is short, and these copies pushed out of it the pages of the game that Windows had
+  set aside: the game then waited for the disk to have them back. With the switch, under 24 GB of memory, these copies are
+  the first to go when Windows needs room, before anything of the game. `COROQ_READS_LEAVE_FIRST=1` does it on every PC.
 - **Engine and performance:** `COROQ_CONSTANTS_ON_256=1`, off by default and still being measured. A PC's graphics card
   reads the numbers a shader works with in place only where they start on a multiple of 256 bytes; the console's is
   content with less. Where the game asks for less, we copy them for the card, several thousand times an image. With the

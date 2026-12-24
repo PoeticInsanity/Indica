@@ -16,6 +16,7 @@ use coroq_gpu::diag::lock_waits::{self, Lock};
 use coroq_gpu::diag::turns::Turns;
 use coroq_gpu::textures::mips::Destination;
 
+mod cached_pages;
 mod inflate_cache;
 mod read;
 mod record;
@@ -2675,7 +2676,7 @@ fn read_file_bytes(request: &Request) -> Result<Scratch, HRESULT> {
         return Scratch::read(0).map_err(|_| E_OUTOFMEMORY);
     }
     let mut bytes = Scratch::read(size).map_err(|_| fail(request, E_OUTOFMEMORY, "allocating source"))?;
-    read_into(request, &mut bytes)?;
+    cached_pages::leave_first(|| read_into(request, &mut bytes))?;
     Ok(bytes)
 }
 
