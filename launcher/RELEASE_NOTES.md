@@ -29,11 +29,11 @@ and isolated data folders. It replaces the earlier RC.1 candidate (based on Coro
   keyboard and mouse enabled, Left Alt is also the 1.5.0 Pressure gauge default; it is off by default.
 - **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica
   name. Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved.
-- **Build note:** this candidate's engine is built without the upstream Coroq 1.5.0 profile-guided optimization data,
-  because the shipped profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0
-  baseline). Upstream notes non-PGO engines may be 20–25% slower on affected paths; no live in-game benchmark was run
-  for this candidate. **PGO restoration gate: Stable blocked until PGO restored/verified**; this non-PGO build is a
-  test candidate only.
+- **Build note:** the shipped upstream Coroq 1.5.0 profile cannot be applied reproducibly (37,795 functions lack
+  profile data even on a clean 1.5.0 baseline); this candidate's engine is instead built with a profile recorded on the
+  frozen final Indica engine and verified with the upstream build gates (0 functions without profile data, 0 mismatched,
+  size guard passed). **PGO restoration gate: Stable blocked until PGO restored/verified** — restored and verified for
+  this handoff; no live in-game benchmark was run for this candidate.
 
 
 ## New
@@ -88,7 +88,7 @@ and isolated data folders. It replaces the earlier RC.1 candidate (based on Coro
 - Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc, lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame generation on RTX 40. If you have one of these cards, tell us how it runs.
 - This update can be slow to download while many players are getting it at once. From the next one on, updates come from a much faster server.
 - Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.
-- Build note: this candidate's engine is built without the upstream Coroq 1.5.0 profile-guided optimization data, because the shipped profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0 baseline). Upstream notes non-PGO engines may be 20–25% slower on affected paths; no live in-game benchmark was run for this candidate.
+- Build note: the shipped upstream Coroq 1.5.0 profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0 baseline); this candidate's engine is instead built with a profile recorded on the frozen final Indica engine and verified with the upstream build gates (0 functions without profile data, 0 mismatched, size guard passed). **PGO restoration gate: Stable blocked until PGO restored/verified** — restored and verified for this handoff; no live in-game benchmark was run for this candidate.
 
 # Indica 1.4.2
 

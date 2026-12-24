@@ -118,10 +118,22 @@ or artifact. Upstream `engine/pgo/README.md` warns that a non-PGO engine may run
 live in-game benchmark was run for this candidate. Engine crates use `0.3.0-rc.2` (`0.3.0 RC.2` display). The refusal
 reports and logs are kept in the RC2 evidence/handoff.
 
-**PGO restoration gate: Stable blocked until PGO restored/verified.** The non-PGO RC2 build is a test candidate only
-until a matching profile is recorded on the frozen final Indica engine, verified with the upstream `record.sh` /
-`build.sh` gates, and committed to `engine/pgo/coroq.profdata`. No stable tag or release may be made without restored
-PGO or an explicit user override.
+**PGO restoration gate: Stable blocked until PGO restored/verified.** Status for this handoff: restored and verified.
+A matching profile was recorded on the frozen final Indica engine and verified with the unchanged upstream `build.sh`
+gates after merge; the original refusal counts above are kept as the upstream-profile evaluation record. No stable tag
+or release may be made without the restored/verified profile or an explicit user override; final publication remains a
+separate approval gate.
+
+### Restored profile (final RC2 handoff)
+
+The shipped `engine/pgo/coroq.profdata` is now a profile recorded on the frozen final Indica engine (engine code
+unchanged from `83212389`) using two automated benchmark routes: the default six-zone reference route and the
+five-zone varied-weather route. The merged profile is 17,211,448 bytes, SHA-256
+`3F2E9A9B5AD55A573AA301F774B528239C7E52ABCB8F5DC2E9944FCC5BBED401`, contains 45,626 functions (748,372 blocks) and
+covers 8,227 functions during training. The unchanged `engine/pgo/build.sh` freshness gate reports **0 functions
+without profile data** (limit 499) and **0 mismatched** (limit 5); its size guard passes (43.9 MiB engine, 29.50 MiB
+`.text`, 78,773 unwind entries, largest function 470.7 KiB against the 1024 KiB limit, and 0.0% `.text` growth against
+the prior optimized build). The resulting PGO engine and watch program are non-instrumented profile-use builds.
 
 ## Update assets and roles
 

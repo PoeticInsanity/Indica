@@ -15,10 +15,10 @@ opt-in, fresh installs keep the stock controls until one is picked, and existing
 until Classic or Modern is re-selected; Coroq 1.5.0's Accelerate key, key ramps and per-context controller buttons are
 preserved and editable; the legacy VODKA-only RightStickMouse bind is absent and unsupported), fresh Indica data
 folders with no automatic import from legacy folders (manual migration optional), and the Coroq 1.5.0 engine and
-launcher changes listed below. The engine is built without upstream profile-guided optimization because the shipped
-Coroq 1.5.0 profile cannot be applied reproducibly here (37,795 functions without profile data even on a clean 1.5.0
-baseline); upstream notes a non-PGO engine may run 20–25% slower on affected paths. Upstream Coroq 1.5.0 attribution,
-copyright and GPL notices are preserved.
+launcher changes listed below. The shipped Coroq 1.5.0 profile cannot be applied reproducibly here (37,795 functions
+without profile data even on a clean 1.5.0 baseline), so the RC.2 engine is built with a newly recorded profile on the
+frozen Indica engine, verified with the unchanged upstream build gates (0 functions without profile data, 0 mismatched,
+size guard passed). Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved.
 
 ## [Unreleased]
 
