@@ -598,6 +598,15 @@ internal sealed partial class Shell {
                 need(LogicalTexts(shell.toastHost).Contains(shell.T(taken ? "pathNotCopied" : "agentsCopied")),"a configuration to copy, the clipboard " + (taken ? "busy" : "free") + ": " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             }
             need(copied == "{}" && asked != window,"coroq-cli.exe asked on the window's thread");
+            string cli = Path.Combine(Product.Base,"coroq-cli.exe");
+            string code = Shell.McpConfig("claude-code",cli), desktop = Shell.McpConfig("claude-desktop",cli), generic = Shell.McpConfig("generic",cli);
+            need(code == "claude mcp add indica -- \"" + cli + "\" mcp","claude-code MCP snippet uses the indica server name: " + code);
+            var desktopJson = Files.Json.Deserialize<Dictionary<string,object>>(desktop)["mcpServers"] as Dictionary<string,object>;
+            need(desktopJson != null && desktopJson.ContainsKey("indica") && !desktopJson.ContainsKey("coroq"),"claude-desktop MCP snippet uses mcpServers.indica: " + desktop);
+            var genericJson = Files.Json.Deserialize<Dictionary<string,object>>(generic);
+            need((string)genericJson["name"] == "indica" && (string)genericJson["command"] == cli && (string)genericJson["transport"] == "stdio","generic MCP snippet names indica: " + generic);
+            foreach (string text in new[]{ code,desktop,generic })
+                need(text.Replace("coroq-cli.exe","").IndexOf("coroq",StringComparison.OrdinalIgnoreCase) < 0,"MCP snippet keeps only the coroq-cli.exe binary path, not a Coroq server name: " + text);
         } finally { CopyProbe = probe; McpClients.CoroqProbe = null; shell.Close(); }
     }
 }

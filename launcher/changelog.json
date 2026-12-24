@@ -2588,7 +2588,7 @@
       "With the arrows, the internal resolution got stuck at 77%: at that value, its row went away from under the cursor.",
       "In Chinese, the name of a sound output could show a question mark in place of a character.",
       "The simple view of F9 went on showing a memory alert closed with F11.",
-      "When an antivirus held or removed an update, the launcher said that it was not a Indica package. It now says what happened.",
+      "When an antivirus held or removed an update, the launcher said that it was not an Indica package. It now says what happened.",
       "The launcher could say that Indica's NVIDIA profile was missing or changed, and ask for administrator rights, when nothing was wrong with it.",
       "Reports could keep an IPv6 address, in whole or in part. Every form of these addresses is now masked.",
       "Behind a maximized launcher, a Windows taskbar that hides itself no longer came up.",
@@ -4537,7 +4537,7 @@
       "Every error starts with a code, such as gpu.device-lost, then says how to repair it. coroq-cli explain <code> says more, and coroq-cli schema lists the codes."
      ],
      "improved": [
-      "The launcher is Indica.exe and the command line tool coroq-cli.exe. Its MCP server is named coroq, and environment variables start with COROQ_.",
+      "The launcher is Indica.exe and the command line tool coroq-cli.exe. Its MCP server is named indica, and environment variables start with COROQ_.",
       "Import from Kelvaroq: at first start, your settings, library and saves are copied to Indica's folders.",
       "At first start, Shader Preparation runs once on every graphics card, and the pipeline cache is built anew.",
       "Less processor time per frame, most of all in towns and interiors.",
@@ -4604,7 +4604,7 @@
       "Chaque erreur commence par un code, comme gpu.device-lost, puis indique comment y remédier. coroq-cli explain <code> en dit plus, et coroq-cli schema liste les codes."
      ],
      "improved": [
-      "Le lanceur s’appelle Indica.exe et l’outil en ligne de commande coroq-cli.exe. Son serveur MCP s’appelle coroq, et les variables d’environnement commencent par COROQ_.",
+      "Le lanceur s’appelle Indica.exe et l’outil en ligne de commande coroq-cli.exe. Son serveur MCP s’appelle indica, et les variables d’environnement commencent par COROQ_.",
       "Importation depuis Kelvaroq : au premier démarrage, vos réglages, votre bibliothèque et vos sauvegardes sont copiés dans les dossiers de Indica.",
       "Au premier démarrage, la préparation des shaders s’exécute une fois sur chaque carte graphique, et le cache des pipelines est entièrement reconstruit.",
       "Moins de temps processeur par image, surtout en ville et en intérieur.",
@@ -4671,7 +4671,7 @@
       "Cada error empieza con un código, como gpu.device-lost, y luego explica cómo solucionarlo. coroq-cli explain <code> da más detalles, y coroq-cli schema enumera los códigos."
      ],
      "improved": [
-      "El lanzador es Indica.exe y la herramienta de línea de comandos, coroq-cli.exe. Su servidor MCP se llama coroq, y las variables de entorno empiezan por COROQ_.",
+      "El lanzador es Indica.exe y la herramienta de línea de comandos, coroq-cli.exe. Su servidor MCP se llama indica, y las variables de entorno empiezan por COROQ_.",
       "Importación desde Kelvaroq: en el primer inicio, tus ajustes, tu biblioteca y tus partidas guardadas se copian a las carpetas de Indica.",
       "En el primer inicio, la preparación de shaders se ejecuta una vez en cada tarjeta gráfica y la caché de pipelines se crea de nuevo.",
       "Menos tiempo de procesador por fotograma, sobre todo en ciudades e interiores.",
@@ -4738,7 +4738,7 @@
       "Jeder Fehler beginnt mit einem Code wie gpu.device-lost und sagt dann, wie er sich beheben lässt. coroq-cli explain <code> erklärt mehr, und coroq-cli schema listet die Codes auf."
      ],
      "improved": [
-      "Der Launcher heißt Indica.exe, das Kommandozeilenwerkzeug coroq-cli.exe. Sein MCP-Server heißt coroq, und Umgebungsvariablen beginnen mit COROQ_.",
+      "Der Launcher heißt Indica.exe, das Kommandozeilenwerkzeug coroq-cli.exe. Sein MCP-Server heißt indica, und Umgebungsvariablen beginnen mit COROQ_.",
       "Import aus Kelvaroq: Beim ersten Start werden Ihre Einstellungen, Bibliothek und Spielstände in die Ordner von Indica kopiert.",
       "Beim ersten Start läuft die Shader-Vorbereitung einmal auf jeder Grafikkarte, und der Pipeline-Cache wird neu aufgebaut.",
       "Weniger Prozessorzeit pro Bild, vor allem in Städten und Innenräumen.",
@@ -4805,7 +4805,7 @@
       "Ogni errore inizia con un codice, come gpu.device-lost, poi spiega come risolverlo. coroq-cli explain <code> dice di più, e coroq-cli schema elenca i codici."
      ],
      "improved": [
-      "Il launcher è Indica.exe e lo strumento a riga di comando coroq-cli.exe. Il suo server MCP si chiama coroq, e le variabili d’ambiente iniziano con COROQ_.",
+      "Il launcher è Indica.exe e lo strumento a riga di comando coroq-cli.exe. Il suo server MCP si chiama indica, e le variabili d’ambiente iniziano con COROQ_.",
       "Importazione da Kelvaroq: al primo avvio, le tue impostazioni, la libreria e i salvataggi vengono copiati nelle cartelle di Indica.",
       "Al primo avvio, la preparazione degli shader viene eseguita una volta su ogni scheda grafica, e la cache delle pipeline viene ricostruita da zero.",
       "Meno tempo del processore per fotogramma, soprattutto in città e negli interni.",
@@ -4872,7 +4872,7 @@
       "Todo erro começa com um código, como gpu.device-lost, e depois diz como corrigir. coroq-cli explain <code> dá mais detalhes, e coroq-cli schema lista os códigos."
      ],
      "improved": [
-      "O launcher agora é o Indica.exe, e a ferramenta de linha de comando, o coroq-cli.exe. O servidor MCP se chama coroq, e as variáveis de ambiente começam com COROQ_.",
+      "O launcher agora é o Indica.exe, e a ferramenta de linha de comando, o coroq-cli.exe. O servidor MCP se chama indica, e as variáveis de ambiente começam com COROQ_.",
       "Importação do Kelvaroq: na primeira inicialização, suas configurações, biblioteca e saves são copiados para as pastas do Indica.",
       "Na primeira inicialização, a Preparação de shaders roda uma vez em cada placa de vídeo, e o cache de pipelines é refeito do zero.",
       "Menos tempo de processador por quadro, principalmente em cidades e interiores.",
@@ -4939,7 +4939,7 @@
       "Каждая ошибка начинается с кода, например gpu.device-lost, а затем объясняет, как её исправить. coroq-cli explain <code> расскажет подробнее, а coroq-cli schema выводит список кодов."
      ],
      "improved": [
-      "Лаунчер теперь называется Indica.exe, а инструмент командной строки — coroq-cli.exe. Его MCP-сервер называется coroq, а переменные окружения начинаются с COROQ_.",
+      "Лаунчер теперь называется Indica.exe, а инструмент командной строки — coroq-cli.exe. Его MCP-сервер называется indica, а переменные окружения начинаются с COROQ_.",
       "Импорт из Kelvaroq: при первом запуске настройки, библиотека и сохранения копируются в папки Indica.",
       "При первом запуске подготовка шейдеров выполняется один раз на каждой видеокарте, а кэш конвейеров создаётся заново.",
       "Меньше процессорного времени на кадр, особенно в городах и помещениях.",
@@ -5006,7 +5006,7 @@
       "Każdy błąd zaczyna się od kodu, np. gpu.device-lost, a potem podaje, jak go naprawić. coroq-cli explain <code> mówi więcej, a coroq-cli schema wyświetla listę kodów."
      ],
      "improved": [
-      "Launcher to teraz Indica.exe, a narzędzie wiersza poleceń to coroq-cli.exe. Jego serwer MCP nazywa się coroq, a zmienne środowiskowe zaczynają się od COROQ_.",
+      "Launcher to teraz Indica.exe, a narzędzie wiersza poleceń to coroq-cli.exe. Jego serwer MCP nazywa się indica, a zmienne środowiskowe zaczynają się od COROQ_.",
       "Import z Kelvaroq: przy pierwszym uruchomieniu ustawienia, biblioteka i zapisy są kopiowane do folderów Indica.",
       "Przy pierwszym uruchomieniu przygotowanie shaderów odbywa się raz na każdej karcie graficznej, a pamięć podręczna potoków jest budowana od nowa.",
       "Mniej czasu procesora na klatkę, zwłaszcza w miastach i wnętrzach.",
@@ -5073,7 +5073,7 @@
       "每个错误都以代码开头（如 gpu.device-lost），然后说明如何修复。coroq-cli explain <code> 可查看详情，coroq-cli schema 会列出所有代码。"
      ],
      "improved": [
-      "启动器为 Indica.exe，命令行工具为 coroq-cli.exe。其 MCP 服务器名为 coroq，环境变量以 COROQ_ 开头。",
+      "启动器为 Indica.exe，命令行工具为 coroq-cli.exe。其 MCP 服务器名为 indica，环境变量以 COROQ_ 开头。",
       "从 Kelvaroq 导入：首次启动时，你的设置、游戏库和存档会复制到 Indica 的文件夹。",
       "首次启动时，每张显卡都会运行一次着色器准备，并重新构建管线缓存。",
       "每帧占用的处理器时间更少，城镇和室内尤为明显。",

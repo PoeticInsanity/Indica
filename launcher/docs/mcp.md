@@ -54,7 +54,7 @@ The command line behind each tool is documented in [cli.md](cli.md).
    variable `COROQ_MCP=0` closes the page, the server and every agent command (`agent_unavailable`), a choice already
    saved included.
 2. In Settings › AI agents, under **AI tools**, each client has its row: **Connect** writes Indica into the client's own
-   configuration file once you confirm (a backup of the file is kept beside it, `<file>.coroq-<date>.bak`, the three
+   configuration file once you confirm (a backup of the file is kept beside it, `<file>.indica-<date>.bak`, the three
    newest), **Disconnect** takes it out again, **Copy** copies the entry of a client Indica does not write. Restart the
    client afterwards. The same from a terminal:
 
@@ -67,20 +67,20 @@ The command line behind each tool is documented in [cli.md](cli.md).
 
 | Client | `<client>` | File written by `--install` | Entry |
 | --- | --- | --- | --- |
-| Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.coroq`: `command`, `args` |
-| Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (user scope) | `mcpServers.coroq`: `type: "stdio"`, `command`, `args`, `env` |
-| Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.coroq` |
-| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.coroq`: `type: "stdio"`, `command`, `args` |
-| Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.coroq` |
-| Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, else `%USERPROFILE%\.codex\config.toml` | the `[mcp_servers.coroq]` table |
-| Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.coroq` |
-| LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.coroq` |
-| Zed | `zed` | none: printed only | `context_servers.coroq` (`source: "custom"`), to merge into Zed's `settings.json` |
+| Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.indica`: `command`, `args` |
+| Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (user scope) | `mcpServers.indica`: `type: "stdio"`, `command`, `args`, `env` |
+| Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.indica` |
+| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.indica`: `type: "stdio"`, `command`, `args` |
+| Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.indica` |
+| Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, else `%USERPROFILE%\.codex\config.toml` | the `[mcp_servers.indica]` table |
+| Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.indica` |
+| LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.indica` |
+| Zed | `zed` | none: printed only | `context_servers.indica` (`source: "custom"`), to merge into Zed's `settings.json` |
 | Continue | `continue` | none: printed only | a `mcpServers:` YAML block for `config.yaml` |
 | Another client | `generic` | none: printed only | `name`, `transport: "stdio"`, `command`, `args` |
 
 - Indica writes a client's file only when the client's own folder exists (otherwise code 3, `missing.client`). It
-  changes its own `coroq` entry and nothing else; a file that is not plain JSON (comments, trailing commas) is left as
+  changes its own `indica` entry and nothing else; a file that is not plain JSON (comments, trailing commas) is left as
   it is and refused (code 6, `refused.client-config`): add the entry by hand from `--print-config`.
 - Zed's `settings.json` holds comments and its format for context servers changed in 2025, and Continue's
   configuration is YAML: Indica prints them and never writes them (`refused.print-only`).
@@ -89,7 +89,7 @@ The command line behind each tool is documented in [cli.md](cli.md).
 - Claude Code counts as found when `%USERPROFILE%\.claude\` or `.claude.json` exists. A configuration file that is a
   link is refused rather than replaced. Each file keeps its keys in their order.
 - A client may give up on a tool before the player has answered: Codex CLI waits 60 s for a tool by default. Add
-  `tool_timeout_sec = 330` under `[mcp_servers.coroq]` if the player takes longer to answer.
+  `tool_timeout_sec = 330` under `[mcp_servers.indica]` if the player takes longer to answer.
 - The path written is that of the `coroq-cli.exe` that ran. With `C:\Program Files\Indica\coroq-cli.exe`:
 
 `claude-desktop`:
@@ -97,7 +97,7 @@ The command line behind each tool is documented in [cli.md](cli.md).
 ```json
 {
   "mcpServers": {
-    "coroq": {
+    "indica": {
       "args": [
         "mcp"
       ],
@@ -110,13 +110,13 @@ The command line behind each tool is documented in [cli.md](cli.md).
 `claude-code`:
 
 ```powershell
-claude mcp add coroq -- "C:\Program Files\Indica\coroq-cli.exe" mcp
+claude mcp add indica -- "C:\Program Files\Indica\coroq-cli.exe" mcp
 ```
 
 `codex`:
 
 ```toml
-[mcp_servers.coroq]
+[mcp_servers.indica]
 command = "C:\\Program Files\\Indica\\coroq-cli.exe"
 args = ["mcp"]
 ```
@@ -129,7 +129,7 @@ args = ["mcp"]
     "mcp"
   ],
   "command": "C:\\Program Files\\Indica\\coroq-cli.exe",
-  "name": "coroq",
+  "name": "indica",
   "transport": "stdio"
 }
 ```
