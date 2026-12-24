@@ -32,6 +32,8 @@ For players. French version: `settings.fr.md`.
 
 The launcher and the in-game menu write the same `graphics.json`. Each one rereads the file before it writes and changes only the keys you changed, so the two never undo each other. A setting marked **Next launch** below is saved at once and used the next time the game starts; during a game, the launcher names what waits for it and offers **Restart the game**.
 
+The launcher's **Control preset** row offers **Indica Classic** (the default selection shown for a new installation) and **Indica Modern**. Both presets bind **Walk** to **Left Alt** (`[keys] Walk = "LAlt"` in `overlay.toml`) and set **Walk speed** to **40%** (`[on_foot] walk_scale = 0.4`, adjustable from 20% to 80% in F10). F10 can also rebind any key. Choosing a preset writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed); the other settings stay as they are. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference.
+
 ## Share or compare settings
 
 1. Open the game's page, then **Game settings**. **Preset** is the first row of **Quick settings**: click it to open the list.

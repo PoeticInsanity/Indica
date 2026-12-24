@@ -45,6 +45,8 @@ Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; 
 
 Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **Lacet à gauche** à **Tirer en vol** pour Aérien.
 
+**Préréglages de commandes Indica.** Dans les paramètres de jeu du lanceur, **Préréglage de commandes** propose **Indica Classic** (le choix par défaut affiché pour une nouvelle installation ; aucun fichier n’est écrit avant que vous choisissiez un préréglage) et **Indica Modern**. Les deux préréglages lient **Marcher** à **Alt gauche** (maintenir pour marcher lentement avec les touches de déplacement) et règlent **Vitesse de marche** sur **40 %** (`on_foot.walk_scale = 0.4`, réglable de 20 % à 80 % dans F10). Indica Classic garde le sprint maintenu (A sur Shift/Enter), Y sur F, la visée sur Mouse2 et le tir sur Mouse1 ; Indica Modern garde le sprint par tape et les affectations précédentes ; toutes les autres touches restent comme ci-dessus. Choisir un préréglage n’écrit que les réglages partagés de touches, de souris, d’icônes et de déplacement à pied (mode de sprint et vitesse de marche) après votre choix ; les autres réglages restent. L’ancienne affectation RightStickMouse réservée à VODKA est absente et non prise en charge en 1.5.0 et a été retirée de cette référence ; Alt gauche est réservé à Marcher dans les deux préréglages, et toute autre touche peut être liée dans F10.
+
 ## Souris
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
@@ -57,7 +59,7 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 | **Inverser la molette** | Inverse le sens de la molette : arme précédente et arme suivante sont échangées. | Désactivé, Activé | Désactivé | tout de suite |
 | **Zoomer à la molette** | Dans une lunette ou des jumelles, chaque cran zoome ou dézoome au lieu de changer d'arme. | Désactivé, Activé | Activé | tout de suite |
 | **Vitesse de rotation de la caméra** | Supprime la limite de vitesse de rotation de la caméra, pour toutes les commandes ou la souris seule. | Illimitée, Souris illimitée, Limite du jeu | Illimitée | prochain lancement |
-| **Clavier et souris** | Peuvent être ignorés tant qu'une manette est branchée. F10 et les autres raccourcis de Coroq marchent toujours. | Actifs, Ignorés si une manette est branchée | Actifs | tout de suite |
+| **Clavier et souris** | Peuvent être ignorés tant qu'une manette est branchée. F10 et les autres raccourcis de Indica marchent toujours. | Actifs, Ignorés si une manette est branchée | Actifs | tout de suite |
 | **Clavier-souris natif** | Expérimental, affiché là où il est proposé. Chaque touche déclenche directement les actions du jeu, selon la situation. | Désactivé, Activé | Désactivé | tout de suite |
 
 ## Véhicules et direction
