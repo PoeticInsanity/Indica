@@ -70,7 +70,7 @@ pub(super) fn written<const WORDS: usize>(
         device,
         size,
         D3D12_HEAP_TYPE_DEFAULT,
-        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+        D3D12_RESOURCE_STATE_COMMON,
         D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
     )?;
     let readback = buffer(
@@ -140,4 +140,36 @@ fn buffer(
     let mut made: Option<ID3D12Resource> = None;
     unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made)? };
     made.ok_or_else(Error::empty)
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Graphics::Direct3D12::ID3D12InfoQueue;
+    use windows::core::Interface;
+
+    use crate::host::debug_layer;
+    use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+
+    #[test]
+    fn the_card_is_asked_without_a_word_from_the_debug_layer() {
+        const NAME: &str = "the_card_is_asked_without_a_word_from_the_debug_layer";
+        if !is_the_child() {
+            for card in ["gtx1080ti", "rx6600"] {
+                let run = a_process_for(module_path!(), NAME, true)
+                    .envs([("COROQ_D3D12_DEBUG", "1"), ("COROQ_CARD_AS", card)])
+                    .output()
+                    .expect("a process");
+                let said = String::from_utf8_lossy(&run.stdout);
+                assert!(run.status.success() && said.contains("1 passed"), "{card}: {said}");
+            }
+            return;
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        if host.device.cast::<ID3D12InfoQueue>().is_err() {
+            return println!("no debug layer on this PC");
+        }
+        host.log_messages();
+        assert_eq!(debug_layer::messages(), 0, "messages of Direct3D's debug layer");
+    }
 }
