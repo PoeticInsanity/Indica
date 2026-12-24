@@ -396,6 +396,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lists in every image, between the pieces of work the others wait for. A list the game closes empty, some forty of
   them, is not opened at all. The picture comes about 0.1 ms sooner in the city and on the fast road, measured by turns
   in one run (`COROQ_LISTS_OPENED_LATE=0`: as before, `1`: also where the game records its lighting itself).
+- **Engine and performance:** Where the card's memory is open to the processor (Resizable BAR), the threads of the game
+  that write what a frame draws into its graphics memory at the same moment wait for each other only for the same 128
+  bytes, no longer for the same 64 KB. They made the lists of what is in view later than they could, and the longest
+  parts of the recording begin with those lists. It needs eight fast cores with two threads each: smaller processors
+  keep the former way until it has been measured on them (`COROQ_FED_HEAP_BYTES_APART=0`: as before, `1`: on every
+  processor).
 - **Memory and streaming:** When the game asks for more than the card has, Windows now moves the ray tracing structures
   and the render targets out last on every card, as it already did on cards under 7 GB. Read from the PC's memory, the
   structures slow down every ray. From 7 GB up, they could leave as readily as the copies of the game's memory, which

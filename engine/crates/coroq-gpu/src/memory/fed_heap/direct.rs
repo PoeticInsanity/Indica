@@ -7,6 +7,7 @@ use self::units::{Held, Units};
 use super::{EVENTS, Event};
 use crate::diag::lock_waits::{self, Lock};
 use crate::diag::turns::Turns;
+use crate::platform::processors;
 
 mod units;
 
@@ -223,16 +224,27 @@ pub(super) fn unlocked() -> bool {
     })
 }
 
+const APART_FROM: usize = 16;
+
+fn apart(asked: &str, fast: usize) -> bool {
+    match asked.trim() {
+        "" => fast >= APART_FROM,
+        asked => ["1", "on", "true", "yes"].iter().any(|s| asked.eq_ignore_ascii_case(s)),
+    }
+}
+
 fn keeps() -> Keeps {
     static ON: OnceLock<bool> = OnceLock::new();
     static TURNS: Turns = Turns::of("COROQ_FED_HEAP_BYTES_APART");
     let on = *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_FED_HEAP_BYTES_APART")
-            .is_ok_and(|v| ["1", "on", "true", "yes"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+        let fast = processors::fast();
+        let on = apart(&std::env::var("COROQ_FED_HEAP_BYTES_APART").unwrap_or_default(), fast);
         tracing::info!(
             on,
-            "the fed graphics heap's writes in place wait only for writes of the same 128 bytes, not of the same 64 KB \
-             (COROQ_FED_HEAP_BYTES_APART=1)"
+            fast,
+            "the fed graphics heap's writes in place wait only for writes of the same 128 bytes, not of the same 64 KB, \
+             where the fast cores have {APART_FROM} logical processors or more (COROQ_FED_HEAP_BYTES_APART=0: of the same \
+             64 KB, 1: of the same 128 bytes, on every processor)"
         );
         on
     });
@@ -551,8 +563,17 @@ pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 
-    use super::{Clock, Keeps, Lane, Marks, PENDING, SPAN, Verdict, may_write, sent_cut};
+    use super::{Clock, Keeps, Lane, Marks, PENDING, SPAN, Verdict, apart, may_write, sent_cut};
     use crate::host::gpu_upload::{Card, Setting, decide_fed_heap_direct};
+
+    #[test]
+    fn the_writes_wait_for_the_same_bytes_only_where_the_fast_cores_have_sixteen_processors() {
+        assert_eq!([4, 8, 12, 15, 16, 24, 32].map(|fast| apart(" ", fast)), [false, false, false, false, true, true, true]);
+        for fast in [4, 32] {
+            assert_eq!(["1", " on ", "TRUE", "yes"].map(|asked| apart(asked, fast)), [true; 4]);
+            assert_eq!(["0", "off", "false", "no", "2"].map(|asked| apart(asked, fast)), [false; 5]);
+        }
+    }
 
     #[test]
     fn a_pending_copy_keeps_the_stripe_queued() {
