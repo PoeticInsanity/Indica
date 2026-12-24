@@ -1806,8 +1806,6 @@
   "updateChannelHint.stable": "Les versions terminées seulement",
   "updateChannelHint.beta": "Plus tôt, avec des changements encore en test",
   "updateChannelHint.testers": "Tout en premier, bugs compris",
-  "fluxerCommunity": "__MISSING__",
-  "licenceCoroq": "__MISSING__",
   "updateChannel.rc": "RC",
   "updateChannelHint.rc": "Versions candidates et préversions"
 }

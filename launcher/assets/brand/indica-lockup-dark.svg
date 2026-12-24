@@ -11,7 +11,7 @@
       <stop offset="0" stop-color="#c6ffb0"/>
       <stop offset="1" stop-color="#4ade80"/>
     </linearGradient>
-
+  
     <linearGradient id="indicaInk" x1="72" y1="0" x2="568" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#f5f3ff"/>
       <stop offset="0.4" stop-color="#ddd6fe"/>

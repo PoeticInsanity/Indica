@@ -32,7 +32,8 @@ and isolated data folders. It replaces the earlier RC.1 candidate (based on Coro
 - **Build note:** this candidate's engine is built without the upstream Coroq 1.5.0 profile-guided optimization data,
   because the shipped profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0
   baseline). Upstream notes non-PGO engines may be 20–25% slower on affected paths; no live in-game benchmark was run
-  for this candidate.
+  for this candidate. **PGO restoration gate: Stable blocked until PGO restored/verified**; this non-PGO build is a
+  test candidate only.
 
 
 ## New

@@ -118,6 +118,11 @@ or artifact. Upstream `engine/pgo/README.md` warns that a non-PGO engine may run
 live in-game benchmark was run for this candidate. Engine crates use `0.3.0-rc.2` (`0.3.0 RC.2` display). The refusal
 reports and logs are kept in the RC2 evidence/handoff.
 
+**PGO restoration gate: Stable blocked until PGO restored/verified.** The non-PGO RC2 build is a test candidate only
+until a matching profile is recorded on the frozen final Indica engine, verified with the upstream `record.sh` /
+`build.sh` gates, and committed to `engine/pgo/coroq.profdata`. No stable tag or release may be made without restored
+PGO or an explicit user override.
+
 ## Update assets and roles
 
 - **`IndicaSetup.exe` / `Indica-Setup-<version>.exe`** are for manual installation and the in-place RC1 -> RC2 update

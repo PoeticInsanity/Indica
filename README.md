@@ -177,6 +177,7 @@ profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\ta
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
 it again and which LLVM tools it needs. Indica 0.3.0 RC.2 ships a normal non-PGO engine because the shipped upstream
 profile cannot be applied reproducibly here; see [PGO evaluation](docs/releases.md#pgo-evaluation-rc2).
+**PGO restoration gate: Stable blocked until PGO restored/verified**; this non-PGO build is a test candidate only.
 
 ### Launcher
 

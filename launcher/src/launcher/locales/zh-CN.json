@@ -1806,8 +1806,6 @@
   "updateChannelHint.stable": "只提供完成的版本",
   "updateChannelHint.beta": "更早获得，包含仍在测试的改动",
   "updateChannelHint.testers": "最先收到所有改动，也会最先遇到问题",
-  "fluxerCommunity": "__MISSING__",
-  "licenceCoroq": "__MISSING__",
   "updateChannel.rc": "RC",
   "updateChannelHint.rc": "候选版本和其他预发布版本"
 }
