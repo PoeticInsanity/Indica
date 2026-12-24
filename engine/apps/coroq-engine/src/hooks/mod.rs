@@ -10,6 +10,7 @@ pub(crate) mod copy_back;
 pub(crate) mod cutscene_bars;
 pub(crate) mod density;
 pub(crate) mod exposure;
+pub(crate) mod far_lights;
 pub(crate) mod fence_wait;
 pub(crate) mod first_person;
 pub(crate) mod frame_constants;

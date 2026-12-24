@@ -267,6 +267,7 @@ pub fn run(
     crate::hooks::content_reload::install(&hash, image.base());
     crate::hooks::missing_parts::install(&hash, image.base());
     crate::hooks::loading_draw::install(&hash, image.base());
+    crate::hooks::far_lights::install(&hash, image.base());
     crate::hooks::small_constants::install(&hash, image.base());
     crate::hooks::fence_wait::install(&hash, image.base());
     crate::hooks::global_tables(&hash, image.base());
