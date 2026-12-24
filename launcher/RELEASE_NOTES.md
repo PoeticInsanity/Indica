@@ -1,6 +1,6 @@
-# Indica 1.4.2
+# Indica 0.3.0 RC.1
 
-Stable channel · 23 December 2026
+First RC1 candidate · 24 December 2026 · based on Coroq 1.4.2
 
 ## Changed
 

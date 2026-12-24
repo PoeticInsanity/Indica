@@ -105,7 +105,7 @@ internal sealed partial class Shell {
                 }).Locked(every ? null : M("menu.dlc.all_off"));
             };
         }
-        all["about.version"] = n => AboutLine(n,"about.version",Product.Version);
+        all["about.version"] = n => AboutLine(n,"about.version",Product.DisplayVersion);
         all["about.authors"] = n => AboutLine(n,"about.authors",M("menu.about.authors.value"));
         all["about.license"] = n => AboutLine(n,"about.license",M("menu.about.license.value"));
         all["about.third_party"] = n => AboutLine(n,"about.third_party",M("menu.about.third_party.value"));

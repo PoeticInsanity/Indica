@@ -21,7 +21,7 @@ internal sealed partial class Shell {
         panel.Children.Add(AboutBanner());
 
         var version = Labeled(panel,T("aboutVersion"),0);
-        ValueRow(version,T("aboutLauncher"),Product.Version);
+        ValueRow(version,T("aboutLauncher"),Product.DisplayVersion);
         ValueRow(version,T("aboutEngine"),EngineLine());
         ComponentRows(panel);
 
@@ -73,7 +73,7 @@ internal sealed partial class Shell {
         return demo || File.Exists(path) ? RowButton(file == "LICENSE.txt" ? "LICENSE" : file,delegate { OpenLicenceFile(path); },"Ghost","file-text") : null;
     }
     string EngineLine() {
-        string number = demo ? Product.Version : ComponentFiles.VersionOf(EnginePath);
+        string number = demo ? Product.DisplayVersion : Product.ForDisplay(ComponentFiles.VersionOf(EnginePath));
         return number == null ? EngineVersion : number + " (" + EngineVersion + ")";
     }
     void OpenLicenceFile(string path) {

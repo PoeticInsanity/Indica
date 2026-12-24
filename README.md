@@ -4,11 +4,11 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica-branded fork of Coroq 1.4.2 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
+  <sub>Indica 0.3.0 RC.1 — first RC1 candidate, based on Coroq 1.4.2 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.4.2">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.0 RC.1">
   <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">

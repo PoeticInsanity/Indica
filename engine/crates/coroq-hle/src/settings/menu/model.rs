@@ -167,7 +167,7 @@ pub(super) const NO_KEY: &str = "\u{2014}";
 
 pub(super) fn about(at: usize) -> String {
     match ABOUT[at] {
-        "version" => env!("CARGO_PKG_VERSION").into(),
+        "version" => coroq_base::DISPLAY_VERSION.into(),
         word => tr(&format!("menu.about.{word}.value")),
     }
 }

@@ -80,7 +80,7 @@ internal sealed class UpdateManifest {
     internal bool Valid() {
         if (format != 1 || !ProductNames.IsProduct(product) || (channel != "stable" && channel != "beta" && channel != "testers")) return false;
         var number = Release.Number("v" + version);
-        if (number == null || (number.Pre != null && channel != "testers")) return false;
+        if (number == null || (number.Pre != null && number.Pre != "rc" && channel != "testers")) return false;
         if (files == null || files.Count == 0 || files.Count > MostFiles) return false;
         var seen = new HashSet<string>(Files.Names);
         long total = 0;

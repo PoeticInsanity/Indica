@@ -105,7 +105,7 @@ What to do for each cause: [Troubleshooting](troubleshooting.md).
 ```text
 cause: crash|device-removed|hang|out-of-memory|unsupported|other
 code: 0x…
-engine: coroq <version> <commit>
+engine: Indica 0.3.0 RC.1 <commit>
 console: series-x|series-s
 time: <date and time, UTC>
 summary: <one sentence>

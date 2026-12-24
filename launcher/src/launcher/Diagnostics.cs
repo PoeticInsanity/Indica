@@ -58,7 +58,7 @@ internal static class LogFiles {
             string path = Path.Combine(folder,"launcher-crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".txt");
             var text = new StringBuilder();
             text.Append("cause: launcher\n");
-            text.Append("launcher: indica ").Append(Product.Version).Append('\n');
+            text.Append("launcher: indica ").Append(Product.DisplayVersion).Append('\n');
             text.Append("where: ").Append(where).Append('\n');
             text.Append("time: ").Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)).Append('\n');
             text.Append("windows: ").Append(Environment.OSVersion.VersionString).Append(", .NET ").Append(Environment.Version).Append('\n');

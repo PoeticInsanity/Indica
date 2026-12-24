@@ -26,7 +26,7 @@ internal static class CliConsoleChecks {
             Environment.SetEnvironmentVariable("COROQ_TEST_HEADLESS","1");
             Environment.SetEnvironmentVariable("NO_COLOR","1");
             Environment.SetEnvironmentVariable("COROQ_LANGUAGE",null);
-            string version = "Coroq " + Product.Version + " \u00b7 ";
+            string version = "Indica " + Product.DisplayVersion + " \u00b7 ";
             InConsole(cli,"version",s => s.Exit == Cli.Ok && s.Screen.Contains(version),"version");
             InConsole(cli,"version --json",s => s.Exit == Cli.Ok && s.Screen.Contains("\"command\":\"version\"") && s.Screen.Contains("\"version\":\"" + Product.Version + "\""),"version --json");
             InConsole(cli,"config",s => s.Exit == Cli.Ok && s.Screen.Contains("processor: ") && s.Screen.Contains("memory: "),"config");

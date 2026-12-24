@@ -6,8 +6,8 @@
  "generated": "2026-12-23T17:50:00Z",
  "releases": [
   {
-   "version": "1.4.2",
-   "date": "2026-12-23",
+   "version": "0.3.0-rc.1",
+   "date": "2026-12-24",
    "channel": "stable",
    "highlights": {
     "en": {

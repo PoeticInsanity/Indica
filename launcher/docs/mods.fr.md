@@ -180,7 +180,7 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
    ```
    cause: crash|device-removed|hang|out-of-memory|unsupported|other
    code: 0x…
-   engine: coroq <version> <commit>
+   engine: Indica 0.3.0 RC.1 <commit>
    console: series-x|series-s
    time: <UTC>
    summary: <une phrase>[ Third-party modules in the game: <noms>.]

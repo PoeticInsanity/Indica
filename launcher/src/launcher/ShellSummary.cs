@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         try {
             locale = new Locale("en");
             var g = CheckedGame;
-            var lines = new List<string> { "Indica " + Product.Version + ", engine " + EngineVersion };
+            var lines = new List<string> { "Indica " + Product.DisplayVersion + ", engine " + EngineVersion };
             foreach (var c in ChecksOf(g))
                 lines.Add((c.State == CheckState.Fail ? "Problem, " : c.State == CheckState.Warn ? "To check, " : "") + c.Label + ": " + c.Value);
             var last = g == null || demo || !SessionHistory.Enabled ? null : SessionHistory.Read(TitleFolder(g)).FirstOrDefault();

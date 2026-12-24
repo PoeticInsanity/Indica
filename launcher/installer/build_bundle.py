@@ -17,11 +17,23 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+def version_parts(version):
+    text = version.strip().replace(" RC.", "-rc.")
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    if not match:
+        raise ValueError(f"unsupported version: {version}")
+    core = ".".join(match.group(i) for i in (1, 2, 3))
+    kind, number = match.group(4), match.group(5)
+    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    numeric = core + "." + (number if kind == "test" else "0")
+    return text, display, numeric
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -69,12 +81,13 @@ def cmd_full(args):
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="coroq-setup-full-") as work:
         work = Path(work)
-        command = [sys.executable, str(HERE / "build_installer.py"), "--tree", str(tree), "--version", args.version, "--out", str(work)]
+        semver, display, numeric = version_parts(args.version)
+        command = [sys.executable, str(HERE / "build_installer.py"), "--tree", str(tree), "--version", semver, "--out", str(work)]
         subprocess.run(command, check=True)
-        payload = work / f"Indica-Setup-{args.version}.exe"
+        payload = work / f"Indica-Setup-{semver}.exe"
         installed = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file())
         (work / "payload.json").write_text(json.dumps({
-            "version": args.version, "sha256": sha256(payload), "size": payload.stat().st_size, "installed_bytes": installed,
+            "version": display, "sha256": sha256(payload), "size": payload.stat().st_size, "installed_bytes": installed,
         }), encoding="utf-8")
         exe = front_end(work / "front-end", args.version, payload, work / "payload.json")
         target = out / "IndicaSetup.exe"

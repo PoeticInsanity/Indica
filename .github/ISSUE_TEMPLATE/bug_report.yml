@@ -20,7 +20,7 @@ body:
     attributes:
       label: Indica version
       description: Settings › About, or the output of `coroq-cli version`.
-      placeholder: "1.4.2"
+      placeholder: "0.3.0 RC.1"
     validations:
       required: true
   - type: dropdown

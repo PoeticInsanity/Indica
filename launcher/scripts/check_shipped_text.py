@@ -1,6 +1,7 @@
 ﻿# Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -39,8 +40,24 @@ def code_findings(root):
     return found
 
 
+def version_findings(root):
+    found = []
+    notes = root / "RELEASE_NOTES.md"
+    if notes.is_file():
+        first = notes.read_text(encoding="utf-8").splitlines()[:1]
+        if first != ["# Indica 0.3.0 RC.1"]:
+            found.append("RELEASE_NOTES.md:1: the release notes must start with # Indica 0.3.0 RC.1")
+    changelog = root / "changelog.json"
+    if changelog.is_file():
+        doc = json.loads(changelog.read_text(encoding="utf-8"))
+        releases = doc.get("releases") or []
+        if not releases or releases[0].get("version") != "0.3.0-rc.1":
+            found.append("changelog.json: the first release must be 0.3.0-rc.1")
+    return found
+
+
 def findings(root):
-    found = code_findings(root)
+    found = code_findings(root) + version_findings(root)
     for path in shipped_texts(root):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for what, pattern in FORBIDDEN:

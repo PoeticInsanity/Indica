@@ -32,10 +32,9 @@ use std::{
 #[derive(Parser)]
 #[command(
     name = "coroq-cli",
-    version = concat!(env!("CARGO_PKG_VERSION"), " · ", env!("COROQ_CHANNEL")),
+    version = "0.3.0 RC.1",
     about = concat!(
-        "Indica ",
-        env!("CARGO_PKG_VERSION"),
+        "Indica 0.3.0 RC.1",
         " · ",
         env!("COROQ_CHANNEL"),
         "\nConsole compatibility runtime for Windows.\nRuns a game you own, from your own files."

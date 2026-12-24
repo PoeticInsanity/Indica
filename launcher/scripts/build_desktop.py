@@ -8,6 +8,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+def version_parts(version):
+    text = version.strip().replace(" RC.", "-rc.")
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    if not match:
+        raise ValueError(f"unsupported version: {version}")
+    core = ".".join(match.group(i) for i in (1, 2, 3))
+    kind, number = match.group(4), match.group(5)
+    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    numeric = core + "." + (number if kind == "test" else "0")
+    return text, display, numeric
 
 def check_shapes(tokens, *folders):
     data = json.loads(tokens.read_text(encoding="utf-8"))
@@ -129,13 +139,12 @@ def csc(framework, rsp, args):
 
 
 def build(out, version):
+    version, display, numeric = version_parts(version)
     src = Path(__file__).resolve().parents[1] / "src/launcher"
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     sdk = Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10/bin"
     compilers = sorted(sdk.glob("10.*/x64/rc.exe"), key=lambda p: tuple(map(int, p.parents[1].name.split("."))))
     rc = shutil.which("rc.exe") or compilers[-1]
-    core, _, pre = version.partition("-test.")
-    numeric = core + "." + (pre if pre else "0")
     nums = ",".join(numeric.split("."))
     manifest = out / "app.manifest"
     manifest.write_text((src / "app.manifest").read_text().replace("@VERSION@.0", numeric), encoding="utf-8")
@@ -143,7 +152,7 @@ def build(out, version):
     native = out / "native.manifest"
     shutil.copyfile(src / "native.manifest", native)
     for name in ("launcher", "cli"):
-        resource = (src / (name + ".rc")).read_text().replace("@NUMS@", nums).replace("@VERSION@", version)
+        resource = (src / (name + ".rc")).read_text().replace("@NUMS@", nums).replace("@VERSION@", display)
         resource = resource.replace("@ICON@", str(icon).replace("\\", "\\\\")).replace("@MANIFEST@", str(native).replace("\\", "\\\\"))
         (out / (name + ".rc")).write_text(resource, encoding="ascii")
         subprocess.run([rc, "/nologo", "/fo", out / (name + ".res"), out / (name + ".rc")], check=True)
@@ -154,6 +163,7 @@ def build(out, version):
     attrs = out / "version.cs"
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
+                     '[assembly:System.Reflection.AssemblyFileVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
                      '[assembly:System.Reflection.AssemblyCompany("Indica contributors")]\n'
                      '[assembly:System.Reflection.AssemblyProduct("Indica")]\n', encoding="ascii")

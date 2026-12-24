@@ -41,8 +41,8 @@ pub(super) fn start_log() {
     set.sort();
     tracing::info!(
         target: PRECOMPILE,
-        "precompile: coroq {} {}{}{}, variables set: {}",
-        env!("CARGO_PKG_VERSION"),
+        "precompile: Indica {} {}{}{}, variables set: {}",
+        coroq_base::DISPLAY_VERSION,
         env!("COROQ_COMMIT"),
         if relaunched() { ", the copy started after the host device's removal" } else { "" },
         if workers::is_worker() {

@@ -554,7 +554,7 @@ internal static class CliExtras {
     static int Version(string home,Preferences prefs) {
         var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","version"}, {"version",Product.Version}, {"channel",Channel(prefs)},
             {"engine_version",EngineWords()}, {"cli_schema",Cli.Schema} };
-        Cli.Say("result",said,"Indica " + Product.Version + " · " + Channel(prefs) + (said["engine_version"] != null ? " · engine " + said["engine_version"] : ""));
+        Cli.Say("result",said,"Indica " + Product.DisplayVersion + " · " + Channel(prefs) + (said["engine_version"] != null ? " · engine " + said["engine_version"] : ""));
         return Cli.Ok;
     }
 

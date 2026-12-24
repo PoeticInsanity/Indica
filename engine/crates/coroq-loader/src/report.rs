@@ -758,7 +758,7 @@ fn print_out(bytes: &[u8]) {
 }
 
 fn write_header(request: &Request, now: &Utc, foreign: &[(String, Foreign)], mods: &[String], out: &mut String) {
-    let engine = ENGINE.get().map_or("coroq unknown unknown", String::as_str);
+    let engine = ENGINE.get().map_or("Indica 0.3.0 RC.1 unknown", String::as_str);
     let console = if SERIES_S.load(Ordering::Relaxed) { "series-s" } else { "series-x" };
     let _ = writeln!(out, "cause: {}", request.cause.name());
     let _ = writeln!(out, "code: 0x{:08X}", request.code);

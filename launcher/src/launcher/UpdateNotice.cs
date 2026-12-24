@@ -13,7 +13,7 @@ internal sealed partial class Shell {
     void ShowWhatsNew(bool atStart) {
         if (atStart) { Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { ShowWhatsNew(false); }); }),DispatcherPriority.ContextIdle); return; }
         if (NewsCard() || !updated) return;
-        Toast(T("updatedTitle",Product.Version),updatedShaders ?? T("updatedBody"),"success",Btn(T("news"),delegate { Go("news"); },"Button"));
+        Toast(T("updatedTitle",Product.DisplayVersion),updatedShaders ?? T("updatedBody"),"success",Btn(T("news"),delegate { Go("news"); },"Button"));
     }
 }
 }

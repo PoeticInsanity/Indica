@@ -55,7 +55,7 @@ internal static class DiagnosticSystem {
     internal static string Describe(Preferences p,Hardware h,Product.Receipt receipt,Locale locale,bool dark,DiagnosticPrivacy privacy) {
         var s = new StringBuilder();
         var assembly = Assembly.GetExecutingAssembly();
-        s.AppendLine("Launcher: " + Product.Version + " | build: " + assembly.ManifestModule.ModuleVersionId);
+        s.AppendLine("Launcher: " + Product.DisplayVersion + " | build: " + assembly.ManifestModule.ModuleVersionId);
         s.AppendLine("Engine revision: " + Hash(receipt.revision));
         s.AppendLine("Engine patched tree: " + Hash(receipt.patched_tree));
         var patch = receipt.patches == null ? null : receipt.patches.LastOrDefault();

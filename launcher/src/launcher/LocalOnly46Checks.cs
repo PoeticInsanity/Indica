@@ -143,10 +143,10 @@ internal sealed partial class Shell {
                 player.view = sizes; player.Draw();
                 player.root.Measure(player.view); player.root.Arrange(new Rect(player.view)); player.root.UpdateLayout();
                 NoWords(lang,"the window",ScreenTexts(player.root));
-                NeedLocal(ScreenTexts(player.layout.Children[0]).Count(t => t == player.T("railVersion",Product.Version)) == 1,lang + ": the version once at the foot of the rail");
+                NeedLocal(ScreenTexts(player.layout.Children[0]).Count(t => t == player.T("railVersion",Product.DisplayVersion)) == 1,lang + ": the version once at the foot of the rail");
                 player.page = "settings"; player.section = "about"; player.RenderPage(false);
                 player.root.Measure(player.view); player.root.Arrange(new Rect(player.view)); player.root.UpdateLayout();
-                NeedLocal(ScreenTexts(player.stage).Contains(Product.Version),lang + ": About names the launcher's version");
+                NeedLocal(ScreenTexts(player.stage).Contains(Product.DisplayVersion),lang + ": About names the launcher's version");
                 player.Close();
                 screens++;
             }

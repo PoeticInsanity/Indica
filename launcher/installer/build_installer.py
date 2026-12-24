@@ -22,6 +22,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+def version_parts(version):
+    text = version.strip().replace(" RC.", "-rc.")
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    if not match:
+        raise ValueError(f"unsupported version: {version}")
+    core = ".".join(match.group(i) for i in (1, 2, 3))
+    kind, number = match.group(4), match.group(5)
+    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    numeric = core + "." + (number if kind == "test" else "0")
+    return text, display, numeric
+
 
 def checked_compiler(path):
     if os.getenv("COROQ_ISCC_SIGNATURE") == "0":
@@ -74,8 +85,9 @@ def main():
     parser.add_argument("--redist", type=Path)
     parser.add_argument("--redist-version", help="Major.Minor.Build of --redist")
     args = parser.parse_args()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-test\.\d+)?", args.version):
-        parser.error("--version X.Y.Z or X.Y.Z-test.N")
+    semver, display, numeric = version_parts(args.version)
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.[0-9]+)?", semver):
+        parser.error("--version X.Y.Z, X.Y.Z-rc.N, X.Y.Z-beta.N or X.Y.Z-test.N")
     tree = args.tree.resolve()
     for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
         if not (tree / required).is_file():
@@ -91,7 +103,9 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",
-        f"/DAppVersion={args.version}",
+        f"/DAppVersion={display}",
+        f"/DAppSemver={semver}",
+        f"/DAppNumericVersion={numeric}",
         f"/DSourceDir={tree}",
         f"/DOutputDir={args.out.resolve()}",
         f"/DRepoDir={ROOT}",
@@ -102,7 +116,7 @@ def main():
     ]
     command.append(str(HERE / "indica.iss"))
     subprocess.run(command, check=True)
-    setup = args.out / f"Indica-Setup-{args.version}.exe"
+    setup = args.out / f"Indica-Setup-{semver}.exe"
     print(f"{setup} ({setup.stat().st_size / 1e6:.1f} MB), unsigned (test build)")
 
 

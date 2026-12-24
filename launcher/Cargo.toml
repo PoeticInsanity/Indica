@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "coroq"
-version = "1.4.2"
+version = "0.3.0-rc.1"
 edition = "2024"
 rust-version = "1.88"
 publish = false

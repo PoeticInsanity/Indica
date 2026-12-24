@@ -11,17 +11,29 @@ The program is not signed here; signing is a separate step of the release.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+def version_parts(version):
+    text = version.strip().replace(" RC.", "-rc.")
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    if not match:
+        raise ValueError(f"unsupported version: {version}")
+    core = ".".join(match.group(i) for i in (1, 2, 3))
+    kind, number = match.group(4), match.group(5)
+    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    numeric = core + "." + (number if kind == "test" else "0")
+    return text, display, numeric
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def build(out, version, payload=None, payload_json=None):
+    version, display, numeric = version_parts(version)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if (payload is None) != (payload_json is None):
@@ -33,16 +45,14 @@ def build(out, version, payload=None, payload_json=None):
     icon = art / "indica.ico"
     work = out / "setup-build"
     work.mkdir(exist_ok=True)
-    core, _, pre = version.partition("-test.")
-    numeric = core + "." + (pre if pre else "0")
     manifest = work / "setup.manifest"
     manifest.write_text((launcher / "app.manifest").read_text(encoding="utf-8")
-                        .replace("@VERSION@.0", numeric).replace("@VERSION@", core).replace("Indica.Desktop", "Indica.Setup"), encoding="utf-8")
+                        .replace("@VERSION@.0", numeric).replace("@VERSION@", display).replace("Indica.Desktop", "Indica.Setup"), encoding="utf-8")
     attrs = work / "version.cs"
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyFileVersion("' + numeric + '")]\n'
-                     '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
+                     '[assembly:System.Reflection.AssemblyInformationalVersion("' + display + '")]\n'
                      '[assembly:System.Reflection.AssemblyCompany("Indica contributors")]\n'
                      '[assembly:System.Reflection.AssemblyProduct("Indica")]\n'
                      '[assembly:System.Reflection.AssemblyTitle("Indica Setup")]\n'

@@ -4,6 +4,12 @@
 #ifndef AppVersion
   #error AppVersion is required (build_installer.py passes it)
 #endif
+#ifndef AppSemver
+  #define AppSemver AppVersion
+#endif
+#ifndef AppNumericVersion
+  #error AppNumericVersion is required (build_installer.py passes it)
+#endif
 
 [Setup]
 AppId={{7E3B2A41-9C5D-4F18-A6E2-3D8B5C1F9A27}
@@ -15,13 +21,7 @@ AppPublisherURL=https://github.com/PoeticInsanity/Indica/releases
 AppSupportURL=https://github.com/PoeticInsanity/Indica/releases
 AppUpdatesURL=https://github.com/PoeticInsanity/Indica/releases
 AppCopyright=Copyright (C) 2026 the Coroq contributors and Indica contributors
-#define Core Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)
-#if Pos("-test.", AppVersion) > 0
-  #define NumericVersion Core + "." + Copy(AppVersion, Pos("-test.", AppVersion) + 6, 10)
-#else
-  #define NumericVersion Core + ".0"
-#endif
-VersionInfoVersion={#NumericVersion}
+VersionInfoVersion={#AppNumericVersion}
 VersionInfoCompany=Indica contributors
 VersionInfoProductName=Indica
 VersionInfoDescription=Indica Setup
@@ -36,7 +36,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19044
 OutputDir={#OutputDir}
-OutputBaseFilename=Indica-Setup-{#AppVersion}
+OutputBaseFilename=Indica-Setup-{#AppSemver}
 SetupIconFile={#RepoDir}\assets\launcher\indica.ico
 UninstallDisplayIcon={app}\Indica.exe
 UninstallDisplayName=Indica

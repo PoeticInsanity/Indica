@@ -1,6 +1,28 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub const DISPLAY_VERSION: &str = "0.3.0 RC.1";
+
+pub fn display_version(version: &str) -> String {
+    if let Some((core, rest)) = version.split_once('-')
+        && let Some(number) = rest.strip_prefix("rc.")
+    {
+        return format!("{core} RC.{number}");
+    }
+    version.to_owned()
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn the_user_facing_version_is_the_rc_label() {
+        assert_eq!(super::DISPLAY_VERSION, "0.3.0 RC.1");
+        assert_eq!(super::display_version(env!("CARGO_PKG_VERSION")), super::DISPLAY_VERSION);
+        assert_eq!(super::display_version("1.2.3-rc.2"), "1.2.3 RC.2");
+        assert_eq!(super::display_version("1.2.3"), "1.2.3");
+    }
+}
+
 pub mod bounded;
 pub mod code_only;
 pub mod config;

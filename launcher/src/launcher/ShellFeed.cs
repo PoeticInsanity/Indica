@@ -196,7 +196,7 @@ internal sealed partial class Shell {
     }
 
     internal FeedView FeedNow() {
-        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),T("updateLastCheck",Locale.Clock(Demo.Clock.ToLocalTime())));
+        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.DisplayVersion),T("updateLastCheck",Locale.Clock(Demo.Clock.ToLocalTime())));
         if (feedReady != null) return FeedAs(FeedPhase.Ready,feedReady,T("updateReadyTitle",feedReady),UpdateReadyText());
         if (!FeedOn) return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
         if (feedRunning) {
@@ -213,7 +213,7 @@ internal sealed partial class Shell {
             if (feedManual || feedAsked || feedResult == null) return FeedAs(FeedPhase.Checking,null,T("updateChecking"),null);
         }
         var r = feedResult;
-        if (r == null) return FeedAs(FeedPhase.Idle,null,"Indica " + Product.Version,T("updateNotChecked"));
+        if (r == null) return FeedAs(FeedPhase.Idle,null,"Indica " + Product.DisplayVersion,T("updateNotChecked"));
         switch (r.Outcome) {
             case UpdateFeed.Available: case UpdateFeed.Stopped:
                 return FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Cause == null ? FeedHave(r.Have) : T(r.Cause == UpdateFeed.Left ? "updateLeft" : "updateUndone"));
@@ -227,15 +227,15 @@ internal sealed partial class Shell {
                 string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;
                 var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Have > 0 ? why + " " + FeedHave(r.Have) : why)
-                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),why + " " + T("updateKeeps",Product.Version));
+                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),why + " " + T("updateKeeps",Product.DisplayVersion));
                 none.Page = open;
                 return none;
             case UpdateFeed.Off:
                 return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
             case UpdateFeed.Skipped:
-                return FeedAs(FeedPhase.Idle,null,"Indica " + Product.Version,T("updateNotChecked"));
+                return FeedAs(FeedPhase.Idle,null,"Indica " + Product.DisplayVersion,T("updateNotChecked"));
             default:
-                return FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),FeedWhen());
+                return FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.DisplayVersion),FeedWhen());
         }
     }
     static FeedView FeedAs(FeedPhase phase,string version,string title,string line) { return new FeedView { Phase = phase, Version = version, Title = title, Line = line }; }

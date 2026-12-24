@@ -770,7 +770,7 @@ internal sealed partial class Shell : Window {
             NavItem(foot,"settings",Icons.Of("settings"),T("settings"),null);
             tourTargets["news"] = navigation["news"]; tourTargets["help"] = tourTargets["report"] = navigation["help"];
         }
-        var version = Words(T("railVersion",Product.Version),12.5,16,P("Faint")); version.Margin = new Thickness(12,12,12,0); foot.Children.Add(version);
+        var version = Words(T("railVersion",Product.DisplayVersion),12.5,16,P("Faint")); version.Margin = new Thickness(12,12,12,0); foot.Children.Add(version);
         DockPanel.SetDock(foot,Dock.Bottom); rail.Children.Add(foot);
         Marks.Follow(rail,"Face","Mark");
         if (railSetup) { rail.Children.Add(steps); return rail; }
@@ -1455,8 +1455,8 @@ internal sealed partial class Shell : Window {
         if (r == null) return;
         bool undone = r.state == "rolledback";
         if (!undone && (r.state != "staged" || r.reason == null)) return;
-        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version) + UpdateNext(r.reason),"error",null,true);
-        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
+        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",Product.ForDisplay(r.tag.Substring(1)),UpdateReason(r.reason),Product.DisplayVersion) + UpdateNext(r.reason),"error",null,true);
+        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",Product.ForDisplay(r.tag.Substring(1)),UpdateReason(r.reason),Product.DisplayVersion),"error",null,true);
         if (undone) r.state = "reported"; else r.reason = null;
         try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }

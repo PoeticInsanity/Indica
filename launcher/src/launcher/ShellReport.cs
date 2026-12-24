@@ -234,7 +234,7 @@ internal sealed partial class Shell {
     }
     string CrashText(Crash crash) {
         var text = new StringBuilder();
-        text.Append(locale.Listed("Indica " + Product.Version,crash.Engine ?? T("engineShort",EngineVersion),crash.Game != null ? ConsoleName(crash.Game.console) : null));
+        text.Append(locale.Listed("Indica " + Product.DisplayVersion,crash.Engine ?? T("engineShort",EngineVersion),crash.Game != null ? ConsoleName(crash.Game.console) : null));
         text.Append('\n').Append(T("crashCopyLine",Duration(crash.Duration.TotalSeconds),Lowered(T(crash.ReasonKey,crash.Status))));
         text.Append('\n').Append(T("crashCopyCode",crash.Status));
         if (crash.NoteKey != null) text.Append('\n').Append(T(crash.NoteKey));
@@ -393,7 +393,7 @@ internal sealed partial class Shell {
         var lines = new List<string>();
         if (!String.IsNullOrWhiteSpace(said)) { lines.AddRange(said.Trim().Replace("\r","").Split('\n')); lines.Add(""); }
         if (crash != null) lines.AddRange(CrashText(crash).Split('\n'));
-        else lines.Add("Indica " + Product.Version + ", " + T("engineShort",EngineVersion));
+        else lines.Add("Indica " + Product.DisplayVersion + ", " + T("engineShort",EngineVersion));
         if (!String.IsNullOrEmpty(checks) && parts.Included.Contains("system")) { lines.Add(""); lines.AddRange(checks.TrimEnd('\n').Split('\n')); }
         var tail = parts.Included.Contains("engine") ? LogTail(crash,60) : new string[0];
         if (tail.Length > 0) { lines.Add(""); lines.Add(T("crashLog")); lines.AddRange(tail); }

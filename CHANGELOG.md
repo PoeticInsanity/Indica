@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.0 RC.1] - 2026-12-24
+
+First RC1 candidate, based on Coroq 1.4.2. User-visible identity and version now read Indica 0.3.0 RC.1; upstream Coroq 1.4.2 attribution and GPL notices are preserved.
+
 ## [Unreleased]
 
 Nothing yet.

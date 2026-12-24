@@ -296,13 +296,16 @@ pub(crate) fn path(s: &Sample) -> Vec<Step> {
     .collect()
 }
 
-pub(crate) fn release(given: Option<&str>) -> &str {
+pub(crate) fn release(given: Option<&str>) -> String {
     let number = |v: &&str| {
         v.len() <= 32
             && v.starts_with(|c: char| c.is_ascii_digit())
             && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
     };
-    given.map(str::trim).filter(number).unwrap_or(env!("CARGO_PKG_VERSION"))
+    match given.map(str::trim).filter(number) {
+        Some(version) => coroq_base::display_version(version),
+        None => coroq_base::DISPLAY_VERSION.to_owned(),
+    }
 }
 
 fn model(card: &str) -> &str {
@@ -318,7 +321,7 @@ pub(crate) struct Foot {
 }
 
 impl Foot {
-    pub fn of(s: &Sample, info: Option<&Info>, release: &str) -> Foot {
+    pub fn of(s: &Sample, info: Option<&Info>, release: impl Into<String>) -> Foot {
         let w = &s.words;
         let mut about = vec![w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
         about.extend(s.low_latency.map(str::to_owned));
@@ -327,7 +330,7 @@ impl Foot {
         }
         let mut machine = info.map_or_else(Vec::new, |info| vec![info.cpu.clone(), model(&info.gpu).to_owned()]);
         machine.retain(|name| !name.is_empty());
-        Foot { release: release.to_owned(), about, machine }
+        Foot { release: release.into(), about, machine }
     }
 }
 
@@ -604,9 +607,9 @@ mod tests {
 
     #[test]
     fn a_release_name_is_taken_only_when_it_is_one() {
-        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0-rc.1");
+        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0 RC.1");
         for wrong in [None, Some(""), Some("next"), Some("1.3.0 beta"), Some("1.3.0\u{b7}x")] {
-            assert_eq!(release(wrong), env!("CARGO_PKG_VERSION"), "{wrong:?}");
+            assert_eq!(release(wrong), coroq_base::DISPLAY_VERSION, "{wrong:?}");
         }
     }
 
