@@ -475,6 +475,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   smaller keep 36 % of their size, and every ray still meets the same triangles. How much the game saves is not
   measured yet. Other AMD cards keep them whole, and the in-game menu can change it
   (`COROQ_RT_COMPACT_PREBUILT=0`: whole, as before).
+- **Intel:** On Arc cards, Windows no longer notes every command of the game, nor the engine every pass, in case the
+  card is lost. This was on at every start, for Arc cards alone. Microsoft measures that such notes cost a big Direct3D
+  12 game 2 to 5 % of its frame rate, and with them the engine's own threads did not write the game's command lists. An
+  Arc card now has them in the session that follows a loss, as the other cards do. Not measured on an Arc yet
+  (`COROQ_ARC_DRED=1`: at every start, as before).
 - **Engine and performance:** While other threads record the lighting (`COROQ_LISTS_NOTED`), the thirteen threads of the
   game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
   0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains

@@ -652,6 +652,15 @@ fn describe_running_commands(history: &[D3D12_AUTO_BREADCRUMB_OP], markers: &[(u
 }
 
 #[test]
+fn no_card_is_traced_before_a_loss_unless_asked() {
+    use super::vendor_profile::{AMD, INTEL, NVIDIA};
+    for vendor in [AMD, INTEL, NVIDIA] {
+        assert!(!dred_by_profile(vendor, None), "{vendor:#06x}");
+        assert!(dred_by_profile(vendor, Some("1")), "{vendor:#06x}");
+    }
+}
+
+#[test]
 fn report_skips_busy_or_poisoned_notes_and_keeps_the_last_six() {
     let mut notes = super::lists::MarkerNotes::default();
     for i in 0..9 {
