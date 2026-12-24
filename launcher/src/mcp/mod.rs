@@ -22,13 +22,13 @@ const MAX_LINE: usize = 1 << 20;
 const MOST_SETTINGS: usize = 64 * 1024;
 const START_WAIT: Duration = Duration::from_secs(45);
 
-const INSTRUCTIONS: &str = "Coroq on this PC: its games, settings, benchmarks and diagnostics. Read get_status before a job: a benchmark \
-needs the game prepared and past its welcome screens. Plan with bench_plan, start with bench_start (the player is asked in Coroq), follow with \
+const INSTRUCTIONS: &str = "Indica on this PC: its games, settings, benchmarks and diagnostics. Read get_status before a job: a benchmark \
+needs the game prepared and past its welcome screens. Plan with bench_plan, start with bench_start (the player is asked in Indica), follow with \
 job_wait. Respect the noise: a verdict comes only beyond the references' spread, and never call a setting without effect before looking at the \
 captures (compare_shots). While a game runs, get_live_stats reads its frame rate, frame times and memory. A game's settings change with \
 set_game_settings, apply_recommendations or reset_game_settings, each after a backup; saves (list_saves, snapshot_save, restore_save), mods, \
 shader caches and controls have their own tools; get_pc_checks, list_crashes, get_crash and get_logs say what is wrong. Every change asks the \
-player in Coroq, and reads may too. A refusal is final: never retry code 7; code 6 with reason permission_off means the player turned that kind \
+player in Indica, and reads may too. A refusal is final: never retry code 7; code 6 with reason permission_off means the player turned that kind \
 of request off.";
 
 pub struct Server<'a> {
@@ -240,7 +240,7 @@ impl<'a> Server<'a> {
             (true, "bench_start") => StartMode::Plan,
             (true, _) => StartMode::Job,
         };
-        self.progress(token, 0, "asking the player in Coroq");
+        self.progress(token, 0, "asking the player in Indica");
         let o = self.launcher.start(&self.agent(cli), START_WAIT, mode).map_err(|e| (-32603, e))?;
         if o.code.is_some_and(|code| code != 0) || (self.start_error && o.last("error").is_some()) {
             let mut said = Self::failure(&o, o.code);
@@ -268,7 +268,7 @@ impl<'a> Server<'a> {
             said["result"] = r.clone();
         }
         if state == "asking" {
-            said["message"] = json!("The player is asked in Coroq; no answer in time is a refusal. Follow with job_wait.");
+            said["message"] = json!("The player is asked in Indica; no answer in time is a refusal. Follow with job_wait.");
         } else {
             self.progress(token, 1, if state == "done" { "done" } else { "started" });
         }

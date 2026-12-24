@@ -6,10 +6,10 @@ const RULES: &str = "Rules: (1) Read get_status first: a benchmark needs the gam
 welcome screens. (2) Plan with bench_plan before bench_start; stay within the bounds (24 games and 90 minutes by default, 0 in the player's settings meaning this default, or the player's lower ones). \
 (3) The first game of a job is a throwaway, never measured: keep it. (4) A difference counts only beyond the noise the references \
 measured; 'unknown' with reason 'drift' means the PC changed during the job: do not conclude. (5) Never call a setting without effect \
-before comparing its captures (compare_shots); performance alone says nothing of the picture. (6) The player is asked in Coroq \
+before comparing its captures (compare_shots); performance alone says nothing of the picture. (6) The player is asked in Indica \
 before every job: wait with job_wait, never retry a refusal (code 7).";
 const CONSENT: &str = "Consent: every change (settings, saves, mods, shaders, controls, a game started or stopped) is asked of the player in \
-Coroq, after a backup where one applies. Change nothing the player did not ask for. A refusal is final: never retry code 7; code 6 with \
+Indica, after a backup where one applies. Change nothing the player did not ask for. A refusal is final: never retry code 7; code 6 with \
 reason permission_off means the player turned that kind of request off: say so and stop.";
 
 pub fn list() -> Vec<Value> {
@@ -28,7 +28,7 @@ pub fn list() -> Vec<Value> {
             "arguments": [{"name": "a", "description": "The first run's id", "required": true}, {"name": "b", "description": "The second run's id", "required": true}]}),
         json!({"name": "diagnose_crash", "title": "Diagnose a crash", "description": "Say why a game crashed and how to repair it.",
             "arguments": [{"name": "id", "description": "The crash report's id (default: the newest)", "required": false}]}),
-        json!({"name": "check_this_pc", "title": "Check this PC", "description": "List what to fix on this PC for Coroq, most important first.", "arguments": []}),
+        json!({"name": "check_this_pc", "title": "Check this PC", "description": "List what to fix on this PC for Indica, most important first.", "arguments": []}),
     ]
 }
 fn arg(params: &Value, name: &str) -> Result<String, (i64, String)> {
@@ -102,7 +102,7 @@ pub fn get(params: &Value) -> Result<Value, (i64, String)> {
                  say when the report alone cannot tell. {RULES} {CONSENT}"))
         }
         "check_this_pc" => ("Check this PC", format!(
-            "Check this PC for Coroq: get_pc_checks, then get_config. List what to fix, most important first (fail before warn), each \
+            "Check this PC for Indica: get_pc_checks, then get_config. List what to fix, most important first (fail before warn), each \
              with its value and its fix; say what is fine in one line. {RULES} {CONSENT}")),
         other => return Err((-32602, format!("unknown prompt: {other}"))),
     };
