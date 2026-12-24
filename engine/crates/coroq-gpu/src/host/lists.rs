@@ -203,6 +203,20 @@ fn reset_clears_card_notes() -> bool {
     })
 }
 
+fn carries_card_writes() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PART_WRITES").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "command lists: a list that goes on in another host list {} (COROQ_PART_WRITES=0: each part knows its own)",
+            if on { "takes along what the card writes in the parts before" } else { "forgets what the card writes in the parts before" }
+        );
+        on
+    })
+}
+
 pub(crate) fn record_lean() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -1271,6 +1285,10 @@ impl HostList {
 
     pub(crate) fn goes_on_from(&self, before: &HostList) {
         self.recording.store(before.recording(), Ordering::Relaxed);
+        if carries_card_writes() {
+            let written = before.deferred().gpu_written.clone();
+            self.deferred().gpu_written.extend(written);
+        }
     }
 
     pub(crate) fn fixed_key(&self) -> u64 {

@@ -1075,6 +1075,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   cards were reported lost with these two going on, and no cause was found. A texture can look coarser right beside such
   a pixel there. No player has tried this on an RX 9000 yet: we expect it to end those losses, we have not seen it
   (`COROQ_KILL_EXITS=quad-exclusions`: as before; `go-on`: to the end in all of them).
+- **Intel:** On Arc B cards and the Arc 140V, constants the card itself has just written are read from the card again.
+  The game's long lists go on in another list there, and the new one no longer knew what the card writes in those before
+  it: it could take these constants from the processor's memory, one image old. The same goes, on every card, for a list
+  that goes on after a wait. Found on a recorded scene of our own, where the picture is now the same with and without
+  the cuts (`COROQ_PART_WRITES=0`: as before).
 - **Intel:** On Arc cards, the median of three values in a shader picks its answer as bits when one of the values is not
   a number, as the console does. Intel's compiler can take the usual form for a plain minimum or maximum, which answers
   otherwise. It concerns the 57 shaders that keep exact numbers, and no fault in the picture is tied to it so far

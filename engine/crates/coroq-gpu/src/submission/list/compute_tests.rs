@@ -361,6 +361,44 @@ fn the_parts_of_a_cut_list_are_one_recording() {
 }
 
 #[test]
+fn a_part_of_a_cut_list_knows_what_the_card_writes_in_the_parts_before() {
+    const NAME: &str = "a_part_of_a_cut_list_knows_what_the_card_writes_in_the_parts_before";
+    const PAGE: usize = 0x1_0000;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", "32") };
+    crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::install_warp();
+    let memory = Box::leak(vec![0u8; 3 * PAGE].into_boxed_slice());
+    let start = (memory.as_ptr() as usize).next_multiple_of(PAGE);
+    crate::memory::shadow::register(0, start as u64, PAGE as u64);
+    let copy = crate::memory::shadow::find(start as u64, PAGE as u64).expect("a copy on the card");
+    let [first, second, never] = [0, 0x400, 0x800].map(|offset| start + offset);
+    let mut lists = Frames::new(0, 1);
+    for _ in 0..2 {
+        lists.record(|list| {
+            let known = |expected: [bool; 3]| {
+                let host = host_list(list).expect("a host list");
+                assert_eq!([first, second, never].map(|at| host.defers_gpu_write(at, 256)), expected);
+                host.id()
+            };
+            cut_when_long(list, 24);
+            let mut parts = vec![known([false; 3])];
+            copy.gpu_writes(host_list(list).expect("a host list"), first as u64, 256);
+            known([true, false, false]);
+            cut_when_long(list, 24);
+            parts.push(known([true, false, false]));
+            copy.gpu_writes(host_list(list).expect("a host list"), second as u64, 256);
+            cut_when_long(list, 24);
+            parts.push(known([true, true, false]));
+            parts.dedup();
+            assert_eq!(parts.len(), 3, "a host list for each part");
+        });
+    }
+}
+
+#[test]
 fn a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset() {
     use crate::host::late_open;
     const NAME: &str = "a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset";
