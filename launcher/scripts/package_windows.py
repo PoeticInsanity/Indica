@@ -175,8 +175,7 @@ VIRAGE_LICENCES = {
 VIRAGE_NATIVES = ("ScriptHookVI-Natives-CC-BY-4.0.txt", "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411")
 VIRAGE_BUNDLE = ROOT.parent / "bin/native/benchmark/virage"
 
-THIRD_PARTY_HEAD = ("Coroq — © the Coroq contributors. Portions are derived from other open-source projects: "
-                    "see NOTICE.")
+THIRD_PARTY_HEAD = ('Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.5.0 (commit 1310262253fb54141a884a5586e1d89a81fd2211; canonical Radicle project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U); the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.')
 GPL_OFFER = (
     "\n----------------------------------------------------------------------------\n\n"
     "La source correspondante est fournie aux destinataires de ce logiciel sur demande ou via leur espace de "
@@ -508,7 +507,7 @@ def fetch_inputs():
                 if hashlib.file_digest(stream, "sha256").hexdigest() == expected:
                     continue
         request = urllib.request.Request(
-            url, headers={"User-Agent": "Coroq packager"}
+            url, headers={"User-Agent": "Indica packager"}
         )
         with urllib.request.urlopen(request, timeout=90) as response:
             content = response.read()
@@ -682,7 +681,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
     if found:
         raise ValueError("shipped texts name the benchmark tool: " + "; ".join(found[:5]))
     mapping = {
-        "coroq-launcher.exe": "Coroq.exe",
+        "coroq-launcher.exe": "Indica.exe",
         "coroq-desktop.exe": "coroq-desktop.exe",
         "coroq-nvprofile.exe": "coroq-nvprofile.exe",
         "coroq-cli.exe": "coroq-cli.exe",
@@ -827,7 +826,7 @@ def verify(path):
             print("ui capture: skipped (COROQ_SKIP_UI_CAPTURE=1)", flush=True)
         else:
             subprocess.run(
-                [str(copied / "Coroq.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
+                [str(copied / "Indica.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
                 check=True, cwd=tmp, env=env,
             )
         for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():

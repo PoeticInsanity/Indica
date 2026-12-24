@@ -35,7 +35,7 @@ def safe_path(name):
         and ":" not in name
         and not path.is_absolute()
         and all(part not in ("", ".", "..") for part in name.split("/"))
-        and not name.split("/")[0].lower().startswith(".coroq-")
+        and not name.split("/")[0].lower().startswith((".indica-", ".coroq-"))
         and len(name) <= 240
     )
 
@@ -64,11 +64,11 @@ def cmd_tree(args):
             target = out / info.filename
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(info))
-    for required in ("Coroq.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
         if not (out / required).is_file():
             fail(f"the package has no {required}")
     write_file_list(out)
-    match = re.search(r"Coroq-(\d+\.\d+\.\d+)-windows-x64\.zip$", Path(args.package).name)
+    match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-rc\.\d+)?)-(?:windows-x64|portable)\.zip$", Path(args.package).name)
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
 
 
