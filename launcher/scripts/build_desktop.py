@@ -166,6 +166,8 @@ def build(out, version):
     art = src.parents[1] / "assets/launcher"
     check_texts(locales)
     resources = locales + [src / "controls.xaml", art / "indica.ico"]
+    brand_assets = src.parents[1] / "assets/brand"
+    resources += [brand_assets / "indica-lockup-dark.svg", brand_assets / "indica-lockup-light.svg"]
     fxc = shutil.which("fxc.exe") or sorted(sdk.glob("10.*/x64/fxc.exe"), key=lambda p: tuple(map(int, p.parents[1].name.split("."))))[-1]
     shader = out / "glass.ps"
     subprocess.run([fxc, "/nologo", "/T", "ps_2_0", "/E", "main", "/O3", "/Fo", shader, src / "glass.fx"], check=True, stdout=subprocess.DEVNULL)

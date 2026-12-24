@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::lockup_art::{self, Shape};
+
 pub(crate) struct Mask {
     pub left: i32,
     pub top: i32,
@@ -89,6 +91,72 @@ pub(crate) fn fill_many(polygons: &[Vec<[f32; 2]>]) -> Mask {
     Mask { left: left as i32, top: top as i32, width: width as u32, height: height as u32, pixels: cells.pixels() }
 }
 
+pub(crate) fn stroke_many(strokes: &[(Shape, f32)]) -> Mask {
+    let mut segments: Vec<([f32; 2], [f32; 2], f32)> = Vec::new();
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for (shape, width) in strokes {
+        let half = width * 0.5;
+        for line in lockup_art::flatten_shape(shape, 16) {
+            if let Some(first) = line.first() {
+                x0 = x0.min(first[0] - half);
+                y0 = y0.min(first[1] - half);
+                x1 = x1.max(first[0] + half);
+                y1 = y1.max(first[1] + half);
+            }
+            for pair in line.windows(2) {
+                for p in pair {
+                    x0 = x0.min(p[0] - half);
+                    y0 = y0.min(p[1] - half);
+                    x1 = x1.max(p[0] + half);
+                    y1 = y1.max(p[1] + half);
+                }
+                segments.push((pair[0], pair[1], half));
+            }
+        }
+    }
+    if segments.is_empty() {
+        return Mask { left: 0, top: 0, width: 1, height: 1, pixels: vec![0] };
+    }
+    let left = x0.floor();
+    let top = y0.floor();
+    let width = ((x1 - left).ceil() as usize + 1).max(1);
+    let height = ((y1 - top).ceil() as usize + 1).max(1);
+    const SUB: usize = 4;
+    const FULL: u32 = (SUB * SUB) as u32;
+    let mut pixels = vec![0u8; width * height];
+    for py in 0..height {
+        for px in 0..width {
+            let mut covered = 0u32;
+            for sy in 0..SUB {
+                for sx in 0..SUB {
+                    let x = left + px as f32 + (sx as f32 + 0.5) / SUB as f32;
+                    let y = top + py as f32 + (sy as f32 + 0.5) / SUB as f32;
+                    let hit = segments.iter().any(|&(a, b, half)| {
+                        let dx = b[0] - a[0];
+                        let dy = b[1] - a[1];
+                        let length2 = dx * dx + dy * dy;
+                        let t = if length2 <= f32::EPSILON {
+                            0.0
+                        } else {
+                            (((x - a[0]) * dx + (y - a[1]) * dy) / length2).clamp(0.0, 1.0)
+                        };
+                        let qx = a[0] + t * dx;
+                        let qy = a[1] + t * dy;
+                        let ddx = x - qx;
+                        let ddy = y - qy;
+                        ddx * ddx + ddy * ddy <= half * half
+                    });
+                    if hit {
+                        covered += 1;
+                    }
+                }
+            }
+            pixels[py * width + px] = ((covered * 255 + FULL / 2) / FULL) as u8;
+        }
+    }
+    Mask { left: left as i32, top: top as i32, width: width as u32, height: height as u32, pixels }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +191,23 @@ mod tests {
             let area: f32 = fill(&circle(x, y)).pixels.iter().map(|&p| f32::from(p) / 255.0).sum();
             assert!((area - std::f32::consts::PI * 81.0).abs() < 0.5, "{area}");
         }
+    }
+
+    #[test]
+    fn a_stroke_keeps_its_half_width_and_round_caps() {
+        let line = lockup_art::parse_path("M 10 10 L 30 10");
+        let mask = stroke_many(&[(line, 6.0)]);
+        assert_eq!((mask.left, mask.top), (7, 7));
+        assert_eq!([at(&mask, 20, 10), at(&mask, 10, 10), at(&mask, 9, 10), at(&mask, 7, 7)], [255, 255, 255, 0]);
+        assert!(at(&mask, 7, 10) > 200);
+        let area: f32 = mask.pixels.iter().map(|&p| f32::from(p) / 255.0).sum();
+        let expected = 20.0 * 6.0 + std::f32::consts::PI * 9.0;
+        assert!((area - expected).abs() < 5.0, "{area} != {expected}");
+        let strokes = lockup_art::wordmark_strokes_at(lockup_art::Affine::IDENTITY);
+        let word = stroke_many(&strokes);
+        assert_eq!(word.left, 67);
+        assert_eq!(word.top, 216);
+        assert!(word.pixels.iter().any(|&p| p == 255));
     }
 
     #[test]

@@ -5,7 +5,8 @@ use std::mem::ManuallyDrop;
 
 use windows::Win32::Foundation::{HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+    D2D1_COMPOSITE_MODE_SOURCE_COPY, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_FILL_MODE_WINDING,
     D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::*;
@@ -18,9 +19,8 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{BOOL, Interface, PCWSTR, Result, w};
 
 use super::Stage;
-use super::lockup::{self, BAR, BAR_RADIUS, BAR_W, DETAIL, GLOW, GLOW_STOPS, Glow, LABEL, Lockup, READOUT, TRACK, WARNING};
-use super::logotype::Logotype;
-use super::mark;
+use super::lockup::{self, BAR, BAR_RADIUS, BAR_W, DETAIL, GLOW, GLOW_CENTER, GLOW_STOPS, Glow, LABEL, READOUT, TRACK, WARNING};
+use super::lockup_art::{self, Paint, Shape};
 use super::text::Language;
 use crate::overlay::design::fonts::{self as design_fonts, Embedded};
 use crate::overlay::design::{self, Tone, tokens};
@@ -76,19 +76,19 @@ struct Fonts {
     count: IDWriteTextFormat,
     percent: IDWriteTextFormat,
     warning: IDWriteTextFormat,
-    logotype: Logotype,
     _embedded: Option<Embedded>,
+}
+
+enum ArtItem {
+    Fill(ID2D1PathGeometry, ID2D1LinearGradientBrush),
+    Stroke(ID2D1PathGeometry, ID2D1LinearGradientBrush, f32),
 }
 
 struct Look {
     key: (u32, u32, u32, u8),
     layer: ID2D1Bitmap1,
-    lockup: Lockup,
-    leaves: Vec<ID2D1PathGeometry>,
-    veins: Vec<ID2D1PathGeometry>,
-    stem: ID2D1PathGeometry,
-    leaf_fill: ID2D1LinearGradientBrush,
-    vein_fill: ID2D1LinearGradientBrush,
+    items: Vec<ArtItem>,
+    stroke_style: ID2D1StrokeStyle,
     glow: ID2D1RadialGradientBrush,
     fill: ID2D1LinearGradientBrush,
 }
@@ -253,14 +253,6 @@ fn fonts(chinese: bool) -> Result<Fonts> {
             c.FindFamilyName(PCWSTR(text_name.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool()
         });
         let ours_ref = ours.as_deref();
-        let logotype = ours_ref.zip(embedded.as_ref()).and_then(|(c, e)| Logotype::embedded(&dwrite, e, c).ok());
-        let logotype = match logotype {
-            Some(logotype) => logotype,
-            None => {
-                let display = font_family(&dwrite, &[w!("Segoe UI Variable Display"), w!("Segoe UI")]);
-                Logotype::new(&dwrite, display, None, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STRETCH_NORMAL)?
-            }
-        };
         let (words, words_ref) = match (chinese.then(chinese_family).flatten(), ours_ref) {
             (Some(family), _) => (family, None),
             (None, Some(_)) => (PCWSTR(text_name.as_ptr()), ours_ref),
@@ -272,7 +264,6 @@ fn fonts(chinese: bool) -> Result<Fonts> {
             count: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
             percent: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_SEMI_BOLD, 13.5, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
             warning: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.0, DWRITE_TEXT_ALIGNMENT_CENTER)?,
-            logotype,
             _embedded: embedded,
         })
     }
@@ -319,6 +310,34 @@ fn radial(dc: &ID2D1DeviceContext, at: (f32, f32), radius: (f32, f32), stops: &[
             None,
             &collection,
         )
+    }
+}
+
+fn lockup_geometry(factory: &ID2D1Factory, shape: &Shape) -> Result<ID2D1PathGeometry> {
+    unsafe {
+        let geometry = factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+        for figure in &shape.figures {
+            sink.BeginFigure(point(figure.start[0], figure.start[1]), D2D1_FIGURE_BEGIN_FILLED);
+            for op in &figure.ops {
+                match *op {
+                    lockup_art::Op::Line(to) => {
+                        sink.AddLine(point(to[0], to[1]));
+                    }
+                    lockup_art::Op::Cubic(c1, c2, to) => {
+                        sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                            point1: point(c1[0], c1[1]),
+                            point2: point(c2[0], c2[1]),
+                            point3: point(to[0], to[1]),
+                        });
+                    }
+                }
+            }
+            sink.EndFigure(if figure.closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+        }
+        sink.Close()?;
+        Ok(geometry)
     }
 }
 
@@ -433,26 +452,46 @@ impl Painter {
             dc.DrawRoundedRectangle(&line, &rim, EDGE, None::<&ID2D1StrokeStyle>);
             dc.EndDraw(None, None)?;
             dc.SetTarget(None);
-            let lockup = Lockup::new(&self.fonts.logotype.metrics);
             let factory = dc.GetFactory()?;
-            let leaves = mark::leaves(&lockup.place).iter().map(|outline| outline.geometry(&factory)).collect::<Result<Vec<_>>>()?;
-            let veins = mark::veins(&lockup.place).iter().map(|outline| outline.geometry(&factory)).collect::<Result<Vec<_>>>()?;
-            let stem = mark::stem(&lockup.place).geometry(&factory)?;
-            let place = lockup.place;
-            let at = |x: f32, y: f32| (place.x + place.k * x, place.y + place.k * y);
-            let leaf_fill = linear(
-                dc,
-                at(34.0, 8.0),
-                at(70.0, 118.0),
-                &[(rgb(0xe2b8ff), 0.0), (rgb(0xb45cff), 0.45), (rgb(0x6d28d9), 1.0)],
+            let stroke_style = factory.CreateStrokeStyle(
+                &D2D1_STROKE_STYLE_PROPERTIES {
+                    startCap: D2D1_CAP_STYLE_ROUND,
+                    endCap: D2D1_CAP_STYLE_ROUND,
+                    lineJoin: D2D1_LINE_JOIN_ROUND,
+                    ..Default::default()
+                },
+                None,
             )?;
-            let vein_fill = linear(dc, at(0.0, 10.0), at(0.0, 122.0), &[(rgb(0xc6ffb0), 0.0), (rgb(0x4ade80), 1.0)])?;
+            let overall = lockup::card_matrix();
+            let light_theme = design::light();
+            let mut items = Vec::new();
+            for path in lockup_art::art() {
+                let geometry = lockup_geometry(&factory, &lockup_art::transform(&path.shape, overall))?;
+                let base = match path.paint {
+                    Paint::Leaf => &lockup_art::LEAF_STOPS[..],
+                    Paint::Vein => &lockup_art::VEIN_STOPS[..],
+                    Paint::Ink if light_theme => &lockup_art::INK_LIGHT_STOPS[..],
+                    Paint::Ink => &lockup_art::INK_DARK_STOPS[..],
+                };
+                let stops: Vec<(D2D1_COLOR_F, f32)> = base.iter().map(|&(at, value)| (rgb(value), at)).collect();
+                let start = overall.point(path.gradient.0);
+                let end = overall.point(path.gradient.1);
+                let brush = linear(dc, (start[0], start[1]), (end[0], end[1]), &stops)?;
+                if path.opacity < 1.0 {
+                    brush.SetOpacity(path.opacity);
+                }
+                if path.width <= 0.0 {
+                    items.push(ArtItem::Fill(geometry, brush));
+                } else {
+                    items.push(ArtItem::Stroke(geometry, brush, path.width * overall.scale_factor()));
+                }
+            }
             let light = lockup::light();
             let stops = GLOW_STOPS.map(|(at, alpha)| (color(light, alpha), at));
-            let glow = radial(dc, (lockup.glow[0], lockup.glow[1]), (GLOW[0], GLOW[1]), &stops)?;
+            let glow = radial(dc, (GLOW_CENTER[0], GLOW_CENTER[1]), (GLOW[0], GLOW[1]), &stops)?;
             let [from, to] = lockup::fill().map(|tone| color(tone, 1.0));
             let fill = linear(dc, ((w - BAR_W) / 2.0, 0.0), (w - (w - BAR_W) / 2.0, 0.0), &[(from, 0.0), (to, 1.0)])?;
-            self.look = Some(Look { key, layer, lockup, leaves, veins, stem, leaf_fill, vein_fill, glow, fill });
+            self.look = Some(Look { key, layer, items, stroke_style, glow, fill });
         }
         Ok(())
     }
@@ -473,19 +512,17 @@ impl Painter {
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             dc.DrawImage(&look.layer, None, None, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
             look.glow.SetOpacity(lockup::glow_strength(what.t, what.still));
-            dc.FillEllipse(&ellipse(look.lockup.glow[0], look.lockup.glow[1], GLOW[0], GLOW[1]), &look.glow);
-            for leaf in &look.leaves {
-                dc.FillGeometry(leaf, &look.leaf_fill, None::<&ID2D1Brush>);
+            dc.FillEllipse(&ellipse(GLOW_CENTER[0], GLOW_CENTER[1], GLOW[0], GLOW[1]), &look.glow);
+            for item in &look.items {
+                match item {
+                    ArtItem::Fill(geometry, brush) => {
+                        dc.FillGeometry(geometry, brush, None::<&ID2D1Brush>);
+                    }
+                    ArtItem::Stroke(geometry, brush, width) => {
+                        dc.DrawGeometry(geometry, brush, *width, Some(&look.stroke_style));
+                    }
+                }
             }
-            for vein in &look.veins {
-                dc.DrawGeometry(vein, &look.vein_fill, 1.45 * look.lockup.place.k, None::<&ID2D1StrokeStyle>);
-            }
-            dc.DrawGeometry(&look.stem, &look.vein_fill, 2.75 * look.lockup.place.k, None::<&ID2D1StrokeStyle>);
-            b.SetColor(&color(p.ink, 1.0));
-            let logotype = &self.fonts.logotype;
-            let scale = dpi / 96.0;
-            let word_y = look.lockup.baseline(&logotype.metrics, scale) / scale - logotype.metrics.baseline;
-            dc.DrawTextLayout(point(look.lockup.word[0], word_y), &logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
 
             let (bar_x, bar_w) = ((w - BAR_W) / 2.0, BAR_W);
             let (bar_y, bar_h) = (BAR[0], BAR[1]);

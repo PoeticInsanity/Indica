@@ -5695,6 +5695,8 @@ internal static class Checks {
             case "liveFeed": LiveFeedChecks.Run(root); break;
             case "runDates": RunDateChecks.Run(); break;
             case "perfViews": Shell.PerfViewChecks(Path.Combine(root,"perfviews")); break;
+            case "brandLockup": Shell.BrandLockupChecks(); break;
+            case "brandLockupProof": Shell.BrandLockupProofChecks(home); break;
             case "themeStaticInit": ThemeStaticInitChecks(); break;
             default: throw new ArgumentException(suite);
         }

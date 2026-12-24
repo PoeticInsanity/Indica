@@ -22,7 +22,6 @@ macro_rules! eprintln {
     };
 }
 
-pub(crate) mod brand;
 pub mod presentation;
 pub mod raytracing;
 pub mod submission;

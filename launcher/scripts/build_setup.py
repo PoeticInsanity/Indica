@@ -65,7 +65,7 @@ def build(out, version, payload=None, payload_json=None):
     if payload is not None:
         resources += [(Path(payload), "Indica.Payload.exe"), (Path(payload_json), "Indica.Payload.json")]
     sources = sorted(setup.glob("*.cs")) + [launcher / "Ui.cs", launcher / "Brand.cs", launcher / "FolderPicker.cs",
-                                           launcher / "Theme.cs", launcher / "Icons.cs", launcher / "IconPaths.cs",
+                                           launcher / "Theme.cs", launcher / "BrandLockup.cs", launcher / "Icons.cs", launcher / "IconPaths.cs",
                                            launcher / "CopyMetrics.cs", launcher / "Authenticode.cs", launcher / "ProfileFile.cs",
                                            launcher / "SharedUpdateFile.cs", launcher / "InterfaceLanguages.cs",
                                            launcher / "ProductNames.cs", launcher / "GlassWindow.cs", launcher / "SecondPress.cs", launcher / "Glass.cs",

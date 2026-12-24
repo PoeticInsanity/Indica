@@ -4,9 +4,8 @@
 mod gpu;
 mod hold;
 pub(crate) mod lockup;
-pub(crate) mod logotype;
+pub(crate) mod lockup_art;
 pub(crate) mod look;
-pub(crate) mod mark;
 pub(crate) mod mask;
 mod text;
 

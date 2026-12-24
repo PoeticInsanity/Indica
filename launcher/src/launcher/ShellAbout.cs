@@ -39,10 +39,7 @@ internal sealed partial class Shell {
     }
     FrameworkElement AboutBanner() {
         var brand = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-        brand.Children.Add(Theme.Logo(33,BannerArt ? OnPoster("copper") : P("Copper")));
-        var name = Theme.Logotype(24,P(BannerArt ? "OnArt" : "Ink"),Cyrillic ? Theme.DisplayPlain : null);
-        name.Margin = new Thickness(11,0,0,0);
-        brand.Children.Add(name);
+        brand.Children.Add(Theme.BrandLockup(112,BannerArt || dark));
         AutomationProperties.SetName(brand,"Indica");
         var line = Words(T("tagline"),14,20,BannerArt ? OnPoster("muted") : P("Muted"),400,true); line.Margin = new Thickness(0,8,0,0);
         var banner = Banner(170,new StackPanel { Children = { brand,line } });

@@ -90,6 +90,9 @@ internal static class Theme {
     internal static bool Short(string title) {
         return !String.IsNullOrEmpty(title) && title.Split(new[]{' ','\u00A0'},StringSplitOptions.RemoveEmptyEntries).Length <= 4;
     }
+    internal static FrameworkElement BrandLockup(double width,bool dark) {
+        return global::Coroq.BrandLockup.Build(width,dark);
+    }
     internal static FrameworkElement Logotype(double size,Brush ink,FontFamily family = null) {
         double height = Math.Round(size * WordmarkCap * 2) / 2;
         var face = new Typeface(Wordmark,FontStyles.Italic,FontWeights.Black,FontStretches.Normal);

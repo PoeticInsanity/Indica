@@ -273,15 +273,10 @@ public sealed class GlassFrame : Grid {
         TextElement.SetForeground(this,pal.Brush("Ink"));
         brand.Children.Clear();
         brand.Children.Add(Theme.Logo(18,pal.Brush("Copper")));
-        if (caption == ProductNames.Product) {
-            var word = Theme.Logotype(13,pal.Brush("Ink")); word.Margin = new Thickness(10,0,0,0);
-            brand.Children.Add(word);
-        } else {
-            var words = new TextBlock { Text = caption, FontFamily = Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Theme.StretchOf("title"),
-                FontSize = 13, Foreground = pal.Brush("Ink"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10,0,0,0),
-                TextTrimming = TextTrimming.CharacterEllipsis };
-            brand.Children.Add(words);
-        }
+        var words = new TextBlock { Text = caption, FontFamily = Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Theme.StretchOf("title"),
+            FontSize = 13, Foreground = pal.Brush("Ink"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10,0,0,0),
+            TextTrimming = TextTrimming.CharacterEllipsis };
+        brand.Children.Add(words);
         AutomationProperties.SetName(brand,caption);
         buttons.Children.Clear();
         maximizeButton = null;

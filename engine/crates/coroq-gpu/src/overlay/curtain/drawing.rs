@@ -17,29 +17,31 @@ use crate::overlay::panel::draw::{DrawList, Rect, Rgba};
 use crate::overlay::panel::gpu::{self, Buffer, Painter};
 use crate::overlay::panel::{Fonts, PAINTER, painter};
 use crate::overlay::{figures, kit};
-use crate::presentation::splash::lockup::{self, BAR, BAR_LEFT, BAR_RADIUS, BAR_W, GLOW, GLOW_STOPS, LINE, Lockup, TRACK};
+use crate::presentation::splash::lockup::{self, BAR, BAR_LEFT, BAR_RADIUS, BAR_W, GLOW, GLOW_STOPS, LINE, TRACK};
+use crate::presentation::splash::lockup_art::{self, Affine};
 use crate::presentation::splash::mask::{self, Mask};
-use crate::presentation::splash::{clock, logotype, mark, still};
+use crate::presentation::splash::{clock, still};
 use crate::presentation::window::Script;
 
 const HALO_SIDES: usize = 64;
 
 struct Art {
     stand: Stand,
-    lockup: Lockup,
     sheet: Font,
     atlas: Arc<Buffer>,
 }
 
 impl Art {
     fn new(host: &Host, stand: Stand) -> Option<Art> {
-        let (lockup, word) = logotype::draw(stand.at, stand.scale)
-            .map_err(|e| tracing::warn!(error = %e, "world curtain: the logotype could not be drawn"))
-            .ok()?;
-        let leaf = mask::fill_many(&mark::leaf_polygons(&lockup.place.scaled(stand.scale, stand.at)));
+        let overall = Affine::mul(
+            Affine::translate(stand.at[0] as f32, stand.at[1] as f32),
+            Affine::mul(Affine::scale(stand.scale), lockup::card_matrix()),
+        );
+        let leaf = mask::fill_many(&lockup_art::leaf_polygons_at(overall, 12));
+        let word = mask::stroke_many(&lockup_art::wordmark_strokes_at(overall));
         let sheet = sheet(&[leaf, word]);
         let atlas = Arc::new(gpu::atlas(host, &sheet)?);
-        Some(Art { stand, lockup, sheet, atlas })
+        Some(Art { stand, sheet, atlas })
     }
 }
 
@@ -144,7 +146,7 @@ fn backdrop(out: &mut DrawList, [w, h]: [f32; 2]) {
 
 fn halo(out: &mut DrawList, art: &Art, strength: f32) {
     let light = lockup::light();
-    let [cx, cy] = art.lockup.glow;
+    let [cx, cy] = lockup::GLOW_CENTER;
     let rim = |side: usize, reach: f32| {
         let (sin, cos) = (side as f32 / HALO_SIDES as f32 * std::f32::consts::TAU).sin_cos();
         art.stand.point([cx + GLOW[0] * reach * cos, cy + GLOW[1] * reach * sin])

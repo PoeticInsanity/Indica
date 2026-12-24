@@ -3,6 +3,9 @@
 #[path = "launcher/visual.rs"]
 pub(crate) mod visual;
 
+#[path = "preload_art.rs"]
+mod lockup_art;
+
 use anyhow::{Context, Result};
 use std::time::{Duration, Instant};
 use windows::{
@@ -24,11 +27,18 @@ const WIDTH: i32 = 960;
 const HEIGHT: i32 = 540;
 const SKIP: u32 = WM_APP + 12;
 const INK: u32 = 0xf4ecff;
-const BRAND: f32 = 21.;
-const BRAND_X: f32 = 52.;
-const BRAND_Y: f32 = 58.;
-const LEAF_BOX: f32 = 86.;
-const TRACKING: f32 = -0.01;
+const HEADING_RECT: [f32; 4] = [45.0, 132.0, 870.0, 72.0];
+const HINT_RECT: [f32; 4] = [60.0, 216.0, 840.0, 58.0];
+const CARD_RECT: [f32; 4] = [32.0, 294.0, 896.0, 216.0];
+const SKIP_RECT: [f32; 4] = [790.0, 448.0, 116.0, 48.0];
+const LOCKUP_LEFT: f32 = 368.0;
+const LOCKUP_TOP: f32 = 12.0;
+const LOCKUP_SCALE: f32 = 0.35;
+const AURA_CENTER: [f32; 2] = [480.0, 72.0];
+const AURA_RADII: [f32; 2] = [220.0, 105.0];
+const AURA_STOPS: [f32; 3] = [0.0, 0.45, 1.0];
+const AURA_DARK: [f32; 3] = [0.16, 0.05, 0.0];
+const AURA_LIGHT: [f32; 3] = [0.08, 0.025, 0.0];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Progress {
@@ -200,7 +210,8 @@ impl Window {
                     GetClientRect(hwnd, &mut area)?;
                     let x = x * WIDTH / area.right.max(1);
                     let y = y * HEIGHT / area.bottom.max(1);
-                    let on_button = (790..=906).contains(&x) && (448..=496).contains(&y);
+                    let on_button = (SKIP_RECT[0] as i32..=SKIP_RECT[0] as i32 + SKIP_RECT[2] as i32).contains(&x)
+                        && (SKIP_RECT[1] as i32..=SKIP_RECT[1] as i32 + SKIP_RECT[3] as i32).contains(&y);
                     match msg.message {
                         WM_MOUSEMOVE => hover = on_button,
                         WM_KEYDOWN if *visual::RESTYLE && msg.wParam.0 == 9 => focused = true,
@@ -238,12 +249,11 @@ impl Window {
     }
 }
 
-const FONTS: [&[u8]; 5] = [
+const FONTS: [&[u8]; 4] = [
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-Regular.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-SemiBold.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexMono-Medium.ttf"),
     include_bytes!("../assets/launcher/fonts/ArchivoExpanded-ExtraBold.ttf"),
-    include_bytes!("../assets/launcher/fonts/IndicaWordmark.ttf"),
 ];
 
 #[derive(Clone, Copy)]
@@ -252,7 +262,6 @@ pub(crate) enum Face {
     TextStrong,
     Mono,
     Logo,
-    Wordmark,
 }
 
 impl Face {
@@ -262,14 +271,13 @@ impl Face {
             Face::TextStrong => ("Plex Sans", DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STRETCH_NORMAL),
             Face::Mono => ("Plex Mono", DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_STRETCH_NORMAL),
             Face::Logo => ("Archivo", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_EXPANDED),
-            Face::Wordmark => ("Overlay", DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STRETCH_SEMI_EXPANDED),
         }
     }
 
     fn fallback(self) -> PCWSTR {
         match self {
             Face::Mono => w!("Cascadia Mono"),
-            Face::Logo | Face::Wordmark => w!("Segoe UI Variable Display"),
+            Face::Logo => w!("Segoe UI Variable Display"),
             Face::Text | Face::TextStrong => w!("Segoe UI Variable Text"),
         }
     }
@@ -377,148 +385,95 @@ impl Drop for Faces {
     }
 }
 
-const LEAFLETS: [(f32, f32); 7] = [
-    (-64.0, 42.0 / 86.0),
-    (-43.0, 58.0 / 86.0),
-    (-22.0, 74.0 / 86.0),
-    (0.0, 1.0),
-    (22.0, 74.0 / 86.0),
-    (43.0, 58.0 / 86.0),
-    (64.0, 42.0 / 86.0),
-];
-const LEAF_CURVES: [[f32; 6]; 8] = [
-    [-6.45, -6.88, -14.19, -13.76, -13.42, -22.36],
-    [-24.51, -29.24, -24.51, -34.40, -14.96, -37.84],
-    [-26.32, -47.30, -23.74, -53.32, -11.87, -58.48],
-    [-14.19, -68.80, -5.68, -79.12, 0.00, -86.00],
-    [5.68, -79.12, 14.19, -68.80, 11.87, -58.48],
-    [23.74, -53.32, 26.32, -47.30, 14.96, -37.84],
-    [24.51, -34.40, 24.51, -29.24, 13.42, -22.36],
-    [14.19, -13.76, 6.45, -6.88, 0.00, 0.00],
-];
-const LEAF_VEINS: [[f32; 4]; 5] = [
-    [0.0, -0.02, 0.0, -75.68],
-    [0.0, -0.20, -14.19, -39.56],
-    [0.0, -0.20, 14.19, -39.56],
-    [0.0, -0.40, -11.87, -56.76],
-    [0.0, -0.40, 11.87, -56.76],
-];
-
-fn leaf_point(x: f32, y: f32, angle: f32) -> (f32, f32) {
-    let (sin, cos) = angle.to_radians().sin_cos();
-    let ly = y - 14.0;
-    let rx = x * cos - ly * sin;
-    let ry = x * sin + ly * cos;
-    (64.0 + 0.86 * rx, 104.0 + 0.86 * ry)
+#[derive(Clone)]
+enum ArtItem {
+    Fill(ID2D1PathGeometry, ID2D1LinearGradientBrush),
+    Stroke(ID2D1PathGeometry, ID2D1LinearGradientBrush, f32),
 }
 
-fn vector(at: (f32, f32)) -> windows_numerics::Vector2 {
-    windows_numerics::Vector2 { X: at.0, Y: at.1 }
+fn vector(at: [f32; 2]) -> windows_numerics::Vector2 {
+    windows_numerics::Vector2 { X: at[0], Y: at[1] }
 }
 
-fn leaf_fan(factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
+fn lockup_geometry(factory: &ID2D1Factory, shape: &lockup_art::Shape) -> Result<ID2D1PathGeometry> {
     unsafe {
         let path = factory.CreatePathGeometry()?;
         let sink = path.Open()?;
         sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-        for (angle, factor) in LEAFLETS {
-            let start = leaf_point(0.0, 2.0 * factor, angle);
-            sink.BeginFigure(vector(start), D2D1_FIGURE_BEGIN_FILLED);
-            for curve in LEAF_CURVES {
-                let point1 = leaf_point(curve[0] * factor, curve[1] * factor, angle);
-                let point2 = leaf_point(curve[2] * factor, curve[3] * factor, angle);
-                let point3 = leaf_point(curve[4] * factor, curve[5] * factor, angle);
-                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: vector(point1), point2: vector(point2), point3: vector(point3) });
-            }
-            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-        }
-        sink.Close()?;
-        Ok(path)
-    }
-}
-
-fn leaf_veins(factory: &ID2D1Factory, stem: bool) -> Result<ID2D1PathGeometry> {
-    unsafe {
-        let path = factory.CreatePathGeometry()?;
-        let sink = path.Open()?;
-        sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-        if stem {
-            sink.BeginFigure(vector((64.0, 104.0)), D2D1_FIGURE_BEGIN_FILLED);
-            sink.AddBezier(&D2D1_BEZIER_SEGMENT {
-                point1: vector((64.0 - 0.86 * 2.0, 104.0 + 0.86 * 10.0)),
-                point2: vector((64.0 + 0.86 * 2.0, 104.0 + 0.86 * 18.0)),
-                point3: vector((64.0, 104.0 + 0.86 * 28.0)),
-            });
-            sink.EndFigure(D2D1_FIGURE_END_OPEN);
-        } else {
-            for (angle, factor) in LEAFLETS {
-                for vein in LEAF_VEINS {
-                    let from = leaf_point(vein[0] * factor, vein[1] * factor, angle);
-                    let to = leaf_point(vein[2] * factor, vein[3] * factor, angle);
-                    sink.BeginFigure(vector(from), D2D1_FIGURE_BEGIN_FILLED);
-                    sink.AddLine(vector(to));
-                    sink.EndFigure(D2D1_FIGURE_END_OPEN);
+        for figure in &shape.figures {
+            sink.BeginFigure(vector(figure.start), D2D1_FIGURE_BEGIN_FILLED);
+            for op in &figure.ops {
+                match *op {
+                    lockup_art::Op::Line(to) => sink.AddLine(vector(to)),
+                    lockup_art::Op::Cubic(c1, c2, to) => sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                        point1: vector(c1),
+                        point2: vector(c2),
+                        point3: vector(to),
+                    }),
                 }
             }
+            sink.EndFigure(if figure.closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
         }
         sink.Close()?;
         Ok(path)
     }
 }
 
-fn leaf_gradient(target: &ID2D1RenderTarget) -> Result<ID2D1LinearGradientBrush> {
+fn linear_gradient(
+    target: &ID2D1RenderTarget,
+    start: [f32; 2],
+    end: [f32; 2],
+    stops: &[(f32, u32)],
+    opacity: f32,
+) -> Result<ID2D1LinearGradientBrush> {
     unsafe {
-        let stops = [
-            D2D1_GRADIENT_STOP { position: 0.0, color: color(0xe2b8ff, 1.0) },
-            D2D1_GRADIENT_STOP { position: 0.45, color: color(0xb45cff, 1.0) },
-            D2D1_GRADIENT_STOP { position: 1.0, color: color(0x6d28d9, 1.0) },
-        ];
+        let stops: Vec<D2D1_GRADIENT_STOP> = stops
+            .iter()
+            .map(|&(position, rgb)| D2D1_GRADIENT_STOP { position, color: color(rgb, 1.0) })
+            .collect();
         let collection = target.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
-        Ok(target.CreateLinearGradientBrush(
-            &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: vector((32.0, 10.0)), endPoint: vector((68.0, 118.0)) },
+        let brush = target.CreateLinearGradientBrush(
+            &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: vector(start), endPoint: vector(end) },
+            None,
+            &collection,
+        )?;
+        if opacity < 1.0 {
+            brush.SetOpacity(opacity);
+        }
+        Ok(brush)
+    }
+}
+
+fn radial_aura(target: &ID2D1RenderTarget, dark: bool) -> Result<ID2D1RadialGradientBrush> {
+    let accent = if dark { 0xb45cff } else { 0x6d28d9 };
+    let alphas = if dark { AURA_DARK } else { AURA_LIGHT };
+    unsafe {
+        let stops: Vec<D2D1_GRADIENT_STOP> = AURA_STOPS
+            .iter()
+            .zip(alphas)
+            .map(|(&position, alpha)| D2D1_GRADIENT_STOP { position, color: color(accent, alpha) })
+            .collect();
+        let collection = target.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
+        Ok(target.CreateRadialGradientBrush(
+            &D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                center: vector(AURA_CENTER),
+                gradientOriginOffset: vector([0.0, 0.0]),
+                radiusX: AURA_RADII[0],
+                radiusY: AURA_RADII[1],
+            },
             None,
             &collection,
         )?)
     }
 }
 
-struct Brand {
-    layout: IDWriteTextLayout,
-    left: f32,
-    top: f32,
-    baseline: f32,
-}
-
-fn brand(faces: &Faces) -> Result<Brand> {
-    let format = faces.format(Face::Wordmark, BRAND)?;
-    let text: Vec<u16> = "INDICA".encode_utf16().collect();
-    unsafe {
-        let layout = faces.write.CreateTextLayout(&text, &format, 4. * WIDTH as f32, 4. * BRAND)?;
-        if let Ok(spaced) = layout.cast::<IDWriteTextLayout1>() {
-            let range = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
-            spaced.SetCharacterSpacing(BRAND * TRACKING / 2., BRAND * TRACKING / 2., 0., range)?;
-        }
-        let mut metrics = DWRITE_TEXT_METRICS::default();
-        layout.GetMetrics(&mut metrics)?;
-        let ink = layout.GetOverhangMetrics()?;
-        let mut lines = [DWRITE_LINE_METRICS::default()];
-        let mut count = 0u32;
-        layout.GetLineMetrics(Some(&mut lines), &mut count)?;
-        Ok(Brand { layout, left: -ink.left, top: -ink.top, baseline: metrics.top + lines[0].baseline })
-    }
-}
-
 struct Canvas {
     target: ID2D1RenderTarget,
-    factory: ID2D1Factory,
     brush: ID2D1SolidColorBrush,
-    leaf: ID2D1PathGeometry,
-    veins: ID2D1PathGeometry,
-    stem: ID2D1PathGeometry,
-    leaf_fill: ID2D1LinearGradientBrush,
-    vein_fill: ID2D1SolidColorBrush,
+    aura: ID2D1RadialGradientBrush,
+    items: Vec<ArtItem>,
+    stroke_style: ID2D1StrokeStyle,
     _faces: Faces,
-    brand: Brand,
     heading: IDWriteTextFormat,
     number: IDWriteTextFormat,
     body: IDWriteTextFormat,
@@ -555,28 +510,51 @@ impl Canvas {
         unsafe {
             let brush = target.CreateSolidColorBrush(&color(INK, 1.), None)?;
             let factory = target.GetFactory()?;
-            let leaf = leaf_fan(&factory)?;
-            let veins = leaf_veins(&factory, false)?;
-            let stem = leaf_veins(&factory, true)?;
-            let leaf_fill = leaf_gradient(&target)?;
-            let vein_fill = target.CreateSolidColorBrush(&color(0x4ade80, 1.), None)?;
+            let stroke_style = factory.CreateStrokeStyle(
+                &D2D1_STROKE_STYLE_PROPERTIES {
+                    startCap: D2D1_CAP_STYLE_ROUND,
+                    endCap: D2D1_CAP_STYLE_ROUND,
+                    lineJoin: D2D1_LINE_JOIN_ROUND,
+                    ..Default::default()
+                },
+                None,
+            )?;
+            let dark = *visual::DARK;
+            let aura = radial_aura(&target, dark)?;
+            let overall = lockup_art::Affine::mul(
+                lockup_art::Affine::translate(LOCKUP_LEFT, LOCKUP_TOP),
+                lockup_art::Affine::scale(LOCKUP_SCALE),
+            );
+            let mut items = Vec::new();
+            for path in lockup_art::art() {
+                let geometry = lockup_geometry(&factory, &lockup_art::transform(&path.shape, overall))?;
+                let stops = match path.paint {
+                    lockup_art::Paint::Leaf => &lockup_art::LEAF_STOPS[..],
+                    lockup_art::Paint::Vein => &lockup_art::VEIN_STOPS[..],
+                    lockup_art::Paint::Ink if dark => &lockup_art::INK_DARK_STOPS[..],
+                    lockup_art::Paint::Ink => &lockup_art::INK_LIGHT_STOPS[..],
+                };
+                let start = overall.point(path.gradient.0);
+                let end = overall.point(path.gradient.1);
+                let fill = linear_gradient(&target, start, end, stops, path.opacity)?;
+                if path.width <= 0.0 {
+                    items.push(ArtItem::Fill(geometry, fill));
+                } else {
+                    items.push(ArtItem::Stroke(geometry, fill, path.width * overall.scale_factor()));
+                }
+            }
             let faces = Faces::new()?;
             let right = faces.format(Face::Text, 16.)?;
             right.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
             let button = faces.format(Face::TextStrong, 15.)?;
             button.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             button.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            let brand = brand(&faces)?;
             Ok(Self {
                 target,
-                factory,
                 brush,
-                leaf,
-                veins,
-                stem,
-                leaf_fill,
-                vein_fill,
-                brand,
+                aura,
+                items,
+                stroke_style,
                 heading: faces.format(Face::Logo, 40.)?,
                 number: faces.format(Face::Mono, 30.)?,
                 body: faces.format(Face::Text, 16.)?,
@@ -587,30 +565,23 @@ impl Canvas {
         }
     }
 
-    fn leaf_mark(&self, x: f32, y: f32, size: f32) -> Result<()> {
-        let k = size / 128.0;
+    fn draw_brand(&self) {
         unsafe {
-            let mut before = windows_numerics::Matrix3x2::identity();
-            self.target.GetTransform(&mut before);
-            let place = windows_numerics::Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: x, M32: y };
-            self.target.SetTransform(&place);
-            self.target.FillGeometry(&self.leaf, &self.leaf_fill, None);
-            self.target.DrawGeometry(&self.veins, &self.vein_fill, 1.45, None);
-            self.target.DrawGeometry(&self.stem, &self.vein_fill, 2.75, None);
-            self.target.SetTransform(&before);
+            self.target.FillEllipse(
+                &D2D1_ELLIPSE { point: vector(AURA_CENTER), radiusX: AURA_RADII[0], radiusY: AURA_RADII[1] },
+                &self.aura,
+            );
+            for item in &self.items {
+                match item {
+                    ArtItem::Fill(geometry, fill) => {
+                        self.target.FillGeometry(geometry, fill, None);
+                    }
+                    ArtItem::Stroke(geometry, fill, width) => {
+                        self.target.DrawGeometry(geometry, fill, *width, Some(&self.stroke_style));
+                    }
+                }
+            }
         }
-        Ok(())
-    }
-
-    fn lockup(&self, ink: u32) -> Result<()> {
-        self.leaf_mark(BRAND_X, BRAND_Y, LEAF_BOX)?;
-        let x = BRAND_X + LEAF_BOX + 8.0 - self.brand.left;
-        let y = BRAND_Y + LEAF_BOX / 2.0 - (self.brand.top + self.brand.baseline) / 2.0;
-        unsafe {
-            self.brush.SetColor(&color(ink, 1.));
-            self.target.DrawTextLayout(windows_numerics::Vector2 { X: x, Y: y }, &self.brand.layout, &self.brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-        }
-        Ok(())
     }
 
     fn block(&self, r: D2D_RECT_F, radius: f32, rgb: u32, alpha: f32) {
@@ -680,13 +651,13 @@ impl Canvas {
                 .Clear(Some(&color(tone(0xf4f0fa, 0x07040d), 1.)));
         }
         let _ = elapsed;
-        self.lockup(ink)?;
+        self.draw_brand();
         let title = t("warmTitle");
         let title = if title.split_whitespace().count() <= 4 { title.to_uppercase() } else { title.to_owned() };
-        self.text(&title, &self.heading, rect(50., 132., 870., 72.), ink);
-        self.text(t("warmHint"), &self.body, rect(54., 216., 840., 58.), muted);
+        self.text(&title, &self.heading, rect(HEADING_RECT[0], HEADING_RECT[1], HEADING_RECT[2], HEADING_RECT[3]), ink);
+        self.text(t("warmHint"), &self.body, rect(HINT_RECT[0], HINT_RECT[1], HINT_RECT[2], HINT_RECT[3]), muted);
         self.block(
-            rect(32., 294., 896., 216.),
+            rect(CARD_RECT[0], CARD_RECT[1], CARD_RECT[2], CARD_RECT[3]),
             28.,
             tone(0xfbf9ff, 0x1a0e26),
             1.,
@@ -740,18 +711,18 @@ impl Canvas {
             self.text(t("skipping"), &self.body, rect(55., 454., 680., 44.), muted);
         }
         self.block(
-            rect(790., 448., 116., 48.),
+            rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]),
             24.,
             if hover { accent } else { muted },
             1.,
         );
         self.block(
-            rect(791., 449., 114., 46.),
+            rect(SKIP_RECT[0] + 1., SKIP_RECT[1] + 1., SKIP_RECT[2] - 2., SKIP_RECT[3] - 2.),
             23.,
             tone(0xfbf9ff, 0x1a0e26),
             1.,
         );
-        self.text(t("skip"), &self.button, rect(790., 448., 116., 48.), ink);
+        self.text(t("skip"), &self.button, rect(SKIP_RECT[0], SKIP_RECT[1], SKIP_RECT[2], SKIP_RECT[3]), ink);
         unsafe {
             self.target.EndDraw(None, None)?;
         }
@@ -817,7 +788,7 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
             WICBitmapCacheOnLoad,
         )?;
         let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-        let mut scene = Canvas::on(factory.CreateWicBitmapRenderTarget(
+        let scene = Canvas::on(factory.CreateWicBitmapRenderTarget(
             &bitmap,
             &D2D1_RENDER_TARGET_PROPERTIES {
                 dpiX: 96.,
@@ -901,4 +872,91 @@ pub(crate) fn save_png(
         encoder.Commit()?;
     }
     Ok(())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    fn near(a: f32, b: f32) -> bool { (a - b).abs() < 2e-3 }
+
+    fn hex_sha256(bytes: &[u8]) -> String {
+        Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn the_preload_brand_uses_four_fonts_and_keeps_the_progress_layout() {
+        assert_eq!(FONTS.len(), 4);
+        assert_eq!((WIDTH, HEIGHT), (960, 540));
+        assert_eq!(CARD_RECT, [32.0, 294.0, 896.0, 216.0]);
+        assert_eq!(SKIP_RECT, [790.0, 448.0, 116.0, 48.0]);
+        assert_eq!(HEADING_RECT, [45.0, 132.0, 870.0, 72.0]);
+        assert_eq!(HINT_RECT, [60.0, 216.0, 840.0, 58.0]);
+        assert_eq!(HEADING_RECT[0], 45.0);
+        assert!((HEADING_RECT[0] + HEADING_RECT[2] / 2.0 - WIDTH as f32 / 2.0).abs() < 1e-6);
+        assert!((HINT_RECT[0] + HINT_RECT[2] / 2.0 - WIDTH as f32 / 2.0).abs() < 1e-6);
+        assert_eq!(Face::Text.wanted(), ("Plex Sans", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL));
+        assert_eq!(Face::Logo.wanted(), ("Archivo", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_EXPANDED));
+    }
+
+    #[test]
+    fn the_preload_lockup_sits_centred_on_its_aura_with_the_approved_ink_bounds() {
+        assert_eq!((LOCKUP_LEFT, LOCKUP_TOP, LOCKUP_SCALE), (368.0, 12.0, 0.35));
+        let overall = lockup_art::Affine::mul(
+            lockup_art::Affine::translate(LOCKUP_LEFT, LOCKUP_TOP),
+            lockup_art::Affine::scale(LOCKUP_SCALE),
+        );
+        let art = lockup_art::art();
+        assert_eq!(art.len(), 21);
+        let ink = lockup_art::placed_ink_bounds(&art, overall);
+        for (got, want) in ink.iter().zip([391.625, 18.748, 568.375, 121.025]) {
+            assert!(near(*got, want), "{got} != {want} in {ink:?}");
+        }
+        assert!(near((ink[0] + ink[2]) / 2.0, WIDTH as f32 / 2.0));
+        assert!(ink[3] < HEADING_RECT[1]);
+        assert_eq!(AURA_CENTER, [480.0, 72.0]);
+        assert_eq!(AURA_RADII, [220.0, 105.0]);
+        assert_eq!(AURA_STOPS, [0.0, 0.45, 1.0]);
+        assert_eq!(AURA_DARK, [0.16, 0.05, 0.0]);
+        assert_eq!(AURA_LIGHT, [0.08, 0.025, 0.0]);
+    }
+
+    #[test]
+    fn the_preload_lockup_constants_match_the_approved_lucid_svg() {
+        use lockup_art::*;
+        assert_eq!(VIEWBOX, [640.0, 340.0]);
+        assert_eq!(LEAF_ANGLES, [-64.0, -43.0, -22.0, 0.0, 22.0, 43.0, 64.0]);
+        assert_eq!(LEAF_PATHS.len(), 7);
+        assert_eq!(VEIN_PATHS.len(), 7);
+        assert_eq!(WORD_PATHS.len(), 6);
+        assert_eq!(VEIN_WIDTHS, [1.10, 1.10, 1.33, 1.55, 1.33, 1.10, 1.10]);
+        assert_eq!(LEAF_SCALE, 1.16);
+        assert_eq!(VEIN_OPACITY, 0.92);
+        assert_eq!(STEM_WIDTH, 3.2);
+        assert_eq!(WORD_WIDTH, 15.0);
+        assert_eq!(LEAF_STOPS, [(0.0, 0xe2b8ff), (0.45, 0xb45cff), (1.0, 0x6d28d9)]);
+        assert_eq!(VEIN_STOPS, [(0.0, 0xc6ffb0), (1.0, 0x4ade80)]);
+        assert_eq!(INK_DARK_STOPS, [(0.0, 0xf5f3ff), (0.4, 0xddd6fe), (0.75, 0xc4b5fd), (1.0, 0xa78bfa)]);
+        assert_eq!(INK_LIGHT_STOPS, [(0.0, 0x3b0f7a), (0.45, 0x5b21b6), (0.78, 0x7c3aed), (1.0, 0x9333ea)]);
+        let art = art();
+        let ink = viewbox_ink_bounds(&art);
+        for (got, want) in ink.iter().zip([67.5, 19.28, 572.5, 311.5]) {
+            assert!(near(*got, want), "{got} != {want} in {ink:?}");
+        }
+        assert!(art.iter().filter(|p| p.paint == Paint::Leaf).all(|p| p.width == 0.0 && p.opacity == 1.0));
+        assert!(art.iter().filter(|p| p.paint == Paint::Vein).all(|p| near(p.opacity, 0.92) || p.width > 3.0));
+        assert!(art.iter().filter(|p| p.paint == Paint::Ink).all(|p| p.width == 15.0 && p.opacity == 1.0));
+    }
+
+    #[test]
+    fn the_embedded_lockup_svgs_are_the_approved_assets() {
+        let dark = include_bytes!("../assets/brand/indica-lockup-dark.svg");
+        let light = include_bytes!("../assets/brand/indica-lockup-light.svg");
+        assert_eq!(dark.len(), 6647);
+        assert_eq!(light.len(), 6649);
+        assert_eq!(hex_sha256(dark), "926f5a1bc048e847468a99c8abec1497da86b2a70942191c18ef4fa85dedca07");
+        assert_eq!(hex_sha256(light), "95ff9348a431d3c7653b47e5877a6110a7200482344319065faaad51cddcd56d");
+    }
 }

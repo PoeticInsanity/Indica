@@ -3,8 +3,8 @@
 
 use std::sync::LazyLock;
 
-use crate::brand;
 use crate::overlay::design::tokens::color;
+use crate::presentation::splash::lockup_art;
 
 const SUB: usize = 8;
 const TWO_TONE_FROM: f32 = 24.0;
@@ -18,7 +18,7 @@ struct Shape {
 }
 
 static OUTLINE: LazyLock<Shape> = LazyLock::new(|| {
-    let leaves = brand::leaf_polygons(10);
+    let leaves = lockup_art::leaf_polygons(10);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for p in leaves.iter().flatten() {
         x0 = x0.min(p[0]);
