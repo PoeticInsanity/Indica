@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use coroq_hle::diag::turns::Turns;
-use coroq_hle::platform::processors::fast;
+use coroq_hle::platform::processors::{fast, usable};
 use coroq_hle::platform::processors::rest::{Rest, rest};
 
 use super::ROOM_FROM;
@@ -19,6 +19,7 @@ const SLOTS: usize = 64;
 const LONGEST_US: u64 = 50;
 const LOOK_TICKS: u32 = 20_000;
 const SAID_EVERY: u64 = 1 << 20;
+const ROOM_TO_STAND_FROM: [usize; 2] = [ROOM_FROM, 24];
 
 static DOOR: Door = Door::new();
 
@@ -50,9 +51,10 @@ pub(super) fn rule_of(asked: &str) -> Option<Rule> {
     Some(Rule { workers, longest: Duration::from_micros(us) })
 }
 
-fn usual(rest: Rest, lists_noted: bool, fast: usize) -> &'static str {
+fn usual(rest: Rest, lists_noted: bool, [fast, all]: [usize; 2]) -> &'static str {
+    let room = fast >= ROOM_TO_STAND_FROM[0] && all >= ROOM_TO_STAND_FROM[1];
     match rest {
-        Rest::Mwaitx | Rest::Umwait if lists_noted && fast >= ROOM_FROM => "2",
+        Rest::Mwaitx | Rest::Umwait if lists_noted && room => "2",
         _ => "0",
     }
 }
@@ -62,14 +64,14 @@ fn asked() -> Option<Rule> {
     *RULE.get_or_init(|| {
         let asked = std::env::var(SWITCH).unwrap_or_else(|_| {
             let lists_noted = coroq_hle::lists_noted::by_phase();
-            usual(rest(), lists_noted, fast()).to_owned()
+            usual(rest(), lists_noted, [fast(), usable()]).to_owned()
         });
         let rule = rule_of(&asked);
         tracing::info!(
             %asked,
             "SysDependency workers: {} ({SWITCH}=<workers>[:<microseconds>]; unset: 2 while other \
-             threads record the lighting, COROQ_LISTS_NOTED, where the fast cores have {ROOM_FROM} logical processors \
-             or more and can rest until a word changes, none elsewhere; 0: none)",
+             threads record the lighting, COROQ_LISTS_NOTED, where the fast cores and all of them have \
+             {ROOM_TO_STAND_FROM:?} logical processors or more and can rest until a word changes, none elsewhere; 0: none)",
             rule.map_or_else(
                 || "one without a job lies down at once".to_owned(),
                 |Rule { workers, longest }| format!(
@@ -187,15 +189,16 @@ mod tests {
     fn two_stand_by_default_while_other_threads_record_the_lighting_and_only_where_they_can_rest() {
         let two = Some(Rule { workers: 2, longest: Duration::from_micros(LONGEST_US) });
         let usual = |noted| {
-            [Rest::Mwaitx, Rest::Umwait, Rest::Pause].map(|rest| rule_of(usual(rest, noted, ROOM_FROM)))
+            [Rest::Mwaitx, Rest::Umwait, Rest::Pause].map(|rest| rule_of(usual(rest, noted, ROOM_TO_STAND_FROM)))
         };
         assert_eq!([true, false].map(usual), [[two, two, None], [None; 3]]);
     }
 
     #[test]
-    fn nobody_stands_by_default_on_six_cores_that_the_game_fills() {
-        let stand = |fast| rule_of(usual(Rest::Mwaitx, true, fast)).is_some();
-        assert_eq!([8, 12, 16, 32].map(stand), [false, false, true, true]);
+    fn nobody_stands_by_default_on_eight_cores_that_the_game_fills() {
+        let stand = |processors| rule_of(usual(Rest::Mwaitx, true, processors)).is_some();
+        assert_eq!([[12, 12], [12, 20], [16, 16], [16, 20]].map(stand), [false; 4]);
+        assert_eq!([[16, 24], [16, 32], [24, 24], [32, 32]].map(stand), [true; 4]);
     }
 
     #[test]

@@ -535,8 +535,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   stay up for 50 microseconds when they run out of work, and are asked first when work comes. In the city, seven times
   out of ten a thread is called back within that time, and the update waited while Windows woke it. They rest without
   spinning, so this is on only on processors that can do so: AMD's since the first Ryzen, Intel's since the 12th
-  generation, with eight fast cores or more (`COROQ_JOB_DOOR=0`: as before; `<threads>:<microseconds>` sets both
-  numbers).
+  generation, with eight fast cores or more and 24 threads in all: an eight-core processor gained nothing from it
+  (`COROQ_JOB_DOOR=0`: as before; `<threads>:<microseconds>` sets both numbers).
+- **Engine and performance:** On an eight-core processor, the thread that records a command list the card is about to
+  need goes before all the game's threads until that list is done (`COROQ_STREAM_DEMAND_PRIORITY=1`: as before).
 - **Picture:** With DLSS Ray Reconstruction, full-resolution reflections are sharper and brighter on polished floors
   where "RT denoiser tuning" is not Off, as in the RTX 5090 presets. The game blurred them a last time before Ray
   Reconstruction cleaned them in its turn, and that setting lowered the bright lights in them. In our tests, the windows
