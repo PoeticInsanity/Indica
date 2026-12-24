@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   turns: `COROQ_TURNS=COROQ_DEFERRED_WORKERS:8f` compares the number asked for with the engine's own in one run.
 - **Diagnostics:** `COROQ_FG_REFLEX_MARKERS=1` can take turns: `COROQ_TURNS=COROQ_FG_REFLEX_MARKERS:10` compares both in
   one run.
+- **Picture:** `COROQ_JITTER_STEPS=1`, off by default and still being measured, for the teeth on the edges of what
+  windows, wet roads and water reflect. At half size, the game traces one point in four of its reflections in each
+  image, and moves its view by part of a point from one image to the next so that the rays fall elsewhere. With its own
+  steps a point gets nearly the same column of rays each time, and nothing that comes after can smooth that. With these
+  the rays spread over the whole point, and the card has no more work. `COROQ_TURNS=COROQ_JITTER_STEPS:10` compares both
+  in one run.
 - **Upscaling and frame generation:** `COROQ_FG_FLIP_METERING=1`, off by default and still being measured, for NVIDIA
   cards with the driver 570 or later: the generated pictures and the image they lead to go to the screen's queue as soon
   as they are made, and the driver is asked to space them (`NvAPI_D3D12_SetFlipConfig`). Otherwise a thread of the
@@ -1273,12 +1279,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   milliseconds at most. When the two threads kept for busy moments were the last to end theirs, nobody came back to the
   reads held back before the end of the frame, and the first frame of the game waits for its files. They are now taken
   as soon as they may be, and never later than these 50 milliseconds (`COROQ_DSTORAGE_HOLD_ENDS=0`: as before).
-- **Picture:** The edges of what windows, wet roads and water reflect have smaller teeth, above all the upright ones at
-  1080p. At half size, the game traces one point in four of its reflections in each image, and moves its view by part of
-  a point from one image to the next so that the rays fall elsewhere. With its own steps a point got nearly the same
-  column of rays each time, and nothing that comes after could smooth that. With the new ones the rays spread over the
-  whole point, and the rest of the picture is covered as well or better, with DLSS, FSR and XeSS alike. The card has no
-  more work (`COROQ_JITTER_STEPS=0`: the game's steps).
 
 ## [1.4.2] - 2026-12-23
 

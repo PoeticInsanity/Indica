@@ -33,7 +33,12 @@ unsafe fn place(base: usize, jitter: &JitterSteps) -> Result<usize, String> {
 
 pub(super) fn install(base: usize, jitter: &JitterSteps) {
     if !steps::wanted() {
-        tracing::info!("upscaler: the image moves by the title's steps ({}=0)", steps::SWITCH);
+        tracing::info!(
+            "upscaler: the image moves by the title's steps ({}=1: by {:?} of a point, so that reflections traced for one \
+             point in four see all of it)",
+            steps::SWITCH,
+            steps::SPREAD
+        );
         return;
     }
     match unsafe { place(base, jitter) } {

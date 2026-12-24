@@ -12,7 +12,7 @@ pub const SPREAD: [f32; 2] = [0.588_84, 0.695_64];
 static READ_BY_THE_TITLE: AtomicPtr<AtomicU64> = AtomicPtr::new(std::ptr::null_mut());
 
 fn wanted_by(value: Option<&str>) -> bool {
-    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off"))
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on"))
 }
 
 pub fn wanted() -> bool {
@@ -155,9 +155,9 @@ mod tests {
     }
 
     #[test]
-    fn the_steps_are_kept_only_when_said() {
-        assert!([None, Some(""), Some("1"), Some("on")].into_iter().all(wanted_by));
-        assert!(!wanted_by(Some(" 0 ")) && !wanted_by(Some("OFF")));
+    fn the_steps_change_only_when_asked_for() {
+        assert!([Some("1"), Some(" 1 "), Some("On")].into_iter().all(wanted_by));
+        assert!(![None, Some(""), Some("0"), Some("off")].into_iter().any(wanted_by));
     }
 
     #[test]
