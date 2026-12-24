@@ -189,6 +189,22 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is
   held twice, and what the game still touches of its memory once all of it was set aside.
+- **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is
+  worth. The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the
+  GPU cannot tilt. It gives the CPU and GPU times with the switch off, what the switch takes away or adds and between
+  which bounds, or says that nothing is sure; `--calls` does the same for the CPU phase by phase of the game, `--passes`
+  for the GPU pass by pass. Then it compares the frames and what the GPU holds, on against off. Up to four switches take
+  turns at once (`--turns A,B`), each on half of the loops: any that is on and that `COROQ_TURNS` can name. `--for 60`
+  begins no other round after a minute, `--for 0` only compares the frames; with `--short` the one round is always
+  played.
+- **Diagnostics:** `coroq-engine frame-replay --unsent` records the game's command lists and sends the GPU none of them:
+  it gives the CPU time alone, by turns of a switch too. Windows' software renderer then takes no time of its own, its
+  pipelines do nothing, and the replay takes only the memory it touches.
+- **Diagnostics:** `coroq-engine frame-replay` has other threads carry out the command lists that `COROQ_LISTS_NOTED`
+  names, phase by phase, as the game does, and `--calls` gives the CPU time by phase of the game too. It asks Windows
+  for the memory it will take before it begins, holds it until it takes it and leaves 14 GB to the other programs of the
+  PC: where they cannot be had, it does not start. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole
+  buffers on Windows' software renderer too, as on a card with plenty of VRAM.
 - **Diagnostics:** The file of `COROQ_FRAME_CHAIN` has a line `step` for each system of the game, and each piece of one of
   its loops, that lasts 10 microseconds or more: its thread, its function, its start and its end. The lines of the jobs
   stay as they were, and name only the function that starts them.
@@ -219,39 +235,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   presented it: Coroq's own queue, Streamline or the driver itself. Each line holds the number of the change, its time on
   the counter `COROQ_PRESENT_TIMES` uses, and for how many refreshes the picture before stayed. It asks for no right of
   administrator. In a window that Windows composes, the changes are those of the whole desktop: measure in full screen.
-- **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
-  The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
-  cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
-  and between which bounds, or says that nothing is sure; `--calls` does the same for the processor phase by phase of the
-  game, `--passes` for the card pass by pass. Then it compares the pictures and what the card holds, on against off. Up to
-  four switches take turns at once (`--turns A,B`), each on half of the loops: any that is on and that `COROQ_TURNS` can
-  name. `--for 60` begins no other round after a minute, `--for 0` only compares the pictures; with `--short` the one round
-  is always played.
-- **Diagnostics:** `COROQ_FRAME_RECORD=<folder>`, for tests only: the engine writes a few real frames of the benchmark to
-  that folder, with their ray tracing, checks what it wrote against the memory and says in the log when it has finished.
-  `COROQ_FRAME_RECORD_AT` is when (`2:-4`, four seconds before the flight over zone 2; `@<frame>`),
-  `COROQ_FRAME_RECORD_FRAMES` how many (4). `coroq-engine frame-replay <folder>` then plays them again without the game, on
-  the graphics card or on Windows' software one, in a few seconds. It compares each picture with the recorded one, or with
-  an earlier replay's, and gives the processor's time, the time the card works and the time to its end, by call, by phase
-  of the game and by pass, over as many loops as asked (`--loops`). `--tables`, `--deep` and `--reads` look for the first
-  difference in the game's memory, in what only the card holds and in what the engine reads. The upscalers' own passes are
-  not recorded: record with `COROQ_UPSCALER=off`. When the PC has little memory left the engine stops recording, keeps the
-  whole frames it has and says so in the log; the game goes on. A recording holds the game's data and stays on the PC that
-  made it. Nothing of it runs without the variable. A replay has other threads carry out the lists that
-  `COROQ_LISTS_NOTED` names, phase by phase, as the game does. It asks Windows for the memory it will take before it
-  begins, holds it until it takes it and leaves 14 GB to the other programs of the PC: where they cannot be had, it does
-  not start.
-- **Diagnostics:** `coroq-engine frame-replay` can play the frames on one graphics card of the PC and no other
-  (`--card 1002:73ff`), whatever card they were recorded on, play only the first ones (`--frames`), and send the card
-  short pieces, one at a time, stopping at the first that runs longer than a limit (`--short <ms>`). A true card plays the
-  frames freely only once the same engine, with the same settings and the same driver, has played them that way on it.
-  `--pipelines` only makes the pipelines the frames need and keeps them for the next replay. `--unsent` makes the lists
-  of the game and sends the card none of them: it tells the processor's time alone, by turns of a switch too. The
-  software card then takes no time of its own, its pipelines do nothing, and the replay takes only the memory it touches.
-  Pictures of two cards are compared with a tolerance too.
-  Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
-  a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
-  plenty of memory.
 - **Diagnostics:** The log says each call that Windows or the driver held for 20 milliseconds or more, when memory of the
   card is made or let go and when work is sent to it: what it was, how long it took, and its thread. When the whole card
   stops, such calls end together, and the one that began first tells what stopped it.
