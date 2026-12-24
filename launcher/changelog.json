@@ -200,7 +200,8 @@
      "known": [
       "Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc, lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame generation on RTX 40. If you have one of these cards, tell us how it runs.",
       "This update can be slow to download while many players are getting it at once. From the next one on, updates come from a much faster server.",
-      "Ultrawide preset: the 5120x1440 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware."
+      "Ultrawide preset: the 5120x1440 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.",
+      "Build note: this candidate's engine is built without the upstream Coroq 1.5.0 profile-guided optimization data, because the shipped profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0 baseline). Upstream notes non-PGO engines may be 20–25% slower on affected paths; no live in-game benchmark was run for this candidate."
      ]
     },
     "fr": {
@@ -256,7 +257,8 @@
      "known": [
       "Pas encore testé sur du vrai matériel : les GeForce GTX 10 et Radeon RX 5000, les changements de cette version pour Radeon et Intel Arc, la latence réduite avec la génération d’images sur ces deux marques, DLSS 5 sur les RTX 40 autres que la RTX 4090, et la correction de la génération d’images DLSS sur RTX 40. Si vous avez l’une de ces cartes, dites-nous ce que ça donne.",
       "Cette mise à jour peut être longue à télécharger quand beaucoup de joueurs la prennent en même temps. À partir de la suivante, les mises à jour viendront d’un serveur bien plus rapide.",
-      "Préréglage Ultrawide : le profil 5120×1440 de classe PS5 Pro n’a pas encore été validé sur du matériel RTX 4090."
+      "Préréglage Ultrawide : le profil 5120×1440 de classe PS5 Pro n’a pas encore été validé sur du matériel RTX 4090.",
+      "Note de compilation : le moteur est compilé sans les données d’optimisation guidée par profil de Coroq 1.5.0, car le profil fourni n’est pas applicable de façon reproductible (37 795 fonctions sans données même sur une base 1.5.0 propre). En amont, un moteur sans PGO peut être 20 à 25 % plus lent sur les chemins concernés ; aucun benchmark en jeu n’a été lancé."
      ]
     },
     "es": {
@@ -312,7 +314,8 @@
      "known": [
       "Aún sin probar en hardware real: las GeForce GTX 10 y Radeon RX 5000, los cambios de esta versión para Radeon e Intel Arc, la latencia reducida con generación de fotogramas en ambas marcas, DLSS 5 en las RTX 40 que no sean la RTX 4090, y la corrección de la generación de fotogramas DLSS en las RTX 40. Si tienes una de estas tarjetas, cuéntanos qué tal funciona.",
       "Esta actualización puede tardar en descargarse si muchos jugadores la bajan a la vez. A partir de la próxima, las actualizaciones vendrán de un servidor mucho más rápido.",
-      "Preajuste Ultrawide: el perfil de clase PS5 Pro de 5120×1440 aún no se ha validado en hardware RTX 4090."
+      "Preajuste Ultrawide: el perfil de clase PS5 Pro de 5120×1440 aún no se ha validado en hardware RTX 4090.",
+      "Nota de compilación: el motor de este candidato se compila sin los datos de optimización guiada por perfil de Coroq 1.5.0, porque el perfil incluido no se puede aplicar de forma reproducible (37 795 funciones sin datos incluso en una base 1.5.0 limpia). En upstream, un motor sin PGO puede ser un 20–25% más lento en las rutas afectadas; no se ejecutó ningún benchmark en juego."
      ]
     },
     "de": {
@@ -368,7 +371,8 @@
      "known": [
       "Noch nicht auf echter Hardware getestet: GeForce GTX 10 und Radeon RX 5000, die Änderungen dieser Version für Radeon und Intel Arc, die niedrigere Latenz mit Bildgenerierung auf beiden, DLSS 5 auf anderen RTX-40-Karten als der RTX 4090 sowie die Korrektur der DLSS-Bildgenerierung auf RTX 40. Wenn Sie eine dieser Karten haben, sagen Sie uns, wie es läuft.",
       "Der Download dieses Updates kann langsam sein, wenn viele Spieler es gleichzeitig herunterladen. Ab dem nächsten kommen Updates von einem deutlich schnelleren Server.",
-      "Voreinstellung Ultrawide: Das 5120x1440-Profil der PS5-Pro-Klasse wurde noch nicht auf RTX-4090-Hardware validiert."
+      "Voreinstellung Ultrawide: Das 5120x1440-Profil der PS5-Pro-Klasse wurde noch nicht auf RTX-4090-Hardware validiert.",
+      "Build-Hinweis: Die Engine dieses Kandidaten wird ohne die profilgeführten Optimierungsdaten von Coroq 1.5.0 gebaut, weil das mitgelieferte Profil nicht reproduzierbar anwendbar ist (37.795 Funktionen ohne Profildaten selbst auf einer sauberen 1.5.0-Basis). Upstream zufolge kann eine Engine ohne PGO auf betroffenen Pfaden 20–25% langsamer sein; ein Benchmark im Spiel wurde nicht ausgeführt."
      ]
     },
     "it": {
@@ -424,7 +428,8 @@
      "known": [
       "Non ancora provati su hardware reale: le GeForce GTX 10 e Radeon RX 5000, le modifiche di questa versione per Radeon e Intel Arc, la latenza ridotta con la generazione di fotogrammi su entrambe, DLSS 5 sulle RTX 40 diverse dalla RTX 4090, e la correzione della generazione di fotogrammi DLSS sulle RTX 40. Se hai una di queste schede, facci sapere come va.",
       "Il download di questo aggiornamento può essere lento quando molti giocatori lo scaricano nello stesso momento. Dal prossimo, gli aggiornamenti arriveranno da un server molto più veloce.",
-      "Preset Ultrawide: il profilo di classe PS5 Pro 5120×1440 non è ancora stato convalidato su hardware RTX 4090."
+      "Preset Ultrawide: il profilo di classe PS5 Pro 5120×1440 non è ancora stato convalidato su hardware RTX 4090.",
+      "Nota di build: il motore di questo candidato è compilato senza i dati di ottimizzazione guidata dal profilo di Coroq 1.5.0, perché il profilo fornito non è applicabile in modo riproducibile (37.795 funzioni senza dati anche su una base 1.5.0 pulita). A monte, un motore senza PGO può essere il 20–25% più lento sui percorsi interessati; nessun benchmark in gioco è stato eseguito."
      ]
     },
     "pt-BR": {
@@ -480,7 +485,8 @@
      "known": [
       "Ainda não testado em hardware real: as GeForce GTX 10 e Radeon RX 5000, as mudanças desta versão para Radeon e Intel Arc, a latência menor com geração de quadros nessas duas marcas, o DLSS 5 nas RTX 40 que não sejam a RTX 4090, e a correção da geração de quadros DLSS nas RTX 40. Se você tem uma dessas placas, conte para a gente como roda.",
       "Esta atualização pode demorar para baixar quando muitos jogadores a baixam ao mesmo tempo. A partir da próxima, as atualizações virão de um servidor bem mais rápido.",
-      "Predefinição Ultrawide: o perfil de classe PS5 Pro 5120×1440 ainda não foi validado em hardware RTX 4090."
+      "Predefinição Ultrawide: o perfil de classe PS5 Pro 5120×1440 ainda não foi validado em hardware RTX 4090.",
+      "Nota de compilação: o motor deste candidato é compilado sem os dados de otimização guiada por perfil do Coroq 1.5.0, porque o perfil fornecido não pode ser aplicado de forma reprodutível (37.795 funções sem dados mesmo em uma base 1.5.0 limpa). O upstream observa que um motor sem PGO pode ser 20–25% mais lento nos caminhos afetados; nenhum benchmark em jogo foi executado."
      ]
     },
     "ru": {
@@ -536,7 +542,8 @@
      "known": [
       "Ещё не проверено на реальном железе: GeForce GTX 10 и Radeon RX 5000, изменения этой версии для Radeon и Intel Arc, сниженная задержка при генерации кадров на обеих марках, DLSS 5 на RTX 40, кроме RTX 4090, а также исправление генерации кадров DLSS на RTX 40. Если у вас такая видеокарта, расскажите, как всё работает.",
       "Это обновление может скачиваться медленно, пока его одновременно загружает много игроков. Начиная со следующего, обновления будут приходить с гораздо более быстрого сервера.",
-      "Пресет Ultrawide: профиль класса PS5 Pro 5120x1440 ещё не проверен на оборудовании RTX 4090."
+      "Пресет Ultrawide: профиль класса PS5 Pro 5120x1440 ещё не проверен на оборудовании RTX 4090.",
+      "Примечание о сборке: движок этого кандидата собран без данных профильной оптимизации Coroq 1.5.0, поскольку приложенный профиль нельзя воспроизводимо применить (37 795 функций без данных профиля даже на чистой базе 1.5.0). В upstream отмечено, что движок без PGO может работать на 20–25% медленнее на затронутых путях; игровой бенчмарк для этого кандидата не запускался."
      ]
     },
     "pl": {
@@ -592,7 +599,8 @@
      "known": [
       "Jeszcze niesprawdzone na prawdziwym sprzęcie: karty GeForce GTX 10 i Radeon RX 5000, zmiany z tej wersji dla Radeonów i Intel Arc, niższe opóźnienie przy generowaniu klatek na kartach obu tych marek, DLSS 5 na kartach RTX 40 innych niż RTX 4090 oraz poprawka generowania klatek DLSS na RTX 40. Jeśli masz jedną z tych kart, daj znać, jak działa.",
       "Ta aktualizacja może pobierać się wolno, gdy wielu graczy pobiera ją jednocześnie. Kolejne aktualizacje będą pochodzić ze znacznie szybszego serwera.",
-      "Profil Ultrawide: profil klasy PS5 Pro 5120x1440 nie został jeszcze zweryfikowany na sprzęcie RTX 4090."
+      "Profil Ultrawide: profil klasy PS5 Pro 5120x1440 nie został jeszcze zweryfikowany na sprzęcie RTX 4090.",
+      "Uwaga o kompilacji: silnik tego kandydata jest zbudowany bez danych optymalizacji profilowanej Coroq 1.5.0, ponieważ dołączonego profilu nie można zastosować w sposób powtarzalny (37 795 funkcji bez danych profilu nawet na czystej bazie 1.5.0). Upstream zaznacza, że silnik bez PGO może działać 20–25% wolniej na objętych ścieżkach; dla tego kandydata nie uruchomiono żadnego benchmarku w grze."
      ]
     },
     "zh-CN": {
@@ -648,7 +656,8 @@
      "known": [
       "尚未经过实机测试：GeForce GTX 10 和 Radeon RX 5000 显卡、本版本针对 Radeon 和 Intel Arc 的改动、这两个品牌使用帧生成时的低延迟、RTX 4090 以外的 RTX 40 显卡上的 DLSS 5，以及 RTX 40 上对 DLSS 帧生成的修复。如果你有这样的显卡，欢迎告诉我们效果如何。",
       "很多玩家同时下载时，本次更新的下载速度可能较慢。从下一个版本起，更新将由快得多的服务器提供。",
-      "Ultrawide 预设：5120x1440 PS5 Pro 级别配置尚未在 RTX 4090 硬件上验证。"
+      "Ultrawide 预设：5120x1440 PS5 Pro 级别配置尚未在 RTX 4090 硬件上验证。",
+      "构建说明：本候选版本的引擎未使用 Coroq 1.5.0 的配置文件引导优化数据，因为随附的配置文件无法以可复现的方式应用（即使在干净的 1.5.0 基线上也有 37,795 个函数缺少配置文件数据）。上游指出非 PGO 引擎在受影响路径上可能慢 20%–25%；本候选版本未运行游戏内基准测试。"
      ]
     }
    }

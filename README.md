@@ -175,7 +175,8 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs.
+it again and which LLVM tools it needs. Indica 0.3.0 RC.2 ships a normal non-PGO engine because the shipped upstream
+profile cannot be applied reproducibly here; see [PGO evaluation](docs/releases.md#pgo-evaluation-rc2).
 
 ### Launcher
 

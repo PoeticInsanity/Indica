@@ -104,6 +104,20 @@ A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JS
 paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
 publish the payload or feed until the user approves; RC2 publication is a separate gate.
 
+## PGO evaluation (RC2)
+
+The shipped upstream profile `engine/pgo/coroq.profdata` (SHA-256
+`F7946B7030299ED21B120805F9E55B49D44BE37912340D23E37260CE2EC57607`) cannot be applied to a reproducible build of this
+source tree. The profile was recorded with different Cargo unit metadata/crate hashes: a `-Cprofile-use` build reports
+37,795 functions without profile data and 0 mismatched, and `engine/pgo/build.sh`'s freshness gate refuses (limit 499).
+A clean stock Coroq 1.5.0 baseline control (commit `1310262253fb54141a884a5586e1d89a81fd2211`, separate
+`CARGO_TARGET_DIR`, unchanged `engine/pgo/build.sh` and profile) refused with the same 37,795 missing / 0 mismatched
+counts. Path remapping and crate-version pinning do not change rustc's crate hashes, and re-recording a profile needs
+live game runs outside this build environment. RC2 therefore ships a normal non-PGO release engine with no PGO label
+or artifact. Upstream `engine/pgo/README.md` warns that a non-PGO engine may run 20–25% slower on affected paths, and no
+live in-game benchmark was run for this candidate. Engine crates use `0.3.0-rc.2` (`0.3.0 RC.2` display). The refusal
+reports and logs are kept in the RC2 evidence/handoff.
+
 ## Update assets and roles
 
 - **`IndicaSetup.exe` / `Indica-Setup-<version>.exe`** are for manual installation and the in-place RC1 -> RC2 update
