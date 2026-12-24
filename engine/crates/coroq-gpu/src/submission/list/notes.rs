@@ -52,31 +52,56 @@ impl Which {
         }
     }
 
-    fn names(&self, phase: Option<&str>) -> bool {
-        let id = phase.and_then(|name| name.strip_prefix("phase ")?.split(':').next()?.parse().ok());
-        matches!(self, Which::Phases(phases) if id.is_some_and(|id| phases.contains(&id)))
+    fn and(&self, value: &str) -> Vec<u32> {
+        match (self, Which::asked(value, 0)) {
+            (Which::Phases(first), Which::Phases(more)) => more.into_iter().filter(|id| !first.contains(id)).collect(),
+            _ => Vec::new(),
+        }
     }
 }
 
-fn which() -> &'static Which {
-    static WHICH: OnceLock<Which> = OnceLock::new();
-    WHICH.get_or_init(|| {
-        let fast = processors::fast();
-        let which = Which::asked(&std::env::var("COROQ_LISTS_NOTED").unwrap_or_default(), fast);
-        let on = which != Which::None;
+struct Asked {
+    which: Which,
+    more: Vec<u32>,
+}
+
+impl Asked {
+    fn many(&self) -> bool {
+        self.which == Which::Every || !self.more.is_empty()
+    }
+
+    fn noted(&self, id: u32, on: impl Fn(&Turns) -> bool) -> Option<bool> {
+        let Which::Phases(first) = &self.which else { return None };
+        if first.contains(&id) { Some(on(&TURNS)) } else { self.more.contains(&id).then(|| on(&MORE_TURNS)) }
+    }
+}
+
+fn asked() -> &'static Asked {
+    static ASKED: OnceLock<Asked> = OnceLock::new();
+    ASKED.get_or_init(|| {
+        let (fast, value) = (processors::fast(), |name: &str| std::env::var(name).unwrap_or_default());
+        let which = Which::asked(&value("COROQ_LISTS_NOTED"), fast);
+        let asked = Asked { more: which.and(&value("COROQ_LISTS_NOTED_MORE")), which };
+        let on = asked.which != Which::None;
         tracing::info!(
             on,
-            ?which,
+            which = ?asked.which,
+            more = ?asked.more,
             fast,
-            translators = if on { translators::count_for(which == Which::Every) } else { 0 },
+            translators = if on { translators::count_for(asked.many()) } else { 0 },
             each = translators::each(),
             few = translators::few(),
             "command lists: the title's calls are {} (COROQ_LISTS_NOTED: 0 none noted, 1 those of the lighting, which is phase 1, \
-             the default where the fast cores have {ROOM_FROM} logical processors or more, 1,11 those of these phases, all every list)",
+             the default where the fast cores have {ROOM_FROM} logical processors or more, 1,11 those of these phases, all every list; \
+             COROQ_LISTS_NOTED_MORE: those of these phases too)",
             if on { "noted by the thread that makes them and carried out by others" } else { "carried out by the thread that makes them" }
         );
-        which
+        asked
     })
+}
+
+fn which() -> &'static Which {
+    &asked().which
 }
 
 pub(crate) fn on() -> bool {
@@ -84,13 +109,18 @@ pub(crate) fn on() -> bool {
 }
 
 static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
+static MORE_TURNS: Turns = Turns::of("COROQ_LISTS_NOTED_MORE");
 
 pub fn by_phase() -> bool {
     matches!(which(), Which::Phases(_))
 }
 
+fn noted(phase: u32) -> Option<bool> {
+    asked().noted(phase, Turns::on)
+}
+
 pub fn noted_now(phase: u32) -> bool {
-    matches!(which(), Which::Phases(phases) if phases.contains(&phase)) && TURNS.on()
+    noted(phase) == Some(true)
 }
 
 static INSIDE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
@@ -101,8 +131,11 @@ pub struct Phase {
 }
 
 pub fn phase(id: u32) -> Phase {
-    let asked = matches!(which(), Which::Phases(phases) if phases.contains(&id));
-    Phase::of(asked.then(|| TURNS.on()))
+    let noted = noted(id);
+    if asked().more.contains(&id) {
+        return Phase { before: HERE.replace(noted == Some(true)), timed: None };
+    }
+    Phase::of(noted)
 }
 
 impl Phase {
@@ -126,8 +159,12 @@ impl Drop for Phase {
     }
 }
 
+fn number(phase: Option<&str>) -> Option<u32> {
+    phase?.strip_prefix("phase ")?.split(':').next()?.parse().ok()
+}
+
 pub(crate) fn recorded_in(phase: Option<&str>) {
-    HERE.set(which().names(phase) && TURNS.on());
+    HERE.set(number(phase).is_some_and(noted_now));
 }
 
 fn noted_here() -> bool {
@@ -879,10 +916,29 @@ mod tests {
 
     #[test]
     fn a_phase_is_found_by_the_name_it_was_recorded_with() {
-        let phases = Which::asked("1,11", 0);
         let names = ["phase 1: lighting", "phase 11", "phase 12: hair", "phase x", "lighting", "phase 1"];
-        assert_eq!(names.map(|name| phases.names(Some(name))), [true, true, false, false, false, true]);
-        assert!(!phases.names(None) && ["all", "0"].iter().all(|which| !Which::asked(which, 0).names(Some("phase 1"))));
+        assert_eq!(names.map(|name| number(Some(name))), [Some(1), Some(11), Some(12), None, None, Some(1)]);
+        assert_eq!(number(None), None);
+    }
+
+    #[test]
+    fn more_phases_are_noted_beside_the_first_ones_by_turns_of_their_own() {
+        let asked = |which: &str, more: &str| {
+            let which = Which::asked(which, 0);
+            Asked { more: which.and(more), which }
+        };
+        let of = |asked: &Asked, first: bool, more: bool| {
+            let on = |turns: &Turns| if std::ptr::eq(turns, &TURNS) { first } else { more };
+            [1, 11, 69, 25].map(|id| asked.noted(id, on))
+        };
+        let both = asked("1", " 11, 69,1");
+        assert_eq!(both.more, [11, 69]);
+        assert_eq!(of(&both, true, true), [Some(true), Some(true), Some(true), None]);
+        assert_eq!(of(&both, true, false), [Some(true), Some(false), Some(false), None]);
+        assert_eq!(of(&both, false, true), [Some(false), Some(true), Some(true), None]);
+        assert!(both.many() && asked("all", "").many() && !asked("1", "").many());
+        let alone = ["0", "all"].map(|which| asked(which, "11")).into_iter().chain(["", "0", "all", "x"].map(|more| asked("1", more)));
+        assert!(alone.into_iter().all(|asked| asked.more.is_empty() && of(&asked, true, true)[1].is_none()));
     }
 
     #[test]

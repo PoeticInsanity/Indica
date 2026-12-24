@@ -248,6 +248,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   turns: `COROQ_TURNS=COROQ_DEFERRED_WORKERS:8f` compares the number asked for with the engine's own in one run.
 - **Diagnostics:** `COROQ_FG_REFLEX_MARKERS=1` can take turns: `COROQ_TURNS=COROQ_FG_REFLEX_MARKERS:10` compares both in
   one run.
+- **Engine and performance:** `COROQ_LISTS_NOTED_MORE=11,69`, off by default and still being measured: other threads
+  carry out the command lists of these parts of the image too, beside those of the lighting. Once the lighting is handed
+  over, they are what the image waits for on the fast road. Six threads carry the lists out instead of three
+  (`COROQ_LIST_TRANSLATORS`), and each of these parts still begins where it did.
+  `COROQ_TURNS=COROQ_LISTS_NOTED_MORE:2f` compares both in one run.
 - **Upscaling and frame generation:** `COROQ_FG_FLIP_METERING=1`, off by default and still being measured, for NVIDIA
   cards with the driver 570 or later: the generated pictures and the image they lead to go to the screen's queue as soon
   as they are made, and the driver is asked to space them (`NvAPI_D3D12_SetFlipConfig`). Otherwise a thread of the

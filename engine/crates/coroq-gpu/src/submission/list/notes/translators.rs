@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use super::counts::{N, add};
-use super::{ASKED, Notes, Which, ends};
+use super::{ASKED, Notes, ends};
 use crate::diag::turns::Turns;
 use crate::platform::processors;
 
@@ -32,8 +32,8 @@ fn number(name: &str) -> Option<usize> {
     std::env::var(name).ok()?.trim().parse().ok()
 }
 
-fn by_processors(usable: usize, every_list: bool) -> usize {
-    let most = match (every_list, usable > 16) {
+fn by_processors(usable: usize, many: bool) -> usize {
+    let most = match (many, usable > 16) {
         (true, _) => 6,
         (false, true) => 3,
         (false, false) => 2,
@@ -41,8 +41,8 @@ fn by_processors(usable: usize, every_list: bool) -> usize {
     (usable / 3).clamp(1, most)
 }
 
-pub(super) fn count_for(every_list: bool) -> usize {
-    number("COROQ_LIST_TRANSLATORS").map_or_else(|| by_processors(processors::usable(), every_list), |n| n.clamp(1, 16))
+pub(super) fn count_for(many: bool) -> usize {
+    number("COROQ_LIST_TRANSLATORS").map_or_else(|| by_processors(processors::usable(), many), |n| n.clamp(1, 16))
 }
 
 pub(super) fn each() -> u32 {
@@ -106,7 +106,7 @@ fn start() -> usize {
         }
         thread.is_ok()
     };
-    (0..count_for(*super::which() == Which::Every)).filter(started).count()
+    (0..count_for(super::asked().many())).filter(started).count()
 }
 
 fn apart_of(asked: &str, other: usize) -> usize {

@@ -116,7 +116,6 @@ impl Bound {
             })
         };
         let handed_over = self.lighting_first
-            && rva == self.lighting
             && part.is_none()
             && coroq_hle::lists_noted::noted_now(p.id)
             && LIGHTING_FIRST_TURNS.on();
