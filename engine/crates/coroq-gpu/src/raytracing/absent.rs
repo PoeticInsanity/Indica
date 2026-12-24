@@ -167,8 +167,25 @@ pub(crate) fn may_skip_walks() -> bool {
 }
 
 pub(crate) fn walk_skipped(hash: &str) -> bool {
-    walks_left_out() && (INDIRECT_WALKS.iter().any(|w| hash.eq_ignore_ascii_case(w)) || shading::left_out(hash))
+    walks_left_out() && (only_walks(hash) || shading::left_out(hash))
 }
+
+fn only_walks(hash: &str) -> bool {
+    const SMALL_LETTERS: u32 = 0x2020_2020;
+    let begins_one = |&letters: &[u8; 4]| WALKS_BEGIN.contains(&(u32::from_le_bytes(letters) | SMALL_LETTERS));
+    hash.as_bytes().first_chunk().is_some_and(begins_one) && INDIRECT_WALKS.iter().any(|w| hash.eq_ignore_ascii_case(w))
+}
+
+const WALKS_BEGIN: [u32; INDIRECT_WALKS.len()] = {
+    let (mut begin, mut i) = ([0; INDIRECT_WALKS.len()], 0);
+    while i < begin.len() {
+        if let Some(&letters) = INDIRECT_WALKS[i].as_bytes().first_chunk() {
+            begin[i] = u32::from_le_bytes(letters);
+        }
+        i += 1;
+    }
+    begin
+};
 
 pub(crate) fn left_out_set() -> Option<u64> {
     let add = |set: u64, hash: &str| set.rotate_left(7) ^ u64::from_str_radix(hash, 16).unwrap_or_default();
@@ -423,5 +440,27 @@ mod tests {
             assert!(!INDIRECT_WALKS.contains(&hash), "{form}");
         }
         assert_eq!(INDIRECT_WALKS.len(), WALKS.len());
+    }
+
+    #[test]
+    fn a_program_that_only_walks_structures_is_told_by_its_whole_hash_in_any_case() {
+        let listed = |hash: &str| INDIRECT_WALKS.iter().any(|walk| hash.eq_ignore_ascii_case(walk));
+        for walk in INDIRECT_WALKS {
+            assert!(only_walks(walk) && only_walks(&walk.to_ascii_uppercase()), "{walk}");
+            for at in 0..walk.len() {
+                let near = format!("{}{}{}", &walk[..at], if &walk[at..=at] == "7" { "3" } else { "7" }, &walk[at + 1..]);
+                assert_eq!(only_walks(&near), listed(&near), "{near}");
+                assert!(!only_walks(&walk[..at]), "{walk} cut at {at}");
+            }
+            assert!(!only_walks(&format!("{walk}0")));
+        }
+        let mut hash = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..200_000 {
+            hash = hash.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(0x1405_7b7e_f767_814f);
+            let near = INDIRECT_WALKS[(hash >> 60) as usize % INDIRECT_WALKS.len()];
+            for of in [format!("{hash:016x}"), format!("{hash:016X}"), format!("{}{:012x}", &near[..4], hash >> 16)] {
+                assert_eq!(only_walks(&of), listed(&of), "{of}");
+            }
+        }
     }
 }
