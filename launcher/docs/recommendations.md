@@ -4,13 +4,13 @@
 
 What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What the launcher recommends](#what-the-launcher-recommends) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
 ## What the launcher chooses
 
-From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and what the preset **Balanced** sets. Nothing is chosen while the card or the memory is unknown.
+From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and the picture settings it recommends. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**. If you skip it, that is **Balanced**, or **Performance** on a [card with 6 GB](#cards-with-6-gb). A game you have already played keeps its settings.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with, in this order: **Series S**, **Series X**, **Ultra** or **Ultrawide**. If you skip it, that is **Ultra**, the preset marked **for this PC**. A game you have already played keeps its settings.
 - **A game added later** starts with that same preset, made for this PC.
 - **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
@@ -18,9 +18,9 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings** opens on **Quick settings**, with one preset for the whole picture at the top.
 
-- Choose the one marked **for this PC**, **Balanced** on most cards, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
-- Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Balanced, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
-- Your frame rate limit and your resolution stay as they are.
+- **Ultra** is marked **for this PC** by default; choose it or another built-in preset from the list. **Undo** puts back what you had, until your next change.
+- Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Ultra, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
+- A built-in preset sets the values described in [Quick settings](f10-quick.md); the other preset rows go back to their default, and everything else stays as it is.
 
 **Overview** warns when the settings are too heavy for this card:
 
@@ -29,7 +29,9 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
-## What Balanced sets
+## What the launcher recommends
+
+The launcher works out these recommended values for this PC, keeps them in the `recommended` block of `graphics.json` and uses them for its warnings. A new game's settings start from them before the chosen preset is applied. The four built-in presets are described in [Quick settings](f10-quick.md).
 
 | Setting | On this PC |
 | --- | --- |
@@ -62,15 +64,15 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 ## Cards with 6 GB
 
-GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of such a card, less with a browser open. A new game starts there with less to hold:
+GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of such a card, less with a browser open. What the launcher recommends for such a card is lighter:
 
-- **Series S**, and an output of 1080 lines at most, whatever the screen;
-- the preset **Performance**: upscaling in Performance, so 960 × 540 to draw at 1080p, lighter shadows and ray tracing, a draw distance at 80%, crowd and traffic at 70%;
-- textures two levels down, and no frame generation.
+- **Series S** console profile, and an output of 1080 lines at most, whatever the screen;
+- the **Performance** upscaling mode for the recommended picture (960 × 540 to draw at 1080p), textures two levels down and no frame generation;
+- **new games still start with the preset chosen at first start — Ultra by default.** Ultra keeps its fixed values (DLSS Quality, full textures, no automatic cut).
 
 Every one of these stays yours to change. In the game, when the card is full, the engine keeps on it what is drawn into and the ray tracing structures, and moves textures and the game's buffers to the PC's memory first.
 
-`COROQ_SIX_GB_CARD=0`, set before the launcher starts, gives such a card the settings and the rules of an 8 GB one.
+`COROQ_SIX_GB_CARD=0`, set before the launcher starts, stops the recommended upscaling mode from going down to 540 lines on a card with 6 GB; the card still follows the rest of its memory's rules.
 
 ## Upscaling mode and frame generation
 
@@ -86,4 +88,4 @@ Where the base comes from:
 - **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are worked out from that measure.
 - **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its memory.
 
-Either way, the base is never counted above the game's own frame rate. After a game, the measure can change what **Balanced** sets: choose it again to take the new values.
+Either way, the base is never counted above the game's own frame rate. After a game, the measure can change the picture settings the launcher recommends; the warnings and new games use the new values.

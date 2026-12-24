@@ -4,13 +4,13 @@
 
 Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y revenir.
 
-**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-dun-jeu) · [Ce que règle Équilibré](#ce-que-règle-équilibré) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-léchelle-et-génération-dimages)
+**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-dun-jeu) · [Ce que conseille le lanceur](#ce-que-conseille-le-lanceur) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-léchelle-et-génération-dimages)
 
 ## Ce que choisit le lanceur
 
-D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et ce que règle le préréglage **Équilibré**. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
+D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et les réglages d'image qu'il conseille. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**. Si vous la passez, c'est **Équilibré**, ou **Performance** sur une [carte de 6 Go](#les-cartes-de-6-go). Un jeu déjà lancé garde ses paramètres.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux, dans cet ordre : **Series S**, **Series X**, **Ultra** ou **Ultrawide**. Si vous la passez, c'est **Ultra**, le préréglage marqué **pour ce PC**. Un jeu déjà lancé garde ses paramètres.
 - **Un jeu ajouté plus tard** part de ce même préréglage, fait pour ce PC.
 - **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Paramètres rapides](f10-quick.fr.md).
 
@@ -18,9 +18,9 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 **Paramètres du jeu** s'ouvre sur **Paramètres rapides**, avec en haut un préréglage pour toute l'image.
 
-- Choisissez celui marqué **pour ce PC**, **Équilibré** sur la plupart des cartes, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
-- Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
-- Votre limite de FPS et votre résolution restent les vôtres.
+- **Ultra** est marqué **pour ce PC** par défaut ; choisissez-le ou un autre préréglage fourni dans la liste. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
+- Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Ultra, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
+- Un préréglage fourni règle les valeurs décrites dans [Paramètres rapides](f10-quick.fr.md) ; les autres lignes de préréglage reviennent à leur valeur par défaut, et tout le reste ne change pas.
 
 L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
@@ -29,7 +29,9 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
 
-## Ce que règle Équilibré
+## Ce que conseille le lanceur
+
+Le lanceur détermine ces valeurs conseillées pour ce PC, les garde dans le bloc `recommended` de `graphics.json` et s'en sert pour ses avertissements. Les réglages d'un nouveau jeu partent de ces valeurs avant l'application du préréglage choisi. Les quatre préréglages fournis sont décrits dans [Paramètres rapides](f10-quick.fr.md).
 
 | Paramètre | Sur ce PC |
 | --- | --- |
@@ -62,15 +64,15 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 ## Les cartes de 6 Go
 
-GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go d'une telle carte, et moins avec un navigateur ouvert. Un nouveau jeu y démarre avec moins à tenir :
+GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go d'une telle carte, et moins avec un navigateur ouvert. Ce que le lanceur conseille pour une telle carte est plus léger :
 
-- la **Series S**, et 1080 lignes affichées au plus, quel que soit l'écran ;
-- le préréglage **Performance** : mise à l'échelle en Performance, donc 960 × 540 à dessiner en 1080p, ombres et lancer de rayons allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
-- des textures deux niveaux en dessous, et pas de génération d'images.
+- la console **Series S**, et 1080 lignes affichées au plus, quel que soit l'écran ;
+- le mode de mise à l'échelle **Performance** pour l'image conseillée (960 × 540 à dessiner en 1080p), les textures deux niveaux en dessous et pas de génération d'images ;
+- **les nouveaux jeux partent quand même du préréglage choisi au premier démarrage — Ultra par défaut.** Ultra garde ses valeurs fixes (DLSS Quality, textures complètes, sans réduction automatique).
 
 Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur y garde ce qui se dessine et les structures du lancer de rayons, et déplace d'abord les textures et les tampons du jeu vers la mémoire du PC.
 
-`COROQ_SIX_GB_CARD=0`, posé avant de démarrer le lanceur, donne à une telle carte les réglages et les règles d'une carte de 8 Go.
+`COROQ_SIX_GB_CARD=0`, posé avant de démarrer le lanceur, empêche le mode de mise à l'échelle conseillé de descendre jusqu'à 540 lignes sur une carte de 6 Go ; la carte suit toujours le reste des règles de sa mémoire.
 
 ## Mode de mise à l'échelle et génération d'images
 
@@ -86,4 +88,4 @@ D'où vient la base :
 - **Après une partie sur cette carte** : la base mesurée pendant votre dernière partie, sur 2 minutes ou plus de jeu dans le monde (menus et chargements exclus), sur la console choisie par le lanceur, et avec le lancer de rayons activé quand il est conseillé. Les autres modes sont déduits de cette mesure.
 - **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Une carte hors de la liste suit sa mémoire.
 
-Dans les deux cas, la base n'est jamais comptée au-dessus de la cadence du jeu lui-même. Après une partie, la mesure peut changer ce que règle **Équilibré** : choisissez-le de nouveau pour prendre les nouvelles valeurs.
+Dans les deux cas, la base n'est jamais comptée au-dessus de la cadence du jeu lui-même. Après une partie, la mesure peut changer les réglages d'image conseillés ; les avertissements et les nouveaux jeux prennent les nouvelles valeurs.

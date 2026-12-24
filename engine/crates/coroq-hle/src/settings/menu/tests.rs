@@ -867,7 +867,7 @@ fn the_preset_lines_name_their_console_profile_or_upscaling() {
     let ultra = line_of("preset.ultra");
     let ultrawide = line_of("preset.ultrawide");
     assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
-    assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("21:9") && ultrawide.contains("×2"), "{ultrawide}");
+    assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
     assert!(list.iter().all(|one| one.name != "Performance" && one.name != "PS5 Pro"));
 }
 

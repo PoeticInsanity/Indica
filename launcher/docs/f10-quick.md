@@ -12,22 +12,21 @@ One preset for the whole picture, then the rows players change most.
 
 | Preset | What you get |
 | --- | --- |
-| **Console** | The picture as the console draws it: no upscaling, no generated frames, full textures and the game's own frame rate. Heavy on most PCs. |
-| **Balanced**, for this PC | A sharp picture that stays smooth on this graphics card: its best upscaler, ray tracing where the card has it, textures that fit its memory. It follows the launcher's [recommended settings](recommendations.md). On a card with 6 GB, **Performance** is the one marked for this PC. |
-| **Quality** | For a card with power to spare: upscaling in Quality, or at native size up to 1080p, shadows and ray tracing on High, no generated frames, full textures from 10 GB of video memory. What you already set higher stays. |
-| **Performance** | Higher FPS: upscaling in Performance, lighter shadows and ray tracing, draw distance at 80%, crowd and traffic at 70%. A card that generates frames and has more than 8 GB also gets frame generation ×2, with **Automatic generation**. |
-| **PS5 Pro** | Close to what a PS5 Pro shows: 2560 × 1440 at native size, with ray tracing. The game runs at 30 FPS and frame generation doubles it. Listed when the console is Series X. |
-| **RTX 5090 Ultra HQ, DLAA** and **RTX 5090 Ultra HQ, DLSS** | Every setting at its highest for a 4K HDR screen, at native size or with DLSS Quality, and frame generation ×2. They also turn on HDR, DLSS 5 and Frame Warp; the last two are experimental. Listed on a desktop RTX 5090 only. |
+| **Series S** | Same as on the Xbox Series S: Series S console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **Series X** | Same image as on the Xbox Series X: Series X console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **Ultra** | The highest settings tested to hold 30 FPS on RTX 5080 and RTX 4090 at 1440p: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections, raw tuning and raw shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS cap. Also sets a borderless 2560 × 1440 output and the title rows (2560 × 1440 title resolution, 60 Hz title rate). The default for new games, marked **for this PC**. |
+| **Ultrawide** | PS5 Pro-class detail with DLSS Quality, fixed 2× frame generation, Ultra's raw ray-reconstruction settings (raw reflections, raw tuning and raw shadows) and full reflections, set up for a 32:9 borderless ultrawide screen (5120 × 1440, ultrawide interface at the screen edges) with the PS5 Pro title rows (2560 × 1440 title resolution, 60 Hz title rate). Uses the Series X console; RTX 4090 hardware and live validation pending. |
 | Your own | The presets you saved, here or in the launcher. |
 
-- The frame rate limit stays yours. Only **Console**, which puts the game's own rate back, and **PS5 Pro** change it.
-- **Console**, **Balanced**, **Quality** and **Performance** change rows of [Graphics](f10-graphics.md) only. The others also change [Display](f10-display.md), and the RTX 5090 ones [System](f10-system.md) too.
+- All four built-in presets cap the frame rate at 30. **Series S** and **Series X** reset the title's own frame rate to the game's console value; **Ultra** and **Ultrawide** carry the approved 60 Hz title rate.
+- Only **Ultra** and **Ultrawide** change the display: borderless 2560 × 1440 for Ultra, borderless 5120 × 1440 at 32:9 for Ultrawide. A built-in preset puts every other preset row back to its default; everything else stays as it is.
+- **Ultrawide** is for the Series X console: on a Series S game it stays in the F10 list grayed out, with a note that it is Series X only and to choose it under **Console**. In the launcher, picking it switches the game to Series X, asking first when its shaders have to be prepared again.
 - Ray tracing changes at the next launch: the bar at the bottom of the menu says when a preset waits for it.
 
 ## After a pick
 
 - **Undo** (Delete, or X on the controller) puts back what you had. It stands beside the name until your next change.
-- Change one of the rows a preset sets and the name becomes **Custom**, with the count: "From Quality, 2 settings changed".
+- Change one of the rows a preset sets and the name becomes **Custom**, with the count: "From Ultra, 2 settings changed".
 - **Revert** (Delete, or X) goes back to the preset.
 - **Save** (S, or Y) keeps your settings as a preset of your own, named after what it holds, such as "DLSS Quality, 1440p". The launcher lists it too, and that is where you rename or delete it.
 

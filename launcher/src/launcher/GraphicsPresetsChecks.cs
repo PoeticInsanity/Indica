@@ -13,7 +13,7 @@ using System.Windows.Controls.Primitives;
 namespace Coroq {
 internal static class GraphicsPresetsChecks {
     const long G = 1L << 30;
-    static readonly string[] Ids = {"console","balanced","quality","ps5pro"};
+    static readonly string[] Ids = {"balanced","console","quality","ps5pro"};
     static readonly string[] Gone = {"performance","5090-dlaa","5090-quality"};
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("graphicsPresets: " + what); }
     static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
@@ -63,10 +63,10 @@ internal static class GraphicsPresetsChecks {
         CardMemory();
         Integrated();
         SixGigabytes();
-        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series X, Series S, Ultra, Ultrawide),"
+        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, Ultra, Ultrawide),"
             + " labels in " + Locale.Codes.Length + " languages, Performance and the 5090 presets gone,"
-            + " Ultra field-by-field with the approved 1440p profile, Ultrawide with its 3440x1440 placeholder,"
-            + " Series X series-x and Series S series-s with no Series S title rows;"
+            + " Ultra field-by-field with the approved 1440p profile, Ultrawide locked to 5120x1440 at 32:9,"
+            + " Series S series-s and Series X series-x with no Series S title rows;"
             + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone;"
             + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the lines for 8 GB;"
             + " an integrated chip read as a small card; Ultra where a game starts");
@@ -195,7 +195,7 @@ internal static class GraphicsPresetsChecks {
             {"frame_generation_auto",false}, {"frame_generator","card"}, {"frame_rate_cap",30}, {"reflex","card"}, {"ray_tracing_mode","card"},
             {"dlss_rr",true}, {"rr_reflections","raw"}, {"rt_tuning","raw"}, {"rr_raw_shadows","both"}, {"full_reflections","on"},
             {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
-            {"display.mode","borderless"}, {"display.shape","21:9"}, {"display.wide_ui","edges"}, {"display.width",3440}, {"display.height",1440},
+            {"display.mode","borderless"}, {"display.shape","32:9"}, {"display.wide_ui","edges"}, {"display.width",5120}, {"display.height",1440},
             {"title_settings.frame_rate","60"}, {"title_settings.resolution","2560x1440"}, {"title_settings.global_illumination_quality","high"},
             {"title_settings.bvh_quality","ultra"}, {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.rt_dynamic_shadows","on"},
             {"title_settings.reflection_quality","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
@@ -204,14 +204,14 @@ internal static class GraphicsPresetsChecks {
             {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.ped_max_texture_quality","ultra"},
             {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_max_texture_quality","high"}, {"title_settings.max_tex_upgrades_per_frame","20"},
         };
-        Expect(ultrawide,expectedWide,"PS5 Pro base + DLSS Quality + raw rays + 3440x1440 placeholder");
+        Expect(ultrawide,expectedWide,"PS5 Pro base + DLSS Quality + raw rays + 5120x1440 32:9");
         Need(!ultrawide.Settings.ContainsKey("render_scale"),"Ultrawide drops the 99% render scale of the PS5 Pro preset");
         var wide = With("ps5pro",pc);
         Need(wide.Upscaler == "dlss" && wide.DlssMode == "quality" && wide.FrameGeneration == "2x" && wide.Cap == 30 && wide.TextureDetail == 0,"Ultrawide DLSS Quality, fixed 2x and full textures");
         Need(Equals(wide.Held("dlss_rr"),true) && wide.Held("rr_reflections") as string == "raw" && wide.Held("rt_tuning") as string == "raw"
             && wide.Held("rr_raw_shadows") as string == "both" && wide.Held("full_reflections") as string == "on","Ultrawide raw RR settings like Ultra");
-        Need(wide.DisplayNumber("width") == 3440 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "21:9"
-            && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless","Ultrawide 21:9 borderless edges placeholder");
+        Need(wide.DisplayNumber("width") == 5120 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "32:9"
+            && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless","Ultrawide 32:9 borderless edges");
         Need(wide.TitleSettings["bvh_quality"] as string == "ultra" && wide.TitleSettings["global_illumination_quality"] as string == "high"
             && wide.Resolution == "2560x1440","Ultrawide PS5 Pro base title rows");
     }
@@ -262,9 +262,9 @@ internal static class GraphicsPresetsChecks {
             Need(Equals(wide.Held("dlss_rr"),true) && wide.Held("rr_reflections") as string == "raw" && wide.Held("rt_tuning") as string == "raw"
                 && wide.Held("rr_raw_shadows") as string == "both" && wide.Held("full_reflections") as string == "on",
                 name + ": Ultrawide raw RR/reflections/shadows");
-            Need(wide.DisplayNumber("width") == 3440 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "21:9"
+            Need(wide.DisplayNumber("width") == 5120 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "32:9"
                 && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless",
-                name + ": Ultrawide 21:9 borderless edges placeholder");
+                name + ": Ultrawide 32:9 borderless edges");
         }
         var none = new PresetPc { Lines = 1080 };
         foreach (string id in GraphicsPresets.First) Need(Is(With(id,none),none,id),"no card known, " + id + ": in use once picked (" + Rows(State(With(id,none),none)) + ")");
@@ -334,7 +334,7 @@ internal static class GraphicsPresetsChecks {
         var g = GraphicsSettings.Defaults(); g.SetTitleChoice("gamma","20");
         GraphicsPresets.Write(Of("ps5pro"),g,pc);
         Need(g.MenuFrameRate == "60" && g.Resolution == "2560x1440" && g.Held("title_settings.motion_blur_scale") as string == "1.5"
-            && g.DisplayNumber("width") == 3440 && g.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(g) == "21:9","Ultrawide set");
+            && g.DisplayNumber("width") == 5120 && g.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(g) == "32:9","Ultrawide set");
         Need(g.DlssMode == "quality" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Ultra is told as it would be written, what Ultrawide had set given back first");
         var then = GraphicsPresets.Then(Of("quality"),g,pc);
         Need(then.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "ultra" && then.DisplayNumber("width") == 2560
@@ -537,7 +537,7 @@ internal sealed partial class Shell {
             };
             var names = LogicalTexts(list());
             shell.CloseTop();
-            foreach (string id in new[]{"console","balanced","quality","ps5pro"})
+            foreach (string id in new[]{"balanced","console","quality","ps5pro"})
                 need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
             need(!names.Contains(shell.M("choice.performance")) && !names.Contains("PS5 Pro"),code + ": Performance and PS5 Pro are gone (" + String.Join(" | ",names) + ")");
             need(shell.PresetFiles().All(p => names.Contains(p.Name)) && names.All(n => !n.Contains("{") && !n.StartsWith("preset.",StringComparison.Ordinal)),code + ": the player's own after them, every line whole");
@@ -553,7 +553,7 @@ internal sealed partial class Shell {
             shell.RowPick("texture_detail",shell.RowNow("texture_detail").Labels[shell.RowNow("texture_detail").At == 0 ? 1 : 0]);
             need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("preset.ultrawide"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
         }
-        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, Series X, Series S, Ultra and Ultrawide only, a pick said on the picker, Custom with its count");
+        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, Series S, Series X, Ultra and Ultrawide only, a pick said on the picker, Custom with its count");
     }
 }
 }

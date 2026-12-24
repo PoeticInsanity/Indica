@@ -252,7 +252,7 @@ fn presets_write_values_the_settings_take() {
         }
         assert_eq!(preset["settings"].get("frame_rate_cap"), Some(&json!(30)), "{id} caps the frame rate at 30");
     }
-    assert_eq!(seen, ["console", "balanced", "quality", "ps5pro"]);
+    assert_eq!(seen, ["balanced", "console", "quality", "ps5pro"]);
 }
 
 #[test]
@@ -260,8 +260,8 @@ fn the_final_lineup_has_four_visible_labels() {
     let contract = contract();
     let list = contract["presets"]["list"].as_array().unwrap();
     let ids: Vec<&str> = list.iter().map(|p| p["preset"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["console", "balanced", "quality", "ps5pro"]);
-    let expected = [("console", "preset.seriesx", "Series X"), ("balanced", "preset.seriess", "Series S"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide")];
+    assert_eq!(ids, ["balanced", "console", "quality", "ps5pro"]);
+    let expected = [("balanced", "preset.seriess", "Series S"), ("console", "preset.seriesx", "Series X"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide")];
     for preset in list {
         let id = preset["preset"].as_str().unwrap();
         let (_, key, words) = expected.iter().find(|(one, _, _)| *one == id).copied().unwrap();
@@ -352,7 +352,7 @@ fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_and_raw_rays() {
         ("dlss_rr", json!(true)), ("rr_reflections", json!("raw")), ("rt_tuning", json!("raw")),
         ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("texture_detail", json!(0)),
         ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
-        ("display", json!({"mode": "borderless", "shape": "21:9", "wide_ui": "edges", "width": 3440, "height": 1440})),
+        ("display", json!({"mode": "borderless", "shape": "32:9", "wide_ui": "edges", "width": 5120, "height": 1440})),
     ] {
         assert_eq!(settings.get(key), Some(&value), "{key}");
     }
@@ -360,7 +360,8 @@ fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_and_raw_rays() {
     assert_eq!(preset["console"], "series-x");
     assert_eq!(preset["switch"], "COROQ_PRESET_PS5PRO");
     let title = settings["title_settings"].as_object().unwrap();
-    for (key, value) in [("frame_rate", json!("60")), ("resolution", json!("2560x1440")), ("global_illumination_quality", json!("high")), ("bvh_quality", json!("ultra")), ("reflection_quality", json!("high")), ("mirror_quality", json!("high")), ("motion_blur_scale", json!("1.5")), ("max_tex_upgrades_per_frame", json!("20"))] {
+    assert_eq!(title.len(), 21, "the PS5 Pro base title rows stay whole");
+    for (key, value) in [("frame_rate", json!("60")), ("resolution", json!("2560x1440")), ("global_illumination_quality", json!("high")), ("bvh_quality", json!("ultra")), ("reflection_quality", json!("high")), ("mirror_quality", json!("high")), ("motion_blur", Value::Null), ("motion_blur_limit", Value::Null), ("motion_blur_scale", json!("1.5")), ("max_tex_upgrades_per_frame", json!("20"))] {
         assert_eq!(title.get(key), Some(&value), "{key}");
     }
     assert_eq!(preset["rest"], "default");

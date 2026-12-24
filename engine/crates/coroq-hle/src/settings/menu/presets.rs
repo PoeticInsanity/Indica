@@ -890,15 +890,15 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("console", "preset.seriesx"),
                 ("balanced", "preset.seriess"),
+                ("console", "preset.seriesx"),
                 ("quality", "preset.ultra"),
                 ("ps5pro", "preset.ultrawide"),
             ]
         );
         for (id, words) in [
-            ("console", "Series X"),
             ("balanced", "Series S"),
+            ("console", "Series X"),
             ("quality", "Ultra"),
             ("ps5pro", "Ultrawide"),
         ] {
@@ -996,7 +996,7 @@ mod tests {
     }
 
     #[test]
-    fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_raw_rays_and_the_3440x1440_placeholder() {
+    fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_raw_rays_and_5120x1440_at_32_9() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let now = fields(json!({ "frame_generation_auto": true, "frame_generation": "dynamic", "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 99 }));
         let wide = picked("ps5pro", &now, &pc);
@@ -1006,8 +1006,8 @@ mod tests {
             ("frame_rate_cap", json!(30)), ("dlss_rr", json!(true)), ("rr_reflections", json!("raw")), ("rt_tuning", json!("raw")),
             ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("texture_detail", json!(0)),
             ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
-            ("display.mode", json!("borderless")), ("display.shape", json!("21:9")), ("display.wide_ui", json!("edges")),
-            ("display.width", json!(3440)), ("display.height", json!(1440)),
+            ("display.mode", json!("borderless")), ("display.shape", json!("32:9")), ("display.wide_ui", json!("edges")),
+            ("display.width", json!(5120)), ("display.height", json!(1440)),
             ("title_settings.frame_rate", json!("60")), ("title_settings.resolution", json!("2560x1440")),
             ("title_settings.global_illumination_quality", json!("high")), ("title_settings.bvh_quality", json!("ultra")),
             ("title_settings.reflection_quality", json!("high")), ("title_settings.mirror_quality", json!("high")),
@@ -1120,7 +1120,7 @@ mod tests {
         assert_eq!(series_s, tr("preset.seriess.line"));
         assert_ne!(series_x, series_s);
         assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
-        assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("21:9") && ultrawide.contains("×2"), "{ultrawide}");
+        assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
         assert_ne!(ultra, ultrawide);
         assert_ne!(series_x, ultra);
     }
@@ -1131,7 +1131,7 @@ mod tests {
         let mut now = fields(json!({ "title_settings": { "gamma": "20" } }));
         now = picked("ps5pro", &now, &pc);
         assert_eq!(now.get("title_settings.reflection_quality"), Some(&json!("high")));
-        assert_eq!(now.get("display.shape"), Some(&json!("21:9")));
+        assert_eq!(now.get("display.shape"), Some(&json!("32:9")));
         assert_eq!(now.get("dlss_rr"), Some(&json!(true)));
         now.insert("title_settings.water_quality".into(), json!("ultra"));
         let balanced = picked("balanced", &now, &pc);
