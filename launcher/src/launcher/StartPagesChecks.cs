@@ -61,7 +61,7 @@ internal sealed partial class Shell {
                 need(said.SequenceEqual(want),"the first start on " + name + " in " + code + " says: " + String.Join(" | ",said));
                 shell.Close();
             };
-            card("NVIDIA GeForce GTX 1060 6GB",0x10de,6052,false,new string[0]);
+            card("NVIDIA GeForce GTX 1060 6GB",0x10de,6052,false,new[]{ series,six });
             card("NVIDIA GeForce RTX 3050 6GB",0x10de,5996,true,new[]{ series,six });
             card("AMD Radeon 780M Graphics",0x1002,512,true,new[]{ series,shared });
             card("NVIDIA GeForce RTX 4060",0x10de,8043,true,new[]{ series });

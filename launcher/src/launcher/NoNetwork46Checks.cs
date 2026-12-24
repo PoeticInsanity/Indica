@@ -173,8 +173,8 @@ internal sealed partial class Shell {
                 NeedNet(NetworkWatch46.Created == 0 && watch.Seen.Count == 0,
                     "updates off: a connection or a request at start or from a page (" + String.Join(" | ",watch.Seen.Concat(NetworkWatch46.CreatedFor)) + ")");
                 NeedNet(opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer)
-                    && opened.All(u => u == Brand.Site || u == Brand.Fluxer || GuidesChecks.LocalFile(u)),
-                    "the links opened, coroq.app's and Fluxer's only: " + String.Join(", ",opened));
+                    && opened.All(u => u == Brand.Site || u == Brand.Fluxer || u == ProductNames.BenchToolPage || GuidesChecks.LocalFile(u)),
+                    "the links opened, coroq.app's, Fluxer's and the benchmark's only: " + String.Join(", ",opened));
                 foreach (var pair in fortyFive)
                     NeedNet(Path.GetFileName(pair.Key) == "settings" || File.Exists(pair.Key) && File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value),
                         "a 45's file changed or removed: " + Path.GetFileName(pair.Key));
@@ -187,7 +187,7 @@ internal sealed partial class Shell {
             }
         }
         Console.WriteLine("noNetwork46: updates off (COROQ_LAUNCHER_UPDATES=0): a 45's profile started; " + pages + " pages, " + sections + " Settings sections, " + clicks +
-            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links coroq.app's and Fluxer's only;"
+            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links coroq.app's, Fluxer's and the benchmark's only;"
             + " the 45's update confirmed at start (applied, then confirmed), nothing rolled back; updates on: " + onRequests + " request(s) and " + onSeen
             + " connection(s), all to the update host, but for the archive of a new version, taken from the copy of the releases; a 404 at start taken quietly with one log line");
     }
