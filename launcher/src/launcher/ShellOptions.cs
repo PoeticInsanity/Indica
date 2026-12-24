@@ -24,7 +24,7 @@ internal sealed partial class Shell {
     static Style volumeStyle;
     static Style VolumeStyle() {
         return volumeStyle ?? (volumeStyle = (Style)System.Windows.Markup.XamlReader.Parse(Theme.Xaml(
-            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:k='clr-namespace:Indica;assembly=@ASSEMBLY@' TargetType='Slider'>" +
+            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:k='clr-namespace:Coroq;assembly=@ASSEMBLY@' TargetType='Slider'>" +
             "<Setter Property='FocusVisualStyle' Value='{x:Null}'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>" +
             "<Grid Height='24' Background='Transparent'>" +
             "<k:Plate Height='{{shape.slider.track}}' Role='bar' Fill='{DynamicResource Field}' Stroke='{DynamicResource Edge}' StrokeThickness='1' VerticalAlignment='Center'/>" +
