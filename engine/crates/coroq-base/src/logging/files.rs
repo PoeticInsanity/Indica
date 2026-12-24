@@ -5,7 +5,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-const APPDATA_FOLDER: &str = "Coroq";
+const APPDATA_FOLDER: &str = "Indica";
 
 const EARLIER_RUNS: u32 = 4;
 

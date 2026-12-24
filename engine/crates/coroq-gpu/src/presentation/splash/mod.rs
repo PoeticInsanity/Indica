@@ -212,7 +212,7 @@ impl Drop for Window {
 }
 
 fn create_launch_window(x: i32, y: i32, width: i32, height: i32) -> Result<Window> {
-    const CLASS_NAME: PCWSTR = w!("CoroqLaunch");
+    const CLASS_NAME: PCWSTR = w!("IndicaLaunch");
     unsafe {
         let instance = GetModuleHandleW(None)?;
         let icon = |metric_x, metric_y| {
@@ -241,7 +241,7 @@ fn create_launch_window(x: i32, y: i32, width: i32, height: i32) -> Result<Windo
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW,
             CLASS_NAME,
-            w!("Coroq"),
+            w!("Indica"),
             WS_POPUP,
             x,
             y,

@@ -585,10 +585,10 @@ mod tests {
     fn the_foot_drops_what_it_does_not_know() {
         let mut s = sample(State::Generation);
         let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14", "low latency"]);
+        assert_eq!(full, ["Indica 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14", "low latency"]);
         s.ray_tracing = false;
         s.low_latency = Some(REFLEX);
-        assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
+        assert_eq!(foot(&s, None, "1.3.0"), ["Indica 1.3.0", "Series X", "Reflex", "ray tracing off"]);
         assert_eq!(played(&s), "0:42 played");
     }
 
@@ -623,7 +623,7 @@ mod tests {
 
     #[test]
     fn no_word_comes_twice_on_the_last_line() {
-        assert_eq!(said_twice(&["Coroq 1.4.2", "Series X", "Coroq"].map(str::to_owned)).as_deref(), Some("coroq"));
+        assert_eq!(said_twice(&["Indica 1.4.2", "Series X", "Indica"].map(str::to_owned)).as_deref(), Some("indica"));
         let maker = |row, boost| Some(InUse { by: By::Maker(row), boost });
         let waits = [
             None,

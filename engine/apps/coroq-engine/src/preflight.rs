@@ -53,7 +53,7 @@ fn tell_player(summary: &str) {
         return;
     }
     let text: Vec<u16> = summary.encode_utf16().chain([0]).collect();
-    let caption: Vec<u16> = "Coroq".encode_utf16().chain([0]).collect();
+    let caption: Vec<u16> = "Indica".encode_utf16().chain([0]).collect();
     unsafe {
         MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST)
     };

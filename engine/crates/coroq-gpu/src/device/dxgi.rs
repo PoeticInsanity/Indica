@@ -135,7 +135,7 @@ extern "system" fn describe_adapter(_: This, out: *mut AdapterDescription) -> HR
         return E_INVALIDARG;
     }
     let mut name = [0; 128];
-    for (slot, unit) in name.iter_mut().zip("Coroq console GPU".encode_utf16()) {
+    for (slot, unit) in name.iter_mut().zip("Indica console GPU".encode_utf16()) {
         *slot = unit;
     }
     let (gpu_optimal, standard) = crate::device::console::current().title_memory();

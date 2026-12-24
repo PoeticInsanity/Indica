@@ -25,7 +25,7 @@ fn file() -> Option<(PathBuf, String)> {
         return Some((p, named));
     }
     let local = std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty())?;
-    Some((PathBuf::from(local).join("Coroq").join("notice.json"), "%LOCALAPPDATA%\\Coroq\\notice.json".to_owned()))
+    Some((PathBuf::from(local).join("Indica").join("notice.json"), "%LOCALAPPDATA%\\Indica\\notice.json".to_owned()))
 }
 
 fn shown_path() -> PathBuf {

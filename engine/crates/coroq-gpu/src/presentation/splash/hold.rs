@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn a_message_box_or_another_program_in_front_keeps_its_place() {
         let never_shown = |class: PCWSTR| unsafe {
-            CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Coroq"), WS_POPUP, 0, 0, 8, 8, None, None, None, None).expect("a window")
+            CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Indica"), WS_POPUP, 0, 0, 8, 8, None, None, None, None).expect("a window")
         };
         let [window, message_box] = [never_shown(w!("Static")), never_shown(w!("#32770"))];
         assert!(leads(window));

@@ -81,7 +81,7 @@ pub fn folder() -> Option<&'static Path> {
             if let Some(asked) = std::env::var_os("COROQ_SCREENSHOTS").filter(|v| !v.to_string_lossy().trim().is_empty()) {
                 return Some(PathBuf::from(asked));
             }
-            pictures().map(|p| p.join("Coroq"))
+            pictures().map(|p| p.join("Indica"))
         })
         .as_deref()
 }
@@ -91,7 +91,7 @@ fn beside_the_logs() -> Option<PathBuf> {
         return None;
     }
     let named = std::env::var_os("COROQ_LOG_DIR").filter(|named| !named.is_empty()).map(PathBuf::from);
-    let home = named.or_else(|| std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Coroq")))?;
+    let home = named.or_else(|| std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Indica")))?;
     Some(home.join("screenshots"))
 }
 
@@ -311,11 +311,11 @@ fn filtered(picture: &jpeg::Rgb) -> Vec<u8> {
 }
 
 fn free_name(folder: &Path, stamp: &str) -> String {
-    let first = format!("Coroq {stamp}.png");
+    let first = format!("Indica {stamp}.png");
     if !folder.join(&first).exists() {
         return first;
     }
-    (2..100).map(|n| format!("Coroq {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
+    (2..100).map(|n| format!("Indica {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
 }
 
 fn keep<'a>(folder: &'a Path, otherwise: Option<&'a Path>, stamp: &str, bytes: &[u8]) -> std::io::Result<(&'a Path, String)> {
@@ -360,16 +360,16 @@ mod tests {
         let (closed, other) = (home.join("Pictures"), home.join("screenshots"));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(&closed, "a file stands where the folder should be").unwrap();
-        let inside = closed.join("Coroq");
+        let inside = closed.join("Indica");
         assert!(keep(&inside, None, "2026-12-24 03.00.00", b"png").is_err());
-        for expected in ["Coroq 2026-12-24 03.00.00.png", "Coroq 2026-12-24 03.00.00 (2).png"] {
+        for expected in ["Indica 2026-12-24 03.00.00.png", "Indica 2026-12-24 03.00.00 (2).png"] {
             let (folder, name) = keep(&inside, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
             assert_eq!((folder, name.as_str()), (other.as_path(), expected));
             assert_eq!(std::fs::read(other.join(expected)).unwrap(), b"png");
         }
         let open = home.join("open");
         let (folder, name) = keep(&open, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
-        assert_eq!((folder, name.as_str()), (open.as_path(), "Coroq 2026-12-24 03.00.00.png"));
+        assert_eq!((folder, name.as_str()), (open.as_path(), "Indica 2026-12-24 03.00.00.png"));
         std::fs::remove_dir_all(&home).unwrap();
     }
 

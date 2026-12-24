@@ -7,7 +7,7 @@ pub const VARIABLES: &str = "COROQ_";
 pub const MANIFEST: &str = "cqm";
 
 pub fn folder() -> &'static str {
-    if cfg!(windows) { "Coroq" } else { "coroq" }
+    if cfg!(windows) { "Indica" } else { "indica" }
 }
 
 pub fn variable_rest(name: &str) -> Option<&str> {

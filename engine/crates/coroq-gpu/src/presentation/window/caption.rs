@@ -109,7 +109,7 @@ pub(crate) fn apply_theme(hwnd: HWND, redraw: bool) {
     if (taken || dressed) && redraw {
         let _ = unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) };
     }
-    tracing::info!(dark, taken, dressed, "window: caption follows the theme, in the Coroq colours");
+    tracing::info!(dark, taken, dressed, "window: caption follows the theme, in the Indica colours");
 }
 
 #[cfg(test)]

@@ -55,7 +55,7 @@ struct Context16(CONTEXT);
 
 fn dump_stacks() {
     let ids = other_threads();
-    eprintln!("Coroq: stacks of {} threads", ids.len());
+    eprintln!("Indica: stacks of {} threads", ids.len());
     let title = crate::threads::title_bounds();
     for id in ids {
         let mut report = String::new();

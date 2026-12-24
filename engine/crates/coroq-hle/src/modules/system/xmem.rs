@@ -1214,7 +1214,7 @@ fn commit(base: usize, len: usize, slice: &SectionSlot) -> bool {
 
 fn describe_commit_limit(len: usize, info: Option<&PERFORMANCE_INFORMATION>) -> String {
     let mut message = format!(
-        "Coroq: Windows commit limit reached while committing {len} bytes of physical pages (os error {ERROR_COMMITMENT_LIMIT}).\n"
+        "Indica: Windows commit limit reached while committing {len} bytes of physical pages (os error {ERROR_COMMITMENT_LIMIT}).\n"
     );
     if let Some(info) = info {
         use std::fmt::Write;

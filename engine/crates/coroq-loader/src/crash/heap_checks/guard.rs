@@ -353,7 +353,7 @@ mod tests {
     use windows_sys::Win32::System::LibraryLoader::LoadLibraryW;
     use windows_sys::Win32::System::Memory::{HeapAlloc, HeapCreate, HeapFree, HeapReAlloc, HeapSize};
 
-    const START: &str = "Coroq: heap guard: a block of 100 bytes at 0x";
+    const START: &str = "Indica: heap guard: a block of 100 bytes at 0x";
     const PAST_A_LIBRARY_S_BLOCK: [&str; 3] = [
         " was written past its end, from its byte 101\n",
         "\n  asked for by ucrtbase.dll+0x",
@@ -493,7 +493,7 @@ mod tests {
         let ours = our_name();
         let (asked, back) = (format!("\n  asked for by {ours}+0x"), format!("\n  given back by {ours}+0x"));
         let lost = " lost its whole mark: written past its end, or ";
-        for part in ["Coroq: heap guard, not sure: a block of 100 bytes at 0x", lost, &asked, &back] {
+        for part in ["Indica: heap guard, not sure: a block of 100 bytes at 0x", lost, &asked, &back] {
             assert_eq!(crashes.matches(part).count(), 2, "no {part:?} in\n{crashes}");
         }
     }

@@ -43,7 +43,7 @@ fn stop_on_gpu_failure(failure: &coroq_gpu::HostFailure) -> ! {
     use coroq_gpu::FailureKind;
     use coroq_loader::report::{Cause, graphics_out_of_memory, stop};
     crate::modules::storage::xgamesave::drain_on_exit("the graphics card's failure");
-    coroq_loader::log_crash(&format!("Coroq: host GPU failure: {}", failure.text));
+    coroq_loader::log_crash(&format!("Indica: host GPU failure: {}", failure.text));
     let mut detail = format!("host GPU failure: {}", failure.text);
     if !failure.context.is_empty() {
         detail.push_str(&format!("\ndevice removal: {}", failure.context));

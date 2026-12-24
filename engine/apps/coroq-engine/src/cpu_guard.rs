@@ -36,9 +36,9 @@ const fn name_table() -> [u8; NAME_STRIDE * FEATURE_COUNT] {
 
 static NAME_TABLE: [u8; NAME_STRIDE * FEATURE_COUNT] = name_table();
 
-static HEADER: [u8; 160] = *b"This processor lacks instructions that Coroq needs (x86-64-v3, with AVX enabled in Windows). Run Coroq on a PC whose processor has them.\r\nMissing or disabled: \0";
+static HEADER: [u8; 162] = *b"This processor lacks instructions that Indica needs (x86-64-v3, with AVX enabled in Windows). Run Indica on a PC whose processor has them.\r\nMissing or disabled: \0";
 static FOOTER: [u8; 4] = *b".\r\n\0";
-static TITLE: [u8; 32] = *b"Coroq - Processor not supported\0";
+static TITLE: [u8; 33] = *b"Indica - Processor not supported\0";
 static NO_MESSAGEBOX: [u8; 20] = *b"COROQ_NO_MESSAGEBOX\0";
 static FROM_LAUNCHER: [u8; 15] = *b"COROQ_LAUNCHER\0";
 

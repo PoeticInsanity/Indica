@@ -202,7 +202,7 @@ fn write_thread(handle: HANDLE) {
 pub(super) fn first_chance(record: &EXCEPTION_RECORD) {
     let (at, [_, stderr]) = (Site(record.ExceptionAddress as usize), outputs());
     let mut line = Line::new();
-    let _ = write!(line, "Coroq: first-chance exception {:#010x} at {at} ({INSIDE})", record.ExceptionCode as u32);
+    let _ = write!(line, "Indica: first-chance exception {:#010x} at {at} ({INSIDE})", record.ExceptionCode as u32);
     write_all(stderr, line.finish());
     write_thread(stderr);
 }
@@ -213,7 +213,7 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
     let mut line = Line::new();
     let _ = write!(
         line,
-        "Coroq: unhandled exception {:#010x} at ",
+        "Indica: unhandled exception {:#010x} at ",
         record.ExceptionCode as u32
     );
     let what = if record.ExceptionCode == super::HEAP_CORRUPTION { "heap corruption" } else { INSIDE };
@@ -457,7 +457,7 @@ pub(super) unsafe fn found(info: *const EXCEPTION_POINTERS, text: &Text) {
         for handle in outputs() {
             write_when(handle);
             let mut line = Line::new();
-            let _ = write!(line, "Coroq: Windows' heap checks: {}", text.as_str());
+            let _ = write!(line, "Indica: Windows' heap checks: {}", text.as_str());
             write_all(handle, line.finish());
             write_thread(handle);
             write_state(handle, context, low, high);
@@ -480,7 +480,7 @@ pub(super) struct Told<'a> {
 impl Told<'_> {
     fn write(&self, out: &mut impl Write) -> fmt::Result {
         let sure = if self.sure { "" } else { ", not sure" };
-        write!(out, "Coroq: heap guard{sure}: a block of {} bytes at {:#x} {}", self.bytes, self.block, self.what)?;
+        write!(out, "Indica: heap guard{sure}: a block of {} bytes at {:#x} {}", self.bytes, self.block, self.what)?;
         if let Some(from) = self.from {
             write!(out, ", from its byte {from}")?;
         }

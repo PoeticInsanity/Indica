@@ -224,7 +224,7 @@ fn rows_said<'a>(pen: &Pen, i: &'a Inputs, uses: &'a [(String, u64)]) -> Vec<Row
             memory_row(pen, w, &w.vram, room, uses.iter().map(|(name, bytes)| (name.as_str(), size(*bytes))).collect())
         }));
         rows.extend(facts::pc_memory(st).map(|room| {
-            memory_row(pen, w, &w.ram, room, st.private.map(|bytes| ("Coroq", size(bytes))).into_iter().collect())
+            memory_row(pen, w, &w.ram, room, st.private.map(|bytes| ("Indica", size(bytes))).into_iter().collect())
         }));
     }
     rows
@@ -398,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_line_names_the_pc_beside_coroq_s_own_low_latency() {
+    fn the_last_line_names_the_pc_beside_indica_s_own_low_latency() {
         let mut said = Vec::new();
         each_language(|pen, code, state, i| {
             if state != State::Generation {
@@ -406,7 +406,7 @@ mod tests {
             }
             let foot = Foot::of(i.sample, Some(&given::info(state)), "1.4.2");
             let mark = pen.font.mark(Mark::Small).advance + 9.0 + 5.0;
-            let words = ["Coroq", "1.4.2", &facts::played(i.sample)].map(|text| pen.width(Style::Fine, text)).iter().sum::<f32>();
+            let words = ["Indica", "1.4.2", &facts::played(i.sample)].map(|text| pen.width(Style::Fine, text)).iter().sum::<f32>();
             let parts = foot.about.iter().chain(&foot.machine).map(|part| FOOT_GAP + pen.width(Style::Fine, part)).sum::<f32>();
             said.push((code.to_owned(), mark + words + parts + FOOT_GAP));
         });

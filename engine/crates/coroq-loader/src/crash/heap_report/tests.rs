@@ -14,10 +14,10 @@ use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapAlloc, HeapCreate, 
 #[test]
 fn crash_report_lines_are_cut_short_and_keep_their_newline() {
     let mut line = Line::new();
-    let _ = write!(line, "Coroq: {}", "x".repeat(300));
+    let _ = write!(line, "Indica: {}", "x".repeat(300));
     let bytes = line.finish();
     assert_eq!(bytes.len(), 256);
-    assert!(bytes.starts_with(b"Coroq: xxx"));
+    assert!(bytes.starts_with(b"Indica: xxx"));
     assert_eq!(bytes.last(), Some(&b'\n'));
     assert_eq!(Site(0x10).to_string(), "0x10");
 }
@@ -405,8 +405,8 @@ fn a_fault_inside_the_heap_is_told_at_once() {
             "\nWritten as the damage was found, without the heap: ",
         ],
     );
-    let first = ["Coroq: first-chance exception 0xc0000005 at ntdll.dll+0x", " (inside the heap)\n", thread];
-    let last = ["Coroq: unhandled exception 0xc0000005 at ntdll.dll+0x", first[1], thread, "\n  #0  ntdll.dll+0x"];
+    let first = ["Indica: first-chance exception 0xc0000005 at ntdll.dll+0x", " (inside the heap)\n", thread];
+    let last = ["Indica: unhandled exception 0xc0000005 at ntdll.dll+0x", first[1], thread, "\n  #0  ntdll.dll+0x"];
     in_order(&crashes, &last);
     in_order(&child.stderr, &first);
     in_order(&child.stderr, &last);

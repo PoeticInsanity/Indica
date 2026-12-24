@@ -155,7 +155,7 @@ pub(crate) fn graphics_on(runtime: bool) -> Result<(), Unsupported> {
 
 fn no_device(code: i32, text: &str, runtime: bool) -> &'static str {
     if code == INVALID_REDIST || !runtime {
-        "The engine's Direct3D 12 runtime (the D3D12 folder beside the engine) does not load. Reinstall Coroq, then \
+        "The engine's Direct3D 12 runtime (the D3D12 folder beside the engine) does not load. Reinstall Indica, then \
          install the latest Windows updates."
     } else if text.contains(crate::host::BARRIER_QUERY_FAILED) {
         "Direct3D 12 cannot check support for enhanced barriers. Update the graphics driver, then try again."
