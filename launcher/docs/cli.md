@@ -458,7 +458,7 @@ Every file the command line reads or writes stays in the launcher's folder (`ben
 `presets`, `agent`, `cli`): a path through a link, a junction, a share or a device, or with a part `..`, is refused
 (`outside_root`) before anything is opened. A file is opened as itself, never through a link, and its final path, as
 Windows resolves it, must be the one asked; a file with another name for its data (a hard link) is neither read nor
-written; the folders written into are held open until the writing ends. A Indica folder that is itself a link has
+written; the folders written into are held open until the writing ends. An Indica folder that is itself a link has
 no root: everything is refused.
 
 Three switches, on by default: `COROQ_CLI_CREATE_DIRS=0` makes no folder, `COROQ_CLI_PROFILE_CHANGES=0` refuses

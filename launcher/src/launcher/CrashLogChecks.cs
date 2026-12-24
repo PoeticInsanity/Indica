@@ -13,7 +13,7 @@ internal static class CrashLogChecks {
 
     static string Stack(string[] frames) { return String.Concat(frames.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n")); }
     static string Entry(long at,int pid,string code,string[] frames) {
-        return "unix time " + at + ", process " + pid + "\nCoroq: unhandled exception " + code + " at " + frames[0] + " (heap corruption)\n  parameters: 0x7ffd55b420e0\n"
+        return "unix time " + at + ", process " + pid + "\nIndica: unhandled exception " + code + " at " + frames[0] + " (heap corruption)\n  parameters: 0x7ffd55b420e0\n"
             + "  rax 0x0 rbx 0xc0000374 rcx 0x0\n  stack rsp+0x00: 0x000001dad0330b20 0x00000000c0000374 0x0000000000000001 0x00007ffd55b420e0\n" + Stack(frames);
     }
     static Shell.Crash Read(string text,uint exit) {

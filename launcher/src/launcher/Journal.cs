@@ -71,7 +71,7 @@ internal sealed class JournalSession {
             notedDone = StartDone;
         } else text = stage == "loading" ? Words("phaseLoading","Loading the world") : Words("journalRunning","In game");
         notedStage = stage;
-        return new JournalLine { Time = DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture), Level = "info", Source = "coroq", FullSource = "coroq",
+        return new JournalLine { Time = DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture), Level = "info", Source = "indica", FullSource = "indica",
             Text = text, Important = true, Noisy = false };
     }
     string Words(string key,string english,params object[] args) { return Say != null ? Say(key,args) : String.Format(CultureInfo.InvariantCulture,english,args); }

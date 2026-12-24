@@ -88,7 +88,7 @@ internal sealed partial class Shell {
             foreach (string text in s.Detail.Split('\n')) {
                 var line = Journal.Parse(text,DateTime.Now);
                 if (line == null) continue;
-                line.Level = "error"; line.Important = true; line.Noisy = false; line.Source = line.FullSource = "coroq";
+                line.Level = "error"; line.Important = true; line.Noisy = false; line.Source = line.FullSource = "indica";
                 s.Lines.Add(line); lines.Add(line);
             }
             if (journalWindow != null) JournalAppend(lines);

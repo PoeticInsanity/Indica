@@ -163,7 +163,7 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
 | --- | --- | --- |
 | `file missing from mods folder` | the mod is on, but its file left the folder | put it back, or turn it off |
 | `expected a .dll file name` | not a DLL name | only `.dll` files are mods |
-| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for a Indica script hook |
+| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for an Indica script hook |
 | `mapped-title callback returned <n>` | the script hook refused the game (often: another build of the game) | read the hook's own log |
 | `… (os error 126)` | the DLL, or one it needs, was not found (a missing runtime, a file that should be beside it) | install what it needs; keep a hook's files beside it |
 | `… (os error 193)` | not an x64 DLL | use its 64-bit build |

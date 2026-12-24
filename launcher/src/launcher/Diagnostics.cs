@@ -58,7 +58,7 @@ internal static class LogFiles {
             string path = Path.Combine(folder,"launcher-crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".txt");
             var text = new StringBuilder();
             text.Append("cause: launcher\n");
-            text.Append("launcher: coroq ").Append(Product.Version).Append('\n');
+            text.Append("launcher: indica ").Append(Product.Version).Append('\n');
             text.Append("where: ").Append(where).Append('\n');
             text.Append("time: ").Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)).Append('\n');
             text.Append("windows: ").Append(Environment.OSVersion.VersionString).Append(", .NET ").Append(Environment.Version).Append('\n');
@@ -416,7 +416,7 @@ internal static class Diagnostics {
                         }
                     } catch (Exception e) { if (!Unavailable(e)) throw; inventory.Skips.Add("benchmark/presents.csv (unreadable)"); }
                 } else if (inventory.LastPresents != null) left.Add("logs/benchmark/presents.csv");
-                var manifest = new StringBuilder("Coroq diagnostics\n\nArchive entries\n" + String.Join("\n",contents) +
+                var manifest = new StringBuilder("Indica diagnostics\n\nArchive entries\n" + String.Join("\n",contents) +
                     "\n\nCrash files have numbered names. Logs retain diagnostic words and measurements. Private text is masked.\n" +
                     "Log bytes included: " + (limit - remaining) + " / " + limit + "\nSkipped:\n");
                 foreach (var reason in inventory.Skips.Take(4096)) manifest.AppendLine(reason);

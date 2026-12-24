@@ -5280,6 +5280,9 @@ internal static class Checks {
                 Shell.AboutClean46Checks();
                 OutdatedNotice(root,"aboutClean46Inside");
                 break;
+            case "brandGuard":
+                BrandingGuardChecks.Run();
+                break;
             case "aboutClean46Inside":
                 Shell.AboutClean46WindowChecks(home);
                 break;

@@ -15,7 +15,7 @@ internal static class CrashLog {
     static readonly TimeSpan Near = TimeSpan.FromSeconds(10);
     static readonly DateTime Epoch = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
     static readonly Regex Begins = new Regex(@"^unix time ([0-9]{1,11}), process ([0-9]{1,9})\s*$",RegexOptions.CultureInvariant);
-    static readonly Regex Found = new Regex(@"^Coroq: unhandled exception (0x[0-9a-f]{8} at \S+)(?:\s|$)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Found = new Regex(@"^Indica: unhandled exception (0x[0-9a-f]{8} at \S+)(?:\s|$)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     internal static bool Enabled { get { return Product.Enabled("COROQ_CRASH_LOG_READ"); } }
 
     internal sealed class Entry {
