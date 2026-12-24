@@ -71,7 +71,11 @@ fn named_or_default(var: &str, leaf: &str) -> anyhow::Result<PathBuf> {
     let base = user_base().ok_or_else(|| {
         anyhow::anyhow!("cannot determine a user directory; set {CACHE_VAR} and {DATA_VAR}")
     })?;
-    Ok(base.join(crate::names::folder()).join(leaf))
+    Ok(default_under(&base, leaf))
+}
+
+fn default_under(base: &std::path::Path, leaf: &str) -> PathBuf {
+    base.join(crate::names::folder()).join(leaf)
 }
 
 fn user_base() -> Option<PathBuf> {
@@ -79,4 +83,31 @@ fn user_base() -> Option<PathBuf> {
     var("LOCALAPPDATA")
         .or_else(|| var("XDG_CACHE_HOME"))
         .or_else(|| var("HOME").map(|home| home.join(".cache")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_cache_and_data_resolve_under_indica_not_legacy_folders() {
+        let base = std::env::temp_dir().join(format!("indica-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            std::fs::create_dir_all(base.join(legacy).join("cache")).unwrap();
+            std::fs::create_dir_all(base.join(legacy).join("data")).unwrap();
+            std::fs::write(base.join(legacy).join("cache").join("bait"), b"legacy").unwrap();
+            std::fs::write(base.join(legacy).join("data").join("bait"), b"legacy").unwrap();
+        }
+        let cache = default_under(&base, "cache");
+        let data = default_under(&base, "data");
+        assert_eq!(cache, base.join(crate::names::folder()).join("cache"));
+        assert_eq!(data, base.join(crate::names::folder()).join("data"));
+        assert!(!cache.starts_with(base.join("Coroq")) && !cache.starts_with(base.join("Kelvaroq")) && !cache.starts_with(base.join("VODKA")));
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            assert_eq!(std::fs::read(base.join(legacy).join("cache").join("bait")).unwrap(), b"legacy");
+            assert_eq!(std::fs::read(base.join(legacy).join("data").join("bait")).unwrap(), b"legacy");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

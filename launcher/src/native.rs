@@ -41,6 +41,10 @@ impl Write for Journal {
     }
 }
 
+fn session_log_path(appdata: &Path) -> std::path::PathBuf {
+    appdata.join("Indica").join("session.log")
+}
+
 fn copy_session(mut input: impl Read, mut console: impl Write, path: &Path, limit: usize) {
     let open = || {
         let _ = std::fs::remove_file(path);
@@ -225,10 +229,10 @@ pub(crate) fn run(
                 let _ = FreeConsole();
                 AllocConsole().context(t("cliOpenLog"))?;
                 if desktop {
-                    let caption = format!("Coroq | {}", crate::preload::visual::t("journal"));
+                    let caption = format!("Indica | {}", crate::preload::visual::t("journal"));
                     SetConsoleTitleW(&windows::core::HSTRING::from(caption))?;
                 } else {
-                    SetConsoleTitleW(w!("Coroq | Journal du jeu"))?;
+                    SetConsoleTitleW(w!("Indica | Journal du jeu"))?;
                 }
             }
             Box::new(File::options().write(true).open("CONOUT$")?)
@@ -243,7 +247,7 @@ pub(crate) fn run(
             && let Some(folder) = std::env::var_os("APPDATA")
             && let Ok((reader, writer)) = std::io::pipe()
         {
-            let path = Path::new(&folder).join("Coroq/session.log");
+            let path = session_log_path(Path::new(&folder));
             redirect = Some(Box::new(writer));
             copy = Some(std::thread::spawn(move || {
                 copy_session(reader, log, &path, 4 << 20)
@@ -312,6 +316,28 @@ mod tests {
         assert_eq!(missing_runtime(&native, &system), [RUNTIME[2]]);
         std::fs::write(native.join(RUNTIME[2]), "").unwrap();
         assert!(missing_runtime(&native, &system).is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn session_logs_stay_in_indica_and_never_touch_legacy_folders() {
+        let root = std::env::temp_dir().join(format!("indica-session-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Indica")).unwrap();
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            std::fs::create_dir_all(root.join(legacy)).unwrap();
+            std::fs::write(root.join(legacy).join("session.log"), b"legacy").unwrap();
+        }
+        let path = session_log_path(&root);
+        assert_eq!(path, root.join("Indica").join("session.log"));
+        copy_session(&b"first run"[..], &mut Vec::new(), &path, 4096);
+        copy_session(&b"second run"[..], &mut Vec::new(), &path, 4096);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second run");
+        assert_eq!(std::fs::read_to_string(path.with_file_name("session-previous.log")).unwrap(), "first run");
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            assert_eq!(std::fs::read(root.join(legacy).join("session.log")).unwrap(), b"legacy");
+            assert!(!root.join(legacy).join("session-previous.log").exists());
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

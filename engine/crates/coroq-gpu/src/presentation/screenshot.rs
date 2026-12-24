@@ -91,8 +91,12 @@ fn beside_the_logs() -> Option<PathBuf> {
         return None;
     }
     let named = std::env::var_os("COROQ_LOG_DIR").filter(|named| !named.is_empty()).map(PathBuf::from);
-    let home = named.or_else(|| std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Indica")))?;
-    Some(home.join("screenshots"))
+    let home = named.or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))?;
+    Some(fallback_under(&home))
+}
+
+fn fallback_under(appdata: &Path) -> PathBuf {
+    appdata.join("Indica").join("screenshots")
 }
 
 fn pictures() -> Option<PathBuf> {
@@ -377,5 +381,27 @@ mod tests {
     fn png_rows_start_with_their_filter_byte() {
         let picture = jpeg::Rgb { width: 2, height: 2, data: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] };
         assert_eq!(filtered(&picture), vec![0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12]);
+    }
+
+    #[test]
+    fn screenshots_go_under_indica_and_never_touch_legacy_folders() {
+        let home = std::env::temp_dir().join(format!("indica-screenshot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = home.join(legacy).join("screenshots");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("Indica old.png"), b"legacy").unwrap();
+        }
+        let fallback = fallback_under(&home);
+        assert_eq!(fallback, home.join("Indica").join("screenshots"));
+        let (folder, name) = keep(&fallback, Some(&fallback), "2026-12-24 03.00.00", b"png").unwrap();
+        assert_eq!((folder, name.as_str()), (fallback.as_path(), "Indica 2026-12-24 03.00.00.png"));
+        assert_eq!(std::fs::read(fallback.join(&name)).unwrap(), b"png");
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = home.join(legacy).join("screenshots");
+            assert_eq!(std::fs::read(dir.join("Indica old.png")).unwrap(), b"legacy");
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "{legacy} gained a screenshot");
+        }
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }

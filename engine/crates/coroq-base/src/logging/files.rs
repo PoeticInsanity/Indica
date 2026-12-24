@@ -64,6 +64,18 @@ fn run_file(folder: &Path, age: u32) -> PathBuf {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_folder_is_indica() {
+        assert_eq!(APPDATA_FOLDER, "Indica");
+        assert_eq!(run_file(Path::new("x"), 0), Path::new("x").join("engine.log"));
+        assert_eq!(run_file(Path::new("x"), 1), Path::new("x").join("engine.1.log"));
+    }
+}
+
 fn shift_earlier_runs(folder: &Path) {
     for age in (0..EARLIER_RUNS).rev() {
         let _ = fs::rename(run_file(folder, age), run_file(folder, age + 1));

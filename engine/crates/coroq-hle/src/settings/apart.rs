@@ -108,8 +108,12 @@ fn data() -> PathBuf {
     std::env::var_os("COROQ_DATA_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(coroq_base::names::folder()).join("data")))
+        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| data_under(Path::new(&d))))
         .unwrap_or_else(|| std::env::temp_dir().join(coroq_base::names::folder()))
+}
+
+fn data_under(local: &Path) -> PathBuf {
+    local.join(coroq_base::names::folder()).join("data")
 }
 
 fn held(e: &io::Error) -> bool {
@@ -176,5 +180,23 @@ mod tests {
         lines.open(log);
         lines.say("free".into(), log);
         assert_eq!(*written.borrow(), ["held", "free"]);
+    }
+
+    #[test]
+    fn the_game_data_folder_is_indica_and_leaves_legacy_folders_alone() {
+        let local = std::env::temp_dir().join(format!("indica-apart-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&local);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = local.join(legacy).join("data");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("settings.ini"), b"legacy").unwrap();
+        }
+        let folder = data_under(&local);
+        assert_eq!(folder, local.join(coroq_base::names::folder()).join("data"));
+        assert!(!folder.starts_with(local.join("Coroq")) && !folder.starts_with(local.join("Kelvaroq")) && !folder.starts_with(local.join("VODKA")));
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            assert_eq!(std::fs::read(local.join(legacy).join("data").join("settings.ini")).unwrap(), b"legacy");
+        }
+        std::fs::remove_dir_all(&local).unwrap();
     }
 }

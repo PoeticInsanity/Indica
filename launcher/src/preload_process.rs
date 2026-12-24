@@ -103,29 +103,36 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
         && std::env::var_os("COROQ_LAUNCHER_DIAGNOSTICS").is_none_or(|v| v != "0")
         && let Some(home) = std::env::var_os("APPDATA")
     {
-        let path = std::path::Path::new(&home).join("Coroq/precompile.log");
-        let _ = std::fs::remove_file(&path);
-        if let Ok(mut file) = std::fs::File::options()
-            .create_new(true)
-            .write(true)
-            .open(path)
-        {
-            use std::io::Write;
-            match &result {
-                Ok(p) => {
-                    let _ = writeln!(
-                        file,
-                        "precompile done={} total={} failed={}",
-                        p.done, p.total, p.failed
-                    );
-                }
-                Err(_) => {
-                    let _ = writeln!(file, "precompile total={total} exit=failed");
-                }
+        record_precompile(std::path::Path::new(&home), &result, total);
+    }
+    result.map(|_| Checked::Made)
+}
+
+fn record_precompile(home: &std::path::Path, result: &anyhow::Result<Progress>, total: u32) {
+    let path = home.join("Indica").join("precompile.log");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::remove_file(&path);
+    if let Ok(mut file) = std::fs::File::options()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        match result {
+            Ok(p) => {
+                let _ = writeln!(
+                    file,
+                    "precompile done={} total={} failed={}",
+                    p.done, p.total, p.failed
+                );
+            }
+            Err(_) => {
+                let _ = writeln!(file, "precompile total={total} exit=failed");
             }
         }
     }
-    result.map(|_| Checked::Made)
 }
 
 struct Worker {
@@ -205,5 +212,25 @@ mod tests {
         assert!(kept_apart(|| Ok(())).is_ok());
         assert_eq!(kept_apart::<()>(|| anyhow::bail!("no window")).unwrap_err().to_string(), "no window");
         assert!(kept_apart::<()>(|| panic!("a text is missing")).is_err());
+    }
+
+    #[test]
+    fn the_precompile_log_stays_in_indica_and_never_touches_legacy_folders() {
+        let root = std::env::temp_dir().join(format!("indica-precompile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            std::fs::create_dir_all(&root.join(legacy)).unwrap();
+            std::fs::write(root.join(legacy).join("precompile.log"), b"legacy").unwrap();
+        }
+        let progress = Progress { done: 3, total: 5, failed: 1 };
+        record_precompile(&root, &Ok(progress), 5);
+        let path = root.join("Indica").join("precompile.log");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "precompile done=3 total=5 failed=1\n");
+        record_precompile(&root, &Err(anyhow::anyhow!("stopped")), 7);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "precompile total=7 exit=failed\n");
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            assert_eq!(std::fs::read(root.join(legacy).join("precompile.log")).unwrap(), b"legacy");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
