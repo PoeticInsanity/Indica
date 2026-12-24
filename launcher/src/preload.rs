@@ -109,6 +109,14 @@ pub(crate) struct Window {
     _apartment: Apartment,
 }
 
+fn extent(dpi: i32, zoom: f64, screen: (i32, i32)) -> (i32, i32) {
+    let plain = (WIDTH * dpi / 96, HEIGHT * dpi / 96);
+    let room = |screen: i32, plain: i32| 0.9 * f64::from(screen) / f64::from(plain);
+    let zoom = zoom.min(room(screen.0, plain.0)).min(room(screen.1, plain.1)).clamp(1., 1.3);
+    let side = |plain: i32, screen: i32| ((f64::from(plain) * zoom).round() as i32).min(screen);
+    (side(plain.0, screen.0), side(plain.1, screen.1))
+}
+
 unsafe extern "system" fn events(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
@@ -143,15 +151,16 @@ impl Window {
             } else {
                 96
             };
-            let w = (WIDTH * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN));
-            let h = (HEIGHT * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN));
+            let screen = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            let zoom = std::env::var("COROQ_LAUNCHER_ZOOM").ok().and_then(|v| v.parse().ok());
+            let (w, h) = extent(dpi, zoom.unwrap_or(1.), screen);
             let form = Form(CreateWindowExW(
                 WS_EX_APPWINDOW,
                 class,
                 w!("Coroq"),
                 WS_POPUP,
-                (GetSystemMetrics(SM_CXSCREEN) - w) / 2,
-                (GetSystemMetrics(SM_CYSCREEN) - h) / 2,
+                (screen.0 - w) / 2,
+                (screen.1 - h) / 2,
                 w,
                 h,
                 None,
@@ -929,4 +938,23 @@ pub(crate) fn save_png(
         encoder.Commit()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extent;
+
+    #[test]
+    fn the_window_grows_with_the_text_and_stays_on_the_screen() {
+        for (dpi, zoom, screen, window) in [
+            (96, 1., (1920, 1080), (960, 540)),
+            (96, 1.15, (1920, 1080), (1104, 621)),
+            (144, 1.3, (3840, 2160), (1872, 1053)),
+            (96, 1.3, (1280, 720), (1152, 648)),
+            (96, 1.3, (1024, 600), (960, 540)),
+            (144, 1.3, (1280, 720), (1280, 720)),
+        ] {
+            assert_eq!(extent(dpi, zoom, screen), window, "{dpi} {zoom} {screen:?}");
+        }
+    }
 }
