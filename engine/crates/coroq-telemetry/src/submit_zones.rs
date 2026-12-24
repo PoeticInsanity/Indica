@@ -48,6 +48,9 @@ zone_table! {
         Snapshots = "submit: snapshots";
         PiecesSend = "submit: pieces_send";
         TextureSend = "submit: texture_send";
+        LevelCopies = "submit: new texture levels sent";
+        LevelSlots = "submit: new texture levels shown";
+        TextureReads = "submit: textures read";
         SmallSend = "submit: small_send";
         CardBefore = "submit: card_before";
         Execute = "submit: execute and signal";

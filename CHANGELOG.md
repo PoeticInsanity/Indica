@@ -301,7 +301,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   those pages were the game's. On a PC of 16 GB, it tells a stutter that comes from a lack of RAM from all the others.
   `COROQ_PAGING_LOG=0` leaves both out.
 - **Diagnostics:** The line of a long image also says what the game's submissions did in that image, stage by stage, on
-  every PC: before, only with `COROQ_SUBMIT_STAGES=1`, which still adds the line of every five seconds.
+  every PC: before, only with `COROQ_SUBMIT_STAGES=1`, which still adds the line of every five seconds. The textures have
+  four stages: those read, the new levels sent, the new levels shown, and the rest.
   `COROQ_SUBMIT_STAGES=0` leaves the stages out.
 - **Engine and performance:** `COROQ_ASYNC_LENT=1`, off by default and still being measured. The game can give the card
   part of an image as calculations of their own, beside the drawing: the structures of the ray tracing, the particles, the

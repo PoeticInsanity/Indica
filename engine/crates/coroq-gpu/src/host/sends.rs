@@ -5,6 +5,7 @@ use super::*;
 use super::lists::Prelude;
 use super::objects::uploads::retire_read;
 use super::submit::FINISHED;
+use crate::diag::submit_zones::{self, SubmitZone};
 use crate::submission::barriers::card_writes;
 
 mod mip_plan;
@@ -573,9 +574,12 @@ impl Host {
         let _zone = coroq_telemetry::zone!("texture_send");
         self.mips_send(number);
         let defer = crate::textures::events::defer_detile() && super::issue::lining() && super::issue::records();
-        if let Some(drained) = crate::textures::events::take(defer, |job| {
+        submit_zones::to(SubmitZone::TextureReads);
+        let drained = crate::textures::events::take(defer, |job| {
             super::issue::record(self, super::issue::Call::Detile(job));
-        }) {
+        });
+        submit_zones::to(SubmitZone::TextureSend);
+        if let Some(drained) = drained {
             self.texture_drain(number, drained);
         }
         let due = crate::textures::events::due();
@@ -715,6 +719,7 @@ impl Host {
             return;
         }
         let look = mip_slots::elapsed(began);
+        submit_zones::to(SubmitZone::LevelCopies);
         let _zone = coroq_telemetry::zone!("mips: the handles' copies");
         self.graphics_send(crate::submission::queue::host_queues::SEND_MIP_HANDLES, |_| false);
         let Some((lease, list)) = self.open_prologue_list() else {
@@ -793,6 +798,7 @@ impl Host {
         drop(ops);
         let before = mip_slots::elapsed(began);
         let count = shows.len();
+        submit_zones::to(SubmitZone::LevelSlots);
         let (slots, batch) = mip_slots::rebuild(shows, options.wide);
         if let Some(start) = began {
             mip_slots::Drain {
