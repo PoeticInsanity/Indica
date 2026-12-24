@@ -2235,6 +2235,7 @@ impl Presenting {
 
     fn present(&self, generated: bool, again: bool, probe: Option<frame_hold::Probe<'_>>, turn: Option<Turn>, marks: Marks) -> bool {
         if again {
+            crate::presentation::framewarp::trace::shown("again");
             let result = crate::host::queue_lock::serial_apart(self.card.is_some(), || unsafe {
                 crate::presentation::antilag::frame_type(false);
                 self.swap_chain.present()
@@ -2245,6 +2246,7 @@ impl Presenting {
         }
         let _zone = coroq_telemetry::zone!("frame generation: swap chain Present");
         crate::diag::frame_file::presenting(self.swap_chain.raw.as_raw() as usize, generated);
+        crate::presentation::framewarp::trace::shown(if generated { "generated" } else { "title" });
         if !generated {
             crate::diag::teleport::observe_camera();
         }

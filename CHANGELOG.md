@@ -316,6 +316,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_FG_INPUT_SNAPS=<folder>` saves what DLSS frame generation is given (picture, motion vectors,
   depth, camera) beside the picture it makes, two generations in a row each second, 40 at most
   (`COROQ_FG_INPUT_SNAPS_MS`, `COROQ_FG_INPUT_SNAPS_MAX`). Off by default.
+- **Diagnostics:** `COROQ_FRAME_WARP_TRACE=<file>` writes a line for each picture shown while frames are generated: when
+  it is handed to Windows, generated or the game's, where its own camera looks, the turn Frame Warp adds, the sum of the
+  two, and the mouse. Off by default.
 - **Engine and performance:** At night the game cuts the lights of the city seen from afar into twenty-two pieces and
   queues them before a few small tasks that everything else waits for: the largest task of its update starts half a
   millisecond after it could. `COROQ_FAR_LIGHTS_LAST=1`, off by default, puts these pieces after the other tasks. It can

@@ -12,6 +12,7 @@ pub mod input;
 mod ngx;
 mod pose;
 pub(crate) mod runtime;
+pub(crate) mod trace;
 #[cfg(test)]
 mod turning;
 mod warp;

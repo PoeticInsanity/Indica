@@ -609,6 +609,11 @@ impl Motion {
         turn_between(forward(&self.earlier.view), forward(&self.current.view))
     }
 
+    pub(super) fn own_angles(&self, t: f64, inverted: bool) -> [f64; 2] {
+        let [x, y, z] = forward(&interpolate(self.earlier.view, self.current.view, t, inverted));
+        [y.atan2(x), z.clamp(-1.0, 1.0).asin()].map(f64::to_degrees)
+    }
+
     pub(crate) fn clip_to_earlier(&self) -> M4 {
         self.current.view.clip_to_clip_of(&self.earlier.view)
     }

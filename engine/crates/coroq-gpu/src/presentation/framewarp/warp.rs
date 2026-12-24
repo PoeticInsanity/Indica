@@ -490,7 +490,9 @@ impl Context {
             return Outcome::Missed;
         }
         begin_poses(&mut self.pose, &mut self.begun, r.frame);
-        let prediction = r.motion.predict(super::input::sample(), r.fraction, r.inverted, self.size, &mut self.pose, r.generated.is_none());
+        let now = super::input::sample();
+        let prediction = r.motion.predict(now, r.fraction, r.inverted, self.size, &mut self.pose, r.generated.is_none());
+        super::trace::turned(r.motion, now, r.frame, r.fraction, r.inverted, &prediction);
         if !prediction.active && r.generated.is_none() {
             return Outcome::Still;
         }
