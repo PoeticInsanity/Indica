@@ -107,11 +107,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory: the buffers of 64 KB and more that the game's processor fills are read by the chip where the game keeps them,
   and are no longer copied. On the small chip of a Ryzen, reading the game's scattered pages is 1.6 times slower than
   reading a buffer of ours, so the copies stay unless a handheld shows otherwise. On a card with its own memory the
-  switch does what it did.
+  switch does what it did. It is for our own measurements, leave it off: while Windows opens the game's memory to the
+  graphics card, a byte that the game writes there at that very moment can be lost.
 - **Memory and streaming:** `COROQ_GEOMETRY_IN_PLACE=1`, off by default: when the graphics card has no room left, a piece
   of the game's geometry of 64 KB or more is read by the card where the game keeps it, instead of being copied once more
   into the PC's memory. On a card of 6 GB these copies take up to half a gigabyte, by calculation. On a chip that shares
-  the PC's memory it does so for every such piece, and `COROQ_GEOMETRY_IN_PLACE=all` does on any card.
+  the PC's memory it does so for every such piece, and `COROQ_GEOMETRY_IN_PLACE=all` does on any card. Leave this one
+  off too, for the same reason. Another way to do it, which loses nothing, is being written for a later version.
 - **Diagnostics:** The log says how the game draws the shadows of the sun, and each change of it: the quality the game
   picks by itself for the hour, the place and the height of the sun, whether its map is whole or at half its size, how
   many of the four cascades have the full filter, and how wide on the ground one point of the map is in each of them. A
