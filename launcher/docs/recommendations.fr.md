@@ -36,7 +36,7 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 | **Mise à l'échelle** | DLSS sur une carte NVIDIA RTX, XeSS sur une carte Intel qui l'accepte, FSR sur les autres |
 | **Mode de mise à l'échelle** | D'après la cadence de base, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
 | **Génération d'images** | Désactivée, ou ×2 quand une mesure sur ce PC la demande, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
-| **NVIDIA Reflex**, ou l'option de latence propre à la carte | Activé |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Reflex activé avec une carte GeForce, Anti-Lag 2 et XeLL désactivés |
 | **Ray tracing** | Activé avec une carte DXR 1.1, désactivé sur une Intel Arc |
 | **Détail des textures** | **Complet** dès 12 Go de mémoire vidéo, ou 10 Go sur une GeForce RTX avec Resizable BAR, **1 niveau en moins** dès 8 Go, **2 niveaux en moins** en dessous. Une carte de 8 Go reste à **1 niveau en moins** |
 | Qualité des ombres et du ray tracing | Celle du jeu |

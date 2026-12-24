@@ -100,7 +100,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pause dans les menus du jeu** | Arrête la génération d'images tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
-| **Frame Warp** | Expérimental. Rend la caméra plus réactive : chaque image est tournée selon votre dernier mouvement juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images utilise alors FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
+| **Frame Warp** | Expérimental. Affiché quand **Mise à l'échelle** est activée. Rend la caméra plus réactive : chaque image est tournée selon votre dernier mouvement juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images utilise alors FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut, l'image suit des rotations plus rapides, mais les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit le vide laissé par la rotation au bord de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS de ×3 à ×6, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
@@ -120,15 +120,15 @@ Les six lignes que **Qualité du ray tracing** règle ensemble, chacune à la va
 
 Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil (RT)** sur Faible, et **Ombres locales (RT)** au plus à la valeur du jeu.
 
-Puis :
+Puis, quand **Ray tracing** est activé :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse débruiter les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
+| **Ombres sous Ray Reconstruction** | Affichées avec DLSS. Quand **DLSS Ray Reconstruction** est activé, il débruite les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
 | **Attente après un chargement** | Auto : sur les cartes AMD, le ray tracing attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
 | **Ajustement du débruitage RT** | Règle le débruitage des reflets et de l'éclairage en ray tracing. Désactivé garde celui du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
 | **Éclairage global Ultra** | Laisse l'éclairage global monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
-| **Reflets en pleine résolution** | Calcule les reflets à la résolution de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins de FPS. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Reflets en pleine résolution** | Calcule les reflets à la résolution de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins de FPS. | Désactivé, Activé | Désactivé | prochain lancement |
 
 ## Les paramètres du jeu lui-même
 

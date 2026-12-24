@@ -36,7 +36,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 | **Upscaling** | DLSS on an NVIDIA RTX card, XeSS on an Intel card that takes it, FSR on the others |
 | **Upscaling mode** | From the base frame rate, [below](#upscaling-mode-and-frame-generation) |
 | **Frame generation** | Off, or ×2 when a measure on this PC calls for it, [below](#upscaling-mode-and-frame-generation) |
-| **NVIDIA Reflex**, or the card's own latency option | On |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Reflex on with a GeForce card, Anti-Lag 2 and XeLL off |
 | **Ray tracing** | On with a card that has DXR 1.1, off on an Intel Arc |
 | **Texture detail** | **Full** from 12 GB of video memory, or 10 GB on a GeForce RTX with Resizable BAR, **1 level down** from 8 GB, **2 levels down** below. A card of 8 GB stays at **1 level down** |
 | Shadows and ray tracing quality | The game's own |

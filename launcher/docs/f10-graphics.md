@@ -100,7 +100,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Pause in game menus** | Stops frame generation while one of the game's menus is open. | Off, On | On | next launch |
-| **Frame Warp** | Experimental. Makes the camera more responsive: each frame is rotated to your latest movement just before it is displayed. On RTX 20 and 30 and Intel Arc cards, frame generation then uses FSR, at ×2. | Off, On | Off | at once |
+| **Frame Warp** | Experimental. Shown while **Upscaling** is on. Makes the camera more responsive: each frame is rotated to your latest movement just before it is displayed. On RTX 20 and 30 and Intel Arc cards, frame generation then uses FSR, at ×2. | Off, On | Off | at once |
 | **Maximum rotation** | Shown with **Frame Warp**. Higher keeps up with faster turns, but the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the gap a rotation leaves at the edges of the screen. | Mirror, Stretched | Mirror | at once |
 | **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS from ×3 to ×6, without Dynamic. | Off, On | On | next launch |
@@ -120,15 +120,15 @@ The six rows **Ray tracing quality** sets together, each at the game's value by 
 
 Two of them have a ceiling, whatever you choose: Coroq keeps **Ray-traced sun shadows** on Low, and **Ray-traced local shadows** no higher than the game's own value.
 
-Then:
+Then, while **Ray tracing** is on:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Ray Reconstruction shadows** | Shown with DLSS Ray Reconstruction. Lets it clean up the sun's shadows, or the sun's and the lamps', in place of the game's filter. | Game's, Sun, Sun and lamps | Game's | next launch |
+| **Ray Reconstruction shadows** | Shown with DLSS. While **DLSS Ray Reconstruction** is on, it cleans up the sun's shadows, or the sun's and the lamps', in place of the game's filter. | Game's, Sun, Sun and lamps | Game's | next launch |
 | **Delay after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
 | **RT denoiser tuning** | Tunes noise removal in ray-traced reflections and lighting. Off keeps the game's own. | Off, Auto, Crisp, Max, Raw | Off | next launch |
 | **Ultra global illumination** | Allows global illumination at Ultra. Off caps it at High. | Off, On | Off | next launch |
-| **Full-resolution reflections** | Traces reflections at the full render resolution; the game traces them at half. Sharper, for four times the work: lower FPS. Not on Series S. | Off, On | Off | next launch |
+| **Full-resolution reflections** | Traces reflections at the full render resolution; the game traces them at half. Sharper, for four times the work: lower FPS. | Off, On | Off | next launch |
 
 ## The game's own settings
 
