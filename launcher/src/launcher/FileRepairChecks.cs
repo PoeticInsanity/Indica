@@ -16,11 +16,11 @@ internal static class FileRepairChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("repairFiles: " + what); }
     sealed class Cut : Exception {}
     static byte[] Text(string s) { return Encoding.UTF8.GetBytes(s); }
-    const string Engine = "native/coroq-engine.exe", Shader = "native/shader-replace/a.txt", Guide = "docs/guide.md", Library = "coroq_simd.dll", Setup = "CoroqSetup.exe";
+    const string Engine = "native/coroq-engine.exe", Shader = "native/shader-replace/a.txt", Guide = "docs/guide.md", Library = "coroq_simd.dll", Setup = ProductNames.Setup;
 
     internal static Dictionary<string,byte[]> Package(string version) {
         return new Dictionary<string,byte[]>(StringComparer.Ordinal) {
-            {"Coroq.exe",Text("starter " + version)}, {"coroq-desktop.exe",Text("desktop " + version + new string('d',70000))}, {Library,Text("library " + version)},
+            {ProductNames.Launcher,Text("starter " + version)}, {"coroq-desktop.exe",Text("desktop " + version + new string('d',70000))}, {Library,Text("library " + version)},
             {Engine,Text("engine " + version + new string('e',90000))}, {Shader,Text("shader")}, {"runtime/pkg/__init__.py",new byte[0]}, {Guide,Text("guide of " + version)} };
     }
     sealed class Place {
@@ -119,7 +119,7 @@ internal static class FileRepairChecks {
             Need(p.Said.Where(s => s.Phase == RepairPhase.Fetching).All(s => s.Percent >= 0 && s.Percent <= 1) && p.Said.Last(s => s.Phase == RepairPhase.Fetching).Percent == 1,"the percentage of the download");
             Need(r.Replaced.Last() == Library,"the launcher's own files come last");
             p.AsShipped(null,"three broken files"); p.Clean("three broken files");
-            Need(new[]{ "Coroq.exe","coroq-desktop.exe",Engine,"runtime/pkg/__init__.py",UpdateManifest.FileList }.All(n => Untouched(p,n)),"a sound file rewritten");
+            Need(new[]{ ProductNames.Launcher,"coroq-desktop.exe",Engine,"runtime/pkg/__init__.py",UpdateManifest.FileList }.All(n => Untouched(p,n)),"a sound file rewritten");
             Need(File.ReadAllText(p.At("settings.json")) == "the player's" && File.ReadAllText(p.At("saves/slot.bin")) == "progress" && !File.Exists(p.At(Setup)),"the player's files, or a file this copy never had");
             Need(server.Seen.All(s => !s.Private),"credentials sent");
 
@@ -242,7 +242,7 @@ internal static class FileRepairChecks {
         var both = parse("{\"format\":1,\"sha256\":{\"a/b.dll\":\"" + new string('a',64) + "\",\"other\":\"" + new string('b',64) + "\",\"c\":\"short\"},\"files\":[\"a/b.dll\",\"c\"]}");
         Need(both.Names.SequenceEqual(new[]{ "a/b.dll","c" }) && both.Sum("A/B.dll") == new string('a',64) && both.Sum("c") == null && both.Sum("other") == null,"a list with hashes");
         Need(parse("{\"format\":1,\"files\":[\"a\"]}").Sum("a") == null,"a list without hashes");
-        foreach (string bad in new[]{ "","[]","{}","{\"files\":\"a\"}","{\"files\":[1]}","{\"files\":[\"../a\"]}","{\"files\":[\"C:/a\"]}","{\"files\":[\"a\",\"A\"]}","{\"files\":[\".coroq-repair/a\"]}","{\"files\"" })
+        foreach (string bad in new[]{ "","[]","{}","{\"files\":\"a\"}","{\"files\":[1]}","{\"files\":[\"../a\"]}","{\"files\":[\"C:/a\"]}","{\"files\":[\"a\",\"A\"]}","{\"files\":[\".indica-repair/a\"]}","{\"files\"" })
             Need(parse(bad) == null,"a list to refuse: " + bad);
     }
 
@@ -257,7 +257,7 @@ internal static class FileRepairChecks {
 
         serve(UpdateFeedChecks.Make(new Published { Version = right.Version, Files = right.Files, Sums = new string('0',64) + "  " + right.PackageName + "\n" }));
         refused("a wrong checksum","repairRefused",null,place);
-        serve(UpdateFeedChecks.Make(new Published { Version = right.Version, Files = right.Files, Sums = new string('0',64) + "  CoroqSetup-" + right.Version + ".exe\n" }));
+        serve(UpdateFeedChecks.Make(new Published { Version = right.Version, Files = right.Files, Sums = new string('0',64) + "  Indica-Setup-" + right.Version + ".exe\n" }));
         refused("no line for the package","repairAbsent",null,place);
         serve(right);
         own((r,path) => path.EndsWith(UpdateFeed.SumsName,StringComparison.Ordinal) ? Answer.Missing() : null);
@@ -335,9 +335,9 @@ internal static class FileRepairChecks {
         Need(Again(p,source).Run().Phase == RepairPhase.Done,"after a stop while waiting"); p.Clean("after a stop while waiting");
 
         for (int cut = 0; ; cut++) {
-            harm(p); File.WriteAllText(p.At("Coroq.exe"),"broken"); File.WriteAllBytes(p.At(Engine),Text("cut"));
+            harm(p); File.WriteAllText(p.At(ProductNames.Launcher),"broken"); File.WriteAllBytes(p.At(Engine),Text("cut"));
             int step = 0; bool starter = true;
-            FileSwap.Step = () => { starter &= File.Exists(p.At("Coroq.exe")); if (step++ == cut) throw new Cut(); };
+            FileSwap.Step = () => { starter &= File.Exists(p.At(ProductNames.Launcher)); if (step++ == cut) throw new Cut(); };
             try { Again(p,source).Run(); } catch (Cut) {} finally { FileSwap.Step = null; }
             Need(starter && p.Whole.Keys.All(n => n == Shader || File.Exists(p.At(n))),"cut at step " + cut + ": a file is missing");
             bool whole = step <= cut;
@@ -460,8 +460,7 @@ internal sealed partial class Shell {
                     shell.repairs = new RepairState(); shell.toastHost.Children.Clear();
                     lay(false); absent = true;
                     shell.RepairFiles(); settle();
-                    string portable = "The update server does not offer this version. Download Coroq from the release page and extract it again over its folder. Your games, saves and settings stay.",
-                        installed = "The update server does not offer this version. Download Coroq Setup from the release page and run it again. Your games, saves and settings stay.", broken = "Files missing: 1, changed: 1\n", names = "\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md");
+                    string notOffered = shell.T("repairAbsent"), portable = notOffered + " " + shell.T("repairPackage"), installed = notOffered + " " + shell.T("repairInstaller"), broken = "Files missing: 1, changed: 1\n", names = "\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md");
                     Func<string,Button> offered = text => Logical(shell.toastHost).OfType<Button>().LastOrDefault(b => NameOf(b) == text);
                     Action<Button> press = b => b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Why == portable && toasts().Contains(broken + portable + names) && toasts().Contains(shell.T("repairFailedTitle")),"not offered: " + String.Join(" | ",toasts()));
@@ -469,9 +468,9 @@ internal sealed partial class Shell {
                     press(offered("Open the release page"));
                     need(opened.SequenceEqual(new[]{ ProductNames.Latest }),"the latest release: " + String.Join(" ",opened));
                     need(row().Value == "Files missing: 1, changed: 1" && row().Advice == portable,"what is broken and what to do, in the checks: " + row().Value + " / " + row().Advice);
-                    File.WriteAllText(Path.Combine(install,"CoroqSetup.exe"),"setup");
+                    File.WriteAllText(Path.Combine(install,ProductNames.Setup),"setup");
                     shell.RepairFiles(); settle();
-                    need(shell.Repairs.Why == portable,"a portable copy that holds Coroq Setup: " + shell.Repairs.Why);
+                    need(shell.Repairs.Why == portable,"a portable copy that holds Indica Setup: " + shell.Repairs.Why);
                     WindowsEntryChecks.Uninstaller(install,"unins000",WindowsEntry.Own);
                     shell.toastHost.Children.Clear();
                     shell.RepairFiles(); settle();
@@ -515,7 +514,7 @@ internal sealed partial class Shell {
                 foreach (var reason in reasons) {
                     string why = shell.RepairWhy(reason);
                     need(why.Length > 0 && !why.Contains("{") && !why.Contains("repair" + reason.Message.Substring(6)) && reason.Args.All(a => why.Contains(Convert.ToString(a))),lang + ": " + why);
-                    need(!why.Contains("coroq.app") && (!PageHelps.Contains(reason.Message) || why.Contains("Coroq Setup") == setup),lang + ", the way out: " + why);
+                    need(why.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0 && why.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) < 0 && (!PageHelps.Contains(reason.Message) || why.Contains("Indica Setup") == setup),lang + ", the way out: " + why);
                     need(PageHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
                 }
                 string closed = shell.FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",RepairInstallProbe,"denied") });

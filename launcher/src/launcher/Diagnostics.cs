@@ -317,7 +317,7 @@ internal static class Diagnostics {
     static string Publish(string temp,string folder) {
         var stamp = DateTime.Now;
         for (;;) {
-            string path = Path.Combine(folder,"coroq-diagnostics-" + stamp.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
+            string path = Path.Combine(folder,"indica-diagnostics-" + stamp.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
             try { File.Move(temp,path); return path; }
             catch (IOException) { if (!File.Exists(path)) throw; stamp = stamp.AddSeconds(1); }
         }

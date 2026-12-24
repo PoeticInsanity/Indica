@@ -148,7 +148,7 @@
         "coroq-engine": 1313817424
       },
       "about": "The processor lacks the AVX2 instructions the engine is built for. The engine stops before it starts.",
-      "fix": "Run Coroq on a PC whose processor has AVX2."
+      "fix": "Run Indica on a PC whose processor has AVX2."
     },
     "host.unsupported": {
       "exit": {
@@ -197,7 +197,7 @@
         "coroq-engine": 8
       },
       "about": "The hidden pass that reads the shaders could not save what it recorded.",
-      "fix": "Free some disk space where Coroq keeps its cache, then prepare the shaders again."
+      "fix": "Free some disk space where Indica keeps its cache, then prepare the shaders again."
     },
     "prepare.cancelled": {
       "exit": {
@@ -429,7 +429,7 @@
       "exit": {
         "coroq-cli": 6
       },
-      "about": "A file or folder the command uses is not a plain file or folder of the Coroq folder.",
+      "about": "A file or folder the command uses is not a plain file or folder of the Indica folder.",
       "fix": "Remove the link or junction there, then run the command again."
     },
     "refused.too-large": {
@@ -514,7 +514,7 @@
         "coroq-cli": 6
       },
       "about": "The job's folder could not be reserved in agent\\jobs: 30 jobs are under way, or the folder is refused.",
-      "fix": "Wait for a job to end, or check that the Coroq folder can be written, then try again."
+      "fix": "Wait for a job to end, or check that the Indica folder can be written, then try again."
     },
     "refused.prep-incomplete": {
       "exit": {
@@ -619,20 +619,20 @@
         "coroq-cli": 6
       },
       "about": "The player turned this kind of request off for AI agents.",
-      "fix": "Ask the player to allow it in Coroq, Settings › AI agents."
+      "fix": "Ask the player to allow it in Indica, Settings › AI agents."
     },
     "refused.client-config": {
       "exit": {
         "coroq-cli": 6
       },
-      "about": "The AI client's configuration file is not plain JSON or TOML that Coroq can safely change.",
-      "fix": "Add Coroq by hand: coroq-cli mcp --print-config <client> prints the entry."
+      "about": "The AI client's configuration file is not plain JSON or TOML that Indica can safely change.",
+      "fix": "Add Indica by hand: coroq-cli mcp --print-config <client> prints the entry."
     },
     "refused.print-only": {
       "exit": {
         "coroq-cli": 6
       },
-      "about": "Coroq prints this client's configuration but does not write it.",
+      "about": "Indica prints this client's configuration but does not write it.",
       "fix": "Copy what coroq-cli mcp --print-config <client> prints into the client."
     },
     "refused.not-for-agents": {

@@ -8,7 +8,7 @@ Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistre
 
 ## Où sont les journaux
 
-Tout est dans `%APPDATA%\Coroq` : **Aide**, puis **Ouvrir** sous **Journaux**.
+Tout est dans `%APPDATA%\Indica` : **Aide**, puis **Ouvrir** sous **Journaux**.
 
 | Fichier | Contenu |
 | --- | --- |
@@ -22,7 +22,7 @@ Tout est dans `%APPDATA%\Coroq` : **Aide**, puis **Ouvrir** sous **Journaux**.
 | `launcher-crash-<date>.txt` | le rapport de plantage du lanceur lui-même |
 | `benchmarks\<date>\` | chaque mesure du benchmark, avec les journaux du benchmark |
 
-Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Coroq`.
+Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Indica`.
 
 > [!NOTE]
 > Les 20 rapports de plantage les plus récents sont gardés, chacun avec son instantané ; les plus anciens sont effacés.
@@ -42,13 +42,13 @@ Paramètres › **Confidentialité** décide de ce qui est écrit :
 
 | Ligne | Effet |
 | --- | --- |
-| **Dossier** | **Ouvrir** montre `%APPDATA%\Coroq` |
+| **Dossier** | **Ouvrir** montre `%APPDATA%\Indica` |
 | **Résumé de ce PC** | **Copier** prend la version, la carte, son pilote, les vérifications et la dernière partie, à coller dans un message : ni chemin, ni nom |
 | **Diagnostic** | **Exporter…** enregistre tous les éléments ci-dessous dans un ZIP qui reste sur ce PC |
 
 **Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; paramètres, sauvegardes et shaders restent.
 
-Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le diagnostic sans ouvrir la fenêtre.
+Dans une invite de commandes, `Indica.exe --dump-logs [dossier]` enregistre le diagnostic sans ouvrir la fenêtre.
 
 ## Fenêtre du journal
 
@@ -133,14 +133,14 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 | **Journaux de plantage** | les rapports de plantage trouvés |
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
 | **Journal du lanceur** | démarrages du lanceur, parties et profil moteur utilisé |
-| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
+| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, paramètres de Indica et du jeu |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 
 1. Dites **ce qui s'est passé, et quand**. Le texte entre dans le ZIP sous le nom `problem.txt`, masqué comme le reste. N'indiquez rien de personnel.
 2. Choisissez les éléments. **Aperçu en texte** montre un résumé avec la fin du journal du moteur, masqué, que vous pouvez modifier et copier à la place.
 3. **Enregistrer le rapport…** écrit un seul ZIP dans le dossier choisi ; son `README.txt` liste ce qui a été laissé de côté. **Afficher dans le dossier** le montre ensuite.
-4. Pour demander de l'aide, joignez vous-même le ZIP à votre message sur le serveur Fluxer de Coroq (lien dans Paramètres › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
+4. Pour demander de l'aide, joignez vous-même le ZIP à votre message au projet Indica (lien dans Paramètres › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
 
 Les rapports qu'une version antérieure gardait pour les envoyer restent sur ce PC et ne partent jamais.
 

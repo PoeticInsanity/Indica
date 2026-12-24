@@ -19,7 +19,7 @@ internal sealed partial class Shell {
         string tree = docs == null ? null : Path.Combine(Path.GetDirectoryName(docs),Changelog.CacheName);
         return tree != null && File.Exists(tree) ? tree : null;
     }
-    internal static string ChangelogText(string channel,string generated,IEnumerable<ChangelogRelease> releases,string product = "coroq",string format = "coroq-changelog",int level = 1) {
+    internal static string ChangelogText(string channel,string generated,IEnumerable<ChangelogRelease> releases,string product = ProductNames.Id,string format = "coroq-changelog",int level = 1) {
         return Files.Json.Serialize(new Dictionary<string,object> { {"format",format}, {"version",level}, {"product",product}, {"channel",channel},
             {"generated",generated}, {"releases",releases.ToList()} });
     }
@@ -36,7 +36,7 @@ internal sealed partial class Shell {
 
     static void ShippedNotes(ChangelogFile file) {
         NeedNews(file != null && file.SetAside.Count == 0,"the shipped changelog.json read whole" + (file == null ? "" : " (" + String.Join(" | ",file.SetAside) + ")"));
-        NeedNews(file.format == "coroq-changelog" && file.version == 1 && file.product == "coroq" && file.channel == "stable","the shipped file: coroq-changelog 1, Coroq, stable");
+        NeedNews(file.format == "coroq-changelog" && file.version == 1 && file.product == ProductNames.Id && file.channel == "stable","the shipped file: coroq-changelog 1, Indica, stable");
         var numbers = file.releases.Select(r => ReleaseNumber.Parse(r.version)).ToList();
         NeedNews(numbers.Count >= 3 && numbers.All(n => n != null) && Enumerable.Range(1,numbers.Count - 1).All(i => numbers[i - 1] > numbers[i] && String.CompareOrdinal(file.releases[i - 1].date,file.releases[i].date) >= 0)
             && file.releases.All(r => Regex.IsMatch(r.date,@"\A20\d\d-\d\d-\d\d\z") && r.channel == "stable"),
@@ -73,7 +73,7 @@ internal sealed partial class Shell {
         string shipped = ShippedChangelog();
         NeedNews(shipped != null,"changelog.json beside the program or in the tree");
         string packagedBefore = Changelog.PackagedForTests, channelBefore = Changelog.ChannelForTests;
-        string home = Path.Combine(root,"whatsnew","Roaming","Coroq"), cache = Path.Combine(home,Changelog.CacheName);
+        string home = Path.Combine(root,"whatsnew","Roaming","Indica"), cache = Path.Combine(home,Changelog.CacheName);
         Directory.CreateDirectory(home);
         int languages = 0, bad = 0;
         try {
@@ -92,7 +92,7 @@ internal sealed partial class Shell {
             foreach (string lang in Locale.Codes) {
                 var shell = ShellIn(home,new Preferences { onboarded = true, language = lang });
                 var texts = NewsTexts(shell);
-                NeedNews(versions.All(v => texts.Contains("Coroq " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
+                NeedNews(versions.All(v => texts.Contains(ProductNames.Product + " " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
                 Func<ChangelogRelease,List<string>> told = r => Changelog.Groups.SelectMany(g => r.notes[lang].Group(g) ?? new List<string>()).Select(Tied).ToList(), brought = r => r.highlights[lang].items.Select(Tied).ToList();
                 var open = file.releases.First(r => r.version == installed);
                 var known = (open.notes[lang].known ?? new List<string>()).Select(Tied).ToList();
@@ -119,7 +119,7 @@ internal sealed partial class Shell {
             NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(new[]{ "9.9.9" }.Concat(versions)),"a newer cache wins");
             var en = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             var shown = NewsTexts(en);
-            NeedNews(shown.Contains("Coroq 9.9.9") && !shown.Contains("Cache note") && shown.Contains("Coroq " + newest),"What's new names the coming version, folded");
+            NeedNews(shown.Contains(ProductNames.Product + " 9.9.9") && !shown.Contains("Cache note") && shown.Contains(ProductNames.Product + " " + newest),"What's new names the coming version, folded");
             en.newsShown = "9.9.9";
             NeedNews(NewsTexts(en).Contains("Cache note"),"the coming version's notes open");
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(newest,"Later copy") }));
@@ -139,7 +139,7 @@ internal sealed partial class Shell {
                 NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(versions) && read.releases[0].notes["fr"].@fixed.SequenceEqual(file.releases[0].notes["fr"].@fixed),
                     "a bad cache (" + (text.Length > 40 ? text.Substring(0,40) : text) + "): the packaged notes");
                 var page = NewsTexts(ShellIn(home,new Preferences { onboarded = true, language = "en" }));
-                NeedNews(versions.All(v => page.Contains("Coroq " + v)) && !page.Contains("Coroq 9.9.9"),"a bad cache: What's new shows the packaged notes");
+                NeedNews(versions.All(v => page.Contains(ProductNames.Product + " " + v)) && !page.Contains(ProductNames.Product + " 9.9.9"),"a bad cache: What's new shows the packaged notes");
                 bad++;
             }
             File.WriteAllText(cache,ChangelogText("beta",null,newer));
@@ -151,7 +151,7 @@ internal sealed partial class Shell {
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",newer));
             NeedNews(feed.News.releases[0].version == newest,"the notes kept in memory until a refresh");
             feed.FeedDone(new FeedResult { Outcome = UpdateFeed.Absent, Version = "9.9.9", Line = "test", Notes = true, When = DateTime.UtcNow },false);
-            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains("Coroq 9.9.9"),"after the online refresh: What's new shows the coming version");
+            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains(ProductNames.Product + " 9.9.9"),"after the online refresh: What's new shows the coming version");
 
             CliNotes(home,file,shipped,installed);
         } finally {
@@ -256,7 +256,7 @@ internal static class ChangelogOnlineChecks {
         notes[0] = UpdateFeedChecks.Answer.Missing();
         var r = check(false,home);
         Need(asked() && !r.Notes && r.NotesLine == null && !File.Exists(cache) && r.Outcome == UpdateFeed.Absent,"a 404 for " + tag + "/changelog.json: quiet, nothing kept (" + r.Outcome + ", " + said(r.NotesLine) + ")");
-        Need(server.Seen.All(s => !s.Private && s.Agent == "Coroq/" + Product.Version),"the notes asked without a credential, as Coroq");
+        Need(server.Seen.All(s => !s.Private && s.Agent == ProductNames.Product + "/" + Product.Version),"the notes asked without a credential, as Indica");
 
         notes[0] = UpdateFeedChecks.Answer.Json(good);
         server.Forget();

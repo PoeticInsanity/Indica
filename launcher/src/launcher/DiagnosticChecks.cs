@@ -40,7 +40,7 @@ internal static class DiagnosticChecks {
         var first = Diagnostics.Write(home,p,dest,system,privacy,4096);
         var missing = Read(first);
         Require(missing.Count == 3 && missing["system.txt"].Contains("GPU: unknown") && missing["README.txt"].Contains("defaults"),"missing hardware or folders");
-        Require(Regex.IsMatch(Path.GetFileName(first),@"^coroq-diagnostics-\d{8}-\d{6}\.zip$"),"filename");
+        Require(Regex.IsMatch(Path.GetFileName(first),@"^indica-diagnostics-\d{8}-\d{6}\.zip$"),"filename");
         string temp = Path.Combine(p.data,"12345678","temp"), pipelines = Path.Combine(p.cache,"pipelines");
         Directory.CreateDirectory(temp); Directory.CreateDirectory(pipelines);
         p.Write(home);

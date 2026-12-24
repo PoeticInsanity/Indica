@@ -33,7 +33,7 @@ internal static class CliConsent {
     internal static string Ask(AgentPolicy.Ask ask,int seconds) {
         using (var keys = Keyboard()) if (keys != null) return InTerminal(ask,seconds,keys);
         if (!Environment.UserInteractive || AgentPolicy.SessionLocked()) return Unseen;
-        Say("Coroq asks on this PC's screen: without an answer in " + seconds + " s, this is refused." + Environment.NewLine);
+        Say("Indica asks on this PC's screen: without an answer in " + seconds + " s, this is refused." + Environment.NewLine);
         return AgentBanner.AskConsent(ask,seconds);
     }
     static string InTerminal(AgentPolicy.Ask ask,int seconds,SafeFileHandle keys) {

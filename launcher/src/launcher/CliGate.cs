@@ -90,7 +90,7 @@ internal static class CliGate {
             var bounds = AgentPolicy.Of(prefs);
             string family = FamilyOf(r);
             if (family != null && family != "captures" && !AgentPolicy.Allows(bounds,family))
-                return Refused(r,home,Cli.Fail(Cli.Refused,"permission_off","the player turned off " + FamilyWords(family) + " for AI agents (Coroq, Settings › AI agents)"));
+                return Refused(r,home,Cli.Fail(Cli.Refused,"permission_off","the player turned off " + FamilyWords(family) + " for AI agents (Indica, Settings › AI agents)"));
             if ((access == Access.Read || access == Access.Captures) && bounds.AskReads) {
                 int asked = AskRead(r,home,prefs,bounds);
                 if (asked != Cli.Ok) return asked;
@@ -105,7 +105,7 @@ internal static class CliGate {
                 if (r.Command == "status" && r.Job != null && !Owns(r,home,r.Job)) return Refused(r,home,Cli.Fail(Cli.NoGame,"not_found","no job " + r.Job + " of this session","missing.job"));
                 return Cli.Ok;
             case Access.Captures:
-                if (!CliShots.Allowed(prefs)) return Refused(r,home,Cli.Fail(Cli.Consent,"consent_refused","the player has not allowed the captures to be seen (Coroq, Settings › AI agents)"));
+                if (!CliShots.Allowed(prefs)) return Refused(r,home,Cli.Fail(Cli.Consent,"consent_refused","the player has not allowed the captures to be seen (Indica, Settings › AI agents)"));
                 return Cli.Ok;
             case Access.Stop:
                 if (!r.Agent) return Cli.Ok;
@@ -125,7 +125,7 @@ internal static class CliGate {
     }
     internal static string FamilyWords(string family) {
         switch (family) {
-            case "read": return "reading Coroq's data";
+            case "read": return "reading Indica's data";
             case "settings": return "changing settings";
             case "prep": return "preparing shaders";
             case "bench": return "benchmarks";

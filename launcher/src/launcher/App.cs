@@ -521,7 +521,7 @@ internal static class App {
                 }
                 if (!demo && FolderPath.Enabled) PlayerProfiles.Recover(prefs,home);
                 if (setAside != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Unreadable settings set aside as " + Path.GetFileName(setAside));
-                if (oldWindows != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Windows runs Coroq in compatibility mode (" + oldWindows + "): not passed on to the game");
+                if (oldWindows != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Windows runs Indica in compatibility mode (" + oldWindows + "): not passed on to the game");
                 if (lostTemp != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Temporary folder " + Product.Shown(lostTemp) + " refused: " + Product.Shown(Path.GetTempPath()) + " taken instead");
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));

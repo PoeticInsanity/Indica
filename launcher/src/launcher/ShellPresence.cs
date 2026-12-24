@@ -46,13 +46,13 @@ internal sealed partial class Shell {
         return new Dictionary<string,object> { {"start",new DateTimeOffset(since).ToUnixTimeSeconds()} };
     }
     static Dictionary<string,object> LegacyActivity(string details,string state,string console,DateTime? since) {
-        var assets = new Dictionary<string,object> { {"large_image",PresenceConfig.LogoAsset}, {"large_text","Coroq"} };
+        var assets = new Dictionary<string,object> { {"large_image",PresenceConfig.LogoAsset}, {"large_text",ProductNames.Product} };
         if (console != null) {
             assets["small_image"] = console == "series-s" ? PresenceConfig.SeriesSAsset : PresenceConfig.SeriesXAsset;
             assets["small_text"] = console == "series-s" ? "Series S" : "Series X";
         }
         var a = new Dictionary<string,object> { {"details",details}, {"assets",assets},
-            {"buttons",new object[]{ new Dictionary<string,object> { {"label","Coroq"}, {"url",Brand.Site} } }} };
+            {"buttons",new object[]{ new Dictionary<string,object> { {"label",ProductNames.Product}, {"url",Brand.Site} } }} };
         if (state != null) a["state"] = state;
         if (since.HasValue) a["timestamps"] = SessionTime(since.Value);
         return a;

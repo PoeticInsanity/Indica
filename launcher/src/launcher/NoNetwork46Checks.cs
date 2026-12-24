@@ -97,7 +97,7 @@ internal sealed partial class Shell {
     internal static void NoNetwork46Checks(string root) {
         UiContext();
         Motion.Still = true;
-        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Coroq")).FullName;
+        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Indica")).FullName;
         string updates = Directory.CreateDirectory(Path.Combine(root,"nonetwork","updates")).FullName;
         string[] variables = { "COROQ_UPDATE_URL","COROQ_UPDATE_STREAM","COROQ_IMMEDIATE_UPDATE","COROQ_TEST_UPDATE_SECONDS",
             "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateSource.AttachedVariable };
@@ -173,8 +173,8 @@ internal sealed partial class Shell {
                 NeedNet(NetworkWatch46.Created == 0 && watch.Seen.Count == 0,
                     "updates off: a connection or a request at start or from a page (" + String.Join(" | ",watch.Seen.Concat(NetworkWatch46.CreatedFor)) + ")");
                 NeedNet(opened.Contains(Brand.Site)
-                    && opened.All(u => u == Brand.Site || u == ProductNames.BenchToolPage || GuidesChecks.LocalFile(u)),
-                    "the links opened, coroq.app's, Fluxer's and the benchmark's only: " + String.Join(", ",opened));
+                    && opened.All(u => u == Brand.Site || GuidesChecks.LocalFile(u)),
+                    "the links opened, the Indica releases page and local guides only: " + String.Join(", ",opened));
                 foreach (var pair in fortyFive)
                     NeedNet(Path.GetFileName(pair.Key) == "settings" || File.Exists(pair.Key) && File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value),
                         "a 45's file changed or removed: " + Path.GetFileName(pair.Key));
@@ -187,7 +187,7 @@ internal sealed partial class Shell {
             }
         }
         Console.WriteLine("noNetwork46: updates off (COROQ_LAUNCHER_UPDATES=0): a 45's profile started; " + pages + " pages, " + sections + " Settings sections, " + clicks +
-            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links coroq.app's, Fluxer's and the benchmark's only;"
+            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links the Indica releases page and local guides only;"
             + " the 45's update confirmed at start (applied, then confirmed), nothing rolled back; updates on: " + onRequests + " request(s) and " + onSeen
             + " connection(s), all to the update host, but for the archive of a new version, taken from the copy of the releases; a 404 at start taken quietly with one log line");
     }
@@ -204,7 +204,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
             Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,copy.Prefix + "EternalEXE/coroq");
             NetworkWatch46.Allowed = url => server.Holds(url) || copy.Holds(url);
-            string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Coroq")).FullName;
+            string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Indica")).FullName;
             Updater.RootForTests = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","updates")).FullName;
             var shell = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
@@ -215,7 +215,7 @@ internal sealed partial class Shell {
             var lines = File.Exists(log) ? File.ReadAllLines(log).Where(l => l.Contains("Update check:")).ToList() : new List<string>();
             NeedNet(!Diagnostics.Enabled || lines.Count == 1,"updates on: one log line for the 404 (" + String.Join(" | ",lines) + ")");
             var said = LogicalTexts(shell.toastHost).ToList();
-            NeedNet(!said.Contains(shell.T("updateRefused")) && !said.Any(t => t.StartsWith("Coroq ",StringComparison.Ordinal) && t.EndsWith(" is ready",StringComparison.Ordinal)),
+            NeedNet(!said.Contains(shell.T("updateRefused")) && !said.Any(t => t.StartsWith("Indica ",StringComparison.Ordinal) && t.EndsWith(" is ready",StringComparison.Ordinal)),
                 "updates on: the 404 shows nothing (" + String.Join(" | ",said) + ")");
             int atStart = NetworkWatch46.Created;
             NeedNet(atStart >= 1,"updates on: the start's check made no request");

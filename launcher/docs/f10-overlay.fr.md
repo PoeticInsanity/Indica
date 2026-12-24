@@ -40,11 +40,11 @@ La vue avancée ajoute :
 | --- | --- |
 | **0,1 % low**, **plus longue**, **saccades** | L'image la plus lente sur mille, l'image la plus longue, et celles qui ont pris plus du double du temps habituel, sur les dix dernières secondes. |
 | Le trait fin sur les barres CPU et GPU | Le temps dont dispose une image : celui de la limite de FPS, sinon celui de la fréquence de l'écran, sinon celui de 30 ou 60 FPS. |
-| Le détail de la VRAM et de la RAM | Les trois plus gros usages de la mémoire vidéo, et ce que Coroq prend de la mémoire du PC. |
+| Le détail de la VRAM et de la RAM | Les trois plus gros usages de la mémoire vidéo, et ce que Indica prend de la mémoire du PC. |
 | Les étapes du rendu | Chaque étape, de la résolution de rendu jusqu'à l'écran, avec le temps que DLSS 5 et la génération d'images prennent au GPU. |
-| La dernière ligne | La version de Coroq, la console, le mode à faible latence, le processeur, la carte graphique et le temps de jeu. La version du pilote est dans l'export du diagnostic du lanceur. |
+| La dernière ligne | La version de Indica, la console, le mode à faible latence, le processeur, la carte graphique et le temps de jeu. La version du pilote est dans l'export du diagnostic du lanceur. |
 
-Un chiffre que Coroq ne connaît pas n'est pas affiché.
+Un chiffre que Indica ne connaît pas n'est pas affiché.
 
 ## Apparence
 
@@ -67,5 +67,5 @@ Un interrupteur pour chaque partie de la vue avancée, toutes activées par déf
 | --- | --- | --- | --- | --- |
 | **Taille du panneau de benchmark** | Pendant un benchmark, son panneau remplace celui-ci. Compact affiche seulement le temps restant pendant la mesure ; Complet, la vue avancée. La touche du panneau passe de l'un à l'autre, puis masque le panneau. | Compact, Complet | Compact | tout de suite |
 | **Position du panneau de benchmark** | Où il s'affiche. | les quatre coins, Haut centre, Bas centre | Haut gauche | tout de suite |
-| **Mesurer cette partie** | Écrit les temps par image, les shaders compilés et la mémoire, minute par minute, dans `%APPDATA%\Coroq\sessions`. Rien ne quitte votre PC. Affiché dans une partie lancée par le lanceur. | Désactivé, Activé | Désactivé | tout de suite |
+| **Mesurer cette partie** | Écrit les temps par image, les shaders compilés et la mémoire, minute par minute, dans `%APPDATA%\Indica\sessions`. Rien ne quitte votre PC. Affiché dans une partie lancée par le lanceur. | Désactivé, Activé | Désactivé | tout de suite |
 | **Limité par** | Pour information : ce qui a limité les FPS sur les 2 dernières secondes (GPU, processeur, VRAM, mémoire vive (RAM), limite de FPS ou préparation des shaders). | | | |

@@ -10,7 +10,7 @@ The language, the console, the DLC, the processor, and the way to restart the ga
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Language** | The language of Coroq's menus and panels, in the launcher too. | Windows language, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский, Polski, Chinese (Simplified) | Windows language | at once |
+| **Language** | The language of Indica's menus and panels, in the launcher too. | Windows language, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский, Polski, Chinese (Simplified) | Windows language | at once |
 | **Console** | The console the game runs as. Series S: its settings, at 1080p on a 16:9 screen unless a resolution is chosen. It is also on the game's page in the launcher. | Series X, Series S | the one picked in the launcher | next launch |
 | **Skip intro movies** | The game starts at its loading screen, without the opening logos and movies. | Off, On | On | next launch |
 | **All DLC** | The content that comes with the game on the console. | Off, On | On | next launch |
@@ -31,7 +31,7 @@ This fold is tagged **For support**: the defaults suit nearly every PC.
 | **Game priority** | Above normal gives the game priority over other programs on the CPU. | Normal, Above normal | Normal | at once |
 | **Processor cores** | Where the game's threads run. Fastest: on the fastest cores. Console: laid out as on the console. Free: Windows decides. Auto: by the processor's layout. No LP-E cores: off the low-power cores. | Fastest, Console, Free, Auto, No LP-E cores | Fastest | next launch |
 | **Efficiency cores (E-cores)** | On CPUs with E-cores: which background work runs on them. | Off, Shaders, Shaders and loading | Shaders | next launch |
-| **CCD placement** | Ryzen with two CCDs. Together: the game on one (the V-Cache one on X3D), background work on the other. Split: Coroq's frame threads go to the other one too. | Off, Together, Split | Together | next launch |
+| **CCD placement** | Ryzen with two CCDs. Together: the game on one (the V-Cache one on X3D), background work on the other. Split: Indica's frame threads go to the other one too. | Off, Together, Split | Together | next launch |
 | **Shader compiler threads** | During play. Fewer leaves more CPU for the game; new shaders take longer to appear. | Auto, 1, 2, 4 | Auto | next launch |
 | **Keep the screen on** | Windows does not turn the screen off while you play with a controller. | Off, On | On | next launch |
 | **Indirect draw guard** | Checks the game's indirect draw calls. More stable on some cards, at a cost in frame rate. | Off, On | Off | next launch |

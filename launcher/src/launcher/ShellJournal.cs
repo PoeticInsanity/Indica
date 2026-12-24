@@ -98,7 +98,7 @@ internal sealed partial class Shell {
         else if (journalWindow != null) JournalHeader();
     }
 
-    string JournalTitle() { return T("journalShort") + " - Coroq"; }
+    string JournalTitle() { return T("journalShort") + " - " + ProductNames.Product; }
     void ShowJournal(bool activate,bool minimized = false) {
         if (journalSession == null) journalSession = LastJournal();
         if (journalWindow == null) {

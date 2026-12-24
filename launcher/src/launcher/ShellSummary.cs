@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         try {
             locale = new Locale("en");
             var g = CheckedGame;
-            var lines = new List<string> { "Coroq " + Product.Version + ", engine " + EngineVersion };
+            var lines = new List<string> { ProductNames.Product + " " + Product.Version + ", engine " + EngineVersion };
             foreach (var c in ChecksOf(g))
                 lines.Add((c.State == CheckState.Fail ? "Problem, " : c.State == CheckState.Warn ? "To check, " : "") + c.Label + ": " + c.Value);
             var last = g == null || demo || !SessionHistory.Enabled ? null : SessionHistory.Read(TitleFolder(g)).FirstOrDefault();
@@ -31,7 +31,7 @@ internal sealed partial class Shell {
         said.Add((s.seconds / 60).ToString(CultureInfo.InvariantCulture) + " min");
         said.Add(s.Crashed ? "stopped with 0x" + s.code.ToString("X8",CultureInfo.InvariantCulture) : s.world ? "ended well" : "ended before the world");
         foreach (string word in new[]{ s.console,s.upscaler,s.fg }) if (!String.IsNullOrEmpty(word)) said.Add(word);
-        if (!String.IsNullOrEmpty(s.version)) said.Add("Coroq " + s.version);
+        if (!String.IsNullOrEmpty(s.version)) said.Add(ProductNames.Product + " " + s.version);
         return "Last session: " + String.Join(", ",said);
     }
     internal void CopySummary() {

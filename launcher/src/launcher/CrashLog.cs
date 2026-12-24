@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class CrashLog {
-    internal const string FileName = "crashes.log", Unreported = "without its own report", Guard = "Coroq: heap guard: ", AskedBy = "  asked for by";
+    internal const string FileName = "crashes.log", Unreported = "without its own report", Guard = "Indica: heap guard: ", AskedBy = "  asked for by";
     internal const int TailMost = 256 << 10;
     static readonly TimeSpan Near = TimeSpan.FromSeconds(10);
     static readonly DateTime Epoch = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);

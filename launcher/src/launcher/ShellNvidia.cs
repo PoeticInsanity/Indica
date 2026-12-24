@@ -145,7 +145,7 @@ internal sealed partial class Shell {
     }
     static string NvVerdictLine(string verdict,NvRead read,NvRun shown,string failure) {
         if (read == null) return "not read (" + (shown != null ? "show exit " + shown.Code : failure ?? "no answer") + ")";
-        string words = verdict == "ok" ? "in place" : verdict == "missing" ? "no Coroq profile in the driver" : verdict == "engine" ? "the engine is not in the profile"
+        string words = verdict == "ok" ? "in place" : verdict == "missing" ? "no Indica profile in the driver" : verdict == "engine" ? "the engine is not in the profile"
             : verdict == "elsewhere" ? "the engine is in another profile" : "a recommended setting differs";
         return words + " (" + String.Join(", ",NvProfile.Recommended.Select(s => s.Key + " " + read.Value(s) + (read.Value(s) == NvRead.Hexed(s,s.Value) ? "" : " for " + NvRead.Hexed(s,s.Value)))) + ")";
     }
@@ -222,7 +222,7 @@ internal sealed partial class Shell {
         prefs.nvGlobalCache = on; Persist();
         if (demo || NvTool == null) return;
         string previous = prefs.nvGlobalCachePrevious;
-        if (!on && previous == null) { NvLog("Driver shader cache switch off: nothing raised by Coroq, nothing given back"); return; }
+        if (!on && previous == null) { NvLog("Driver shader cache switch off: nothing raised by Indica, nothing given back"); return; }
         string order = on ? NvGlobalCache.RaiseOrder : NvGlobalCache.RestoreOrder(previous);
         NvRun run = null;
         bool done = false;

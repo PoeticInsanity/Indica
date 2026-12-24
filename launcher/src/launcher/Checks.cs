@@ -4758,6 +4758,8 @@ internal static class Checks {
             case "brandMarks":
                 BrandMarksChecks();
                 break;
+            case "brandLockup": Shell.BrandLockupChecks(); break;
+            case "brandLockupProof": Shell.BrandLockupProofChecks(home); break;
             case "benchNote":
                 BenchNoteChecks(root,home);
                 break;

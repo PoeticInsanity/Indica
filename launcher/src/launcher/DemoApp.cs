@@ -89,7 +89,7 @@ internal sealed partial class Shell {
         if (shot == KeptAskShot) AskRollback(demoKept);
         if (shot == "whats-new" && News != null) WhatsNewCard(News.releases[0]);
         if (shot.StartsWith("report-",StringComparison.Ordinal)) ShowReport(null,shot == "report-problem" || shot == "report-preview");
-        if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\coroq-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
+        if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\indica-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
         if (shot == "report-preview") {
             var fold = LogicalAll<ToggleButton>(overlay).Single(b => NameOf(b) == T("reportPreview"));
             fold.IsChecked = true; Push(fold);

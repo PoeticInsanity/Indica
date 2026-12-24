@@ -64,7 +64,7 @@ internal sealed partial class Shell {
     const int TrayTextMost = 63;
     string TrayText() {
         var g = playing ? playGame : warmGame;
-        string tone, note = g == null ? null : GameNote(g,out tone), said = note == null ? "Coroq" : "Coroq\n" + locale.Listed(g.Title,note);
+        string tone, note = g == null ? null : GameNote(g,out tone), said = note == null ? ProductNames.Product : ProductNames.Product + "\n" + locale.Listed(g.Title,note);
         return said.Length <= TrayTextMost ? said : "Coroq\n" + (note.Length <= TrayTextMost - 6 ? note : note.Substring(0,TrayTextMost - 6));
     }
     void BringBack() {
