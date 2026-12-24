@@ -404,6 +404,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   benchmarks of 16 players' PCs, its heaviest area runs at 31 FPS on Series X, where a GeForce RTX 5070, advised Series
   X too, gives 28. Series S adds almost nothing: 33, on 9 PCs. The other RX 9000 cards keep Series S, for want of as
   many results. A game already set keeps its console, and Optimize offers the change.
+- **Memory and streaming:** The game keeps some 2 GB less in RAM than 1.4.2 did: 10.3 GB against 12.2 in the city, on
+  our PC of 64 GB. Once it has started, and before the world shows, all of it but the sound leaves the RAM once, and
+  only what the game uses again comes back. The world shows as soon as before, at the same frame rate
+  (`COROQ_RAM_BACK_WHILE_LOADING=0`: what it needed to start stays until you quit).
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
@@ -1115,8 +1119,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory. For the sound, the engine raises the least memory that Windows leaves to the game. The most it gave with it
   was far under what the game already held. Windows then took out all that was above it, in a call of up to 2.3 seconds
   on our PC, and each page came back only when the game next touched it. The most is now the PC's whole memory, and
-  nothing is taken out while you play. What the game only needs to start still leaves the RAM once, before the world
-  shows, or it would hold some 2 GB more until you quit (`COROQ_RAM_BACK_WHILE_LOADING=0`: it stays).
+  nothing is taken out while you play.
 - **Engine and performance:** A texture the game lets go of, and whose contents the engine keeps, no longer makes a
   barrier. That barrier waited for nothing and changed nothing, some 250 times an image, and Direct3D's control layer
   reported an error each time such a texture was taken again in the same submission. The picture is the same
