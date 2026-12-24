@@ -84,6 +84,9 @@ def main():
         need(token in build_bundle, f"build_bundle.py is missing {token}")
     need("CoroqSetup" not in build_bundle and "Coroq-Setup" not in build_bundle and "CoroqSetup" not in build_installer, "old setup names gone from build helpers")
 
+    art = load("indica_check_art", HERE / "check_art.py")
+    art.main()
+
     print("installer static checks: OK (indica.iss identity/version/ARP/markers, display/semver/numeric ordering, build helpers)")
 
 
