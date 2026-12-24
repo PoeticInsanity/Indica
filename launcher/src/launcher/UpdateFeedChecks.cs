@@ -788,6 +788,8 @@ internal sealed partial class Shell {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException(suite + ": " + what); };
         UiContext();
         bool still = Motion.Still; Motion.Still = true;
+        string versionBefore = Product.VersionForTests;
+        Product.VersionForTests = UpdateFeedChecks.Current;
         try {
             using (new UpdateFeedChecks.Saved()) {
                 Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
@@ -820,7 +822,7 @@ internal sealed partial class Shell {
                     shell.Close();
                 }
             }
-        } finally { Motion.Still = still; }
+        } finally { Motion.Still = still; Product.VersionForTests = versionBefore; }
         Console.WriteLine("updateFeedShell: signed rc feed stages at start, Indica 0.3.0 RC.2 shown, helper only after the game closes, Stable/RC channel choices in every language");
     }
 }

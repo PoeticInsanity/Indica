@@ -68,8 +68,10 @@ internal sealed class Locale {
 internal enum EngineState { None, Ending, Live }
 internal static class Product {
     internal const string SteamRequest = "steam-play.request";
+    internal static string VersionForTests;
     internal static string Version {
         get {
+            if (VersionForTests != null) return VersionForTests;
             var info = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(Assembly.GetExecutingAssembly(),typeof(AssemblyInformationalVersionAttribute));
             return info != null && Release.Number("v" + info.InformationalVersion) != null ? info.InformationalVersion : Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         }
