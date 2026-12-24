@@ -382,7 +382,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** On AMD cards the shadows of the sun are made by the game's own program, translated. The
   engine ran one of its own on every card, written for NVIDIA's compiler. AMD's makes less than half the instructions
   of the game's, with half the registers. Both give the same bits on 442,000 made-up pixels, save where a read falls
-  right between two texels, which is now rounded as on the console. Not timed on a Radeon yet
+  right between two texels, which is now rounded as on the console. On the Radeon chip of a Ryzen processor, with
+  made-up pixels, it takes 0.20 milliseconds instead of 0.52. Not timed on a Radeon card yet
   (`COROQ_AMD_REPLACE_EXCLUDE=a1bf269d5b19f025`: the engine's program, as before).
 - **Game (controls):** SDL, the library that reads the controllers which are neither Xbox nor PlayStation ones, starts while
   the graphics card is being opened. The game waited for it at every start, 127 to 174 ms in fifteen logs of 22 and
@@ -1062,12 +1063,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   PC to sleep after 5 or 15 minutes without mouse or keyboard input, depending on the PC, even when the processor is
   busy. The preparation then stopped until you came back. The screen can still turn off, and on battery the PC sleeps as
   before (`COROQ_PREP_AWAKE=0`: as before when plugged in too).
-- **Engine and performance:** On Intel Arc cards, and on any card in the session that follows a loss of the graphics
-  driver, VRAM that is no longer used is given back sooner. There the engine writes marks in the game's command lists,
-  to say what the card was doing if its driver stops. A list that the game closed empty then held these marks, passed
-  for a list in use, and kept back all that the engine let go after it: textures, memory, descriptors, ray tracing
-  structures. Two test runs with the marks had 436 and 505 such lists at the first count, against 4 in the runs without
-  them (`COROQ_LIST_FENCE_MARKS=0`: as before).
+- **Engine and performance:** In the session that follows a loss of the graphics driver, VRAM that is no longer used is
+  given back sooner. There the engine writes marks in the game's command lists, to say what the card was doing if its
+  driver stops; on Intel Arc cards it did so at every start. A list that the game closed empty then held these marks,
+  passed for a list in use, and kept back all that the engine let go after it: textures, memory, descriptors, ray
+  tracing structures. Two test runs with the marks had 436 and 505 such lists at the first count, against 4 in the runs
+  without them (`COROQ_LIST_FENCE_MARKS=0`: as before).
 - **AMD:** On Radeon RX 7000 cards, objects that fade from one level of detail to the next no longer discard their
   pixels. A pixel to leave out gets the farthest depth and covers nothing, so it leaves no more in the picture than
   before. A draw of these 13 shaders sent through an indirect command could stop the card (`COROQ_AMD_FADE_MASK=0`:
