@@ -1231,11 +1231,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   images a second: with ×4 and 120 degrees a second, the steps went from 0.05 to 3.3 times an even one, and now from
   0.98 to 1; with ×2 and 10 degrees a second, shown 115 ms late, the view went back by 4.6 steps at every other
   picture, and no longer does. The band without scenery at the edge of the screen keeps one width, 1 to 2% of the
-  image; it changed at each picture, up to 5%. By calculation, on a delay of 75 to 95 ms Frame Warp still takes off 60
-  to 80 ms at 10 degrees a second, 11 to 21 at 60 and 5 to 11 at 120. In a game on a GeForce RTX 5080, with ×2 and the
-  mouse turned by 60 degrees a second, the far scenery moves by the same step at each picture, within 3%, and never
-  goes back. As before, in the same game, it moved 6 to 8 times as far at a generated picture as at the game's own, and
-  the character jumped from side to side at each picture.
+  image; it changed at each picture, up to 5%. In a game on a GeForce RTX 5080, with ×2 and the mouse turned by 60
+  degrees a second, the far scenery moves by the same step at each picture, within 3%, and never goes back. With the
+  former calculation, in the same game, it moved 6 to 8 times as far at a generated picture as at the game's own, and
+  the character jumped from side to side at each picture. With ×4, at 20, 60 and 120 degrees a second, the engine's own
+  trace gives steps of 0.83 to 1.12 times an even one, and of 0.04 to 4.1 times with the former calculation. On pictures
+  80 ms old, Frame Warp then takes off 29, 10 and 5 ms of delay, where the former calculation took off 34, 17 and 10.
 - **Upscaling and frame generation:** Where DLSS Frame Generation goes through Streamline, three faults spread over a
   whole session no longer end it. 1,800 images in a row without a fault clear the count; three faults close together
   still hand over to FSR's (`COROQ_STREAMLINE_FORGIVES=0`: as before).
