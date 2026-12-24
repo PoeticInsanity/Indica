@@ -13,7 +13,7 @@
     "en": {
      "title": "More FPS, lower VRAM usage and cleaner, smoother frame generation",
      "items": [
-      "Fresh Indica data folders with no automatic import and no changes to existing Coroq, Kelvaroq or earlier Indica data; manual migration is optional.",
+      "Fresh Indica data folders with no automatic import and no changes to existing Coroq, Kelvaroq or VODKA data; manual migration is optional.",
       "Four built-in presets: Series S, Series X, Ultra (default) and Ultrawide, with the approved 1440p and 32:9 profiles; Performance and RTX 5090 presets are no longer offered.",
       "Control presets: Indica Classic (default) and Indica Modern; Coroq 1.5.0's Accelerate key, key ramps, per-context controller buttons and other controls stay preserved and editable.",
       "More FPS: 66 instead of 61 in the city and 61 instead of 55 on the highway, where slow frames (25 ms or longer) are at least halved (RTX 5080, 16-core Ryzen 9 9950X3D, 1440p, upscaling off).",
@@ -28,7 +28,7 @@
     "fr": {
      "title": "Plus de FPS, moins de VRAM, génération d’images plus nette et plus fluide",
      "items": [
-      "De nouveaux dossiers de données Indica, sans import automatique et sans modifier les données existantes de Coroq, Kelvaroq ou d’une version antérieure d’Indica ; la migration manuelle reste facultative.",
+      "De nouveaux dossiers de données Indica, sans import automatique et sans modifier les données existantes de Coroq, Kelvaroq ou VODKA ; la migration manuelle reste facultative.",
       "Quatre préréglages intégrés : Series S, Series X, Ultra (par défaut) et Ultrawide, avec les profils approuvés 1440p et 32 pour 9 ; les préréglages Performance et RTX 5090 ne sont plus proposés.",
       "Préréglages de commandes : Indica Classic (par défaut) et Indica Modern ; la touche d’accélération, les rampes de touches, les boutons de manette par contexte et les autres commandes de Coroq 1.5.0 restent préservés et modifiables.",
       "Plus de FPS : 66 au lieu de 61 en ville et 61 au lieu de 55 sur voie rapide, où les images lentes (25 ms ou plus) sont au moins deux fois moins nombreuses (RTX 5080, Ryzen 9 9950X3D à 16 cœurs, 1440p, sans mise à l’échelle).",
@@ -43,7 +43,7 @@
     "es": {
      "title": "Más FPS, menos VRAM y generación de fotogramas más nítida y fluida",
      "items": [
-      "Nuevas carpetas de datos de Indica sin importación automática y sin tocar los datos existentes de Coroq, Kelvaroq o versiones anteriores de Indica; la migración manual es opcional.",
+      "Nuevas carpetas de datos de Indica sin importación automática y sin tocar los datos existentes de Coroq, Kelvaroq o VODKA; la migración manual es opcional.",
       "Cuatro preajustes integrados: Series S, Series X, Ultra (predeterminado) y Ultrawide, con los perfiles aprobados de 1440p y 32:9; los preajustes Performance y RTX 5090 ya no se ofrecen.",
       "Preajustes de controles: Indica Classic (predeterminado) e Indica Modern; la tecla de aceleración, las rampas, los botones de mando por contexto y los demás controles de Coroq 1.5.0 se conservan y se pueden editar.",
       "Más FPS: 66 en lugar de 61 en la ciudad y 61 en lugar de 55 en la autopista, donde los fotogramas lentos (25 ms o más) se reducen al menos a la mitad (RTX 5080, Ryzen 9 9950X3D de 16 núcleos, 1440p, sin escalado).",
@@ -58,7 +58,7 @@
     "de": {
      "title": "Mehr FPS, weniger VRAM-Verbrauch, sauberere und flüssigere Bildgenerierung",
      "items": [
-      "Neue Indica-Datenordner ohne automatischen Import und ohne Änderungen an vorhandenen Daten von Coroq, Kelvaroq oder früheren Indica-Versionen; die manuelle Migration ist optional.",
+      "Neue Indica-Datenordner ohne automatischen Import und ohne Änderungen an vorhandenen Daten von Coroq, Kelvaroq oder VODKA; die manuelle Migration ist optional.",
       "Vier eingebaute Voreinstellungen: Series S, Series X, Ultra (Standard) und Ultrawide mit den freigegebenen Profilen für 1440p und 32:9; Performance und RTX 5090 werden nicht mehr angeboten.",
       "Steuerungs-Voreinstellungen: Indica Classic (Standard) und Indica Modern; Beschleunigungstaste, Tastenrampen, kontextbezogene Controller-Tasten und weitere Steuerungen von Coroq 1.5.0 bleiben erhalten und editierbar.",
       "Mehr FPS: 66 statt 61 in der Stadt und 61 statt 55 auf der Schnellstraße, wo sich die Zahl langsamer Frames (ab 25 ms) mindestens halbiert (RTX 5080, Ryzen 9 9950X3D mit 16 Kernen, 1440p, ohne Hochskalierung).",
@@ -73,7 +73,7 @@
     "it": {
      "title": "Più FPS, meno VRAM occupata e generazione di fotogrammi più pulita e fluida",
      "items": [
-      "Nuove cartelle dati di Indica senza importazione automatica e senza modificare i dati esistenti di Coroq, Kelvaroq o versioni precedenti di Indica; la migrazione manuale è facoltativa.",
+      "Nuove cartelle dati di Indica senza importazione automatica e senza modificare i dati esistenti di Coroq, Kelvaroq o VODKA; la migrazione manuale è facoltativa.",
       "Quattro preset integrati: Series S, Series X, Ultra (predefinito) e Ultrawide, con i profili approvati 1440p e 32:9; i preset Performance e RTX 5090 non sono più offerti.",
       "Preset dei comandi: Indica Classic (predefinito) e Indica Modern; tasto di accelerazione, rampe dei tasti, pulsanti del controller per contesto e altri comandi di Coroq 1.5.0 restano preservati e modificabili.",
       "Più FPS: 66 invece di 61 in città e 61 invece di 55 in superstrada, dove i frame lenti (25 ms o più) sono almeno dimezzati (RTX 5080, Ryzen 9 9950X3D a 16 core, 1440p, senza upscaling).",
@@ -88,7 +88,7 @@
     "pt-BR": {
      "title": "Mais FPS, menor uso de VRAM e geração de quadros mais nítida e fluida",
      "items": [
-      "Novas pastas de dados do Indica, sem importação automática e sem alterar dados existentes do Coroq, Kelvaroq ou versões anteriores do Indica; a migração manual é opcional.",
+      "Novas pastas de dados do Indica, sem importação automática e sem alterar dados existentes do Coroq, Kelvaroq ou VODKA; a migração manual é opcional.",
       "Quatro predefinições integradas: Series S, Series X, Ultra (padrão) e Ultrawide, com os perfis aprovados de 1440p e 32:9; as predefinições Performance e RTX 5090 não são mais oferecidas.",
       "Predefinições de controles: Indica Classic (padrão) e Indica Modern; a tecla de aceleração, as rampas, os botões do controle por contexto e outros controles do Coroq 1.5.0 continuam preservados e editáveis.",
       "Mais FPS: 66 em vez de 61 na cidade e 61 em vez de 55 na via expressa, onde os quadros lentos (25 ms ou mais) caem pelo menos pela metade (RTX 5080, Ryzen 9 9950X3D de 16 núcleos, 1440p, sem upscaling).",
@@ -103,7 +103,7 @@
     "ru": {
      "title": "Больше FPS, меньше расход видеопамяти, чище и плавнее генерация кадров",
      "items": [
-      "Новые папки данных Indica без автоматического импорта и без изменения существующих данных Coroq, Kelvaroq или предыдущих версий Indica; ручной перенос необязателен.",
+      "Новые папки данных Indica без автоматического импорта и без изменения существующих данных Coroq, Kelvaroq или VODKA; ручной перенос необязателен.",
       "Четыре встроенных пресета: Series S, Series X, Ultra (по умолчанию) и Ultrawide с утверждёнными профилями 1440p и 32:9; пресеты Performance и RTX 5090 больше не предлагаются.",
       "Пресеты управления: Indica Classic (по умолчанию) и Indica Modern; клавиша ускорения, плавность клавиш, кнопки геймпада для разных контекстов и другие настройки управления Coroq 1.5.0 сохранены и доступны для изменения.",
       "Выше FPS: 66 вместо 61 в городе и 61 вместо 55 на трассе, где медленных кадров (от 25 мс) стало как минимум вдвое меньше (RTX 5080, 16-ядерный Ryzen 9 9950X3D, 1440p, без масштабирования).",
@@ -118,7 +118,7 @@
     "pl": {
      "title": "Więcej FPS, mniej zajętej VRAM, czystsze i płynniejsze generowanie klatek",
      "items": [
-      "Nowe foldery danych Indica bez automatycznego importu i bez zmian w istniejących danych Coroq, Kelvaroq lub wcześniejszych wersji Indica; ręczna migracja jest opcjonalna.",
+      "Nowe foldery danych Indica bez automatycznego importu i bez zmian w istniejących danych Coroq, Kelvaroq lub VODKA; ręczna migracja jest opcjonalna.",
       "Cztery wbudowane profile: Series S, Series X, Ultra (domyślny) i Ultrawide z zatwierdzonymi profilami 1440p i 32:9; profile Performance i RTX 5090 nie są już oferowane.",
       "Profile sterowania: Indica Classic (domyślny) i Indica Modern; klawisz przyspieszania, rampy klawiszy, przyciski pada dla kontekstów i inne ustawienia sterowania z Coroq 1.5.0 pozostają zachowane i edytowalne.",
       "Więcej FPS: 66 zamiast 61 w mieście i 61 zamiast 55 na drodze szybkiego ruchu, gdzie wolnych klatek (25 ms lub dłuższych) jest co najmniej o połowę mniej (RTX 5080, 16-rdzeniowy Ryzen 9 9950X3D, 1440p, bez skalowania).",
@@ -133,7 +133,7 @@
     "zh-CN": {
      "title": "帧率更高，显存占用更少，帧生成更清晰流畅",
      "items": [
-      "全新的 Indica 数据文件夹，不自动导入，也不会更改现有的 Coroq、Kelvaroq 或更早 Indica 数据；手动迁移可选。",
+      "全新的 Indica 数据文件夹，不自动导入，也不会更改现有的 Coroq、Kelvaroq 或 VODKA 数据；手动迁移可选。",
       "四个内置预设：Series S、Series X、Ultra（默认）和 Ultrawide，采用已批准的 1440p 与 32:9 配置；不再提供 Performance 和 RTX 5090 预设。",
       "控制预设：Indica Classic（默认）和 Indica Modern；Coroq 1.5.0 的 Accelerate key（加速键）、按键渐变、按场景区分的控制器按键及其他控制设置均保留并可编辑。",
       "帧率更高：城市中从 61 FPS 提升到 66 FPS，高速公路上从 55 FPS 提升到 61 FPS，慢帧（25 毫秒及以上）至少减少一半（RTX 5080，16 核 Ryzen 9 9950X3D，1440p，关闭超分辨率）。",
@@ -205,7 +205,7 @@
     },
     "fr": {
      "new": [
-      "Nouveaux dossiers : Indica 0.3.0 RC.2 démarre avec de nouveaux dossiers Indica dans AppData (Roaming et Local). Indica ne lit, ne modifie, ne supprime et n’importe jamais automatiquement les données existantes de Coroq, Kelvaroq, VODKA ou d’une version antérieure d’Indica. Migration manuelle facultative : voir manual-migration.md dans le dossier docs.",
+      "Nouveaux dossiers : Indica 0.3.0 RC.2 démarre avec de nouveaux dossiers Indica dans AppData (Roaming et Local). Indica ne lit, ne modifie, ne supprime et n’importe jamais automatiquement les données existantes de Coroq, Kelvaroq ou VODKA. Migration manuelle facultative : voir manual-migration.md dans le dossier docs.",
       "Quatre préréglages intégrés : Series S, Series X, Ultra (par défaut) et Ultrawide remplacent l’ancienne liste. Les préréglages Performance et les deux RTX 5090 sont supprimés ; les réglages enregistrés qui les nommaient reviennent au préréglage de départ pour ce PC.",
       "Profils : Series S et Series X utilisent les profils console sans mise à l’échelle. Ultra (1440p testé) : DLSS Qualité, génération d’images fixe ×2, Ray Reconstruction brut, reflets complets, anisotropie ×16, textures complètes, plafond 30 FPS. Ultrawide : 5120×1440 32 pour 9 sans bordure, base PS5 Pro, DLSS Qualité, génération fixe ×2, RR et reflets bruts d’Ultra ; validation RTX 4090 en attente.",
       "Préréglages de commandes : Indica Classic (par défaut, sprint maintenu) et Indica Modern (sprint par appui) ne règlent qu’après votre choix la disposition clavier et souris partagée, la caméra souris en véhicule, le style des invites et le mode de sprint ; rien n’est écrasé en silence. Touche d’accélération, rampes, boutons de manette par contexte et autres commandes de Coroq 1.5.0 préservés.",
@@ -261,7 +261,7 @@
     },
     "es": {
      "new": [
-      "Carpetas nuevas: Indica 0.3.0 RC.2 empieza con carpetas nuevas de Indica en AppData (Roaming y Local). Indica nunca lee, modifica, elimina ni importa automáticamente datos existentes de Coroq, Kelvaroq, VODKA o versiones anteriores de Indica. Migración manual opcional: consulta manual-migration.md en la carpeta docs.",
+      "Carpetas nuevas: Indica 0.3.0 RC.2 empieza con carpetas nuevas de Indica en AppData (Roaming y Local). Indica nunca lee, modifica, elimina ni importa automáticamente datos existentes de Coroq, Kelvaroq o VODKA. Migración manual opcional: consulta manual-migration.md en la carpeta docs.",
       "Cuatro preajustes integrados: Series S, Series X, Ultra (predeterminado) y Ultrawide sustituyen a la lista anterior. Se eliminan los preajustes Performance y los dos RTX 5090; los ajustes guardados que los nombraban vuelven al preajuste inicial para este PC.",
       "Perfiles: Series S y Series X: perfiles de consola, sin escalado. Ultra (1440p probado): DLSS Calidad, generación de fotogramas fija ×2, Ray Reconstruction sin procesar, reflejos completos, anisotropía ×16, texturas completas, límite de 30 FPS. Ultrawide: 5120×1440 32:9 sin bordes, base PS5 Pro, DLSS Calidad, generación fija ×2, RR y reflejos sin procesar de Ultra; validación RTX 4090 pendiente.",
       "Preajustes de controles: Indica Classic (predeterminado, esprint al mantener) e Indica Modern (esprint al pulsar) solo fijan tras elegirlos la disposición de teclado y ratón, cámara de ratón en vehículos, estilo de indicaciones y esprint; nada se sobrescribe en silencio. Tecla de aceleración, rampas, botones de mando por contexto y demás controles de Coroq 1.5.0 se conservan.",
@@ -317,7 +317,7 @@
     },
     "de": {
      "new": [
-      "Neue Ordner: Indica 0.3.0 RC.2 startet mit neuen Indica-Ordnern in AppData (Roaming und Local). Indica liest, ändert, löscht oder importiert niemals automatisch vorhandene Daten von Coroq, Kelvaroq, VODKA oder früheren Indica-Versionen. Manuelle Migration optional: siehe manual-migration.md im Ordner docs.",
+      "Neue Ordner: Indica 0.3.0 RC.2 startet mit neuen Indica-Ordnern in AppData (Roaming und Local). Indica liest, ändert, löscht oder importiert niemals automatisch vorhandene Daten von Coroq, Kelvaroq oder VODKA. Manuelle Migration optional: siehe manual-migration.md im Ordner docs.",
       "Vier eingebaute Voreinstellungen: Series S, Series X, Ultra (Standard) und Ultrawide ersetzen die frühere Liste. Performance und die beiden RTX-5090-Voreinstellungen entfallen; gespeicherte Einstellungen, die sie nannten, fallen auf die Startvoreinstellung für diesen PC zurück.",
       "Profile: Series S und Series X nutzen Konsolenprofile ohne Upscaling. Ultra (getestetes 1440p): DLSS Qualität, feste 2x-Bildgenerierung, rohes Ray Reconstruction, volle Reflexionen, 16x Anisotropie, volle Texturen, 30-FPS-Grenze. Ultrawide: 5120x1440 32:9 randlos, PS5-Pro-Klasse-Basis, DLSS Qualität, feste 2x-Bildgenerierung, rohes RR und Reflexionen von Ultra; RTX-4090-Validierung ausstehend.",
       "Steuerungs-Voreinstellungen: Indica Classic (Standard, Sprinten durch Halten) und Indica Modern (Sprinten durch Tippen) legen erst nach Ihrer Wahl gemeinsames Tastatur- und Maus-Layout, Maus-Fahrzeugkamera, Hinweisstil und Sprintmodus fest; nichts wird still überschrieben. Beschleunigungstaste, Rampen, kontextbezogene Controller-Tasten und weitere Steuerungen von Coroq 1.5.0 bleiben erhalten.",
@@ -373,7 +373,7 @@
     },
     "it": {
      "new": [
-      "Nuove cartelle: Indica 0.3.0 RC.2 parte con nuove cartelle Indica in AppData (Roaming e Local). Indica non legge, modifica, elimina né importa mai automaticamente dati esistenti di Coroq, Kelvaroq, VODKA o versioni precedenti di Indica. Migrazione manuale facoltativa: vedi manual-migration.md nella cartella docs.",
+      "Nuove cartelle: Indica 0.3.0 RC.2 parte con nuove cartelle Indica in AppData (Roaming e Local). Indica non legge, modifica, elimina né importa mai automaticamente dati esistenti di Coroq, Kelvaroq o VODKA. Migrazione manuale facoltativa: vedi manual-migration.md nella cartella docs.",
       "Quattro preset integrati: Series S, Series X, Ultra (predefinito) e Ultrawide sostituiscono la lista precedente. I preset Performance e i due RTX 5090 vengono rimossi; le impostazioni salvate che li nominavano tornano al preset iniziale per questo PC.",
       "Profili: Series S e Series X usano profili console senza upscaling. Ultra (1440p testato): DLSS Qualità, generazione fotogrammi fissa ×2, Ray Reconstruction grezzo, riflessi completi, anisotropia ×16, texture complete, limite 30 FPS. Ultrawide: 5120×1440 32:9 senza bordi, base PS5 Pro, DLSS Qualità, generazione fissa ×2, RR e riflessi grezzi di Ultra; convalida RTX 4090 in sospeso.",
       "Preset dei comandi: Indica Classic (predefinito, scatto tenendo premuto) e Indica Modern (scatto premendo) impostano dopo la scelta il layout condiviso di tastiera e mouse, la telecamera sui veicoli, lo stile dei suggerimenti e lo scatto; nulla viene sovrascritto in silenzio. Tasto di accelerazione, rampe, pulsanti del controller per contesto e altri comandi di Coroq 1.5.0 restano.",
@@ -429,7 +429,7 @@
     },
     "pt-BR": {
      "new": [
-      "Novas pastas: o Indica 0.3.0 RC.2 começa com novas pastas Indica em AppData (Roaming e Local). O Indica nunca lê, altera, exclui nem importa automaticamente dados existentes do Coroq, Kelvaroq, VODKA ou de versões anteriores do Indica. Migração manual opcional: veja manual-migration.md na pasta docs.",
+      "Novas pastas: o Indica 0.3.0 RC.2 começa com novas pastas Indica em AppData (Roaming e Local). O Indica nunca lê, altera, exclui nem importa automaticamente dados existentes do Coroq, Kelvaroq ou VODKA. Migração manual opcional: veja manual-migration.md na pasta docs.",
       "Quatro predefinições integradas: Series S, Series X, Ultra (padrão) e Ultrawide substituem a lista anterior. As predefinições Performance e as duas RTX 5090 foram removidas; configurações salvas que as citavam voltam à predefinição inicial para este PC.",
       "Perfis: Series S e Series X usam perfis de console sem upscaling. Ultra (1440p testado): DLSS Qualidade, geração de quadros fixa ×2, Ray Reconstruction bruto, reflexos completos, anisotropia ×16, texturas completas, limite de 30 FPS. Ultrawide: 5120×1440 32:9 sem bordas, base PS5 Pro, DLSS Qualidade, geração fixa ×2, RR e reflexos brutos do Ultra; validação RTX 4090 pendente.",
       "Predefinições de controles: Indica Classic (padrão, corrida mantendo pressionado) e Indica Modern (corrida ao pressionar) definem só após a escolha o layout de teclado e mouse, a câmera do mouse em veículos, o estilo das dicas e a corrida; nada é sobrescrito silenciosamente. Tecla de aceleração, rampas, botões do controle por contexto e outros controles do Coroq 1.5.0 são preservados.",
@@ -485,7 +485,7 @@
     },
     "ru": {
      "new": [
-      "Новые папки: Indica 0.3.0 RC.2 начинает работу с новыми папками Indica в AppData (Roaming и Local). Indica никогда не читает, не изменяет, не удаляет и не импортирует автоматически существующие данные Coroq, Kelvaroq, VODKA или предыдущих версий Indica. Ручной перенос необязателен: см. manual-migration.md в папке docs.",
+      "Новые папки: Indica 0.3.0 RC.2 начинает работу с новыми папками Indica в AppData (Roaming и Local). Indica никогда не читает, не изменяет, не удаляет и не импортирует автоматически существующие данные Coroq, Kelvaroq или VODKA. Ручной перенос необязателен: см. manual-migration.md в папке docs.",
       "Четыре встроенных пресета: Series S, Series X, Ultra (по умолчанию) и Ultrawide заменяют прежний список. Пресеты Performance и два пресета RTX 5090 удалены; сохранённые настройки, ссылавшиеся на них, возвращаются к стартовому пресету для этого ПК.",
       "Профили: Series S и Series X используют консольные профили без апскейлинга. Ultra (проверенный 1440p): DLSS Quality, фиксированная генерация кадров 2x, исходный Ray Reconstruction, полные отражения, анизотропия 16x, полные текстуры, лимит 30 FPS. Ultrawide: 5120x1440 32:9 без рамок, база PS5 Pro, DLSS Quality, фиксированная генерация 2x, исходные RR и отражения Ultra; проверка RTX 4090 ожидается.",
       "Пресеты управления: Indica Classic (по умолчанию, бег по удержанию) и Indica Modern (бег по нажатию) задают только после выбора общую раскладку клавиатуры и мыши, камеру мыши в транспорте, стиль подсказок и режим бега; ничего не перезаписывается молча. Клавиша ускорения, плавность клавиш, кнопки геймпада для контекстов и другие настройки управления Coroq 1.5.0 сохранены.",
@@ -541,7 +541,7 @@
     },
     "pl": {
      "new": [
-      "Nowe foldery: Indica 0.3.0 RC.2 zaczyna z nowymi folderami Indica w AppData (Roaming i Local). Indica nigdy nie odczytuje, nie zmienia, nie usuwa ani nie importuje automatycznie istniejących danych Coroq, Kelvaroq, VODKA ani wcześniejszych wersji Indica. Ręczna migracja jest opcjonalna: zobacz manual-migration.md w folderze docs.",
+      "Nowe foldery: Indica 0.3.0 RC.2 zaczyna z nowymi folderami Indica w AppData (Roaming i Local). Indica nigdy nie odczytuje, nie zmienia, nie usuwa ani nie importuje automatycznie istniejących danych Coroq, Kelvaroq lub VODKA. Ręczna migracja jest opcjonalna: zobacz manual-migration.md w folderze docs.",
       "Cztery wbudowane profile: Series S, Series X, Ultra (domyślny) i Ultrawide zastępują poprzednią listę. Profile Performance i dwa profile RTX 5090 zostały usunięte; zapisane ustawienia, które je wskazywały, wracają do profilu początkowego dla tego PC.",
       "Profile: Series S i Series X używają profili konsolowych bez skalowania. Ultra (przetestowane 1440p): DLSS Quality, stałe generowanie klatek 2x, surowy Ray Reconstruction, pełne odbicia, anizotropia 16x, pełne tekstury, limit 30 FPS. Ultrawide: 5120x1440 32:9 bez ramek, baza PS5 Pro, DLSS Quality, stałe generowanie 2x, surowe RR i odbicia z Ultra; walidacja RTX 4090 oczekuje.",
       "Profile sterowania: Indica Classic (domyślny, bieg przez przytrzymanie) i Indica Modern (bieg przez naciśnięcie) ustawiają dopiero po wybraniu wspólny układ klawiatury i myszy, kamerę myszy w pojazdach, styl podpowiedzi i tryb biegu; nic nie jest nadpisywane po cichu. Klawisz przyspieszania, rampy, przyciski pada dla kontekstów i inne ustawienia sterowania z Coroq 1.5.0 są zachowane.",
@@ -597,7 +597,7 @@
     },
     "zh-CN": {
      "new": [
-      "新文件夹：Indica 0.3.0 RC.2 在 AppData（Roaming 和 Local）中使用全新的 Indica 文件夹。Indica 绝不会自动读取、修改、删除或导入现有的 Coroq、Kelvaroq、VODKA 或更早 Indica 数据。手动迁移可选：请参阅 docs 文件夹中的 manual-migration.md。",
+      "新文件夹：Indica 0.3.0 RC.2 在 AppData（Roaming 和 Local）中使用全新的 Indica 文件夹。Indica 绝不会自动读取、修改、删除或导入现有的 Coroq、Kelvaroq 或 VODKA 数据。手动迁移可选：请参阅 docs 文件夹中的 manual-migration.md。",
       "四个内置预设：Series S、Series X、Ultra（默认）和 Ultrawide 取代原有列表。Performance 和两个 RTX 5090 预设已移除；引用它们的已保存设置会回退到适合本机的起始预设。",
       "配置：Series S 和 Series X 使用主机配置，不缩放。Ultra（已测试 1440p）：DLSS Quality、固定 2x 帧生成、原始 Ray Reconstruction、完整反射、16x 各向异性过滤、完整纹理、30 FPS 上限。Ultrawide：5120x1440 32:9 无边框、PS5 Pro 级别基础配置、DLSS Quality、固定 2x 帧生成、Ultra 的原始 RR 与反射；RTX 4090 验证尚待完成。",
       "控制预设：Indica Classic（默认，按住冲刺）和 Indica Modern（点按冲刺）仅在你选择后设置共用的键盘鼠标布局、载具鼠标视角、提示样式和冲刺模式；不会静默覆盖任何设置。Coroq 1.5.0 的 Accelerate key（加速键）、按键渐变、按场景区分的控制器按键及其他控制设置均保留。",

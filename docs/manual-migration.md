@@ -1,8 +1,8 @@
 # Manual migration from Coroq
 
-Indica 0.3.0 RC.2 starts with fresh `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica` folders. Existing Coroq, Kelvaroq, VODKA
-or earlier Indica folders are left untouched and are never read, changed, deleted or imported automatically. No migration
-is required to use Indica; the steps below are optional and must be done by you.
+Indica 0.3.0 RC.2 uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA folders are left
+untouched and are never read, changed, deleted or imported automatically; Indica data already in its own folders stays
+in place. No migration is required to use Indica; the steps below are optional and must be done by you.
 
 **Upgrading from Coroq (manual migration).** Indica starts with fresh `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica` folders. Your existing `%APPDATA%\Coroq` and `%LOCALAPPDATA%\Coroq` folders are left untouched, are not deleted and are not imported automatically. Your Coroq settings and saves remain on disk but are not used by Indica until you copy them yourself. No migration is required to use Indica; to keep them, close the game and launcher, back up both Coroq folders, then copy (creating target folders as needed):
 

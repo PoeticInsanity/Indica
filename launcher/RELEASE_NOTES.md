@@ -7,10 +7,10 @@ and isolated data folders. It replaces the earlier RC.1 candidate (based on Coro
 
 ## Indica in this candidate
 
-- **Fresh data folders:** Indica starts with fresh `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica` folders. Existing
-  Coroq, Kelvaroq, VODKA or earlier Indica data is left untouched and is never imported, changed or deleted
-  automatically. No migration is required; to move settings or saves yourself, follow the manual migration guide
-  (`docs/manual-migration.md`).
+- **Data folders:** Indica uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA data
+  is left untouched and is never imported, changed or deleted automatically; Indica data already in its own folders
+  stays in place. No migration is required; to move settings or saves from Coroq yourself, follow the manual migration
+  guide (`docs/manual-migration.md`).
 - **Four built-in presets:** Series S, Series X, Ultra and Ultrawide replace the earlier lineup. Ultra is the default
   for this PC: the tested 1440p profile with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw
   reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS cap. Ultrawide is

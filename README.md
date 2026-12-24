@@ -115,9 +115,9 @@ complete: the engine is in `native\`, next to `Indica.exe`.
 Indica keeps its settings, logs and reports in `%APPDATA%\Indica`, and its saves, shader caches and mods in
 `%LOCALAPPDATA%\Indica`.
 
-Indica starts with fresh `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica` folders. Existing Coroq, Kelvaroq, VODKA or
-earlier Indica folders are left untouched and are never read, changed, deleted or imported automatically. To carry
-settings or saves over yourself, follow [Manual migration from Coroq](docs/manual-migration.md).
+Indica uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA folders are left untouched
+and are never read, changed, deleted or imported automatically; Indica data already in its own folders stays in place.
+To carry settings or saves from Coroq over yourself, follow [Manual migration from Coroq](docs/manual-migration.md).
 
 ## Updates
 
