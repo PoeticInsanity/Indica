@@ -15,7 +15,8 @@ pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
 pub use pad_feel::{FieldRead, PadFeel, PadMix};
 pub use pools::{
-    AssetPool, AssetRequests, CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools,
+    AssetPool, AssetRequests, CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, TitleHeaps, WorkerPool,
+    WorkerPools,
 };
 pub use reflections::{ReflectionSites, WorldLight};
 pub use spin_fixes::{JobStep, JobWaits, SpinFixes};

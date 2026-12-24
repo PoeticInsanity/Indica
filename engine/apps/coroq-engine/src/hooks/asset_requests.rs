@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use coroq_game::hooks::{AssetPool, AssetRequests};
+use coroq_game::hooks::{AssetPool, AssetRequests, TitleHeaps};
 
 use super::title_has;
 use super::trees::read_into;
@@ -17,6 +17,7 @@ const TIMES: u32 = 4;
 const MORE_BYTES: u32 = 8 << 20;
 const MORE_HEAP: u64 = 10 << 20;
 const SAID_AT: [u32; 2] = [90, 100];
+const HEAP_SAID_AT: [u32; 2] = [90, 97];
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 const LOOKS_A_LINE: u32 = 10;
 
@@ -111,19 +112,51 @@ fn fill(base: usize, table: &AssetRequests, pool: &AssetPool) -> Option<Fill> {
     Some(Fill { used: number(table.in_use_at)?, room: number(table.room_at)? })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HeapFill {
+    used: u64,
+    most: u64,
+    size: u64,
+}
+
+impl HeapFill {
+    fn percent(self) -> u32 {
+        (self.most * 100 / self.size.max(1)) as u32
+    }
+
+    fn text(self) -> String {
+        format!("{}/{}/{} MB", self.used >> 20, self.most >> 20, self.size >> 20)
+    }
+}
+
+fn heap_fill(base: usize, heaps: &TitleHeaps, heap: usize) -> Option<HeapFill> {
+    let number = |at: usize| bytes(base + heap + at).map(u64::from_le_bytes);
+    let (size, used, least_free) = (number(heaps.size_at)?, number(heaps.in_use_at)?, number(heaps.least_free_at)?);
+    (size != 0).then(|| HeapFill { used, most: size.saturating_sub(least_free), size })
+}
+
+fn first_past(told: &mut usize, percent: u32, said_at: [u32; 2]) -> bool {
+    let passed = said_at.iter().filter(|&&at| percent >= at).count();
+    let first = passed > *told;
+    *told = passed.max(*told);
+    first
+}
+
 #[derive(Default)]
 struct Watch {
     told: [usize; 3],
     most: [u32; 3],
+    told_of_heap: usize,
 }
 
 impl Watch {
     fn worth_saying(&mut self, place: usize, fill: Fill) -> bool {
         self.most[place] = self.most[place].max(fill.used);
-        let passed = SAID_AT.iter().filter(|&&percent| fill.percent() >= percent).count();
-        let first = passed > self.told[place];
-        self.told[place] = self.told[place].max(passed);
-        first
+        first_past(&mut self.told[place], fill.percent(), SAID_AT)
+    }
+
+    fn heap_worth_saying(&mut self, heap: HeapFill) -> bool {
+        first_past(&mut self.told_of_heap, heap.percent(), HEAP_SAID_AT)
     }
 }
 
@@ -149,10 +182,25 @@ fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
             }
             fills.push(format!("{} {}/{}/{}", pool.holds, fill.used, watch.most[place], fill.room));
         }
+        let main = heap_fill(base, &table.heaps, table.heaps.main);
+        if let Some(heap) = main.filter(|&heap| watch.heap_worth_saying(heap)) {
+            tracing::warn!(
+                most_mb = heap.most >> 20,
+                size_mb = heap.size >> 20,
+                "asset requests: the title's main heap has been {} % full; the title stops when it has no room for what \
+                 it asks (said once at 90 and at 97 %)",
+                heap.percent()
+            );
+        }
         if lines && look % LOOKS_A_LINE == 0 && !fills.is_empty() {
+            let of_pools = heap_fill(base, &table.heaps, table.heaps.pools);
+            let [main, of_pools] = [main, of_pools].map(|heap| heap.map_or_else(|| "not made".to_owned(), HeapFill::text));
             tracing::info!(
                 reserves = %fills.join("; "),
-                "asset requests: in use, the most since the start and the room of each reserve (COROQ_ASSET_POOL_LOG)"
+                main_heap = %main,
+                heap_of_the_pools = %of_pools,
+                "asset requests: in use, the most since the start and the room of each reserve and of the title's two heaps \
+                 (COROQ_ASSET_POOL_LOG)"
             );
         }
     }

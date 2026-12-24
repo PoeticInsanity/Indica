@@ -120,6 +120,15 @@ pub struct AssetPool {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct TitleHeaps {
+    pub size_at: usize,
+    pub in_use_at: usize,
+    pub least_free_at: usize,
+    pub main: usize,
+    pub pools: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct AssetRequests {
     pub lookup: usize,
     pub lookup_entry: [u8; 6],
@@ -129,6 +138,7 @@ pub struct AssetRequests {
     pub heap: [(usize, u64); 2],
     pub request: GuestFunction,
     pub full: [PatchedLoad; 2],
+    pub heaps: TitleHeaps,
 }
 
 pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
@@ -179,6 +189,13 @@ pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
         },
         PatchedLoad { rva: 0x3E4_2A8D, old: &[0xCC, 0x31, 0xF6], new: &[0xEB, 0xF7, 0xCC] },
     ],
+    heaps: TitleHeaps {
+        size_at: 0x1230,
+        in_use_at: 0x1238,
+        least_free_at: 0x1248,
+        main: 0x71C_1560,
+        pools: 0x744_38B0,
+    },
 };
 
 pub(super) const RECORD_POOLS: RecordPools = RecordPools {

@@ -95,6 +95,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** Once a minute, the log says how many handles, window objects and drawing objects of Windows the game
   holds: a leak shows there in a session of hours. In runs of 5 minutes with an RTX 5080: 4,277 to 4,607 handles, about
   10 more a minute, and 140 objects of both other kinds.
+- **Diagnostics:** The log says once when the game's main heap has been 90 % full, and once more at 97 %: the game stops
+  when that heap has no room for what it asks. With `COROQ_ASSET_POOL_LOG=1`, the log says every 10 seconds how full it
+  is and the most it has held.
 - **Diagnostics:** Once a minute, the log sets the time that went by in the game beside the real one, with the shortest
   and the longest frame and how many were shorter than a 60th of a second. It shows whether the game keeps the right
   speed at a high frame rate (`COROQ_CLOCK_TOLD=0`: not said).

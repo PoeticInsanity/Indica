@@ -19,7 +19,11 @@ const ENTRY_OF_AN_ASSET: usize = 0x3E4_2300;
 const SLOT_OF_AN_ENTRY: usize = 0x4DE_E900;
 const TRACKER_OF_A_SLOT: usize = 0xE_9BE0;
 const LOOKUP: usize = 0x50C_EF40;
-const CODE: [(usize, usize); 30] = [
+const MAKES_A_HEAP: usize = 0x1D1_4170;
+const TAKES_FROM_A_HEAP: usize = 0x6_9D80;
+const GIVES_BACK_TO_A_HEAP: usize = 0x1_87B0;
+const COUNTS_IN_A_HEAP: usize = 0x13_9780;
+const CODE: [(usize, usize); 40] = [
     (MAKES_THE_RESERVES, 0x204),
     (0x1D4_B840, 0x90),
     (0x5DC_1000, 0x7F),
@@ -50,6 +54,16 @@ const CODE: [(usize, usize); 30] = [
     (0x617_7FC0, 0x20),
     (0x615_9588, 8),
     (0x655_8BC0, 0x28),
+    (MAKES_A_HEAP, 0x77),
+    (0x51_5970, 0x1B),
+    (0x1F6_7770, 0xD3),
+    (0x13_95D0, 7),
+    (COUNTS_IN_A_HEAP, 7),
+    (TAKES_FROM_A_HEAP, 0x33A),
+    (GIVES_BACK_TO_A_HEAP, 0x1F7),
+    (0x55A_A4A0, 0x14E),
+    (0x4D9_F9D0, 0x20),
+    (0x615_9E40, 0x20),
 ];
 const HEAP_OF: usize = 0x4FC_99C0;
 const HEAP_GIVES: usize = 0x4FA_C3C0;
@@ -72,8 +86,10 @@ const SLOT_KINDS: usize = 0x929_CF20;
 const TRACKERS: usize = 0x92A_7F4C;
 const TRACKED: usize = 0x9C3_E118;
 const STREAMER: usize = 0x9C3_E110;
-const DATA: [usize; 8] =
-    [LISTED, NEW_ENTRIES, ASSET_KINDS, SLOT_KINDS, TRACKERS, TRACKED, CONFIGURATION, 0x6E0_8B2C];
+const COUNTING_OF_HEAPS: usize = 0x618_7FF8;
+const HEAP_BYTES: usize = 0x1298;
+const DATA: [usize; 9] =
+    [LISTED, NEW_ENTRIES, ASSET_KINDS, SLOT_KINDS, TRACKERS, TRACKED, CONFIGURATION, 0x6E0_8B2C, COUNTING_OF_HEAPS];
 
 const REQUESTS: usize = 0;
 const ASSETS: usize = 1;
@@ -177,7 +193,8 @@ fn a_title(asked: [u32; 3], larger: bool) -> Option<Title> {
     let code = CODE.iter().flat_map(|&(rva, len)| [page(rva), page(rva + len - 1)]);
     let stood_in = [HEAP_OF, HEAP_GIVES, NEW, ALIGNED, SETS, SORTS, SLOT_OF_A_KEY, SAME];
     let rows = table.heap.map(|(rva, _)| rva);
-    let others = stood_in.into_iter().chain(COPIES).chain(NOTHING).chain(DATA).chain(rows);
+    let heaps = [table.heaps.main, table.heaps.pools].into_iter().flat_map(|heap| [heap, heap + HEAP_BYTES]);
+    let others = stood_in.into_iter().chain(COPIES).chain(NOTHING).chain(DATA).chain(rows).chain(heaps);
     let pages: Vec<_> = code.chain(others.map(page)).collect();
     let base = title_image::with_pages(CONFIGURATION + 0x1000, &pages);
     for (rva, len) in CODE {
@@ -217,6 +234,7 @@ fn a_title(asked: [u32; 3], larger: bool) -> Option<Title> {
     write(configuration + 0x10, 1u32);
     write(base + CONFIGURATION, configuration);
     write(base + STREAMER, 1usize);
+    write(base + COUNTING_OF_HEAPS, base + COUNTS_IN_A_HEAP);
     let slots = room(8 * SLOTS);
     for slot in 0..SLOTS {
         write(slots + 8 * slot + 4, (slot / SLOTS_OF_A_KIND) as u8);
@@ -445,6 +463,45 @@ fn a_reserve_is_said_nearly_full_once_and_full_once() {
 }
 
 #[test]
+fn the_title_s_heaps_say_what_they_hold_and_the_most_they_held() {
+    const BYTES: usize = 16 << 20;
+    const MB: usize = 1 << 20;
+    let Some(title) = a_title([100, 200, 300], false) else { return };
+    let heaps = title.table.heaps;
+    let code = |rva: usize| title.base + rva;
+    let makes: extern "system" fn(usize, usize, usize) -> usize = unsafe { std::mem::transmute(code(MAKES_A_HEAP)) };
+    let takes: extern "system" fn(usize, usize, usize) -> usize = unsafe { std::mem::transmute(code(TAKES_FROM_A_HEAP)) };
+    let gives_back: extern "system" fn(usize, usize) = unsafe { std::mem::transmute(code(GIVES_BACK_TO_A_HEAP)) };
+    for heap in [heaps.main, heaps.pools] {
+        let at = title.base + heap;
+        let fill = || heap_fill(title.base, &heaps, heap);
+        assert_eq!(fill(), None);
+        makes(at, room(BYTES), BYTES);
+        let near = |bytes: u64, wanted: usize| (wanted..wanted + 0x100).contains(&(bytes as usize));
+        let empty = fill().expect("made");
+        assert!(near(empty.size, BYTES - 0x40) && near(empty.used, 0) && near(empty.most, 0), "{empty:?}");
+        let blocks = [1, 2, 3].map(|_| takes(at, MB, 16));
+        assert!(blocks.iter().all(|&block| block != 0));
+        let three = fill().expect("made");
+        assert!(near(three.used, 3 * MB) && three.most == three.used, "{three:?}");
+        gives_back(at, blocks[1]);
+        let two = fill().expect("made");
+        assert!(near(two.used, 2 * MB) && two.most == three.most, "{two:?}");
+        assert_eq!((two.percent(), two.text().as_str()), (18, "2/3/15 MB"));
+        while takes(at, MB / 8, 16) != 0 {}
+        assert!(fill().expect("made").percent() >= HEAP_SAID_AT[1]);
+    }
+}
+
+#[test]
+fn a_heap_is_said_nearly_full_once_and_once_more_before_its_end() {
+    let mut watch = Watch::default();
+    let heap = |most| HeapFill { used: 0, most, size: 1_000 };
+    let said: Vec<bool> = [0, 899, 900, 969, 970, 1_000].map(|most| watch.heap_worth_saying(heap(most))).into();
+    assert_eq!(said, [false, false, true, false, true, false]);
+}
+
+#[test]
 fn a_full_reserve_refuses_and_what_was_asked_before_stays() {
     let Some(title) = a_title([6, 4, 8], false) else { return };
     let refusals = title.refuses();
@@ -519,7 +576,7 @@ fn requests_made_at_once_never_take_more_nodes_than_are_left() {
     let ask = |count| refusals.request(&Keys { first: std::ptr::null(), count }, 1, 1, 0) != 0;
     std::thread::scope(|threads| {
         for _ in 0..8 {
-            threads.spawn(|| (0..2_000).for_each(|_| drop(ask(30))));
+            threads.spawn(|| (0..2_000).for_each(|_| { ask(30); }));
         }
     });
     let most = MOST.load(Ordering::Acquire);
