@@ -1,4 +1,4 @@
-# Contributing to Coroq
+# Contributing to Indica
 
 Thank you for helping. This guide is the rulebook for every change to this repository: how to propose it, how to write
 it, what to check before asking for review, and how a release is made. Everyone taking part follows the
@@ -169,7 +169,7 @@ $run.ExitCode
 ```
 
 `0` is a pass. Run the suites that cover what you changed and every suite you add, one at a time and while you are not
-using the PC: some open launcher windows, and some write test files under `%APPDATA%\Coroq`. A change must not turn a
+using the PC: some open launcher windows, and some write test files under `%APPDATA%\Indica`. A change must not turn a
 passing suite into a failing one; the maintainers keep the list of known failures and run every suite before a
 release.
 
@@ -206,7 +206,7 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats it. Before
 
 ## Third-party code
 
-- **Compatible licenses only.** Code that enters a Coroq build must be compatible with GPL-3.0-or-later: for example
+- **Compatible licenses only.** Code that enters an Indica build must be compatible with GPL-3.0-or-later: for example
   MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0, GPL-3.0-or-later. Code
   under GPL-3.0-only makes the builds that contain it GPL-3.0; it needs a maintainer's approval. GPL-2.0-only code,
   code with no license, and non-commercial or source-available licenses are refused.
@@ -222,7 +222,7 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats it. Before
 
 ## Release process
 
-Coroq follows [Semantic Versioning](https://semver.org/). The version lives in `[workspace.package]` of
+Indica follows [Semantic Versioning](https://semver.org/). The version lives in `[workspace.package]` of
 [`engine/Cargo.toml`](engine/Cargo.toml) and in [`launcher/Cargo.toml`](launcher/Cargo.toml); both always carry the
 same number. Pre-releases use `-beta.N` (the beta channel) and `-test.N` (the testers' channel);
 releases without a suffix go to the stable channel.
@@ -235,28 +235,28 @@ releases without a suffix go to the stable channel.
 4. **Build and check.** `bash pgo/build.sh` in `engine\` (its freshness and size gates must pass), the launcher release
    build, every check above and every self-test suite.
 5. **Package.** Build the portable package with
-   [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py), then Coroq Setup and the installer
+   [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py), then Indica Setup and the installer
    with [`launcher/scripts/build_setup.py`](launcher/scripts/build_setup.py) and
    [`launcher/installer/build_installer.py`](launcher/installer/build_installer.py). Once a tree is complete,
-   `python launcher/scripts/release_tree.py list --tree DIR` writes its `coroq-files.json`: every file, and the SHA-256
+   `python launcher/scripts/release_tree.py list --tree DIR` writes its `indica-files.json`: every file, and the SHA-256
    of each but the list itself. **Repair** compares an installed copy with it.
-6. **Update files.** Build them with `make-update.sh` (in the maintainers' release tools) from the release tree Coroq
-   Setup was built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller
-   of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and
-   nothing else (exactly the list of its `coroq-files.json`), the same file again as `Coroq-X.Y.Z-windows-x64.zip` and
-   `Coroq-windows-x64.zip`, and `SHA256SUMS.txt`, one `<sha256>  <file>` line for each of the others, among them
-   `CoroqSetup.exe`, the installer, when given. `--dry-run` shows what it would write.
+6. **Update files.** Build them with `make-update.sh` (in the maintainers' release tools) from the release tree Indica
+   Setup was built from, the one that holds `IndicaSetup.exe`: an update from a tree without it removes the uninstaller
+   of an installed Indica. It writes `Indica-X.Y.Z-update.zip`, which holds every file of the tree at its path and
+   nothing else (exactly the list of its `indica-files.json`), the same file again as `Indica-X.Y.Z-windows-x64.zip` and
+   `Indica-windows-x64.zip`, and `SHA256SUMS.txt`, one `<sha256>  <file>` line for each of the others, among them
+   `IndicaSetup.exe`, the installer, when given. `--dry-run` shows what it would write.
 
    `--from <tree or zip of A.B.C>`, given once for each of the last versions players come from, adds a small zip,
-   `Coroq-X.Y.Z-from-A.B.C.zip`: the files of the tree that A.B.C does not have, or has otherwise, and always
-   `coroq-files.json`, which is then written beside the zips as well. The script puts each small zip back over A.B.C
+   `Indica-X.Y.Z-from-A.B.C.zip`: the files of the tree that A.B.C does not have, or has otherwise, and always
+   `indica-files.json`, which is then written beside the zips as well. The script puts each small zip back over A.B.C
    and stops unless the result is exactly the tree. One that saves less than a tenth of the download is left out.
-7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the forge release with
+7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the release with
    the release notes. Only the owner's account can create `v*` tags.
 8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under `vX.Y.Z/`,
-   as one commit on top of the branch so that earlier versions stay, then adds them to the forge release as external
-   assets pointing at `https://github.com/EternalEXE/coroq/raw/branch/downloads/vX.Y.Z/<file>`. The small zips and
-   `coroq-files.json` stay on the branch alone: on the release's page, a player could take a small zip for a build.
+   as one commit on top of the branch so that earlier versions stay, then adds them to the release as external
+   assets pointing at the `downloads` branch of the Indica repository, at `vX.Y.Z/<file>`. The small zips and
+   `indica-files.json` stay on the branch alone: on the release's page, a player could take a small zip for a build.
    `--dry-run` prints every command without running any. Until the files are there, launchers that find the release
    wait quietly and take it at a later check.
 
@@ -266,26 +266,27 @@ releases without a suffix go to the stable channel.
 downloads branch
   vX.Y.Z/
     SHA256SUMS.txt
-    Coroq-X.Y.Z-update.zip
-    CoroqSetup.exe
-    Coroq-X.Y.Z-windows-x64.zip
-    Coroq-windows-x64.zip
-    Coroq-X.Y.Z-from-A.B.C.zip    one for each of the last versions
-    coroq-files.json              with at least one of those
+    Indica-X.Y.Z-update.zip
+    IndicaSetup.exe
+    Indica-X.Y.Z-windows-x64.zip
+    Indica-windows-x64.zip
+    Indica-X.Y.Z-from-A.B.C.zip    one for each of the last versions
+    indica-files.json              with at least one of those
 ```
 
 The three whole zips are one file under three names, so git keeps a single copy of it: the update that the launcher
 reads, the portable build of the release, and the portable build under a name that never changes. Every release must
 have the last one: the download button of the site and the link in the README ask for
-`https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip`.
+`https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip`.
 
 Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
 create `v*` tags. Collaborators with write access can create and edit releases and their assets, so the launcher takes
 nothing from a release on trust but its tag: it never follows asset links or release text, and the SHA-256 of an
 update comes from the branch alone.
 
-The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
-window comes back (at most once a minute). Each channel reads these releases:
+The launcher reads releases from the update source configured for Indica (`COROQ_UPDATE_SOURCE`); no source is set by
+default, so updates stay off until one is configured. When a source is set, it is read at start, every 10 minutes and
+when the launcher's window comes back (at most once a minute). Each channel reads these releases:
 
 | Launcher channel | Forge request | Releases taken |
 | --- | --- | --- |
@@ -295,21 +296,21 @@ window comes back (at most once a minute). Each channel reads these releases:
 
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
 ignored. From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the
-forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`,
+forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Indica-X.Y.Z-update.zip`,
 then the zip itself, beside it or, when the branch does not hold it, at
-`releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is resumed if it was cut and refused over 4 GiB. It must
-match that SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and
+`releases/download/vX.Y.Z/Indica-X.Y.Z-update.zip`. The zip is resumed if it was cut and refused over 4 GiB. It must
+match that SHA-256, its entries must be exactly the files its `indica-files.json` lists, each a safe relative path, and
 installed programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher
 keeps the file list it built from the zip beside the staged files; the version kept for **Go back** is checked against
 it.
 
 The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt`,
-`coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+`indica-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
 
 Most files of a release are already installed, and the small zip spares their download. The launcher looks for one when
-`SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the version that runs, and `coroq-files.json`:
+`SHA256SUMS.txt` names both `Indica-X.Y.Z-from-A.B.C.zip`, A.B.C being the version that runs, and `indica-files.json`:
 
-1. It reads `coroq-files.json` from the branch, checks it against `SHA256SUMS.txt`, and has from it the SHA-256 of
+1. It reads `indica-files.json` from the branch, checks it against `SHA256SUMS.txt`, and has from it the SHA-256 of
    every file of X.Y.Z.
 2. Before it downloads anything else, it reads each installed file that has the same SHA-256 in the installed list and
    in the new one. One that is missing or changed ends the matter: the small zip would not bring it.
@@ -324,7 +325,7 @@ a word to the player; its log says why, and a small zip that was refused is not 
 `COROQ_SMALL_UPDATES=0` always takes the update zip, as launchers up to 1.3.0 do.
 
 **Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in
-their `coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise
+their `indica-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise
 it takes the update zip, never a small one, under the checks above and replaces only the files that differ, among those
 the installed list names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to
 compare the rest.

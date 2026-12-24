@@ -114,7 +114,7 @@ pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
             Ok(text(&uri, "text/markdown", md))
         }
         ["reference", "variables.md"] => Ok(text(&uri, "text/markdown",
-            "# Coroq variables for agents\n\nNone in this version: an agent sets the game's settings (get_settings_reference), never an engine variable \
+            "# Indica variables for agents\n\nNone in this version: an agent sets the game's settings (get_settings_reference), never an engine variable \
              (`forbidden_variable`). A heavy instrumentation variable in the player's own environment refuses a job (`heavy_instrumentation`).\n".into())),
         ["config"] => {
             let o = cli(s, vec!["config".into()])?;

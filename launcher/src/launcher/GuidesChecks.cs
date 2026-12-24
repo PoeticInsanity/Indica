@@ -16,7 +16,7 @@ internal static class GuidesChecks {
         "f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile","settings","cli","mcp"};
     internal static bool LocalFile(string target) {
         return !String.IsNullOrEmpty(target) && target.IndexOf("://",StringComparison.Ordinal) < 0 && target.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0
-            && target.EndsWith(".md",StringComparison.Ordinal);
+            && target.IndexOf("fluxer",StringComparison.OrdinalIgnoreCase) < 0 && target.EndsWith(".md",StringComparison.Ordinal);
     }
     internal static void Run(string home) {
         var topics = Guides.Topics.ToList();
@@ -43,10 +43,12 @@ internal static class GuidesChecks {
             foreach (string suffix in new[]{ ".md", ".fr.md" }) {
                 string path = Path.Combine(docs,topic + suffix);
                 Need(File.Exists(path),topic + suffix + " in the package");
-                string page = File.ReadAllText(path), web = topic == "mcp" ? page.Replace("coroq://","") : page;
+                string page = File.ReadAllText(path), web = topic == "mcp" ? page.Replace("indica://","").Replace("coroq://","") : page;
                 Need(page.StartsWith("# ",StringComparison.Ordinal) && page.Length > 200,topic + suffix + " starts with its title");
                 Need(web.IndexOf("://",StringComparison.Ordinal) < 0 && page.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0 && page.IndexOf("](/",StringComparison.Ordinal) < 0,
                     topic + suffix + ": no web address");
+                Need(page.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) < 0 && !Regex.IsMatch(page,@"(?<![A-Za-z0-9_%-])Coroq(?![A-Za-z0-9_-])"),
+                    topic + suffix + ": no Coroq product name or Fluxer community");
                 Need(page.IndexOf("---",0,Math.Min(page.Length,8),StringComparison.Ordinal) < 0 && !Regex.IsMatch(page,@"^import |<[A-Z][A-Za-z]+[ />]",RegexOptions.Multiline),
                     topic + suffix + ": plain Markdown");
                 foreach (Match m in Regex.Matches(page,@"\]\(([^)#\s]+)(#[^)\s]*)?\)")) {

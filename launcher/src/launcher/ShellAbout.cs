@@ -32,7 +32,6 @@ internal sealed partial class Shell {
         SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
         var people = Labeled(panel,T("aboutCommunity"));
-        LinkRow(people,T("fluxerCommunity") + " · Coroq",Brand.Fluxer);
         LinkRow(people,"Indica releases",Brand.Site);
         SettingLine(people,T("aboutTour"),RowButton(T("aboutTourStart"),delegate { StartTour(0); },"Button","compass"),T("aboutTourHint"));
         SettingLine(people,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));

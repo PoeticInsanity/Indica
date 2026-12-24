@@ -138,7 +138,7 @@ From Help, the engine log, the shader logs, the launcher log and the system summ
 1. Say **what happened, and when**. It goes into the ZIP as `problem.txt`, masked like the rest. Leave out anything personal.
 2. Choose the parts. **Preview as text** shows a summary with the end of the engine log, masked, that you can edit and copy instead.
 3. **Save report…** writes one ZIP in a folder you choose; its `README.txt` lists what was left out. **Show in folder** then shows it.
-4. To ask for help, attach the ZIP yourself to your message on the upstream Coroq Fluxer server (link in Settings › About). Sharing it is your choice: it is a plain ZIP you can read first.
+4. To ask for help, attach the ZIP yourself to your message to the Indica project (link in Settings › About). Sharing it is your choice: it is a plain ZIP you can read first.
 
 Reports that an earlier version kept for sending stay on this PC and are never sent.
 

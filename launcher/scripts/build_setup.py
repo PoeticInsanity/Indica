@@ -43,7 +43,7 @@ def build(out, version, payload=None, payload_json=None):
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyFileVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
-                     '[assembly:System.Reflection.AssemblyCompany("Coroq contributors and Indica contributors")]\n'
+                     '[assembly:System.Reflection.AssemblyCompany("Indica contributors")]\n'
                      '[assembly:System.Reflection.AssemblyProduct("Indica")]\n'
                      '[assembly:System.Reflection.AssemblyTitle("Indica Setup")]\n'
                      '[assembly:System.Reflection.AssemblyCopyright("Copyright (C) 2026 the Coroq contributors and Indica contributors")]\n',

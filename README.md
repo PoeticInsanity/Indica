@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica-branded fork of Indica 1.4.2 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
+  <sub>Indica-branded fork of Coroq 1.4.2 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   <a href="https://github.com/PoeticInsanity/Indica/releases">Indica releases</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://fluxer.gg/ofsm2vQL">Community</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 > [!NOTE]
@@ -93,7 +93,7 @@ The launcher checks all of this on its first start, then in **Settings › This 
 
 Indica is portable: it runs from any folder and needs no installation.
 
-1. Download [`Indica-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Indica-windows-x64.zip),
+1. Download [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip),
    the latest release. The **Releases** page has the installer and earlier versions.
 2. Extract the whole archive into a folder of its own, for example `D:\Games\Indica`. Keep the folder complete: the
    engine lives in `native\`, next to `Indica.exe`.
@@ -233,6 +233,5 @@ trademarks of their owners. Indica is an independent fork, not affiliated with o
 
 ## Community
 
-- **Upstream project:** [Coroq](https://coroq.app) (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later)
-- **Upstream Fluxer:** [the Coroq server](https://fluxer.gg/ofsm2vQL), for the upstream project's help, setups and discussion.
+- **Upstream project:** Coroq (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later).
 - **Indica:** an independent Indica-branded fork; Indica is not affiliated with or endorsed by the Coroq project, console makers or game publishers.

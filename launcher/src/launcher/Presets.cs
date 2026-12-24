@@ -128,11 +128,21 @@ internal static class Presets {
             var inner = value as Dictionary<string,object>;
             if (inner != null && (pair.Key == "display" || pair.Key == "audio" || pair.Key == "title_settings")) {
                 var kept = new Dictionary<string,object>();
+                if (pair.Key == "display") {
+                    object width, height;
+                    bool hasWidth = inner.TryGetValue("width",out width), hasHeight = inner.TryGetValue("height",out height);
+                    if (hasWidth || hasHeight) {
+                        var size = new Dictionary<string,object>();
+                        if (hasWidth) size["width"] = width;
+                        if (hasHeight) size["height"] = height;
+                        if (Refused(new Dictionary<string,object> { {pair.Key,size} }) == null) { kept["width"] = width; kept["height"] = height; }
+                    }
+                }
                 foreach (var field in inner) {
+                    if (pair.Key == "display" && (field.Key == "width" || field.Key == "height")) continue;
                     var one = new Dictionary<string,object> { {pair.Key,new Dictionary<string,object> { {field.Key,field.Value} }} };
                     if (Refused(one) == null) kept[field.Key] = field.Value;
                 }
-                if (pair.Key == "display" && kept.ContainsKey("width") != kept.ContainsKey("height")) { kept.Remove("width"); kept.Remove("height"); }
                 if (kept.Count > 0) shared[pair.Key] = kept;
                 continue;
             }

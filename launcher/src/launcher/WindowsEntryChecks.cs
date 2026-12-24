@@ -31,7 +31,7 @@ internal static class WindowsEntryChecks {
     static string Version(RegistryKey scope,string name) {
         using (var key = scope.OpenSubKey(WindowsEntry.List + "\\" + name)) return key == null ? null : key.GetValue("DisplayVersion") as string;
     }
-    internal static void Uninstaller(string folder,string number,string name,string program = "Coroq") {
+    internal static void Uninstaller(string folder,string number,string name,string program = ProductNames.Product) {
         var log = new byte[1000];
         Action<int,string> put = (at,text) => Encoding.ASCII.GetBytes(text).CopyTo(log,at);
         put(0,"Inno Setup Uninstall Log (b) 64-bit"); put(64,name.Substring(0,name.Length - 4)); put(192,program);

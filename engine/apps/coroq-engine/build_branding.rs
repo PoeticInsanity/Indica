@@ -118,7 +118,7 @@ fn version_info(version: &str, description: &str, bin: &str) -> Vec<u8> {
     let file_version = format!("{}.{}.{}.0", n[0], n[1], n[2]);
     let original = format!("{bin}.exe");
     let strings: Vec<Vec<u8>> = [
-        ("CompanyName", "Coroq contributors and Indica contributors"),
+        ("CompanyName", "Indica contributors"),
         ("FileDescription", description),
         ("FileVersion", file_version.as_str()),
         ("InternalName", bin),

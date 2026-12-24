@@ -3,9 +3,6 @@
 
 blank_issues_enabled: false
 contact_links:
-  - name: Help and discussion
-    url: https://fluxer.gg/ofsm2vQL
-    about: Questions, setups and discussion with other players on the Coroq Fluxer server.
-  - name: Website
-    url: https://coroq.app
-    about: News and downloads.
+  - name: Indica releases
+    url: https://github.com/PoeticInsanity/Indica/releases
+    about: Releases, downloads and news.

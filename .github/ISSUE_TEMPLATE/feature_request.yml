@@ -24,7 +24,7 @@ body:
         - Benchmark
         - Command line (coroq-cli) or MCP server
         - Mods or script hooks
-        - Installer, Coroq Setup or updates
+        - Installer, Indica Setup or updates
         - Documentation
         - Other
     validations:
@@ -40,7 +40,7 @@ body:
     id: proposal
     attributes:
       label: The proposal
-      description: What Coroq should do. Screens, settings or commands it would add or change.
+      description: What Indica should do. Screens, settings or commands it would add or change.
     validations:
       required: true
   - type: textarea
@@ -55,5 +55,5 @@ body:
       options:
         - label: I searched the existing issues and this request is new.
           required: true
-        - label: This request needs nothing from any game to be added to Coroq or its repository.
+        - label: This request needs nothing from any game to be added to Indica or its repository.
           required: true

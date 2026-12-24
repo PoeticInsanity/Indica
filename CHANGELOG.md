@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to Coroq are documented in this file.
+All notable changes to Indica are documented in this file.
 
-The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Coroq follows
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Indica follows
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 

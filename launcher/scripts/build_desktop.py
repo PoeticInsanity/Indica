@@ -155,7 +155,7 @@ def build(out, version):
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
-                     '[assembly:System.Reflection.AssemblyCompany("Coroq contributors and Indica contributors")]\n'
+                     '[assembly:System.Reflection.AssemblyCompany("Indica contributors")]\n'
                      '[assembly:System.Reflection.AssemblyProduct("Indica")]\n', encoding="ascii")
     codes = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
     locales = [src / "locales" / (code + ".json") for code in codes]

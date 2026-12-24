@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -35,12 +36,16 @@ internal sealed partial class Shell {
         Uri uri;
         if (String.IsNullOrEmpty(url) || !Uri.TryCreate(url,UriKind.Absolute,out uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length > 0) return false;
         if (!uri.IsDefaultPort) return false;
-        if (uri.Host == "github.com" && uri.AbsolutePath == "/PoeticInsanity/Indica/releases" && uri.Query.Length == 0 && uri.Fragment.Length == 0) return true;
-        return uri.Host == "coroq.app" || uri.Host == "fluxer.gg";
+        return uri.Host == "github.com" && uri.AbsolutePath == "/PoeticInsanity/Indica/releases" && uri.Query.Length == 0 && uri.Fragment.Length == 0;
     }
     static string FormerNameIn(string text) {
         if (text == null) return null;
         return FormerNames.FirstOrDefault(n => text.IndexOf(n,StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+    static readonly Regex WebAddress = new Regex(@"https?://|coroq\.app|fluxer|discord\.gg|discord\.com|radicle",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static string VisibleCoroq(string text) {
+        if (text == null) return null;
+        return Regex.IsMatch(text,@"(?<![A-Za-z0-9_-])Coroq(?![A-Za-z0-9_-])",RegexOptions.CultureInvariant) ? "the Coroq product name" : null;
     }
 
     internal static void AboutClean46Checks() {
@@ -57,8 +62,19 @@ internal sealed partial class Shell {
             foreach (string key in new[]{ "aboutUpstream","aboutUpstreamHint","aboutThirdParties","licencesFolder" })
                 need(l.T(key).Length > 0 && (code == "en" || l.T(key) != new Locale("en","en").T(key)),code + ": " + key + " " + l.T(key));
             need(l.T("licencesFolder").Contains("licenses"),code + ": the folder of the license texts named " + l.T("licencesFolder"));
-            foreach (var pair in l.Strings) need(FormerNameIn(pair.Value) == null,code + ": " + pair.Key + " names " + FormerNameIn(pair.Value));
-            foreach (var pair in GameMenu.Texts(code)) need(FormerNameIn(pair.Value) == null,code + ": menu " + pair.Key + " names " + FormerNameIn(pair.Value));
+            need(!l.Strings.ContainsKey("fluxerCommunity"),code + ": the old Fluxer community key is still present");
+            foreach (var pair in l.Strings) {
+                need(FormerNameIn(pair.Value) == null,code + ": " + pair.Key + " names " + FormerNameIn(pair.Value));
+                need(!WebAddress.IsMatch(pair.Value),code + ": " + pair.Key + " carries an external link or community host: " + pair.Value);
+                need(pair.Key == "licenceIndica" || pair.Key == "trademarkNotice" || VisibleCoroq(pair.Value) == null,
+                    code + ": " + pair.Key + " names " + VisibleCoroq(pair.Value) + " outside the legal notices");
+            }
+            foreach (var pair in GameMenu.Texts(code)) {
+                need(FormerNameIn(pair.Value) == null,code + ": menu " + pair.Key + " names " + FormerNameIn(pair.Value));
+                need(!WebAddress.IsMatch(pair.Value),code + ": menu " + pair.Key + " carries an external link or community host: " + pair.Value);
+                need(pair.Key == "menu.about.authors.value" || pair.Key == "menu.about.license.help" || VisibleCoroq(pair.Value) == null,
+                    code + ": menu " + pair.Key + " names " + VisibleCoroq(pair.Value) + " outside the legal notices");
+            }
         }
         var assembly = Assembly.GetExecutingAssembly();
         foreach (string name in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".json",StringComparison.OrdinalIgnoreCase))) {
@@ -67,14 +83,25 @@ internal sealed partial class Shell {
                 need(FormerNameIn(text) == null,"the resource " + name + " names " + FormerNameIn(text));
             }
         }
+        using (var reader = new StreamReader(assembly.GetManifestResourceStream("error-codes.json"))) {
+            string codes = reader.ReadToEnd();
+            need(VisibleCoroq(codes) == null,"the error codes name " + VisibleCoroq(codes));
+            need(!WebAddress.IsMatch(codes),"the error codes carry an external link");
+        }
+        foreach (string bad in new[]{ "https://coroq.app", "https://www.coroq.app/", "https://fluxer.gg/ofsm2vQL", "https://discord.gg/example",
+            "https://discord.com/invite/example", "https://radicle.xyz", "https://github.com/PoeticInsanity/Indica", "http://github.com/PoeticInsanity/Indica/releases",
+            "https://github.com/Other/Indica/releases" })
+            need(!AllowedAddress(bad),"a refused address was allowed: " + bad);
         var kept = typeof(Brand).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).ToList();
         foreach (var field in kept) need(AllowedAddress((string)field.GetRawConstantValue()),"Brand." + field.Name + " = " + field.GetRawConstantValue());
-        need(kept.Count >= 2,"Brand keeps the website and Fluxer");
+        need(kept.Count == 1 && (string)kept[0].GetRawConstantValue() == Brand.Site && kept[0].Name == "Site","Brand keeps only the Indica releases page");
+        need(typeof(Brand).GetField("Fluxer",BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) == null,"Brand has no Fluxer address");
         string program = assembly.Location;
         string named = File.Exists(program) ? FormerNameInFile(program) : "nothing, the file is missing";
         need(named == null,"the executable " + program + " names " + named);
-        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the license and its holders, the upstream projects and the third parties, no former maker in any text, Brand's " + kept.Count + " addresses on coroq.app, Fluxer or the Indica releases page, no former maker in the executable (ASCII or UTF-16)");
+        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the license and its holders, the upstream projects and the third parties, no former maker in any text, Brand's "
+            + kept.Count + " address on the Indica releases page (no coroq.app, Fluxer or other community link), Coroq only in the legal notices of the texts and error codes, no former maker in the executable (ASCII or UTF-16)");
     }
 
     internal static void AboutClean46WindowChecks(string home) {
@@ -101,11 +128,16 @@ internal sealed partial class Shell {
                 need(words.Contains(Tied(shell.T("licenceIndica",shell.T("trademarkNotice")))),code + ": the license and the trademark notice shown");
                 need(code != "en" || words.Any(w => w.EndsWith(TrademarkNoticeEn,StringComparison.Ordinal)),"en: the notice shown word for word");
                 foreach (string key in new[]{ "aboutUpstreamHint","licencesFolder","benchAuthors","tagline" }) need(words.Contains(Tied(shell.T(key))),code + ": " + key + " shown");
-                foreach (string said in words) need(FormerNameIn(said) == null,code + ": About says " + said);
+                foreach (string said in words) {
+                    need(FormerNameIn(said) == null,code + ": About says " + said);
+                    need(!WebAddress.IsMatch(said),code + ": About shows an external address or community name: " + said);
+                }
+                need(!words.Any(w => w.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) >= 0),code + ": About still names Fluxer");
                 var buttons = LogicalAll<Button>(about).ToList();
                 foreach (var b in buttons) {
                     string name = NameOf(b);
                     need(FormerNameIn(name) == null && FormerNameIn(b.ToolTip as string) == null,code + ": a button " + name);
+                    need(name.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) < 0 && VisibleCoroq(name) == null,code + ": a button names Coroq or Fluxer (" + name + ")");
                     need(name != "Git" && name != shell.T("reportIssue"),code + ": no forge's button (" + name + ")");
                     if (name == shell.T("firstStartAgain")) continue;
                     opened.Clear();
@@ -123,7 +155,6 @@ internal sealed partial class Shell {
                     need(opened.Count == 1 && opened[0] == Path.Combine(Product.Base,file),code + ": " + label + " opens " + String.Join(",",opened));
                 }
                 foreach (var link in new[]{
-                    new KeyValuePair<string,string>(shell.T("fluxerCommunity") + " · Coroq",Brand.Fluxer),
                     new KeyValuePair<string,string>("Indica releases",Brand.Site) }) {
                     var b = buttons.FirstOrDefault(x => NameOf(x) == shell.T("open") + ", " + link.Key);
                     need(b != null,code + ": the " + link.Key + " button");
@@ -138,7 +169,7 @@ internal sealed partial class Shell {
             foreach (string path in created) { try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         }
         Console.WriteLine("aboutClean46 (window): About in " + Locale.Codes.Length + " languages with the trademark notice and no former maker, " + clicked
-            + " buttons clicked, each opening the Indica releases page, Fluxer or the package's LICENSE, NOTICE or THIRD_PARTY.md");
+            + " buttons clicked, each opening the Indica releases page or the package's LICENSE, NOTICE or THIRD_PARTY.md, no Fluxer or Coroq product button");
     }
 }
 }

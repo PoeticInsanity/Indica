@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 name: Bug report
-description: Something in Coroq does not work as documented.
+description: Something in Indica does not work as documented.
 title: "[Bug] "
 labels:
   - "Kind/Bug"
@@ -18,7 +18,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Coroq version
+      label: Indica version
       description: Settings › About, or the output of `coroq-cli version`.
       placeholder: "1.4.2"
     validations:
@@ -35,7 +35,7 @@ body:
         - Benchmark
         - Command line (coroq-cli) or MCP server
         - Mods or script hooks
-        - Installer, Coroq Setup or updates
+        - Installer, Indica Setup or updates
         - Documentation
         - Other
     validations:

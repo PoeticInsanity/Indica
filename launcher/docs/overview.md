@@ -50,4 +50,4 @@ The launcher checks all of this on its first start, then in Settings › This PC
 
 ## Ask for help
 
-Search with Ctrl K, or ask on the upstream Coroq Fluxer server (link in Settings › About). **Help**, at the foot of the side bar, has the checks of this PC, the last problems, these guides and the logs. **Report a problem**, at its top, makes a report of your logs, saved as a ZIP on this PC, that you can share if you wish.
+Search with Ctrl K, or check the Indica releases page for news and updates (link in Settings › About). **Help**, at the foot of the side bar, has the checks of this PC, the last problems, these guides and the logs. **Report a problem**, at its top, makes a report of your logs, saved as a ZIP on this PC, that you can share if you wish.

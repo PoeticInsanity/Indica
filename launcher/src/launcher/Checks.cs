@@ -1581,6 +1581,7 @@ internal static class Checks {
             Check(l.T("presetReplace","4K RT").Contains("4K RT") && l.T("presetDeleteAsk","4K RT").Contains("4K RT") && l.T("presetsFull","50").Contains("50"));
             Check(l.T("presetBadKey","evil").Contains("evil") && l.T("presetBadValue","render_scale").Contains("render_scale"));
         }
+        PresetSharedSlotChecks.Run();
         Console.WriteLine("presets: names, save without the file's own fields, list, save over, load exactly, newer refused, delete, words");
     }
     static void ReportFilesChecks(string home) {

@@ -10,7 +10,7 @@ AppId={{7E3B2A41-9C5D-4F18-A6E2-3D8B5C1F9A27}
 AppName=Indica
 AppVersion={#AppVersion}
 AppVerName=Indica {#AppVersion}
-AppPublisher=Coroq contributors and Indica contributors
+AppPublisher=Indica contributors
 AppPublisherURL=https://github.com/PoeticInsanity/Indica/releases
 AppSupportURL=https://github.com/PoeticInsanity/Indica/releases
 AppUpdatesURL=https://github.com/PoeticInsanity/Indica/releases
@@ -22,7 +22,7 @@ AppCopyright=Copyright (C) 2026 the Coroq contributors and Indica contributors
   #define NumericVersion Core + ".0"
 #endif
 VersionInfoVersion={#NumericVersion}
-VersionInfoCompany=Coroq contributors and Indica contributors
+VersionInfoCompany=Indica contributors
 VersionInfoProductName=Indica
 VersionInfoDescription=Indica Setup
 DefaultDirName={autopf}\Indica

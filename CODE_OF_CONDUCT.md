@@ -59,9 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement: the moderators of
-the Coroq Fluxer server (https://fluxer.gg/ofsm2vQL), by a direct message to any
-moderator.
+reported to the community leaders responsible for enforcement through the
+Indica repository (https://github.com/PoeticInsanity/Indica). Complaints made
+there are kept confidential.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

@@ -1,14 +1,14 @@
 # Governance
 
-How the Coroq project is run: who maintains it, how decisions are made, and how branches and versions are managed.
+How the Indica project is run: who maintains it, how decisions are made, and how branches and versions are managed.
 
 ## Roles
 
 | Role | Who | Responsibilities |
 | --- | --- | --- |
-| **Project lead** | The owner of the Coroq organization on the forge | Product direction, the brand, licensing, releases and their signing keys, and the final word when maintainers disagree. Appoints and removes maintainers. |
+| **Project lead** | The owner of the Indica repository on the forge | Product direction, the brand, licensing, releases and their signing keys, and the final word when maintainers disagree. Appoints and removes maintainers. |
 | **Maintainers** | The members of the organization's Maintainers team | Review and merge pull requests, triage issues, keep `main` releasable, run the release checks. |
-| **Moderators** | The moderators of the Coroq Fluxer server | Enforce the [Code of Conduct](CODE_OF_CONDUCT.md) in every community space. |
+| **Moderators** | The moderators of the project's community spaces | Enforce the [Code of Conduct](CODE_OF_CONDUCT.md) in every community space. |
 | **Contributors** | Anyone whose change is merged | Follow [CONTRIBUTING.md](CONTRIBUTING.md). |
 
 A contributor with a sustained record of good changes and reviews may be invited to become a maintainer. A maintainer
@@ -35,7 +35,7 @@ who has been inactive for six months returns to contributor and may come back at
 
 ## Versioning and releases
 
-- Coroq follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Pre-releases carry `-beta.N` or
+- Indica follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Pre-releases carry `-beta.N` or
   `-test.N`.
 - Every release is an annotated `vX.Y.Z` tag on `main` (or on its `release/X.Y` branch), created by the owner's
   account, the only one allowed to create `v*` tags. Tags are never moved or deleted.

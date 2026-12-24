@@ -138,7 +138,7 @@ Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lance
 1. Dites **ce qui s'est passé, et quand**. Le texte entre dans le ZIP sous le nom `problem.txt`, masqué comme le reste. N'indiquez rien de personnel.
 2. Choisissez les éléments. **Aperçu en texte** montre un résumé avec la fin du journal du moteur, masqué, que vous pouvez modifier et copier à la place.
 3. **Enregistrer le rapport…** écrit un seul ZIP dans le dossier choisi ; son `README.txt` liste ce qui a été laissé de côté. **Afficher dans le dossier** le montre ensuite.
-4. Pour demander de l'aide, joignez vous-même le ZIP à votre message sur le serveur Fluxer de Indica (lien dans Paramètres › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
+4. Pour demander de l'aide, joignez vous-même le ZIP à votre message au projet Indica (lien dans Paramètres › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
 
 Les rapports qu'une version antérieure gardait pour les envoyer restent sur ce PC et ne partent jamais.
 

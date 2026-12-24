@@ -50,4 +50,4 @@ Le lanceur vérifie tout cela à son premier démarrage, puis dans Paramètres �
 
 ## Demander de l'aide
 
-Cherchez avec Ctrl K, ou demandez sur le serveur Fluxer de Indica (lien dans Paramètres › À propos). **Aide**, en bas de la barre latérale, réunit les vérifications de ce PC, les derniers problèmes, ces guides et les journaux. **Signaler un problème**, en haut, prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.
+Cherchez avec Ctrl K, ou consultez la page des versions d'Indica pour les actualités et mises à jour (lien dans Paramètres › À propos). **Aide**, en bas de la barre latérale, réunit les vérifications de ce PC, les derniers problèmes, ces guides et les journaux. **Signaler un problème**, en haut, prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.
