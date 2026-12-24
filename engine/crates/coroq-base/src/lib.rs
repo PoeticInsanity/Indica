@@ -45,7 +45,7 @@ mod display_version_tests {
     #[test]
     fn the_visible_version_is_indica_0_3_0_rc_2() {
         assert_eq!(DISPLAY_VERSION, "0.3.0 RC.2");
-        assert_eq!(display_version("0.3.0-rc.2"), DISPLAY_VERSION);
+        assert_eq!(display_version(env!("CARGO_PKG_VERSION")), DISPLAY_VERSION);
         assert_eq!(display_version("1.2.3-rc.1"), "1.2.3 RC.1");
         assert_eq!(display_version("1.2.3"), "1.2.3");
     }

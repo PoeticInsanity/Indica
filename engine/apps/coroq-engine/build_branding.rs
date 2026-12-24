@@ -51,9 +51,11 @@ pub fn run() {
     }
     let icon = if std::path::Path::new("assets/indica.ico").exists() { "assets/indica.ico" } else { "assets/coroq.ico" };
     let ico = std::fs::read(icon).expect("the engine icon");
-    // Internal engine crate versions track upstream Coroq 1.5.0 for PGO profile match;
-    // the visible product version is Indica 0.3.0 RC.2.
-    let display = String::from("0.3.0 RC.2");
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
+    let display = match version.split_once("-rc.") {
+        Some((core, number)) => format!("{core} RC.{number}"),
+        None => version.clone(),
+    };
     let description = if std::env::var_os("COROQ_RES_BREAK").is_some() { "Engine" } else { "Indica" };
     let folder = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     for bin in ["coroq-engine", "coroq-watch"] {
