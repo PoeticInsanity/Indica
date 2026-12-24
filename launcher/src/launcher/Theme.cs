@@ -52,7 +52,7 @@ internal static class Theme {
                 foreach (string root in new[]{FontPlace.Temporary ? null : LocalFolder(),System.IO.Path.GetTempPath()}) {
                     if (String.IsNullOrEmpty(root)) continue;
                     try {
-                        string dir = System.IO.Path.Combine(root,"Coroq","fonts",id);
+                        string dir = System.IO.Path.Combine(root,"Indica","fonts",id);
                         Directory.CreateDirectory(dir);
                         for (int i = 0; i < fontFiles.Length; i++) {
                             string file = System.IO.Path.Combine(dir,fontFiles[i]);

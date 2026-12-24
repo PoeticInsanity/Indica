@@ -85,26 +85,8 @@ internal static class KelvaroqImport {
     }
 
     internal static void Run(string roaming,string local,Action<long,long> progress = null,int wait = 30) {
-        if (Due(roaming,local).Count == 0) return;
-        string at = new[]{ roaming,local }.First(r => !String.IsNullOrEmpty(r) && Path.IsPathRooted(r));
-        try {
-            using (var held = Hold(Path.Combine(at,ProductNames.Product + "-import.lock"),wait)) {
-                if (held == null) { Elsewhere = !Stopped; Say("another Coroq is importing; the import is tried again at the next start"); return; }
-                var due = Due(roaming,local);
-                if (due.Count == 0) return;
-                if (Open(roaming,local)) {
-                    Say(Tool + " is open; the import is tried again at the next start");
-                    Trouble = new Problem("kelvaroqImportOpen");
-                    return;
-                }
-                All(due,progress);
-            }
-        } catch (Quit) { Stopped = true; Say("stopped; the import goes on at the next start"); }
-        catch (Exception e) {
-            if (!Expected(e)) throw;
-            Say("not finished (" + Files.Reason(e) + "); the import is tried again at the next start");
-            Trouble = new Problem("kelvaroqImportFailed",Files.Reason(e));
-        }
+        // Option A: Indica never imports, copies or repacks another product's data automatically.
+        Imported = Library = Elsewhere = false; SavesKept = 0; Stopped = false; Trouble = null; Said.Clear();
     }
 
     static void All(List<Root> due,Action<long,long> progress) {
@@ -269,14 +251,7 @@ internal static class KelvaroqImport {
     }
 
     internal static string Repoint(string path,params string[] roots) {
-        if (String.IsNullOrEmpty(path)) return path;
-        string trimmed = path.TrimEnd('\\');
-        foreach (string root in roots) {
-            if (String.IsNullOrEmpty(root)) continue;
-            string from = Path.Combine(root,Tool);
-            if (!Files.Names.Equals(trimmed,from) && !trimmed.StartsWith(from + "\\",StringComparison.OrdinalIgnoreCase)) continue;
-            return Path.Combine(root,ProductNames.Product) + trimmed.Substring(from.Length);
-        }
+        // Option A: legacy paths are never repointed automatically.
         return path;
     }
 
@@ -297,13 +272,8 @@ internal static class KelvaroqImport {
     static readonly Regex TheirProduct = new Regex("(\"product\"\\s*:\\s*\")kelvaroq(\")",RegexOptions.CultureInvariant);
 
     internal static bool Ours(string path) {
-        var info = new FileInfo(path);
-        if (!info.Exists || info.Length > 8 << 20) return false;
-        string text = File.ReadAllText(path,Encoding.UTF8);
-        string next = TheirProduct.Replace(TheirFormat.Replace(text,"$1coroq-"),"$1coroq$2");
-        if (next == text) return false;
-        File.WriteAllText(path,next,new UTF8Encoding(false));
-        return true;
+        // Option A: imported files are never rewritten in place.
+        return false;
     }
 
     static bool Expected(Exception e) {

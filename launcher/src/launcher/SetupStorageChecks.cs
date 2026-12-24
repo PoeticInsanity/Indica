@@ -66,7 +66,7 @@ internal sealed partial class Shell {
                 p = Preferences.Load(home);
                 need(Directory.Exists(dest) && (cache ? p.ActiveCache : p.ActiveData) == dest,"saved selection");
             }
-            need(p.ActiveData == Path.Combine(parent,"Coroq-data") && p.ActiveCache == Path.Combine(parent,"Coroq-cache") &&
+            need(p.ActiveData == Path.Combine(parent,"Indica-data") && p.ActiveCache == Path.Combine(parent,"Indica-cache") &&
                 File.ReadAllText(Path.Combine(p.ActiveData,"save")) == "original","separate subfolders");
             need(refused(() => StorageChoice.Select(initial,home,parent,true)) == "destinationExists","no overwrite");
             foreach (string code in Locale.Codes) {

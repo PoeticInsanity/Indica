@@ -240,7 +240,7 @@ internal static class LauncherBatchChecks {
     }
     internal static void Shortcuts(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("shortcuts: " + what); };
-        need(GameShortcut.FileName("Title: Part 2?") == "Title Part 2.lnk" && GameShortcut.FileName("  ") == "Coroq.lnk" && GameShortcut.FileName("a.") == "a.lnk","the file name");
+        need(GameShortcut.FileName("Title: Part 2?") == "Title Part 2.lnk" && GameShortcut.FileName("  ") == "Indica.lnk" && GameShortcut.FileName("a.") == "a.lnk","the file name");
         need(GameShortcut.Key(@"D:\Games\A\a.exe") == GameShortcut.Key(@"d:\games\a\A.EXE") && GameShortcut.Key("x") != GameShortcut.Key("y"),"the icon key");
         var ico = GameShortcut.IcoBytes(new List<byte[]>{ new byte[]{1,2,3}, new byte[]{4} },new[]{256,16});
         need(ico.Length == 6 + 32 + 4 && ico[2] == 1 && ico[4] == 2 && ico[6] == 0 && ico[22] == 16 && BitConverter.ToInt32(ico,18) == 38 && BitConverter.ToInt32(ico,34) == 41,"the icon directory");

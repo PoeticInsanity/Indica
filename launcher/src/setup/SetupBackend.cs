@@ -20,8 +20,8 @@ internal sealed class Payload {
     public long size { get; set; }
     public long installed_bytes { get; set; }
     internal string Path;
-    const string ExeName = "Coroq.Payload.exe", JsonName = "Coroq.Payload.json";
-    internal const string Unpacked = "Coroq-Setup.exe";
+    const string ExeName = "Indica.Payload.exe", JsonName = "Indica.Payload.json";
+    internal const string Unpacked = "Indica-Setup.exe";
 
     internal static Payload Find(string given) {
         var assembly = Assembly.GetExecutingAssembly();
@@ -165,7 +165,7 @@ internal sealed class Installed {
     }
 
     internal static bool ProfileChecks { get { return Environment.GetEnvironmentVariable("COROQ_SETUP_LEDGER") != "0"; } }
-    internal static string ProfileHome { get { return Path.Combine(SetupPlaces.Roaming,"Coroq"); } }
+    internal static string ProfileHome { get { return Path.Combine(SetupPlaces.Roaming,"Indica"); } }
 
     internal static string[] LockFolders() {
         string temp = SetupPlaces.TestMode ? SetupPlaces.Local : Path.GetTempPath();
@@ -270,7 +270,7 @@ internal sealed class BackendRun {
             " /UNINSTALLRESULT=" + Quote(ResultFile) + " /LOG=" + Quote(LogFile);
     }
     internal static string NewFolder() {
-        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Coroq-Setup-" + Guid.NewGuid().ToString("N").Substring(0,10));
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Indica-Setup-" + Guid.NewGuid().ToString("N").Substring(0,10));
         Directory.CreateDirectory(folder);
         return folder;
     }
@@ -342,7 +342,7 @@ internal sealed class BackendRun {
 }
 
 internal static class DriverCacheGiveBack {
-    internal static string SettingsFile { get { return System.IO.Path.Combine(SetupPlaces.Roaming,"Coroq","settings"); } }
+    internal static string SettingsFile { get { return System.IO.Path.Combine(SetupPlaces.Roaming,"Indica","settings"); } }
     internal static string Previous(string settingsFile) {
         try {
             if (!File.Exists(settingsFile)) return null;
@@ -383,7 +383,7 @@ internal static class SetupPlaces {
     internal static void Refusal(string reason) {
         if (!Diagnostics || String.IsNullOrEmpty(Roaming)) return;
         try {
-            var directory = Directory.CreateDirectory(System.IO.Path.Combine(Roaming,"Coroq"));
+            var directory = Directory.CreateDirectory(System.IO.Path.Combine(Roaming,"Indica"));
             string file = System.IO.Path.Combine(directory.FullName,"launcher.log");
             if ((directory.Attributes & FileAttributes.ReparsePoint) != 0 ||
                 File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) return;
@@ -413,8 +413,8 @@ internal static class SetupPlaces {
     }
 
     internal static string DefaultFolder(bool allUsers) {
-        return allUsers ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Coroq")
-                        : System.IO.Path.Combine(Local,"Programs","Coroq");
+        return allUsers ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Indica")
+                        : System.IO.Path.Combine(Local,"Programs","Indica");
     }
     internal static string Shown(string path) {
         foreach (var pair in new[]{ new KeyValuePair<string,string>(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"%LOCALAPPDATA%"),
@@ -443,7 +443,7 @@ internal static class SetupPlaces {
     internal static string Shortcut(bool desktop,bool allUsers) {
         var folder = desktop ? (allUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory)
                              : (allUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
-        return System.IO.Path.Combine(Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify),"Coroq.lnk");
+        return System.IO.Path.Combine(Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify),"Indica.lnk");
     }
     internal static void RemoveShortcuts(bool desktop,bool startMenu,bool allUsers) {
         foreach (var pair in new[]{ new KeyValuePair<bool,bool>(true,desktop), new KeyValuePair<bool,bool>(false,startMenu) }) {

@@ -21,7 +21,7 @@ internal sealed class NvSetting {
 }
 
 internal static class NvProfileTable {
-    internal const string ProfileName = "Coroq";
+    internal const string ProfileName = "Indica";
     internal static readonly string[] EngineExes = {"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"};
     internal static bool IsEngine(string name) { return String.Equals(name.Trim(),EngineExes[0],StringComparison.OrdinalIgnoreCase); }
     internal static readonly NvSetting[] Settings = {

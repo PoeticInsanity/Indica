@@ -62,21 +62,21 @@ internal static class StoreCleanChecks {
         Put(Path.Combine(t6,"saves","slot"),7);
         string own = new UpdateStore(up,p.Install).Root;
         Text(Path.Combine(own,"update.json"),"{\"format\":1,\"tag\":\"v0.3.1-test.43\",\"state\":\"staged\",\"backup\":"
-            + Files.Json.Serialize(Path.Combine(p.Install,".coroq-backup-0.3.1-test.42")) + "}");
+            + Files.Json.Serialize(Path.Combine(p.Install,".indica-backup-0.3.1-test.42")) + "}");
         Put(Path.Combine(own,"v0.3.1-test.43","staged","Coroq.exe"),60); Put(Path.Combine(own,"helper","coroq-desktop.exe"),50);
         Put(Path.Combine(own,"v0.3.1-test.40","blobs","d.gz"),70);
         string other = Path.Combine(up,"0123456789abcdef01234567");
         Put(Path.Combine(other,"v0.3.1-test.40","blobs","e.gz"),80);
         Put(Path.Combine(other,"v0.3.1-test.39","blobs","f.gz"),90); Age(Path.Combine(other,"v0.3.1-test.39"),old);
-        string b41 = Path.Combine(p.Install,".coroq-backup-0.3.1-test.41"), b42 = Path.Combine(p.Install,".coroq-backup-0.3.1-test.42"), bx = Path.Combine(p.Install,".coroq-backup-x");
+        string b41 = Path.Combine(p.Install,".indica-backup-0.3.1-test.41"), b42 = Path.Combine(p.Install,".indica-backup-0.3.1-test.42"), bx = Path.Combine(p.Install,".indica-backup-x");
         Put(Path.Combine(b41,"Coroq.exe"),100); Put(Path.Combine(b42,"Coroq.exe"),100); Put(Path.Combine(bx,"Coroq.exe"),100);
         Need(!StoreClean.Updating(up),"staged and done: no update under way");
-        string s1 = Path.Combine(p.Temp,"Coroq-Setup-0123456789"), s2 = Path.Combine(p.Temp,"Coroq-Setup-abcdef0123"),
-            s3 = Path.Combine(p.Temp,"Coroq-Setup-1111111111"), s4 = Path.Combine(p.Temp,"Coroq-Setup-zz");
-        Put(Path.Combine(s1,"Coroq-Setup.exe"),2000); Text(Path.Combine(s1,"install.log"),"log"); Age(s1,now.AddDays(-2));
-        Put(Path.Combine(s2,"Coroq-Setup.exe"),2000);
-        Put(Path.Combine(s3,"Coroq-Setup.exe"),2000); Text(Path.Combine(s3,"notes.txt"),"mine"); Age(s3,now.AddDays(-2));
-        Put(Path.Combine(s4,"Coroq-Setup.exe"),2000); Age(s4,now.AddDays(-2));
+        string s1 = Path.Combine(p.Temp,"Indica-Setup-0123456789"), s2 = Path.Combine(p.Temp,"Indica-Setup-abcdef0123"),
+            s3 = Path.Combine(p.Temp,"Indica-Setup-1111111111"), s4 = Path.Combine(p.Temp,"Indica-Setup-zz");
+        Put(Path.Combine(s1,"Indica-Setup.exe"),2000); Text(Path.Combine(s1,"install.log"),"log"); Age(s1,now.AddDays(-2));
+        Put(Path.Combine(s2,"Indica-Setup.exe"),2000);
+        Put(Path.Combine(s3,"Indica-Setup.exe"),2000); Text(Path.Combine(s3,"notes.txt"),"mine"); Age(s3,now.AddDays(-2));
+        Put(Path.Combine(s4,"Indica-Setup.exe"),2000); Age(s4,now.AddDays(-2));
         string c = p.Cache;
         Put(Path.Combine(c,"images","former-image-0123456789abcdef.dll"),500); Put(Path.Combine(c,"images","coroq-image-0123456789abcdef.dll"),500);
         Put(Path.Combine(c,"pipelines","host-pipelines.bin"),600); Put(Path.Combine(c,"pipelines","early-pipelines.txt"),10);
@@ -154,7 +154,7 @@ internal static class StoreCleanChecks {
         string bad = Path.Combine(up,"fedcba9876543210fedcba98");
         Text(Path.Combine(bad,"update.json"),"{not json");
         Put(Path.Combine(bad,"v0.3.1-test.1","blobs","g.gz"),10); Age(Path.Combine(bad,"v0.3.1-test.1"),old);
-        Put(Path.Combine(p.Install,".coroq-backup-0.3.1-test.30","Coroq.exe"),10);
+        Put(Path.Combine(p.Install,".indica-backup-0.3.1-test.30","Coroq.exe"),10);
         Need(!StoreClean.StaleDownloads(p,now).Any(x => x.StartsWith(bad,StringComparison.OrdinalIgnoreCase)) && StoreClean.StaleBackups(p).Count == 0 && StoreClean.Updating(up),
             "an unreadable journal holds its folder and every backup");
         File.Delete(Path.Combine(bad,"update.json"));

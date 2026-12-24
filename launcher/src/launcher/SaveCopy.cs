@@ -7,7 +7,7 @@ using System.Linq;
 namespace Coroq {
 internal static class SaveCopy {
     internal const int Kept = 10;
-    internal const string Prefix = "Coroq-saves-";
+    internal const string Prefix = "Indica-saves-";
 
     internal static string Put(string snapshot,string folder) {
         if (String.IsNullOrEmpty(folder) || !Mods.FullPath(folder) || String.IsNullOrEmpty(snapshot) || !File.Exists(snapshot)) return null;

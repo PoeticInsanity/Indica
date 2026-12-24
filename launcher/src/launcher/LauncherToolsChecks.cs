@@ -40,13 +40,17 @@ internal static class LauncherToolsChecks {
         Emulator(p.data,40);
         string roaming = Path.Combine(root,"Roaming");
         Directory.CreateDirectory(Path.Combine(roaming,KelvaroqImport.Tool)); Directory.CreateDirectory(Path.Combine(roaming,ProductNames.Product)); Directory.CreateDirectory(Path.Combine(apps,"json"));
-        File.WriteAllText(Path.Combine(roaming,KelvaroqImport.Tool,"settings"),new Preferences { data = aside, profiles = new List<PlayerProfile> { new PlayerProfile { id = "0123456789ab", name = "Two", folder = moved } } }.Snapshot());
+        string legacy = Path.Combine(root,"Other disk","Legacy saves"); Emulator(legacy,50);
+        File.WriteAllText(Path.Combine(roaming,KelvaroqImport.Tool,"settings"),new Preferences { data = legacy }.Snapshot());
+        File.WriteAllText(Path.Combine(roaming,ProductNames.Product,"settings"),new Preferences { data = aside, profiles = new List<PlayerProfile> { new PlayerProfile { id = "0123456789ab", name = "Two", folder = moved } } }.Snapshot());
         string whole = new Preferences { data = cut }.Snapshot();
         File.WriteAllText(Path.Combine(roaming,ProductNames.Product,"settings.unreadable-20261223-210000"),whole.Substring(0,whole.IndexOf("\"data\"",StringComparison.Ordinal) + 20 + Files.Json.Serialize(cut).Length));
         File.WriteAllText(Path.Combine(apps,"json","launcher-config.json"),"{\"paths\":{\"dataDir\":" + Files.Json.Serialize(json) + ",\"folder\":\"C:\\\\\"}}");
 
-        var found = ForeignSaves.Candidates(new[]{apps},new[]{desk,Path.Combine(root,"Disk")},ForeignSaves.Named(roaming));
-        foreach (string folder in new[]{ games,named,profile,aside,Path.Combine(moved,"data"),cut,json }) Need(found.Contains(folder,Files.Names),"not found: " + folder.Substring(root.Length));
+        var namedSettings = ForeignSaves.Named(roaming);
+        var found = ForeignSaves.Candidates(new[]{apps},new[]{desk,Path.Combine(root,"Disk")},namedSettings);
+        foreach (string folder in new[]{ games,named,aside,Path.Combine(moved,"data"),cut,json }) Need(found.Contains(folder,Files.Names),"not found: " + folder.Substring(root.Length));
+        Need(!found.Contains(profile,Files.Names) && !found.Contains(legacy,Files.Names) && !namedSettings.Contains(legacy,Files.Names),"legacy Kelvaroq settings and folders are not read automatically");
         Need(ForeignSaves.Read(named,p.ActiveData).Name == "Coroq-data" && ForeignSaves.Read(profile,p.ActiveData).Name == KelvaroqImport.Tool && ForeignSaves.Read(games,p.ActiveData).Name == "runner","the folder said by a name the player knows");
         Need(found.Any(f => Files.Names.Equals(f,appData)),"an application folder's data folder (" + String.Join(", ",found) + ")");
         Need(found.Any(f => Files.Names.Equals(f,portableData)),"a portable copy's data folder on the desktop");

@@ -63,10 +63,10 @@ internal sealed class SetupTarget {
     }
 
     internal static string Picked(string chosen,bool all) {
-        bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),"Coroq",StringComparison.OrdinalIgnoreCase) ||
+        bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),"Indica",StringComparison.OrdinalIgnoreCase) ||
             ProductNames.Required.Any(name => File.Exists(Path.Combine(chosen,name))));
-        string folder = taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Coroq");
-        return new[]{ SetupPlaces.Local,SetupPlaces.Roaming }.Any(place => Same(folder,Path.Combine(place,"Coroq"))) ? SetupPlaces.DefaultFolder(all) : folder;
+        string folder = taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Indica");
+        return new[]{ SetupPlaces.Local,SetupPlaces.Roaming }.Any(place => Same(folder,Path.Combine(place,"Indica"))) ? SetupPlaces.DefaultFolder(all) : folder;
     }
 
     internal static SetupTarget Select(bool all,string folder,Installed user,Installed machine) {
