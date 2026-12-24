@@ -306,6 +306,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   free. On a PC of 16 GB that memory is short, and these copies pushed out of it the pages of the game that Windows had
   set aside: the game then waited for the disk to have them back. With the switch, under 24 GB of memory, these copies are
   the first to go when Windows needs room, before anything of the game. `COROQ_READS_LEAVE_FIRST=1` does it on every PC.
+- **Diagnostics:** `COROQ_FG_DIRECT_TRIES=<name>,<name>...:<milliseconds>` changes by turns what DLSS frame generation
+  is told of the motion vectors and the jitter (`plain`, `repair`, `ignored`, `pixels`, `opposite`, `double`, `clip`,
+  `nojitter`, `pixeljitter`, `dilated`, `nocamera`), to compare its pictures in one run. Off by default.
+- **Diagnostics:** `COROQ_FG_INPUT_SNAPS=<folder>` saves what DLSS frame generation is given (picture, motion vectors,
+  depth, camera) beside the picture it makes, two generations in a row each second, 40 at most
+  (`COROQ_FG_INPUT_SNAPS_MS`, `COROQ_FG_INPUT_SNAPS_MAX`). Off by default.
 - **Engine and performance:** `COROQ_CONSTANTS_ON_256=1`, off by default and still being measured. A PC's graphics card
   reads the numbers a shader works with in place only where they start on a multiple of 256 bytes; the console's is
   content with less. Where the game asks for less, we copy them for the card, several thousand times an image. With the

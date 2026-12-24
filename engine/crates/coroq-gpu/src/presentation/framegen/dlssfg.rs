@@ -42,6 +42,7 @@ mod pacer_timer;
 mod pairs;
 mod planes;
 mod replacement;
+mod tries;
 mod under_menu;
 
 pub(crate) use camera::Reset;
@@ -2527,6 +2528,7 @@ struct Evaluation<'a> {
     count: u32,
     hudless: Option<&'a ID3D12Resource>,
     input: &'a ID3D12Resource,
+    tried: Option<tries::Try>,
 }
 
 fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32 {
@@ -2557,13 +2559,21 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     map.set_pointer(c"DLSSG.ClipToLensClip", identity.as_ptr().cast());
     map.set_pointer(c"DLSSG.ClipToPrevClip", e.clip_to_earlier.as_ptr().cast());
     map.set_pointer(c"DLSSG.PrevClipToClip", e.earlier_to_clip.as_ptr().cast());
-    map.set_f32(c"DLSSG.JitterOffsetX", 2.0 * inputs.jitter[0] / width);
-    map.set_f32(c"DLSSG.JitterOffsetY", -2.0 * inputs.jitter[1] / height);
-    let mvec_scale = if mvec_normalized() {
+    let mut jitter = [2.0 * inputs.jitter[0] / width, -2.0 * inputs.jitter[1] / height];
+    let mut mvec_scale = if mvec_normalized() {
         normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size)
     } else {
         inputs.vectors_scale.map(scale)
     };
+    if let Some(tried) = e.tried {
+        jitter = tried.jitter(inputs.jitter, jitter);
+        mvec_scale = tried.vectors(
+            inputs.vectors_scale.map(scale),
+            normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size),
+        );
+    }
+    map.set_f32(c"DLSSG.JitterOffsetX", jitter[0]);
+    map.set_f32(c"DLSSG.JitterOffsetY", jitter[1]);
     map.set_f32(c"DLSSG.MvecScaleX", mvec_scale[0]);
     map.set_f32(c"DLSSG.MvecScaleY", mvec_scale[1]);
     map.set_f32(c"DLSSG.CameraPinholeOffsetX", 0.0);
@@ -2585,11 +2595,11 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     let format = DXGI_FORMAT(e.pictures.made_for.2);
     map.set_u32(c"DLSSG.ColorBuffersHDR", u32::from(colour_buffers_hdr(format, crate::presentation::hdr::transfer(format))));
     map.set_u32(c"DLSSG.DepthInverted", u32::from(inputs.depth_inverted));
-    map.set_u32(c"DLSSG.CameraMotionIncluded", 1);
+    map.set_u32(c"DLSSG.CameraMotionIncluded", u32::from(e.tried != Some(tries::Try::WithoutCamera)));
     map.set_u32(c"DLSSG.Reset", u32::from(e.reset && index == 1));
     map.set_u32(c"DLSSG.NotRenderingGameFrames", 0);
     map.set_u32(c"DLSSG.OrthoProjection", 0);
-    map.set_u32(c"DLSSG.MvecDilated", 0);
+    map.set_u32(c"DLSSG.MvecDilated", u32::from(e.tried == Some(tries::Try::Dilated)));
     map.set_u32(c"DLSSG.MvecJittered", u32::from(inputs.vectors_jittered));
     map.set_u32(c"DLSSG.MenuDetectionEnabled", 0);
     if helper_values() {
@@ -3019,7 +3029,9 @@ pub(crate) fn present(
     let mut given_and_made = None;
     let plain = warp_ready.is_none() && !told && !(hudless.is_some() && crate::diag::hudless_snaps::due());
     let earlier = p.earlier;
-    let before = earlier.filter(|_| !reset && matches!(of, Some(Of::Ngx(_))) && motion_repair::direct());
+    let tried = tries::now().filter(|_| matches!(of, Some(Of::Ngx(_))));
+    let repairs = || tried.map_or_else(motion_repair::direct, |tried| tried == tries::Try::Repair);
+    let before = earlier.filter(|_| !reset && matches!(of, Some(Of::Ngx(_))) && repairs());
     let late = answer.and_then(|answer| p.late_queue(host, answer, plain && matches!(of, Some(Of::Ngx(_)))));
     if (late.is_none() || !over.is_empty())
         && let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some())
@@ -3084,6 +3096,7 @@ pub(crate) fn present(
                             count: each,
                             hudless: hudless_given,
                             input: given,
+                            tried,
                         };
                         for index in 1..=each {
                             let result = evaluate(list, &evaluation, index);
@@ -3146,7 +3159,8 @@ pub(crate) fn present(
             if told && failure.is_none() {
                 let camera = |v: View| format!("{:?};{:?}", v.to_clip, v.to_world).replace(' ', "");
                 let facts = format!(
-                    "each={each} reset={} corrected={} render={}x{} scale={},{} jitter={},{} now={} before={}",
+                    "each={each} tried={} reset={} corrected={} render={}x{} scale={},{} jitter={},{} now={} before={}",
+                    tried.map_or("none", tries::Try::name),
                     u32::from(reset),
                     u32::from(before.is_some()),
                     inputs.render[0],
