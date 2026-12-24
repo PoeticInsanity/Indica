@@ -310,7 +310,7 @@ impl Pending {
         if refused {
             self.note_refused();
         }
-        let for_memory = retry::refused_for_memory();
+        let refusal = retry::refusal();
         let injected = injection.on();
         drop(injection);
         let compute = made.is_some() && self.computes();
@@ -343,7 +343,7 @@ impl Pending {
             before.let_go(|| self.sort());
         }
         if refused {
-            retry::after_refusal(self, for_memory, injected);
+            retry::after_refusal(self, refusal, injected);
         }
         {
             let (lock, done) = &DONE;

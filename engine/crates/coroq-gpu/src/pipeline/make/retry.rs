@@ -25,8 +25,14 @@ pub(in crate::pipeline) fn on() -> bool {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Refusal {
+    ForMemory,
+    WithRoom,
+}
+
 thread_local! {
-    static REFUSED: Cell<bool> = const { Cell::new(false) };
+    static REFUSED: Cell<Option<Refusal>> = const { Cell::new(None) };
     static INJECT: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -45,6 +51,17 @@ fn compiler_refusal(margin_mb: u64, room_mb: u64, card_short: bool) -> bool {
     room_mb > 0 && margin_mb >= room_mb && !card_short
 }
 
+const REFUSAL_TRIES: u32 = 2;
+
+fn refusal_tries() -> u32 {
+    static TRIES: OnceLock<u32> = OnceLock::new();
+    *TRIES.get_or_init(|| tries_of(std::env::var("COROQ_PIPELINE_OOM_REFUSAL_TRIES").ok().as_deref()))
+}
+
+fn tries_of(value: Option<&str>) -> u32 {
+    value.and_then(|v| v.trim().parse().ok()).unwrap_or(REFUSAL_TRIES)
+}
+
 static COMPILER_REFUSED: AtomicU64 = AtomicU64::new(0);
 
 pub(in crate::pipeline) fn for_memory(error: &windows::core::Error) -> bool {
@@ -56,24 +73,27 @@ pub(in crate::pipeline) fn for_memory(error: &windows::core::Error) -> bool {
         if COMPILER_REFUSED.fetch_add(1, Relaxed) == 0 {
             tracing::warn!(
                 commit_margin_mb = margin,
+                tries = refusal_tries(),
                 "pipelines: the driver refused a pipeline for want of memory with {margin} MB of commit room and room \
                  on the card: taken for its compiler's refusal, the other pipelines not held back, its other form \
-                 tried where it has one (COROQ_PIPELINE_OOM_REFUSAL_ROOM_MB, 4096 by default, 0: always memory)"
+                 tried where it has one (COROQ_PIPELINE_OOM_REFUSAL_ROOM_MB, 4096 by default, 0: always memory); \
+                 without one it is tried again this many times (COROQ_PIPELINE_OOM_REFUSAL_TRIES)"
             );
         }
+        REFUSED.set((refusal_tries() > 0).then_some(Refusal::WithRoom));
         return false;
     }
-    REFUSED.set(true);
+    REFUSED.set(Some(Refusal::ForMemory));
     super::super::guard::stop();
     true
 }
 
 pub(in crate::pipeline) fn begin() {
-    REFUSED.set(false);
+    REFUSED.set(None);
 }
 
-pub(super) fn refused_for_memory() -> bool {
-    REFUSED.replace(false)
+pub(super) fn refusal() -> Option<Refusal> {
+    REFUSED.take()
 }
 
 fn device_live() -> bool {
@@ -307,8 +327,8 @@ const SERVED: usize = 6;
 static ANY: AtomicBool = AtomicBool::new(false);
 static KEYS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-pub(super) fn after_refusal(p: &Pending, refused: bool, injected: bool) {
-    if !refused && !injected {
+pub(super) fn after_refusal(p: &Pending, refusal: Option<Refusal>, injected: bool) {
+    if refusal.is_none() && !injected {
         return;
     }
     COUNTS[REFUSED_N].fetch_add(1, Relaxed);
@@ -317,14 +337,17 @@ pub(super) fn after_refusal(p: &Pending, refused: bool, injected: bool) {
         .get_or_insert_with(HashSet::new)
         .insert(p.key.clone());
     ANY.store(true, Relaxed);
-    let asked = refused && retrier().is_some_and(|r| r.ask(&p.key));
+    let asked = refusal.is_some() && retrier().is_some_and(|r| r.ask(&p.key));
     tracing::warn!(
         key = %p.key,
         injected,
         asked_again = asked,
         commit_margin_mb = margin_mb(),
         "pipelines: the host refused a pipeline for want of memory, its device live; {}",
-        if asked {
+        if asked && refusal == Some(Refusal::WithRoom) {
+            "it is tried again soon, the memory may have been short for an instant, its draws and dispatches dropped \
+             until then"
+        } else if asked {
             "it is made again once the commit has room, its draws and dispatches dropped until then"
         } else {
             "it stays refused for the run (COROQ_PIPELINE_OOM_RETRY=0, the run's cap, or a removed device)"
@@ -382,6 +405,7 @@ pub(in crate::pipeline) fn say_soon() {
 pub(super) enum Attempt {
     Made,
     ForMemory,
+    WithRoom,
     Refused,
 }
 
@@ -405,6 +429,7 @@ struct Rules {
     poll: Duration,
     most: u64,
     tries: u32,
+    with_room: u32,
     lasts: bool,
 }
 
@@ -414,6 +439,7 @@ const RULES: Rules = Rules {
     poll: Duration::from_millis(250),
     most: 64,
     tries: 3,
+    with_room: REFUSAL_TRIES,
     lasts: false,
 };
 
@@ -427,7 +453,11 @@ impl Rules {
     }
 
     fn again_after(&self, tries: u32) -> Option<Duration> {
-        (self.lasts || tries < self.tries).then(|| self.delay * 2u32.pow(tries.min(DOUBLINGS_MOST)))
+        (self.lasts || tries < self.tries).then(|| self.wait(tries))
+    }
+
+    fn wait(&self, tries: u32) -> Duration {
+        self.delay * 2u32.pow(tries.min(DOUBLINGS_MOST))
     }
 }
 
@@ -437,6 +467,7 @@ struct Ask {
     key: String,
     due: Instant,
     tries: u32,
+    with_room: u32,
     asked: Instant,
     room_since: Option<Instant>,
 }
@@ -526,6 +557,7 @@ impl Retrier {
             key: key.to_owned(),
             due: now + self.rules.delay,
             tries: 0,
+            with_room: 0,
             asked: now,
             room_since: None,
         });
@@ -651,6 +683,26 @@ impl Retrier {
                         }
                     }
                 }
+                Attempt::WithRoom if ask.with_room + 1 < self.rules.with_room => {
+                    let with_room = ask.with_room + 1;
+                    state.asks.push(Ask {
+                        due: ended + self.rules.wait(with_room),
+                        tries,
+                        with_room,
+                        room_since: None,
+                        ..ask
+                    });
+                }
+                Attempt::WithRoom => {
+                    COUNTS[GAVE_UP].fetch_add(1, Relaxed);
+                    tracing::warn!(
+                        key = %ask.key,
+                        tries,
+                        commit_margin_mb = margin_mb(),
+                        "pipelines: refused again for want of memory with room to spare, this is the compiler's \
+                         refusal; it stays refused for the run"
+                    );
+                }
                 Attempt::Refused => {
                     COUNTS[REFUSED_AGAIN].fetch_add(1, Relaxed);
                     tracing::warn!(
@@ -676,7 +728,8 @@ fn retrier() -> Option<&'static Retrier> {
         if !on() {
             return None;
         }
-        Retrier::start(Rules { lasts: lasts(), ..RULES }, Box::new(remake), Box::new(room), Box::new(live))
+        let rules = Rules { lasts: lasts(), with_room: refusal_tries(), ..RULES };
+        Retrier::start(rules, Box::new(remake), Box::new(room), Box::new(live))
     })
 }
 
@@ -698,7 +751,7 @@ fn remake(key: &str) -> Attempt {
         Some(base) => HostPipeline::with_replacements(&p.shaders, base.graphics.as_deref(), true).ok(),
     };
     super::BUSY.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-    let for_memory = refused_for_memory();
+    let refusal = refusal();
     match made {
         Some(made) => {
             if p.retried.set(Box::new(made)).is_ok() && p.feeds_calls() {
@@ -706,8 +759,11 @@ fn remake(key: &str) -> Attempt {
             }
             Attempt::Made
         }
-        None if for_memory => Attempt::ForMemory,
-        None => Attempt::Refused,
+        None => match refusal {
+            Some(Refusal::ForMemory) => Attempt::ForMemory,
+            Some(Refusal::WithRoom) => Attempt::WithRoom,
+            None => Attempt::Refused,
+        },
     }
 }
 
@@ -726,7 +782,7 @@ fn margin_mb() -> u64 {
 
 #[cfg(test)]
 mod refusal_tests {
-    use super::{REFUSAL_ROOM_MB, compiler_refusal, room_of};
+    use super::{REFUSAL_ROOM_MB, REFUSAL_TRIES, compiler_refusal, room_of, tries_of};
 
     #[test]
     fn out_of_memory_with_gigabytes_of_room_is_the_compilers_refusal() {
@@ -737,6 +793,7 @@ mod refusal_tests {
         assert_eq!(room_of(None), REFUSAL_ROOM_MB);
         assert_eq!(room_of(Some(" 0 ")), 0);
         assert_eq!(room_of(Some("x")), REFUSAL_ROOM_MB);
+        assert_eq!([None, Some("x"), Some(" 0 "), Some("5")].map(tries_of), [REFUSAL_TRIES, REFUSAL_TRIES, 0, 5]);
     }
 }
 
@@ -747,7 +804,8 @@ mod held_tests {
     #[test]
     fn a_key_is_held_from_its_ask_to_the_end_of_its_last_attempt() {
         let now = Instant::now();
-        let ask = |key: &str| Ask { key: key.to_owned(), due: now, tries: 0, asked: now, room_since: None };
+        let ask =
+            |key: &str| Ask { key: key.to_owned(), due: now, tries: 0, with_room: 0, asked: now, room_since: None };
         let mut state = State { asks: vec![ask("a"), ask("b")], trying: None, taken: 2 };
         assert!(state.holds("a") && state.holds("b") && !state.holds("c"));
         let tried = state.try_now(0);
@@ -759,28 +817,81 @@ mod held_tests {
 }
 
 #[cfg(test)]
+mod whole_tests {
+    use std::sync::Arc;
+
+    use super::super::{MAKING, SHARED};
+    use super::*;
+    use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+    use crate::submission::list::missing_tests::program;
+
+    #[test]
+    fn a_program_refused_as_memory_ran_out_for_an_instant_is_there_soon_after() {
+        const NAME: &str = "a_program_refused_as_memory_ran_out_for_an_instant_is_there_soon_after";
+        if !is_the_child() {
+            for tries in ["2", "0"] {
+                let run = a_process_for(module_path!(), NAME, true)
+                    .env("COROQ_PIPELINE_OOM_TEST", "1")
+                    .env("COROQ_PIPELINE_OOM_REFUSAL_ROOM_MB", "1")
+                    .env("COROQ_PIPELINE_OOM_REFUSAL_TRIES", tries)
+                    .output()
+                    .expect("the test in a process of its own");
+                let (said, wrong) = (String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+                assert!(run.status.success() && said.contains("1 passed"), "{tries}: {said}\n{wrong}");
+            }
+            return;
+        }
+        crate::host::install_warp();
+        let p = Arc::new(Pending::new(vec![program(1)], None));
+        p.asked.store(0, Relaxed);
+        p.queue_state.store(MAKING, Relaxed);
+        SHARED.lock().unwrap().get_or_insert_with(Default::default).insert(p.key.clone(), p.clone());
+        assert!(p.make() && !p.available());
+        let tried_again = refusal_tries() > 0;
+        assert_eq!(p.refused(), !tried_again);
+        let since = Instant::now();
+        while tried_again && !p.available() && since.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!((p.available(), p.refused()), (tried_again, !tried_again));
+    }
+}
+
+#[cfg(test)]
 mod lasting_tests {
     use std::collections::HashMap;
     use std::sync::Arc;
 
     use super::*;
 
-    const SOON: Rules =
-        Rules { delay: Duration::from_millis(1), gap: Duration::ZERO, poll: Duration::from_millis(1), most: 4, tries: 3, lasts: true };
+    const SOON: Rules = Rules {
+        delay: Duration::from_millis(1),
+        gap: Duration::ZERO,
+        poll: Duration::from_millis(1),
+        most: 4,
+        tries: 3,
+        with_room: 2,
+        lasts: true,
+    };
 
     type Tried = Arc<Mutex<HashMap<String, (u32, bool)>>>;
 
-    fn a_pc_short_of_memory(rules: Rules, refusals: u32) -> (&'static Retrier, Tried) {
+    fn a_pc_that_answers(rules: Rules, answers: Vec<Attempt>) -> (&'static Retrier, Tried) {
         let tried = Tried::default();
         let noted = tried.clone();
         let remake = move |key: &str| {
             let mut tried = noted.lock().unwrap();
             let (times, made) = tried.entry(key.to_owned()).or_default();
+            let answer = answers.get(*times as usize).copied().unwrap_or(Attempt::Made);
             *times += 1;
-            *made = *times > refusals;
-            if *made { Attempt::Made } else { Attempt::ForMemory }
+            *made = answer == Attempt::Made;
+            answer
         };
         (Retrier::start(rules, Box::new(remake), Box::new(|| true), Box::new(|| true)).expect("a thread"), tried)
+    }
+
+    fn a_pc_short_of_memory(rules: Rules, refusals: u32) -> (&'static Retrier, Tried) {
+        a_pc_that_answers(rules, vec![Attempt::ForMemory; refusals as usize])
     }
 
     fn settled(tried: &Tried, key: &str, refusals: u32) -> bool {
@@ -809,6 +920,25 @@ mod lasting_tests {
     }
 
     #[test]
+    fn a_pipeline_refused_with_room_to_spare_is_tried_twice_more() {
+        let answers = |of: &[Attempt]| {
+            let (retrier, tried) = a_pc_that_answers(SOON, of.to_vec());
+            assert!(retrier.ask("one"));
+            let since = Instant::now();
+            while retrier.state.lock().unwrap().holds("one") && since.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            tried.lock().unwrap().get("one").copied()
+        };
+        let (room, memory) = (Attempt::WithRoom, Attempt::ForMemory);
+        assert_eq!(answers(&[]), Some((1, true)), "the memory was short for an instant");
+        assert_eq!(answers(&[room]), Some((2, true)));
+        assert_eq!(answers(&[room; 9]), Some((2, false)), "the compiler's refusal");
+        assert_eq!(answers(&[memory, memory, memory, memory, room, memory]), Some((7, true)), "short for longer");
+        assert_eq!(answers(&[Attempt::Refused; 2]), Some((1, false)));
+    }
+
+    #[test]
     fn a_long_run_has_no_end_of_pipelines_to_make_again() {
         let (retrier, tried) = a_pc_short_of_memory(SOON, 0);
         for n in 0..3 * SOON.most {
@@ -824,7 +954,7 @@ mod lasting_tests {
     #[test]
     fn what_waits_is_bounded_and_the_wait_grows_to_a_minute() {
         let now = Instant::now();
-        let ask = |n: usize| Ask { key: n.to_string(), due: now, tries: 0, asked: now, room_since: None };
+        let ask = |n: usize| Ask { key: n.to_string(), due: now, tries: 0, with_room: 0, asked: now, room_since: None };
         let mut state = State { asks: (1..WAITING_MOST).map(ask).collect(), trying: None, taken: 1 << 20 };
         let rules = Rules { lasts: true, ..RULES };
         assert!(!rules.full(&state) && RULES.full(&state));
