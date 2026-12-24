@@ -281,8 +281,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the same picture as the game's. The game's reads one of its pictures, waits for it, then reads the next, some twenty
   times at each step along the view. Coroq's asks for them together, reads the next bank of fog of the scene while it
   works on one, and works out the light of the mist and of the clouds only where there are some
-  (`COROQ_FOG_REPLACEMENTS=0`: the game's program, as before). AMD cards keep the game's: on the Radeon chip of a Ryzen
-  processor, Coroq's took 3 to 11% less time over a part of the screen, but a quarter more over the whole of it
+  (`COROQ_FOG_REPLACEMENTS=0`: the game's program, as before). On a GeForce RTX 5080 it takes less than half the time.
+  AMD and Intel cards keep the game's: on the Radeon chip of a Ryzen processor Coroq's took 5 to 9% less time over a
+  part of the screen, but a fifth more over the whole of it, and it has not been timed on an Arc
   (`COROQ_FOG_REPLACEMENTS=1`: Coroq's there too).
 
 ### Fixed

@@ -290,7 +290,7 @@ pub(crate) const FOG_PROGRAMS: [&str; 2] = ["8bbcbda6008eaa37", "915ed81ea580a27
 
 pub(super) fn fog_on(value: Option<String>, vendor: u32) -> bool {
     match value {
-        None => vendor != crate::host::vendor_profile::AMD,
+        None => vendor == crate::host::vendor_profile::NVIDIA,
         asked => switch_on(asked),
     }
 }
@@ -1397,9 +1397,10 @@ fn the_fog_switch_withdraws_both_programs_and_their_lists() {
         .collect();
     let cases = [
         (NVIDIA, None, all.len()),
-        (INTEL, None, all.len()),
+        (INTEL, None, 1),
         (AMD, None, 1),
         (NVIDIA, Some("1"), all.len()),
+        (INTEL, Some("1"), all.len()),
         (AMD, Some("1"), all.len()),
         (NVIDIA, Some(" 0 "), 1),
         (INTEL, Some("0"), 1),
