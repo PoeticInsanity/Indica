@@ -916,6 +916,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   comes back by itself, after the same waits. The image stayed the game's own, stretched and without anti-aliasing,
   until another mode was chosen or the game started again. DLSS Ray Reconstruction went off for the whole session the
   same way. On cards under 10 GB, both can be made again at each menu (`COROQ_REFUSED_AGAIN_MS=0`: as before).
+- **Upscaling and frame generation:** Frame Warp and the sharpening of the image also come back by themselves, after the
+  same waits, when one of their pictures could not be made. They stayed off until the game was started again
+  (`COROQ_REFUSED_AGAIN_MS=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds

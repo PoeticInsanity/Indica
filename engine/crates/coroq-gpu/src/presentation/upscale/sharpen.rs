@@ -5,12 +5,14 @@ use std::ffi::c_void;
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64};
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
 
 use crate::host::HostList;
+use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::upscale::dlss;
 use crate::submission::barriers::{
     ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, LAYOUT_COMMON, LAYOUT_UNORDERED_ACCESS,
@@ -342,6 +344,8 @@ fn constants_for(
     }
 }
 
+type Shape = (u64, u32, DXGI_FORMAT);
+
 struct SharpenPass {
     views: ID3D12DescriptorHeap,
     cpu: usize,
@@ -351,11 +355,12 @@ struct SharpenPass {
     root: ID3D12RootSignature,
     pipelines: [OnceLock<Option<ID3D12PipelineState>>; 4],
     copy: Mutex<Option<Scratch>>,
+    refused: Mutex<Option<(Shape, Rest)>>,
 }
 
 struct Scratch {
     texture: ID3D12Resource,
-    shape: (u64, u32, DXGI_FORMAT),
+    shape: Shape,
 }
 
 unsafe impl Send for SharpenPass {}
@@ -470,6 +475,7 @@ impl SharpenPass {
                 root,
                 pipelines: [const { OnceLock::new() }; 4],
                 copy: Mutex::new(None),
+                refused: Mutex::new(None),
             })
         }
     }
@@ -536,6 +542,11 @@ impl SharpenPass {
         {
             return Some(c.texture.clone());
         }
+        let mut refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
+        let before = refused.filter(|(what, _)| *what == shape).map(|(_, rest)| rest);
+        if before.is_some_and(|rest| !rest.over(Instant::now())) {
+            return None;
+        }
         if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
             || desc.DepthOrArraySize != 1
             || desc.SampleDesc.Count != 1
@@ -581,16 +592,21 @@ impl SharpenPass {
         let made = match (result, made) {
             (Ok(()), Some(t)) => t,
             (result, _) => {
-                disable_pass(
-                    sharpener,
-                    format!(
-                        "a copy of the output ({}x{}, format {}: {result:?})",
-                        desc.Width, desc.Height, desc.Format.0
-                    ),
+                let why = format!(
+                    "a copy of the output ({}x{}, format {}: {result:?})",
+                    desc.Width, desc.Height, desc.Format.0
                 );
+                if asked_again::on() {
+                    let rest = Rest::after(before, Instant::now());
+                    tracing::warn!(refusals = rest.times(), "sharpening: {why} could not be made, it is asked for again later");
+                    *refused = Some((shape, rest));
+                } else {
+                    disable_pass(sharpener, why);
+                }
                 return None;
             }
         };
+        *refused = None;
         crate::memory::host_pools::committed(
             crate::memory::host_pools::Pool::Sharpen,
             &heap,
@@ -912,5 +928,54 @@ mod idle_tests {
         assert!(!idle_since(100, 100 + IDLE_FRAMES));
         assert!(idle_since(100, 101 + IDLE_FRAMES));
         assert!(!idle_since(500, 100));
+    }
+}
+
+#[cfg(test)]
+mod refused_tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+
+    fn plays() {
+        crate::host::install_warp();
+        let host = crate::host::host().expect("the software card");
+        STRENGTH_BITS.store(0.5f32.to_bits(), Release);
+        let desc = |side: u32| D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: side.into(),
+            Height: side,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            ..Default::default()
+        };
+        let output = crate::presentation::framegen::dlssfg::texture(&desc(64), D3D12_RESOURCE_STATE_COMMON).expect("an output");
+        let pass = ensure_sharpener(&host.device).expect("the pass");
+        let refused = || pass.ensure_copy_texture(&host.device, &desc(0), Sharpener::Nis, false).is_none();
+        let times = || pass.refused.lock().unwrap().map_or(0, |(_, rest)| rest.times());
+        let on = asked_again::on();
+        assert!(refused() && refused(), "a picture without a side");
+        assert_eq!(times(), u32::from(on), "it is not asked for at each frame");
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(refused());
+        assert_eq!(times(), 2 * u32::from(on));
+        assert_eq!(prepare_pass(output.as_raw(), false, 0.5, Sharpener::Nis).is_some(), on, "the picture is sharpened");
+    }
+
+    #[test]
+    fn a_copy_that_could_not_be_made_does_not_end_the_sharpening() {
+        if is_the_child() {
+            return plays();
+        }
+        for first in ["200", "0"] {
+            let name = "a_copy_that_could_not_be_made_does_not_end_the_sharpening";
+            let output = a_process_for(module_path!(), name, true).env("COROQ_REFUSED_AGAIN_MS", first).output().expect("a process of its own");
+            let [said, failed] = [&output.stdout, &output.stderr].map(|s| String::from_utf8_lossy(s).into_owned());
+            assert!(output.status.success() && said.contains("1 passed"), "{first}: {said}{failed}");
+        }
     }
 }

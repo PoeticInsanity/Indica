@@ -12,6 +12,7 @@ use super::pose::{Motion, Prediction, Stamp};
 use super::warp::{Context, Outcome, Prepare, Record};
 use super::{Held, Standing, Unavailable};
 use crate::host::{Host, HostList};
+use crate::presentation::asked_again::{self, Rest};
 use crate::submission::barriers::{ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, bracket, record_textures};
 
 const REPORT_EVERY: Duration = Duration::from_secs(5);
@@ -65,7 +66,7 @@ struct Counts {
 struct State {
     context: Option<Context>,
     retired: Vec<(Instant, Context)>,
-    refused: Option<String>,
+    refused: Option<(String, Rest)>,
     earlier: Option<Stamp>,
     omega: [f64; 2],
     counts: Counts,
@@ -82,7 +83,7 @@ pub(crate) fn availability() -> Result<(), (Unavailable, String)> {
     if !crate::presentation::framegen::dlssfg::camera_known() {
         return Err((Unavailable::NoCamera, "no hook for this build's camera records".to_owned()));
     }
-    if let Some(why) = state().as_ref().and_then(|s| s.refused.clone()) {
+    if let Some(why) = state().as_ref().and_then(State::refusal) {
         return Err((Unavailable::Refused, why));
     }
     Ok(())
@@ -119,6 +120,9 @@ pub(crate) fn trim_disabled() {
     if let Some(s) = state().as_mut() {
         s.earlier = None;
         s.retire();
+        if asked_again::on() {
+            s.refused = None;
+        }
     }
 }
 
@@ -176,9 +180,18 @@ impl State {
         super::stand(Standing::Held(why));
     }
 
+    fn refusal(&self) -> Option<String> {
+        self.refused.as_ref().filter(|(_, rest)| !rest.over(Instant::now())).map(|(why, _)| why.clone())
+    }
+
     fn refuse(&mut self, why: String) {
-        tracing::warn!("frame warp: refused, frames are shown as drawn from now on: {why}");
-        self.refused = Some(why);
+        let rest = Rest::after(self.refused.take().map(|(_, rest)| rest), Instant::now());
+        tracing::warn!(
+            refusals = rest.times(),
+            "frame warp: refused, frames are shown as drawn {}: {why}",
+            if asked_again::on() { "until it is asked for again" } else { "from now on" }
+        );
+        self.refused = Some((why, rest));
         self.context = None;
         super::stand(Standing::Unavailable(Unavailable::Refused));
     }
@@ -219,6 +232,7 @@ impl State {
                         "frame warp: ready"
                     );
                     self.context = Some(made);
+                    self.refused = None;
                 }
                 Err(why) => {
                     self.refuse(why);
@@ -530,5 +544,37 @@ mod tests {
         assert!(readable(DXGI_FORMAT_R16G16B16A16_FLOAT));
         assert!(!readable(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB));
         assert!(!readable(DXGI_FORMAT_R8G8B8A8_TYPELESS));
+    }
+
+    fn refused_then_asked_again() {
+        crate::host::install_warp();
+        let host = crate::host::host().expect("the software card");
+        let mut s = State::default();
+        let asks = |s: &mut State, format| s.context_for(host, [64, 64], format, DXGI_FORMAT_R32_FLOAT).is_some();
+        assert!(!asks(&mut s, DXGI_FORMAT(9_999)), "a format Direct3D does not know");
+        assert!(s.refusal().is_some(), "not asked for at each frame");
+        let since = Instant::now();
+        while s.refusal().is_some() && since.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(s.refusal().is_none(), asked_again::on());
+        if asked_again::on() {
+            assert!(since.elapsed() >= Duration::from_millis(190));
+            assert!(asks(&mut s, DXGI_FORMAT_R8G8B8A8_UNORM) && s.refused.is_none(), "made at last");
+        }
+    }
+
+    #[test]
+    fn a_refusal_ends_it_only_until_it_is_asked_for_again() {
+        use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+        if is_the_child() {
+            return refused_then_asked_again();
+        }
+        for first in ["200", "0"] {
+            let name = "a_refusal_ends_it_only_until_it_is_asked_for_again";
+            let output = a_process_for(module_path!(), name, true).env("COROQ_REFUSED_AGAIN_MS", first).output().expect("a process of its own");
+            let [said, failed] = [&output.stdout, &output.stderr].map(|s| String::from_utf8_lossy(s).into_owned());
+            assert!(output.status.success() && said.contains("1 passed"), "{first}: {said}{failed}");
+        }
     }
 }
