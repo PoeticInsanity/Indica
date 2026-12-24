@@ -980,6 +980,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory. When the paging file can't grow enough on that drive, it says how to add one on another drive. Settings showed
   the memory for the game in green, "managed by Windows", and the game could still run out of it
   (`COROQ_PAGEFILE_DISK=0`: as before).
+- **Launcher:** When the graphics driver is missing, the launcher says to check it, whatever the language of Windows.
+  Windows then calls the card "Microsoft Basic Display Adapter", a name it translates. The launcher only knew the
+  English one: in other languages, it said that a newer card was needed.
 
 ## [1.4.2] - 2026-12-23
 

@@ -107,13 +107,17 @@ internal static class HardwareProbe {
         return at >= 0 && pnp.Length >= at + 8 && Int32.TryParse(pnp.Substring(at + 4,4),System.Globalization.NumberStyles.HexNumber,null,out device)
             ? (int?)device : null;
     }
+    internal static bool WithoutDriver(string name,string section) {
+        return String.Equals(section,"MSBDA",StringComparison.OrdinalIgnoreCase)
+            || (name ?? "").IndexOf("Basic Display",StringComparison.OrdinalIgnoreCase) >= 0 || (name ?? "").IndexOf("Basic Render",StringComparison.OrdinalIgnoreCase) >= 0;
+    }
     internal static Gpu[] Wmi() {
         try {
             var list = new List<Gpu>();
-            using (var search = new System.Management.ManagementObjectSearcher("SELECT Name, AdapterCompatibility, DriverVersion, AdapterRAM, PNPDeviceID FROM Win32_VideoController"))
+            using (var search = new System.Management.ManagementObjectSearcher("SELECT Name, AdapterCompatibility, DriverVersion, AdapterRAM, PNPDeviceID, InfSection FROM Win32_VideoController"))
             foreach (System.Management.ManagementObject item in search.Get()) {
                 string name = Convert.ToString(item["Name"]) ?? "", pnp = Convert.ToString(item["PNPDeviceID"]) ?? "";
-                if (name.IndexOf("Basic Display",StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("Basic Render",StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (WithoutDriver(name,Convert.ToString(item["InfSection"]))) continue;
                 var gpu = new Gpu { name = name.Trim(), driver = Convert.ToString(item["DriverVersion"]), probed = false };
                 int at = pnp.IndexOf("VEN_",StringComparison.OrdinalIgnoreCase);
                 int vendor;
