@@ -302,7 +302,7 @@ internal sealed partial class Shell {
     }
     string AdvisedConsole() {
         var t = Tuned;
-        return t != null ? t.Console : FirstPreset == GraphicsPresets.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
+        return t != null ? t.Console : FirstPreset == GraphicsPresets.Balanced || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
     }
     bool CardKnown { get { return hardware != null && hardware.Preferred != null; } }
     void AdviseConsole() {
@@ -323,6 +323,7 @@ internal sealed partial class Shell {
             var own = GraphicsSettings.Defaults();
             if (t != null) { own.RecommendPicture(t); own.SetRecommended(t); }
             if (with != null) GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),own,with);
+            if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && own.RayTracingMode == "dxr") own.RayTracingMode = "off";
             yield return GraphicsSettings.Of(own.Written());
         }
     }

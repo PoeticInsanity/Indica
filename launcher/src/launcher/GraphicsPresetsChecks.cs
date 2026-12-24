@@ -13,7 +13,8 @@ using System.Windows.Controls.Primitives;
 namespace Coroq {
 internal static class GraphicsPresetsChecks {
     const long G = 1L << 30;
-    static readonly string[] Ids = {"console","balanced","quality","performance","ps5pro","5090-dlaa","5090-quality"};
+    static readonly string[] Ids = {"balanced","console","quality","ps5pro"};
+    static readonly string[] Gone = {"performance","5090-dlaa","5090-quality"};
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("graphicsPresets: " + what); }
     static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
         var gpu = new Gpu { name = name, vendor = vendor, vram = vram * G, fl12 = true, uma = false, sm66 = true, mesh = true, bindless = true,
@@ -25,7 +26,12 @@ internal static class GraphicsPresetsChecks {
         if (t != null) t.FitOutput(width,height);
         return new PresetPc { Tuned = t, Hardware = h, Lines = height };
     }
-    static GraphicsPreset Of(string id) { return GraphicsPresets.Find(id); }
+    static GraphicsPreset Of(string id) {
+        var p = GraphicsPresets.Find(id);
+        Need(p != null,"preset " + id + " exists");
+        return p;
+    }
+    static string LabelWord(string id) { return id == "console" ? "Series X" : id == "balanced" ? "Series S" : id == "quality" ? "Ultra" : "Ultrawide"; }
     static GraphicsSettings With(string id,PresetPc pc) {
         var g = GraphicsSettings.Defaults();
         GraphicsPresets.Write(Of(id),g,pc);
@@ -33,20 +39,22 @@ internal static class GraphicsPresetsChecks {
     }
     static List<GraphicsPreset> Everything { get { return GraphicsPresets.BuiltIn; } }
     static PresetState State(GraphicsSettings g,PresetPc pc) { return GraphicsPresets.State(g,Everything,pc); }
-    static string Rows(PresetState s) { return s.Preset.Id + s.Preset.Name + ": " + String.Join(",",s.Rows); }
-    static bool Is(GraphicsSettings g,PresetPc pc,string id) { var s = State(g,pc); return !s.Custom && s.Preset.Id == id; }
+    static string Rows(PresetState s) { return (s.Preset.Own ? s.Preset.Name : s.Preset.Id) + ": " + String.Join(",",s.Rows); }
+    static bool Is(GraphicsSettings g,PresetPc pc,string id) { var s = State(g,pc); return !s.Custom && !s.Preset.Own && s.Preset.Id == id; }
     static GraphicsSettings Again(GraphicsSettings g,string dir) {
         File.Delete(GraphicsSettings.PathIn(dir));
         g.Save(dir,"launcher");
         return GraphicsSettings.Load(dir);
     }
+    static bool Same(object a,object b) { return GraphicsSettings.SameValue(a,b); }
 
     internal static void Run(string root) {
         string dir = Path.Combine(root,"graphics-presets"); Directory.CreateDirectory(dir);
         Table();
+        FinalLineup();
         OnEachPc(dir);
         Counted(dir);
-        Raised();
+        Exact();
         Left();
         Memory(dir);
         Mine(dir);
@@ -56,10 +64,13 @@ internal static class GraphicsPresetsChecks {
         Integrated();
         SixGigabytes();
         Before(dir);
-        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets, every value one the settings take, texts in " + Locale.Codes.Length + " languages, no frame rate but Console's and PS5 Pro's;"
-            + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
-            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card;"
-            + " Performance where a game starts on a card of 6 GB, Balanced on the others; the settings a preset takes the place of kept in the list and put back whole");
+        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, Ultra, Ultrawide),"
+            + " labels in " + Locale.Codes.Length + " languages, Performance and the 5090 presets gone,"
+            + " Ultra field-by-field with the approved 1440p profile, Ultrawide locked to 5120x1440 at 32:9,"
+            + " Series S series-s and Series X series-x with no Series S title rows;"
+            + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone;"
+            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the lines for 8 GB;"
+            + " an integrated chip read as a small card; Ultra where a game starts");
     }
 
     static Dictionary<string,object> Alone(string key,object value) {
@@ -71,26 +82,139 @@ internal static class GraphicsPresetsChecks {
     }
     static void Table() {
         Need(Everything.Select(p => p.Id).SequenceEqual(Ids),"the presets in order (" + String.Join(",",Everything.Select(p => p.Id)) + ")");
-        Need(GraphicsPresets.First.SequenceEqual(Ids.Take(4)),"the four of a first start");
+        Need(GraphicsPresets.First.SequenceEqual(Ids),"the four of the final lineup");
+        foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,"removed preset still in the table: " + gone);
         foreach (var p in Everything) {
-            foreach (string code in Locale.Codes) foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Help}.Where(k => k != null))
-                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)),code + ": " + p.Id + ", " + key);
+            foreach (string code in Locale.Codes) {
+                foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Help}.Where(k => k != null)) {
+                    string text = GameMenu.Text(code,key);
+                    Need(!String.IsNullOrWhiteSpace(text),code + ": " + p.Id + ", " + key);
+                    Need(!text.ToLowerInvariant().Contains("coroq"),code + ": " + p.Id + ", " + key + " names Coroq");
+                }
+                Need(GameMenu.Text(code,p.Label) == LabelWord(p.Id),code + ": " + p.Id + " shows " + LabelWord(p.Id) + " (" + GameMenu.Text(code,p.Label) + ")");
+            }
             foreach (var block in new[]{p.Settings}.Concat(p.Cases.Select(c => c.Value))) {
                 var plain = block.Where(x => x.Value != null && !Equals(x.Value,GraphicsPresets.Card)).ToDictionary(x => x.Key,x => x.Value);
                 foreach (var pair in plain) {
+                    if (pair.Key == "console_request") {
+                        Need((p.Id == "console" && Equals(pair.Value,"series-x")) || (p.Id == "balanced" && Equals(pair.Value,"series-s")),
+                            p.Id + ": console_request " + Files.Json.Serialize(pair.Value) + " on the wrong slot");
+                        continue;
+                    }
+                    if (pair.Key.StartsWith("display.",StringComparison.Ordinal)) {
+                        Need(p.Id == "quality" || p.Id == "ps5pro",p.Id + ": display values belong to Ultra and Ultrawide only");
+                        Need(Presets.Refused(Alone(pair.Key,pair.Value)) == null,p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value));
+                        continue;
+                    }
                     string row = MenuMap.RowOf(pair.Key);
                     var s = pair.Key.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal) ? GameMenu.Find(row) : null;
                     bool ok = s != null ? s.Choices.Contains(pair.Value as string) : MenuMap.Keys.Contains(pair.Key) && Presets.Refused(Alone(pair.Key,pair.Value)) == null;
                     Need(ok,p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value) + " is a value of the settings");
                 }
                 Need(!block.ContainsKey(Presets.OfThisPc),p.Id + ": no memory limit");
-                bool rate = block.ContainsKey("frame_rate_cap") || block.ContainsKey(MenuMap.TitlePrefix + "frame_rate");
-                Need(!rate || p.Id == "console" || p.Id == "ps5pro",p.Id + ": no frame rate");
-                Need(block.Keys.All(k => (!k.StartsWith("display.",StringComparison.Ordinal) || p.Id.StartsWith("5090-",StringComparison.Ordinal)) && !k.StartsWith("audio.",StringComparison.Ordinal) && k != "language" && k != "console_request"),
-                    p.Id + ": neither the screen (but for the ones made for a 4K screen), the sound nor the language");
+                Need(block.ContainsKey("frame_rate_cap") && Equals(Convert.ToInt32(block["frame_rate_cap"],CultureInfo.InvariantCulture),30),p.Id + ": the 30 FPS cap");
+                Need(!block.Keys.Any(k => k.StartsWith("audio.",StringComparison.Ordinal) || k == "language"),p.Id + ": no sound or language");
             }
         }
-        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pro"}) && Of("ps5pro").Console == "series-x","PS5 Pro alone asks for a console");
+        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pro"}) && Of("ps5pro").Console == "series-x","Ultrawide alone asks for the Series X console");
+    }
+
+    static void Expect(GraphicsPreset p,Dictionary<string,object> expected,string what) {
+        var flat = new Dictionary<string,object>(p.Settings);
+        Need(flat.Count == expected.Count,p.Id + " " + what + ": " + flat.Count + " fields, expected " + expected.Count);
+        foreach (var pair in expected) {
+            Need(flat.ContainsKey(pair.Key),p.Id + " " + what + " leaves out " + pair.Key);
+            Need(Same(flat[pair.Key],pair.Value),p.Id + " " + what + ": " + pair.Key + " = " + Files.Json.Serialize(flat[pair.Key]) + ", expected " + Files.Json.Serialize(pair.Value));
+        }
+    }
+
+    static void FinalLineup() {
+        var pc = At(Pcs[0].Item2,2560,1440);
+        var seriesX = Of("console"); var seriesS = Of("balanced"); var ultra = Of("quality"); var ultrawide = Of("ps5pro");
+        Need(seriesX.Label == "preset.seriesx" && seriesX.Line == "preset.seriesx.line" && seriesX.Help == "preset.seriesx.help","Console slot -> Series X");
+        Need(seriesS.Label == "preset.seriess" && seriesS.Line == "preset.seriess.line" && seriesS.Help == "preset.seriess.help","Balanced slot -> Series S");
+        Need(ultra.Label == "preset.ultra" && ultra.Line == "preset.ultra.line" && ultra.Help == "preset.ultra.help","Quality slot -> Ultra");
+        Need(ultrawide.Label == "preset.ultrawide" && ultrawide.Line == "preset.ultrawide.line" && ultrawide.Help == "preset.ultrawide.help","PS5 Pro slot -> Ultrawide");
+        foreach (var p in new[]{seriesX,seriesS,ultra,ultrawide}) {
+            Need(p.Rest && p.Cases.Count == 0 && p.Raises.Length == 0,p.Id + ": rest default with no cases or raises");
+            Need(p.Plain == null,p.Id + ": no alternate line text");
+        }
+        Need(seriesX.Settings.ContainsKey("console_request") && Equals(seriesX.Settings["console_request"],"series-x"),"Console asks for series-x");
+        Need(seriesS.Settings.ContainsKey("console_request") && Equals(seriesS.Settings["console_request"],"series-s"),"Balanced asks for series-s");
+        Need(!seriesS.Settings.Keys.Any(k => k == "title_settings" || k.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)),"Series S omits title_settings: the engine's own Series S console profile applies");
+        Need(seriesX.Settings.ContainsKey("title_settings.frame_rate") && seriesX.Settings["title_settings.frame_rate"] == null,"Series X puts the title frame rate back with the console's own rate");
+        var xTitle = seriesX.Settings.Keys.Where(k => k.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)).OrderBy(k => k,StringComparer.Ordinal).ToList();
+        Need(xTitle.Count == 1 && xTitle[0] == "title_settings.frame_rate" && seriesX.Settings["title_settings.frame_rate"] == null,
+            "Series X: only title_settings.frame_rate null (" + String.Join(", ",xTitle) + ")");
+        foreach (var p in new[]{seriesX,seriesS}) {
+            foreach (var pair in new Dictionary<string,object> { {"upscaler","off"}, {"dlss_mode","quality"}, {"sharpen",0}, {"frame_generation","off"}, {"frame_rate_cap",30},
+                {"ray_tracing_mode","card"}, {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100} }) {
+                Need(p.Settings.ContainsKey(pair.Key) && Same(p.Settings[pair.Key],pair.Value),p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value));
+            }
+            foreach (string key in new[]{"dlss_rr","rr_reflections","rt_tuning","rr_raw_shadows","full_reflections","reflex"})
+                Need(!p.Settings.ContainsKey(key),p.Id + ": no PC-balanced tuning field " + key);
+        }
+        var gx = With("console",pc); var gs = With("balanced",pc);
+        Need(gx.ConsoleRequest == "series-x" && gs.ConsoleRequest == "series-s" && gx.ConsoleRequest != gs.ConsoleRequest,"the console requests are distinct (" + gx.ConsoleRequest + ", " + gs.ConsoleRequest + ")");
+        foreach (var g in new[]{gx,gs}) {
+            Need(g.Upscaler == "off" && g.FrameGeneration == "off" && g.TextureDetail == 0 && g.Cap == 30 && g.DrawDistance == 100 && g.CrowdDensity == 100 && g.TrafficDensity == 100,
+                "the console picture without PC tuning");
+            Need(g.TitleSettings.Count == 0,"no hardcoded title row on the console preset (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
+        }
+
+        var expectedUltra = new Dictionary<string,object> {
+            {"upscaler","dlss"}, {"dlss_mode","quality"}, {"dlss_rr",true}, {"frame_generation","2x"}, {"frame_generation_multiplier",2},
+            {"frame_generator",null}, {"frame_rate_cap",30}, {"reflex","boost"}, {"ray_tracing_mode","dxr"},
+            {"rr_reflections","raw"}, {"rt_tuning","raw"}, {"rr_raw_shadows","both"}, {"full_reflections","on"},
+            {"anisotropic_filtering","16"}, {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
+            {"display.mode","borderless"}, {"display.width",2560}, {"display.height",1440},
+            {"title_settings.bvh_quality","high"}, {"title_settings.directional_shadow_quality","high"}, {"title_settings.frame_rate","60"},
+            {"title_settings.global_illumination_quality","ultra"}, {"title_settings.lighting_quality","ultra"}, {"title_settings.local_shadow_quality","high"},
+            {"title_settings.reflection_quality","ultra"}, {"title_settings.resolution","2560x1440"},
+            {"title_settings.rt_directional_shadows","high"}, {"title_settings.rt_dynamic_shadows","on"}, {"title_settings.rt_local_shadows","high"}, {"title_settings.rt_lod_light_shadows","on"},
+            {"title_settings.ssro_sample_count","8"}, {"title_settings.subsurface_scatter_quality","high"}, {"title_settings.texture_streaming_quality","high"},
+            {"title_settings.timecycle_quality","high"}, {"title_settings.volumetrics_lighting_quality","ultra"}, {"title_settings.volumetrics_quality","ultra"},
+            {"title_settings.volumetrics_raymarch_resolution_unclamped","on"}, {"title_settings.ped_max_texture_quality","high"},
+            {"title_settings.ped_prop_max_texture_quality","high"}, {"title_settings.vehicle_max_texture_quality","high"},
+        };
+        Expect(ultra,expectedUltra,"approved 1440p profile");
+        var quality = With("quality",pc);
+        Need(quality.Upscaler == "dlss" && quality.DlssMode == "quality" && quality.FrameGeneration == "2x" && quality.Reflex == "boost"
+            && quality.RayTracingMode == "dxr" && quality.TextureDetail == 0 && quality.DrawDistance == 100 && quality.CrowdDensity == 100 && quality.TrafficDensity == 100,
+            "Ultra writes the approved profile");
+        Need(Equals(quality.Held("dlss_rr"),true) && quality.Held("rr_reflections") as string == "raw" && quality.Held("rt_tuning") as string == "raw"
+            && quality.Held("rr_raw_shadows") as string == "both" && quality.Held("full_reflections") as string == "on"
+            && quality.Held("anisotropic_filtering") as string == "16","Ultra raw RR settings and 16x anisotropy");
+        Need(quality.TitleSettings["reflection_quality"] as string == "ultra" && quality.TitleSettings["bvh_quality"] as string == "high"
+            && quality.TitleSettings["directional_shadow_quality"] as string == "high" && quality.Resolution == "2560x1440",
+            "Ultra title rows");
+        Need(quality.DisplayNumber("width") == 2560 && quality.DisplayNumber("height") == 1440 && quality.DisplayValue("mode") as string == "borderless",
+            "Ultra 1440p borderless display");
+
+        var expectedWide = new Dictionary<string,object> {
+            {"upscaler","dlss"}, {"dlss_mode","quality"}, {"dlss_preset","default"}, {"sharpen",0}, {"frame_generation","2x"}, {"frame_generation_multiplier",2},
+            {"frame_generation_auto",false}, {"frame_generator","card"}, {"frame_rate_cap",30}, {"reflex","card"}, {"ray_tracing_mode","card"},
+            {"dlss_rr",true}, {"rr_reflections","raw"}, {"rt_tuning","raw"}, {"rr_raw_shadows","both"}, {"full_reflections","on"},
+            {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
+            {"display.mode","borderless"}, {"display.shape","32:9"}, {"display.wide_ui","edges"}, {"display.width",5120}, {"display.height",1440},
+            {"title_settings.frame_rate","60"}, {"title_settings.resolution","2560x1440"}, {"title_settings.global_illumination_quality","high"},
+            {"title_settings.bvh_quality","ultra"}, {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.rt_dynamic_shadows","on"},
+            {"title_settings.reflection_quality","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
+            {"title_settings.directional_shadow_quality","high"}, {"title_settings.local_shadow_quality","high"}, {"title_settings.shadow_soft_shadows","high"},
+            {"title_settings.directional_screen_space_shadow_quality","2"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
+            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.ped_max_texture_quality","ultra"},
+            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_max_texture_quality","high"}, {"title_settings.max_tex_upgrades_per_frame","20"},
+        };
+        Expect(ultrawide,expectedWide,"PS5 Pro base + DLSS Quality + raw rays + 5120x1440 32:9");
+        Need(!ultrawide.Settings.ContainsKey("render_scale"),"Ultrawide drops the 99% render scale of the PS5 Pro preset");
+        var wide = With("ps5pro",pc);
+        Need(wide.Upscaler == "dlss" && wide.DlssMode == "quality" && wide.FrameGeneration == "2x" && wide.Cap == 30 && wide.TextureDetail == 0,"Ultrawide DLSS Quality, fixed 2x and full textures");
+        Need(Equals(wide.Held("dlss_rr"),true) && wide.Held("rr_reflections") as string == "raw" && wide.Held("rt_tuning") as string == "raw"
+            && wide.Held("rr_raw_shadows") as string == "both" && wide.Held("full_reflections") as string == "on","Ultrawide raw RR settings like Ultra");
+        Need(wide.DisplayNumber("width") == 5120 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "32:9"
+            && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless","Ultrawide 32:9 borderless edges");
+        Need(wide.TitleSettings["bvh_quality"] as string == "ultra" && wide.TitleSettings["global_illumination_quality"] as string == "high"
+            && wide.Resolution == "2560x1440","Ultrawide PS5 Pro base title rows");
     }
 
     static readonly Tuple<string,Hardware,int,int,string,string>[] Pcs = {
@@ -111,124 +235,134 @@ internal static class GraphicsPresetsChecks {
                 Need(Is(g,at,p.Id),name + ", " + p.Id + ": in use once picked (" + Rows(State(g,at)) + ")");
                 Need((g.Field(GraphicsPresets.Record) as Dictionary<string,object>).Get("id") as string == p.Id,name + ", " + p.Id + ": recorded");
             }
-            var balanced = With("balanced",at);
+            Need(GraphicsPresets.StartsWith(at) == "quality" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"quality"}),
+                name + ": starts with Ultra, marked as this PC's");
             var first = GraphicsSettings.Defaults(); first.RecommendPicture(at.Tuned); first.SetRecommended(at.Tuned);
-            Need(balanced.Upscaler == at.Tuned.Upscaler && balanced.DlssMode == at.Tuned.DlssMode && balanced.TextureDetail == at.Tuned.TextureDetail && balanced.FrameGeneration == at.Tuned.FrameGeneration,
-                name + ": Balanced is what was picked for this PC");
-            Need(Is(first,at,"balanced"),name + ": the first start's settings are Balanced (" + Rows(State(first,at)) + ")");
+            Need(State(first,at).Preset.Id == "quality" && !State(first,at).Recorded,name + ": the first start counts from Ultra (" + Rows(State(first,at)) + ")");
 
-            var performance = With("performance",at);
-            Need(performance.Upscaler == pc.Item5 && performance.DlssMode == "performance",name + ": " + pc.Item5 + " in Performance (" + performance.Upscaler + " " + performance.DlssMode + ")");
-            if (pc.Item6 != null) Need(performance.FrameGeneration == pc.Item6,name + ": frame generation " + performance.FrameGeneration + ", not " + pc.Item6);
-            if (at.CardGiB <= 8) Need(performance.FrameGeneration == "off",name + ": no frame generation on 8 GB");
-            Need(performance.DrawDistance == 80 && performance.CrowdDensity == 70 && performance.TrafficDensity == 70,name + ": a lighter world");
-            Need(performance.Held("title_settings.directional_shadow_quality") as string == "medium" && performance.Held("title_settings.local_shadow_quality") as string == "low"
-                && performance.Held("title_settings.reflection_quality") as string == "low",name + ": lighter shadows and reflections");
-            Need(performance.TextureDetail == balanced.TextureDetail,name + ": the textures this card holds");
-            Need((performance.Field("recommended") as Dictionary<string,object>).Get("dlss_mode") as string == at.Tuned.DlssMode,name + ": the block of this PC kept beside it");
-
-            var quality = With("quality",at);
-            Need(quality.DlssMode == (pc.Item4 <= 1080 ? "dlaa" : "quality") && quality.FrameGeneration == "off" && quality.TextureDetail == (at.CardGiB < 10 ? at.Tuned.TextureDetail : 0),
-                name + ": Quality (" + quality.DlssMode + " " + quality.FrameGeneration + " " + quality.TextureDetail + ")");
             var console = With("console",at);
-            Need(console.Upscaler == "off" && console.FrameGeneration == "off" && console.MenuFrameRate == null | console.MenuFrameRate == "30" && console.TextureDetail == 0,name + ": the console's picture");
+            Need(console.Upscaler == "off" && console.FrameGeneration == "off" && console.TextureDetail == 0 && console.Cap == 30 && console.MenuFrameRate == null
+                && console.ConsoleRequest == "series-x" && console.TitleSettings.Count == 0 && console.DrawDistance == 100 && console.CrowdDensity == 100,
+                name + ": Series X console picture");
+            var seriesS = With("balanced",at);
+            Need(seriesS.Upscaler == "off" && seriesS.FrameGeneration == "off" && seriesS.TextureDetail == 0 && seriesS.Cap == 30 && seriesS.MenuFrameRate == null
+                && seriesS.ConsoleRequest == "series-s" && seriesS.TitleSettings.Count == 0 && seriesS.DrawDistance == 100 && seriesS.CrowdDensity == 100,
+                name + ": Series S console picture");
+            Need(seriesS.ConsoleRequest != console.ConsoleRequest,name + ": Series X and Series S ask for distinct console profiles");
+
+            var ultra = With("quality",at);
+            Need(ultra.Upscaler == "dlss" && ultra.DlssMode == "quality" && ultra.FrameGeneration == "2x" && ultra.Reflex == "boost" && ultra.RayTracingMode == "dxr"
+                && ultra.TextureDetail == 0 && ultra.DrawDistance == 100 && ultra.CrowdDensity == 100 && ultra.TrafficDensity == 100,
+                name + ": Ultra exact profile (" + ultra.Upscaler + " " + ultra.DlssMode + " " + ultra.FrameGeneration + " " + ultra.Reflex + ")");
+            Need(Equals(ultra.Held("dlss_rr"),true) && ultra.Held("rr_reflections") as string == "raw" && ultra.Held("rt_tuning") as string == "raw"
+                && ultra.Held("rr_raw_shadows") as string == "both" && ultra.Held("full_reflections") as string == "on",
+                name + ": Ultra raw RR/reflections/shadows");
+            var wide = With("ps5pro",at);
+            Need(wide.Upscaler == "dlss" && wide.DlssMode == "quality" && wide.FrameGeneration == "2x" && wide.Cap == 30 && wide.TextureDetail == 0,
+                name + ": Ultrawide DLSS Quality and fixed 2x");
+            Need(Equals(wide.Held("dlss_rr"),true) && wide.Held("rr_reflections") as string == "raw" && wide.Held("rt_tuning") as string == "raw"
+                && wide.Held("rr_raw_shadows") as string == "both" && wide.Held("full_reflections") as string == "on",
+                name + ": Ultrawide raw RR/reflections/shadows");
+            Need(wide.DisplayNumber("width") == 5120 && wide.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(wide) == "32:9"
+                && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless",
+                name + ": Ultrawide 32:9 borderless edges");
         }
         var none = new PresetPc { Lines = 1080 };
-        foreach (string id in GraphicsPresets.First) Need(Is(With(id,none),none,id),"no card known, " + id + ": in use once picked");
+        foreach (string id in GraphicsPresets.First) Need(Is(With(id,none),none,id),"no card known, " + id + ": in use once picked (" + Rows(State(With(id,none),none)) + ")");
     }
 
     static void Counted(string dir) {
         var pc = At(Pcs[0].Item2,2560,1440);
-        var g = With("performance",pc);
+        var g = With("ps5pro",pc);
         Action<string,int,Action,Action> custom = (what,count,change,back) => {
             change();
             var s = State(g,pc);
-            Need(s.Custom == count > 0 && s.Preset.Id == "performance" && s.Rows.Count == count,what + ": " + count + " (" + Rows(s) + ")");
+            Need(s.Custom == count > 0 && s.Preset.Id == "ps5pro" && s.Rows.Count == count,what + ": " + count + " (" + Rows(s) + ")");
             back();
-            Need(Is(g,pc,"performance"),what + " back: Performance (" + Rows(State(g,pc)) + ")");
+            Need(Is(g,pc,"ps5pro"),what + " back: Ultrawide (" + Rows(State(g,pc)) + ")");
         };
-        custom("the crowd at 100",1,delegate { g.CrowdDensity = 100; },delegate { g.CrowdDensity = 70; });
-        custom("the reflections the game's own",1,delegate { g.SetTitleChoice("reflection_quality",null); },delegate { g.SetTitleChoice("reflection_quality","low"); });
-        custom("a mode of the player's and its size, a row each",2,delegate { g.DlssMode = "custom"; g.RenderScale = 60; },delegate { g.DlssMode = "performance"; g.RenderScale = null; });
-        custom("three rows",3,delegate { g.CrowdDensity = 100; g.TextureDetail = 2; g.SetTitleChoice("directional_shadow_quality","ultra"); },
-            delegate { g.CrowdDensity = 70; g.TextureDetail = pc.Tuned.TextureDetail; g.SetTitleChoice("directional_shadow_quality","medium"); });
-        custom("what no preset holds: the frame rate, the latency, the brightness, the sound",0,delegate { g.MenuFrameRate = "40"; g.Reflex = "boost"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50); },
-            delegate { g.MenuFrameRate = null; g.Reflex = "on"; g.SetTitleChoice("gamma",null); g.SetAudio("volume",null); });
-        custom("the upscaler left to the card, the same one",0,delegate { g.Upscaler = GraphicsSettings.Auto; },delegate { g.Upscaler = "dlss"; });
-        custom("no upscaler, its mode left as it is",1,delegate { g.Upscaler = "off"; },delegate { g.Upscaler = "dlss"; });
+        custom("the crowd at 50",1,delegate { g.CrowdDensity = 50; },delegate { g.CrowdDensity = 100; });
+        custom("the reflections the game's own",1,delegate { g.SetTitleChoice("reflection_quality",null); },delegate { g.SetTitleChoice("reflection_quality","high"); });
+        custom("a mode of the player's and its size, a row each",2,delegate { g.DlssMode = "custom"; g.RenderScale = 60; },delegate { g.DlssMode = "quality"; g.RenderScale = null; });
+        custom("three rows",3,delegate { g.CrowdDensity = 50; g.TextureDetail = 2; g.SetTitleChoice("directional_shadow_quality","ultra"); },
+            delegate { g.CrowdDensity = 100; g.TextureDetail = 0; g.SetTitleChoice("directional_shadow_quality","high"); });
 
-        g.CrowdDensity = 100; g.MenuFrameRate = "40"; g.SetTitleChoice("gamma","20");
+        var free = With("balanced",pc);
+        free.MenuFrameRate = "40"; free.Reflex = "boost"; free.SetTitleChoice("gamma","20"); free.SetAudio("volume",50);
+        var fs = State(free,pc);
+        Need(!fs.Custom && fs.Preset.Id == "balanced" && fs.Rows.Count == 0,
+            "what no preset holds: the frame rate, the latency, the gamma, the sound (" + Rows(fs) + ")");
+
+        g.CrowdDensity = 50; g.SetTitleChoice("gamma","20");
         g = Again(g,dir);
         Need(State(g,pc).Rows.SequenceEqual(new[]{"crowd_density"}),"saved and read back: still one (" + Rows(State(g,pc)) + ")");
         GraphicsPresets.Revert(g,Everything,pc);
-        Need(Is(g,pc,"performance") && g.CrowdDensity == 70 && g.MenuFrameRate == "40" && g.TitleChoice("gamma",new[]{"20"}) == "20","Revert: the preset's rows, the others as the player has them");
+        Need(Is(g,pc,"ps5pro") && g.CrowdDensity == 100 && g.TitleChoice("gamma",new[]{"20"}) == "20","Revert: the preset's rows, the others as the player has them");
 
         var older = GraphicsSettings.Defaults(); older.RecommendPicture(pc.Tuned);
-        Need(older.Field(GraphicsPresets.Record) == null && Is(older,pc,"balanced"),"a file without a record: the preset that would change nothing");
+        Need(older.Field(GraphicsPresets.Record) == null && State(older,pc).Preset.Id == "quality" && !State(older,pc).Recorded,
+            "a file without a record: counted from Ultra (" + Rows(State(older,pc)) + ")");
         older.RayTracingMode = "console";
-        Need(Is(older,pc,"balanced"),"an older word for ray tracing on: no change (" + Rows(State(older,pc)) + ")");
-        older.RayTracingMode = "dxr";
-        older.CrowdDensity = 50; older.DrawDistance = 60;
-        var counted = State(older,pc);
-        Need(counted.Custom && counted.Preset.Id == "balanced" && !counted.Recorded && counted.Rows.Count == 2,"none would: Custom, from Balanced (" + Rows(counted) + ")");
+        Need(State(older,pc).Preset.Id == "quality","an older word for ray tracing on: still Ultra");
+        older.SetField(GraphicsPresets.Record,new Dictionary<string,object> { {"id","performance"}, {"settings",new Dictionary<string,object>()} });
+        Need(State(older,pc).Preset.Id == "quality","a record naming the removed Performance preset falls back to Ultra (" + Rows(State(older,pc)) + ")");
         GraphicsPresets.Revert(older,Everything,pc);
-        Need(Is(older,pc,"balanced"),"and back to it");
-        older.SetField(GraphicsPresets.Record,new Dictionary<string,object> { {"id","of-a-later-version"}, {"settings",new Dictionary<string,object>()} });
-        Need(Is(older,pc,"balanced"),"a record of a preset that is not offered: read as none");
+        Need(Is(older,pc,"quality"),"and Revert lands on Ultra (" + Rows(State(older,pc)) + ")");
     }
 
-    static void Raised() {
+    static void Exact() {
         var pc = At(Pcs[0].Item2,3840,2160);
         var g = GraphicsSettings.Defaults();
-        g.Upscaler = "dlss"; g.DlssMode = "dlaa"; g.DrawDistance = 200; g.SetTitleChoice("directional_shadow_quality","ultra"); g.SetTitleChoice("reflection_quality","low"); g.CrowdDensity = 50;
+        g.Upscaler = "fsr"; g.DlssMode = "dlaa"; g.DrawDistance = 200; g.CrowdDensity = 50; g.TextureDetail = 2; g.Reflex = "off";
+        g.SetTitleChoice("directional_shadow_quality","ultra"); g.SetTitleChoice("reflection_quality","low");
         GraphicsPresets.Write(Of("quality"),g,pc);
-        Need(g.DlssMode == "dlaa" && g.DrawDistance == 200 && g.TitleChoice("directional_shadow_quality",new[]{"ultra"}) == "ultra","Quality keeps what is finer already");
-        Need(g.CrowdDensity == 100 && g.TitleChoice("reflection_quality",new[]{"high"}) == "high" && Is(g,pc,"quality"),"and raises the rest (" + Rows(State(g,pc)) + ")");
-        g.DlssMode = "custom"; g.RenderScale = 80;
-        GraphicsPresets.Write(Of("quality"),g,pc);
-        Need(g.DlssMode == "custom" && g.RenderScale == 80,"a size of 80 % above Quality's: kept");
-        foreach (int share in new[]{50,67}) {
-            g.DlssMode = "custom"; g.RenderScale = share;
-            GraphicsPresets.Write(Of("quality"),g,pc);
-            Need(g.DlssMode == "quality","one of " + share + " %: Quality itself");
-        }
+        Need(g.Upscaler == "dlss" && g.DlssMode == "quality" && g.FrameGeneration == "2x" && g.Reflex == "boost" && g.TextureDetail == 0
+            && g.DrawDistance == 100 && g.CrowdDensity == 100 && g.TrafficDensity == 100,"Ultra sets its exact approved values instead of keeping higher ones");
+        Need(g.TitleChoice("directional_shadow_quality",new[]{"low","medium","high","ultra"}) == "high"
+            && g.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "ultra","Ultra title rows are exact");
+        Need(Is(g,pc,"quality"),"Ultra in use (" + Rows(State(g,pc)) + ")");
 
         var small = At(Pcs[1].Item2,1920,1080);
-        g = GraphicsSettings.Defaults(); g.TextureDetail = 0;
+        g = GraphicsSettings.Defaults(); g.TextureDetail = 2; g.DlssMode = "dlaa";
         GraphicsPresets.Write(Of("quality"),g,small);
-        Need(small.Tuned.TextureDetail == 1 && g.TextureDetail == 0,"8 GB, full textures the player chose: kept");
-        g = GraphicsSettings.Defaults(); g.TextureDetail = 2;
-        GraphicsPresets.Write(Of("quality"),g,small);
-        Need(g.TextureDetail == 1,"8 GB, the lightest textures: raised to what the card holds (" + g.TextureDetail + ")");
+        Need(g.DlssMode == "quality" && g.TextureDetail == 0,"Ultra at 1080p on 8 GB: DLSS Quality and full textures, no automatic cut ("
+            + g.DlssMode + " " + g.TextureDetail + ")");
+        Need(g.DisplayNumber("width") == 2560 && g.DisplayNumber("height") == 1440,"Ultra keeps the approved 1440p display");
     }
 
     static void Left() {
         var pc = At(Pcs[0].Item2,2560,1440);
         var g = GraphicsSettings.Defaults(); g.SetTitleChoice("gamma","20");
         GraphicsPresets.Write(Of("ps5pro"),g,pc);
-        Need(g.MenuFrameRate == "60" && g.Resolution == "2560x1440" && g.Held("title_settings.motion_blur_scale") as string == "1.5","PS5 Pro set");
-        Need(g.DlssMode == "dlaa" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Quality is told as it would be written, what PS5 Pro had set given back first (" + GraphicsPresets.Then(Of("quality"),g,pc).DlssMode + ")");
-        g.SetTitleChoice("texture_streaming_quality","ultra");
+        Need(g.MenuFrameRate == "60" && g.Resolution == "2560x1440" && g.Held("title_settings.motion_blur_scale") as string == "1.5"
+            && g.DisplayNumber("width") == 5120 && g.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(g) == "32:9","Ultrawide set");
+        Need(g.DlssMode == "quality" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Ultra is told as it would be written, what Ultrawide had set given back first");
+        var then = GraphicsPresets.Then(Of("quality"),g,pc);
+        Need(then.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "ultra" && then.DisplayNumber("width") == 2560
+            && then.DisplayNumber("height") == 1440,"Ultra's own rows are told after Ultrawide's");
+        g.DlssMode = "dlaa";
         GraphicsPresets.Write(Of("balanced"),g,pc);
-        Need(Is(g,pc,"balanced") && g.MenuFrameRate != "60" && g.Held("title_settings.motion_blur_scale") == null && g.Held("title_settings.global_illumination_quality") == null && g.Resolution != "2560x1440",
-            "left for Balanced: what PS5 Pro alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
-        Need(g.Held("title_settings.texture_streaming_quality") as string == "ultra" && g.TitleChoice("gamma",new[]{"20"}) == "20","what the player had changed stays");
-        foreach (string id in new[]{"quality","performance"}) {
-            var then = GraphicsSettings.Defaults(); then.Reflex = "off";
-            GraphicsPresets.Write(Of("balanced"),then,pc);
-            GraphicsPresets.Write(Of(id),then,pc);
-            Need(then.Reflex == "on" && Is(then,pc,id),"Balanced left for " + id + ": the latency setting back to its default, on (" + then.Reflex + ")");
-            then.Reflex = "boost"; GraphicsPresets.Write(Of("balanced"),then,pc); then.Reflex = "boost"; GraphicsPresets.Write(Of(id),then,pc);
-            Need(then.Reflex == "boost",id + ": the latency setting chosen since stays");
+        Need(Is(g,pc,"balanced") && g.ConsoleRequest == "series-s" && g.MenuFrameRate == null && g.Held("title_settings.motion_blur_scale") == null
+            && g.Held("title_settings.global_illumination_quality") == null && g.Resolution == null && g.DisplayNumber("width") == null
+            && g.DisplayNumber("height") == null,"left for Series S: what Ultrawide alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
+        Need(g.TitleChoice("gamma",new[]{"20"}) == "20","what is no preset row stays (" + g.TitleChoice("gamma",new[]{"20"}) + ")");
+        foreach (string id in new[]{"quality","ps5pro"}) {
+            var thenG = GraphicsSettings.Defaults(); thenG.ConsoleRequest = "series-s";
+            GraphicsPresets.Write(Of("balanced"),thenG,pc);
+            GraphicsPresets.Write(Of(id),thenG,pc);
+            Need(thenG.ConsoleRequest == null && Is(thenG,pc,id),"Series S left for " + id + ": its console request goes back (" + thenG.ConsoleRequest + ")");
+            thenG.Reflex = "boost"; GraphicsPresets.Write(Of("balanced"),thenG,pc);
+            thenG.Reflex = "off"; GraphicsPresets.Write(Of("balanced"),thenG,pc);
+            Need(thenG.Reflex == "off","Series S leaves the player's latency setting alone");
         }
         var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
         GraphicsPresets.Write(few,g,pc);
         Need(g.Upscaler == GraphicsSettings.Auto && g.Reflex == "on","a preset that names neither: the upscaler automatic, the latency setting on (" + g.Upscaler + ", " + g.Reflex + ")");
         var noted = With("quality",pc);
-        ((Dictionary<string,object>)((Dictionary<string,object>)noted.Field(GraphicsPresets.Record))["settings"])["reflex"] = "on";
-        noted.CrowdDensity = 50; noted.Reflex = "boost";
+        noted.CrowdDensity = 50; noted.MenuFrameRate = "40"; noted.SetTitleChoice("gamma","20");
         GraphicsPresets.Revert(noted,Everything,pc);
-        Need(noted.CrowdDensity == 100 && noted.Reflex == "boost","Revert leaves a setting the preset does not hold, even one its record names (" + noted.Reflex + ")");
+        Need(noted.CrowdDensity == 100 && noted.MenuFrameRate == "60" && noted.TitleChoice("gamma",new[]{"20"}) == "20",
+            "Revert puts back Ultra's rows and leaves what no preset holds (" + noted.MenuFrameRate + ")");
     }
 
     static void Memory(string dir) {
@@ -238,7 +372,7 @@ internal static class GraphicsPresetsChecks {
             GraphicsPresets.Write(p,g,pc);
             Need(g.VramLimit == 12288,p.Id + ": the memory limit stays at 12288 (" + g.VramLimit + ")");
             GraphicsPresets.Write(Of("balanced"),g,pc);
-            Need(g.VramLimit == 12288,p.Id + ", then Balanced: it stays");
+            Need(g.VramLimit == 12288,p.Id + ", then Series S: it stays");
         }
         string home = Path.Combine(dir,"memory");
         var mine = GraphicsSettings.Defaults(); mine.VramLimit = 8192; mine.DlssMode = "balanced";
@@ -255,16 +389,16 @@ internal static class GraphicsPresetsChecks {
     static void Mine(string dir) {
         var pc = At(Pcs[1].Item2,1920,1080);
         string home = Path.Combine(dir,"own");
-        var g = With("quality",pc); g.CrowdDensity = 50; g.Resolution = "2560x1440"; g.MenuFrameRate = "40"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50);
+        var g = With("quality",pc); g.CrowdDensity = 50; g.Resolution = "1280x720"; g.MenuFrameRate = "40"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50);
         var mine = GraphicsPresets.OwnOf(Presets.Save(home,"Evening",g.Written(),DateTime.UtcNow));
         var list = Everything.Concat(new[]{mine}).ToList();
         GraphicsPresets.Keep(mine,g);
         var state = GraphicsPresets.State(g,list,pc);
         Need(!state.Custom && state.Preset.Name == "Evening" && state.Recorded,"saved: in use (" + Rows(state) + ")");
-        var other = With("performance",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("water_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
+        var other = With("ps5pro",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("water_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
         GraphicsPresets.Write(mine,other,pc);
         state = GraphicsPresets.State(other,list,pc);
-        Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "2560x1440" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
+        Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "1280x720" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
         Need(other.Held("title_settings.water_quality") == null,"a row it does not name goes back to its default");
         Need(other.VramLimit == 6144,"the memory limit stays");
         Need(other.Held("title_settings.gamma") as string == "12","the brightness of this screen stays (" + other.Held("title_settings.gamma") + ")");
@@ -274,12 +408,12 @@ internal static class GraphicsPresetsChecks {
         state = GraphicsPresets.State(other,list,pc);
         Need(state.Custom && state.Rows.SequenceEqual(new[]{"frame_rate"}),"the frame rate is part of a player's preset (" + Rows(state) + ")");
         var gone = GraphicsPresets.State(other,Everything,pc);
-        Need(!gone.Recorded && gone.Preset.Id == "balanced","its file gone: counted from Balanced");
+        Need(!gone.Recorded && gone.Preset.Id == "quality","its file gone: counted from Ultra (" + Rows(gone) + ")");
 
         var plain = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"dlss_mode\":\"balanced\"}");
         var bare = GraphicsPresets.OwnOf(Presets.Save(home,"Bare",GraphicsPresets.Kept(plain),DateTime.UtcNow));
         Need(Equals(bare.Settings.Get("upscaler"),"off") && Equals(bare.Settings.Get("reflex"),"off"),"a file with no upscaler and no latency setting, off for the game: saved as off");
-        var upscaled = With("performance",pc);
+        var upscaled = With("ps5pro",pc);
         GraphicsPresets.Write(bare,upscaled,pc);
         Need(upscaled.Upscaler == "off" && upscaled.Reflex == "off" && !GraphicsPresets.State(upscaled,new List<GraphicsPreset>{bare},pc).Custom,"and off once picked (" + upscaled.Upscaler + ", " + upscaled.Reflex + ")");
         upscaled.Upscaler = "fsr"; GraphicsPresets.Revert(upscaled,new List<GraphicsPreset>{bare},pc);
@@ -288,16 +422,16 @@ internal static class GraphicsPresetsChecks {
 
     static void DefaultWords(string dir) {
         var pc = At(Pcs[0].Item2,2560,1440);
-        Again(With("performance",pc),dir);
+        Again(With("quality",pc),dir);
         string file = GraphicsSettings.PathIn(dir), text = File.ReadAllText(file);
         var settings = Files.Json.Deserialize<Dictionary<string,object>>(text);
         var words = (Dictionary<string,object>)settings["title_settings"];
-        words["gamma"] = "default"; words["water_quality"] = null; words["texture_streaming_quality"] = " Default ";
+        words["gamma"] = "default"; words["water_quality"] = null; words["motion_blur"] = " Default ";
         File.WriteAllText(file,Files.Json.Serialize(settings));
         var g = GraphicsSettings.Load(dir);
-        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("texture_streaming_quality") && g.Refused.Count == 0,
+        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("motion_blur") && g.Refused.Count == 0,
             "\"default\" or nothing written by the game's menu: the setting is not set (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
-        Need(Is(g,pc,"performance"),"and it is no change of the preset (" + Rows(State(g,pc)) + ")");
+        Need(Is(g,pc,"quality"),"and it is no change of the preset (" + Rows(State(g,pc)) + ")");
         g.SetTitleChoice("gamma","20"); g.Save(dir,"launcher");
         Need(GraphicsSettings.Load(dir).Held("title_settings.gamma") as string == "20","chosen after that: written");
         g = GraphicsSettings.Load(dir); g.SetTitleChoice("gamma",null); g.Save(dir,"launcher");
@@ -305,29 +439,20 @@ internal static class GraphicsPresetsChecks {
     }
 
     static void TopCard(string dir) {
-        Func<string,long,bool> offered = (name,vram) => new[]{"5090-dlaa","5090-quality"}.All(id => GraphicsPresets.Offered(Of(id),new PresetPc { Hardware = Pc(name,0x10de,vram,64) }));
-        Need(offered("NVIDIA GeForce RTX 5090",32),"a desktop RTX 5090 with 32 GB");
-        Need(offered("NVIDIA GeForce RTX 5090 D",0),"a 5090 whose memory is not known, by its name");
-        Need(!offered("NVIDIA GeForce RTX 5090 D v2",24) && !offered("NVIDIA GeForce RTX 5090 Laptop GPU",24) && !offered("NVIDIA GeForce RTX 5080",16)
-            && !GraphicsPresets.Offered(Of("5090-dlaa"),new PresetPc()),"not the 24 GB one, a laptop's, a 5080, nor without a card");
+        var pc = At(Pc("NVIDIA GeForce RTX 5090",0x10de,32,64),3840,2160);
+        Need(GraphicsPresets.List(null,pc).Select(p => p.Id).SequenceEqual(Ids),"only the four presets on an RTX 5090 too (" + String.Join(",",GraphicsPresets.List(null,pc).Select(p => p.Id)) + ")");
+        foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,gone + " is no longer offered, even on an RTX 5090");
         foreach (string id in new[]{"COROQ_PRESET_5090","COROQ_PRESET_PS5PRO"}) {
             string was = Environment.GetEnvironmentVariable(id);
             try {
                 Environment.SetEnvironmentVariable(id,"0");
-                var left = GraphicsPresets.List(null,new PresetPc { Hardware = Pc("NVIDIA GeForce RTX 5090",0x10de,32,64) });
-                Need(left.All(p => p.Switch != id) && left.Count < Ids.Length,id + "=0: not offered");
+                var left = GraphicsPresets.List(null,pc);
+                if (id == "COROQ_PRESET_PS5PRO")
+                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pro"),id + "=0: Ultrawide not offered");
+                else
+                    Need(left.Count == Ids.Length && left.Select(p => p.Id).SequenceEqual(Ids),id + "=0: no 5090 preset to hide");
             } finally { Environment.SetEnvironmentVariable(id,was); }
         }
-        var pc = At(Pc("NVIDIA GeForce RTX 5090",0x10de,32,64),3840,2160);
-        var dlaa = GraphicsSettings.Nested(Of("5090-dlaa").Settings); var quality = GraphicsSettings.Nested(Of("5090-quality").Settings);
-        Need(((Dictionary<string,object>)dlaa["title_settings"]).Count >= 78,"every setting of the title named (" + ((Dictionary<string,object>)dlaa["title_settings"]).Count + ")");
-        Need(Equals(dlaa["dlss_mode"],"dlaa") && Equals(quality["dlss_mode"],"quality") && Equals(dlaa["dlss_rr"],true),"DLAA and Quality, Ray Reconstruction on");
-        dlaa.Remove("dlss_mode"); quality.Remove("dlss_mode");
-        Need(Files.Json.Serialize(dlaa) == Files.Json.Serialize(quality),"the two differ in the DLSS mode alone");
-        var g = GraphicsSettings.Defaults(); g.SetTitleChoice("gamma","20"); g.ConsoleRequest = "series-s";
-        GraphicsPresets.Write(Of("5090-dlaa"),g,pc);
-        g = Again(g,dir);
-        Need(Is(g,pc,"5090-dlaa") && g.ConsoleRequest == "series-s","in use once picked, the console asked kept (" + Rows(State(g,pc)) + ")");
         var rtx = Pc("NVIDIA GeForce RTX 5080",0x10de,16,64).Preferred;
         Need(Shell.NvRebarFor(rtx,null,null) && Shell.NvRebarFor(rtx,"on",null),"the driver profile's Resizable BAR on by default with Resizable BAR");
         Need(!Shell.NvRebarFor(rtx,"off",null) && !Shell.NvRebarFor(rtx,null,"0") && Shell.NvRebarFor(rtx,"off","1"),"the switch and its variable turn it off or on");
@@ -345,23 +470,26 @@ internal static class GraphicsPresetsChecks {
             Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,null);
             foreach (var at in six) {
                 string name = at.Card.name;
-                Need(GraphicsPresets.StartsWith(at) == "performance" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"performance"}),name + ": starts with Performance, marked as this PC's");
-                Need(at.Tuned.SixGb && at.Tuned.DlssMode == "performance" && at.Tuned.TextureDetail == 2 && at.Tuned.Console == "series-s",name + ": Series S, Performance, textures two levels down (" + at.Tuned.DlssMode + ")");
-                var plain = With("performance",at); plain.SetField(GraphicsPresets.Record,null); plain.CrowdDensity = 100;
-                var counted = State(plain,at);
-                Need(counted.Custom && counted.Preset.Id == "performance" && counted.Rows.Count == 1,name + ": Custom counts from Performance (" + Rows(counted) + ")");
-                GraphicsPresets.Revert(plain,Everything,at);
-                Need(Is(plain,at,"performance"),name + ": and goes back to it");
+                Need(GraphicsPresets.StartsWith(at) == "quality" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"quality"}),
+                    name + ": starts with Ultra, marked as this PC's");
+                Need(at.Tuned.SixGb && at.Tuned.DlssMode == "performance" && at.Tuned.TextureDetail == 2 && at.Tuned.Console == "series-s",
+                    name + ": the recommended block still suits a 6 GB card (" + at.Tuned.DlssMode + ")");
+                var ultra = With("quality",at);
+                Need(ultra.Upscaler == "dlss" && ultra.DlssMode == "quality" && ultra.FrameGeneration == "2x" && ultra.TextureDetail == 0,
+                    name + ": Ultra keeps the approved profile and full textures, with no automatic cut");
+                var small = With("balanced",at);
+                Need(small.ConsoleRequest == "series-s" && small.Upscaler == "off" && small.TextureDetail == 0 && small.TitleSettings.Count == 0,
+                    name + ": Series S asks for its console profile with no title rows");
             }
             foreach (var at in larger)
-                Need(GraphicsPresets.StartsWith(at) == "balanced" && (at.Tuned == null || !at.Tuned.SixGb) && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"balanced"}),
-                    (at.Card == null ? "no card known" : at.Card.name) + ": Balanced");
+                Need(GraphicsPresets.StartsWith(at) == "quality" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"quality"}),
+                    (at.Card == null ? "no card known" : at.Card.name) + ": Ultra");
             foreach (string code in Locale.Codes)
-                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("balanced"),larger[0]))) && new Locale(code,code).T("setupSixGb","6 GB","x").Contains("6 GB"),code + ": the words of it");
+                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("quality"),larger[0]))) && new Locale(code,code).T("setupSixGb","6 GB","x").Contains("6 GB"),code + ": the words of it");
             Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,"0");
             foreach (var at in six) {
                 var old = pc(at.Card.name,at.Card.vendor,6);
-                Need(GraphicsPresets.StartsWith(old) == "balanced" && !old.Tuned.SixGb && old.Tuned.DlssMode == "quality",at.Card.name + ", " + Tuning.SixGbSwitch + "=0: Balanced, in Quality at 1080p");
+                Need(GraphicsPresets.StartsWith(old) == "quality" && !old.Tuned.SixGb,at.Card.name + ", " + Tuning.SixGbSwitch + "=0: still Ultra");
             }
         } finally { Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,was); }
     }
@@ -404,14 +532,14 @@ internal static class GraphicsPresetsChecks {
         }
         var at = At(Pcs[0].Item2,3840,2160);
         var swapped = With("quality",at); swapped.CrowdDensity = 50;
-        GraphicsPresets.Pick(Of("performance"),swapped,Everything,at); swapped.DrawDistance = 200;
+        GraphicsPresets.Pick(Of("console"),swapped,Everything,at); swapped.DrawDistance = 200;
         var second = GraphicsSettings.Of(swapped.Written());
         Need(Back(swapped,Everything,at) && swapped.CrowdDensity == 50 && State(swapped,at).Preset.Id == "quality","changed again since: the first settings back");
-        Need(Back(swapped,Everything,at) && Unlike(second,swapped).Length == 0 && State(swapped,at).Preset.Id == "performance","and the second ones, which had changed places with them (" + Unlike(second,swapped) + ")");
+        Need(Back(swapped,Everything,at) && Unlike(second,swapped).Length == 0 && State(swapped,at).Preset.Id == "console","and the second ones, which had changed places with them (" + Unlike(second,swapped) + ")");
         GraphicsPresets.Revert(swapped,Everything,at);
-        Need(Is(swapped,at,"performance") && swapped.CrowdDensity != 50 && Listed(swapped,Everything,at).Any(p => p.Id == GraphicsPresets.Custom),"Revert leaves them in the list");
+        Need(Is(swapped,at,"console") && swapped.CrowdDensity != 50 && Listed(swapped,Everything,at).Any(p => p.Id == GraphicsPresets.Custom),"Revert leaves them in the list");
         var plain = With("quality",at);
-        GraphicsPresets.Pick(Of("performance"),plain,Everything,at);
+        GraphicsPresets.Pick(Of("console"),plain,Everything,at);
         Need(plain.Field(GraphicsPresets.Custom) == null,"a preset left as it was picked: nothing to keep");
         string was = Environment.GetEnvironmentVariable(GraphicsPresets.CustomSwitch);
         try {
@@ -433,8 +561,8 @@ internal static class GraphicsPresetsChecks {
             var at = At(h,2560,1440);
             string said = chip.Item1 + ": " + at.CardGiB + " GB, " + at.Tuned.Tier + ", textures " + at.Tuned.TextureDetail;
             Need(at.CardGiB == 1 && at.Tuned.Tier == "below" && at.Tuned.Console == "series-s" && at.Tuned.TextureDetail == 2,said);
-            Need(With("quality",at).TextureDetail == 2 && With("balanced",at).TextureDetail == 2,said + ": Quality keeps the textures it holds");
-            Need(With("balanced",new PresetPc { Hardware = h, Lines = 1440 }).TextureDetail == 2,said + ": without the recommended block too");
+            Need(With("quality",at).TextureDetail == 0 && With("balanced",at).TextureDetail == 0,said + ": Ultra and Series S keep full textures");
+            Need(With("balanced",new PresetPc { Hardware = h, Lines = 1440 }).TextureDetail == 0,said + ": without the recommended block too");
             Need(FrameGen.For(h.Preferred,true,"below").Warnings("2x",null).Any(w => w[0] == "fgWarnVram8"),said + ": frame generation takes memory");
         }
         var caps = FrameGen.From(Files.Json.Deserialize<Dictionary<string,object>>("{\"format\":\"coroq-capabilities\",\"card\":{\"tier\":\"amd\",\"video_memory_mb\":421}}"));
@@ -470,7 +598,8 @@ internal sealed partial class Shell {
             };
             var names = LogicalTexts(list());
             shell.CloseTop();
-            foreach (string id in new[]{"console","balanced","quality","performance","ps5pro"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
+            foreach (string id in new[]{"balanced","console","quality","ps5pro"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
+            need(!names.Contains(shell.M("choice.performance")) && !names.Contains("PS5 Pro"),code + ": Performance and PS5 Pro are gone (" + String.Join(" | ",names) + ")");
             need(shell.PresetFiles().All(p => names.Contains(p.Name)) && names.All(n => !n.Contains("{") && !n.StartsWith("preset.",StringComparison.Ordinal)),code + ": the player's own after them, every line whole");
             need(names.Contains(shell.T("presetSaveAs")) && names.Last() == shell.T("presetImport"),code + ": save and import at the foot");
             foreach (string id in GraphicsPresets.First) {
@@ -479,13 +608,12 @@ internal sealed partial class Shell {
                     code + ": " + id + " in use, with its line (" + shell.PresetName(shell.current) + ", " + shell.PresetLine(shell.current) + ")");
             }
             shell.RowPick("crowd_density",shell.RowNow("crowd_density").Labels[0]);
-            need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed.one"),shell.M("choice.performance")),
+            need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed.one"),shell.M("preset.ultrawide")),
                 code + ": one change, from Performance (" + shell.PresetLine(shell.current) + ")");
             shell.RowPick("texture_detail",shell.RowNow("texture_detail").Labels[shell.RowNow("texture_detail").At == 0 ? 1 : 0]);
-            need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("choice.performance"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
+            need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("preset.ultrawide"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
             string was = shell.PresetLine(shell.current), said = shell.M("preset.custom") + ", " + shell.M("preset.custom.note") + ", ";
             Func<Button> kept = () => Logical(list()).OfType<Button>().FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(said,StringComparison.Ordinal));
-            need(kept() == null,code + ": nothing kept yet"); shell.CloseTop();
             shell.PickPreset(shell.current,GraphicsPresets.Find("quality"));
             var back = kept();
             need(back != null && !System.Windows.Automation.AutomationProperties.GetName(back).Contains("{"),code + ": the settings from before Quality in the list, with their line");

@@ -111,10 +111,11 @@ internal sealed partial class Shell {
                         need(t.DlssMode == "quality" && t.FrameGeneration == "off" && t.TextureDetail == 1 && t.Resolution == "1920x1080","Tuning.For (" + value + "): " + said(t));
                         var shell = SmallShell(home,"en",rtx4060());
                         Func<string,GraphicsSettings> with = id => { var g = GraphicsSettings.Defaults(); GraphicsPresets.Write(GraphicsPresets.Find(id),g,shell.PcFor(g)); return g; };
-                        var performance = with(GraphicsPresets.Performance); var balanced = with(GraphicsPresets.Balanced);
-                        need(performance.DlssMode == "performance" && performance.FrameGeneration == "off","the preset Performance on 8 GB (" + value + "): " + performance.DlssMode + " " + performance.FrameGeneration);
-                        need(balanced.DlssMode == "quality" && balanced.FrameGeneration == "off" && balanced.TextureDetail == 1,
-                            "the preset Balanced (" + value + "): " + balanced.DlssMode + " " + balanced.FrameGeneration + " " + balanced.TextureDetail);
+                        var seriesS = with(GraphicsPresets.Balanced); var ultra = with(GraphicsPresets.Quality);
+                        need(seriesS.Upscaler == "off" && seriesS.FrameGeneration == "off" && seriesS.TextureDetail == 0 && seriesS.ConsoleRequest == "series-s" && seriesS.TitleSettings.Count == 0,
+                            "the preset Series S on 8 GB (" + value + "): " + seriesS.Upscaler + " " + seriesS.FrameGeneration + " " + seriesS.TextureDetail);
+                        need(ultra.Upscaler == "dlss" && ultra.DlssMode == "quality" && ultra.FrameGeneration == "2x" && ultra.TextureDetail == 0,
+                            "the preset Ultra (" + value + "): " + ultra.DlssMode + " " + ultra.FrameGeneration + " " + ultra.TextureDetail);
                         shell.demoGraphics = null;
                         shell.ApplyTuning(shell.Tuned,true);
                         var first = shell.demoGraphics;
@@ -125,7 +126,7 @@ internal sealed partial class Shell {
                         Directory.CreateDirectory(dir);
                         shell.RecommendFresh(dir,shell.current);
                         var made = GraphicsSettings.Load(dir);
-                        need(made.Upscaler == "dlss" && made.DlssMode == "quality" && made.FrameGeneration == "off" && made.TextureDetail == 1 && made.Resolution == shell.Tuned.Resolution,
+                        need(made.Upscaler == "dlss" && made.DlssMode == "quality" && made.FrameGeneration == "2x" && made.TextureDetail == 0 && made.Resolution == "2560x1440",
                             "the first start's file (" + value + "): " + made.Upscaler + " " + made.DlssMode + " " + made.FrameGeneration + " " + made.TextureDetail + " " + made.Resolution);
                         var json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(dir)));
                         files.Add(String.Join(";",json.Keys.Where(k => k != "updated_at" && k != "updated_by").OrderBy(k => k,StringComparer.Ordinal)
@@ -138,7 +139,7 @@ internal sealed partial class Shell {
         } finally { Environment.SetEnvironmentVariable(Optimizer.ProposalsSwitch,was); }
         if (failed.Count > 0) throw new InvalidOperationException("small38: " + String.Join(" | ",failed));
         Console.WriteLine("small38: Performance and x2 proposed on an 8 GB card under its target, out of what is applied by itself, applied when taken and undone; none on 6 GB, on 12 GB, "
-            + "on a measured base that holds, or switched off; the first start and the presets Balanced and Performance the same either way");
+            + "on a measured base that holds, or switched off; the first start and the presets Series S and Ultra the same either way");
     }
     static Shell SmallShell(string home,string code,Hardware h) {
         var p = new Preferences { onboarded = true, language = code };

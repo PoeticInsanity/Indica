@@ -400,6 +400,9 @@ pub enum ScreenHdr {
 }
 
 pub fn screen_hdr() -> ScreenHdr {
+    if std::env::var("COROQ_HOST_DEVICE").is_ok_and(|v| v.trim() == "0") {
+        return ScreenHdr::Unknown;
+    }
     static LAST: Mutex<Option<(std::time::Instant, ScreenHdr)>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, state)) = *last
