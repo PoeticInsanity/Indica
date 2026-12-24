@@ -16,6 +16,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::Win32::Graphics::Dxgi::{IDXGISwapChain3, IDXGISwapChain4};
 use windows::core::Interface;
 
+use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::framegen::{dlssfg, fsrfg, hudless};
 use crate::presentation::upscale::ffx::{self, Header};
 
@@ -71,7 +72,7 @@ struct Route {
     proxy: IDXGISwapChain4,
     context: Option<(fsrfg::Context, Made)>,
     apart: apart::Apart<Made, Making>,
-    refused: Option<Made>,
+    refused: Option<(Made, Rest)>,
     on: bool,
     held: VecDeque<Arc<dyn Any + Send + Sync>>,
     last: Option<Instant>,
@@ -217,6 +218,9 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
     ) {
         Ok(rect) => rect,
         Err(why) => {
+            if matches!(why, rules::Plain::NotAsked) && asked_again::on() {
+                r.refused = None;
+            }
             match why {
                 rules::Plain::NotAsked => &NOT_ASKED,
                 rules::Plain::Menu => &IN_MENU,
@@ -411,7 +415,8 @@ impl Route {
         if self.context.as_ref().is_some_and(|(_, m)| *m == made) {
             return true;
         }
-        if self.refused == Some(made) {
+        let before = self.refused.filter(|(what, _)| *what == made).map(|(_, rest)| rest);
+        if before.is_some_and(|rest| !rest.over(Instant::now())) {
             return false;
         }
         self.off("a frame generation context for other pictures");
@@ -440,19 +445,23 @@ impl Route {
                     "FSR frame generation on AMD's swap chain: context made"
                 );
                 self.context = Some((context, made));
+                self.refused = None;
                 true
             }
             Err(why) => {
+                let rest = Rest::after(before, Instant::now());
                 tracing::error!(
+                    refusals = rest.times(),
                     buffers = format_args!(
                         "{}x{} format {}",
                         made.buffers[0], made.buffers[1], made.format
                     ),
                     render = format_args!("{}x{}", made.render[0], made.render[1]),
-                    "FSR frame generation on AMD's swap chain: {why}; not asked again for these pictures"
+                    "FSR frame generation on AMD's swap chain: {why}; {} for these pictures",
+                    if asked_again::on() { "asked for again later" } else { "not asked again" }
                 );
                 dlssfg::reserve_nothing();
-                self.refused = Some(made);
+                self.refused = Some((made, rest));
                 false
             }
         }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub mod antilag;
+pub(crate) mod asked_again;
 pub mod display;
 pub mod lead;
 pub mod low_latency;

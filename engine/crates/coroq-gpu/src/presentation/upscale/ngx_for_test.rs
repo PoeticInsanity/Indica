@@ -18,6 +18,7 @@ const MODEL: i32 = 18;
 const DONE: u32 = 1;
 const ABSENT: u32 = 0xBAD0_000D;
 const NOT_SUPPORTED: u32 = 0xBAD0_0001;
+const NO_MEMORY: u32 = 0xBAD0_000D;
 const WRONG_LIST: u32 = 0xBAD0_0005;
 
 const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -48,11 +49,20 @@ void main(uint3 at : SV_DispatchThreadID) {
 }";
 
 static MODELS_REFUSED: AtomicBool = AtomicBool::new(false);
+static TO_REFUSE: AtomicU32 = AtomicU32::new(0);
 static UNTIL_REFUSED: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static EVALUATED: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
 pub(crate) fn no_model_on_compute() {
     MODELS_REFUSED.store(true, Relaxed);
+}
+
+pub(crate) fn refuses_to_make(times: u32) {
+    TO_REFUSE.store(times, Relaxed);
+}
+
+pub(crate) fn left_to_refuse() -> u32 {
+    TO_REFUSE.load(Relaxed)
 }
 
 pub(crate) fn refuses_after(evaluations: u32, model: bool) {
@@ -271,6 +281,9 @@ unsafe extern "C" fn create(list: *mut c_void, feature: i32, params: *mut Params
     let on_compute = unsafe { list.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE;
     if model && on_compute && MODELS_REFUSED.load(Relaxed) {
         return NOT_SUPPORTED;
+    }
+    if TO_REFUSE.fetch_update(Relaxed, Relaxed, |left| left.checked_sub(1)).is_ok() {
+        return NO_MEMORY;
     }
     let size = if model { ["DLSSNR.Width", "DLSSNR.Height"] } else { ["Width", "Height"] };
     let made = Made::new(list, model, size.map(|side| sheet.word(side) as u32));

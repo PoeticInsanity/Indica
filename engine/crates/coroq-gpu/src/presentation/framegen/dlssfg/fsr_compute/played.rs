@@ -22,6 +22,7 @@ mod cuts;
 mod menu;
 mod metering;
 mod neural;
+mod refused;
 mod said;
 mod speed;
 mod waits;
@@ -396,6 +397,12 @@ fn card() -> &'static Host {
 }
 
 fn generating_with_a_stand_in() -> Title {
+    let mut title = asking_a_stand_in();
+    until("the first picture", || title.frame(0, false).then_some(()));
+    title
+}
+
+fn asking_a_stand_in() -> Title {
     use crate::presentation::upscale::{dlss, ngx_for_test};
     crate::platform::scheduled_for_test();
     ngx_for_test::takes_the_place_of_nvidias();
@@ -407,9 +414,7 @@ fn generating_with_a_stand_in() -> Title {
     ask(1);
     prepare().iter().for_each(|line| println!("{line}"));
     assert!(can(Generator::Dlss), "{:?}", offered_by(Generator::Dlss));
-    let mut title = Title::new(host, SIZE, RENDER);
-    until("the first picture", || title.frame(0, false).then_some(()));
-    title
+    Title::new(host, SIZE, RENDER)
 }
 
 fn play() {

@@ -18,6 +18,7 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 use windows::core::Interface;
 
+use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::display::Layout;
 use crate::overlay::bench::drain::{self, Work};
 use crate::presentation::keep_alive::By;
@@ -1578,7 +1579,7 @@ enum Ahead {
     Making(Made),
     Cancelled,
     Made(Arc<Feature>),
-    Refused(Made),
+    Refused(Made, Rest),
 }
 
 static AHEAD: Mutex<Option<Ahead>> = Mutex::new(None);
@@ -1599,25 +1600,46 @@ fn take_ready(ahead: &mut Option<Ahead>, wanted: Made, guarded: bool) -> Result<
             *ahead = Some(Ahead::Making(made));
             Err(true)
         }
-        Some(Ahead::Refused(made)) if made == wanted => {
-            *ahead = Some(Ahead::Refused(made));
-            Err(true)
+        Some(Ahead::Refused(made, rest)) if made == wanted => {
+            *ahead = Some(Ahead::Refused(made, rest));
+            Err(!rest.over(Instant::now()))
         }
         _ => Err(false),
     }
 }
 
-fn refused_ahead(wanted: Made) -> bool {
-    matches!(&*held(&AHEAD), Some(Ahead::Refused(made)) if *made == wanted)
+fn refused_ahead(wanted: Made, now: Instant) -> Option<Rest> {
+    match &*held(&AHEAD) {
+        Some(Ahead::Refused(made, rest)) if *made == wanted && !rest.over(now) => Some(*rest),
+        _ => None,
+    }
+}
+
+fn ask_anew(presenting: &mut Option<Presenting>) {
+    if !asked_again::on() {
+        return;
+    }
+    held(&AHEAD).take_if(|ahead| matches!(ahead, Ahead::Refused(..)));
+    if let Some(p) = presenting {
+        p.refused = None;
+        p.resting = None;
+    }
 }
 
 const AHEAD_WAIT: Duration = Duration::from_secs(20);
 
 fn make_ahead(made: Made) {
+    let mut before = None;
     {
         let mut ahead = held(&AHEAD);
         match &*ahead {
-            Some(Ahead::Making(m) | Ahead::Refused(m)) if *m == made => return,
+            Some(Ahead::Making(m)) if *m == made => return,
+            Some(Ahead::Refused(m, rest)) if *m == made => {
+                if !rest.over(Instant::now()) {
+                    return;
+                }
+                before = Some(*rest);
+            }
             Some(Ahead::Made(f)) if f.made_for == made => return,
             Some(Ahead::Making(_) | Ahead::Cancelled) => return,
             _ => {}
@@ -1647,16 +1669,17 @@ fn make_ahead(made: Made) {
                 tracing::info!(
                     generator = made.generator.name(),
                     made_ms = format_args!("{ms:.0}"),
+                    refused_before = before.map_or(0, |rest| rest.times()),
                     "frame generation: feature made ahead, off the presenting thread"
                 );
                 *ahead = Some(Ahead::Made(Arc::new(feature)));
             }
-            None => *ahead = Some(Ahead::Refused(made)),
+            None => *ahead = Some(Ahead::Refused(made, Rest::after(before, Instant::now()))),
         }
     });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "frame generation: no thread to make the feature ahead");
-        *held(&AHEAD) = Some(Ahead::Refused(made));
+        *held(&AHEAD) = Some(Ahead::Refused(made, Rest::after(before, Instant::now())));
     }
 }
 
@@ -1808,7 +1831,8 @@ struct Presenting {
     pictures: Option<Arc<Pictures>>,
     feature: Option<Arc<Feature>>,
     sizes: replacement::Sizes,
-    refused: Option<Made>,
+    refused: Option<(Made, Rest)>,
+    resting: Option<Rest>,
     under_menu: Option<(u32, u32, i32)>,
     retiring: Retiring,
     waiting: VecDeque<Waiting>,
@@ -1861,6 +1885,7 @@ impl Presenting {
             feature: None,
             sizes: replacement::Sizes::default(),
             refused: None,
+            resting: None,
             under_menu: None,
             retiring: Retiring::default(),
             waiting: VecDeque::new(),
@@ -2306,6 +2331,16 @@ impl Presenting {
         }
     }
 
+    fn rests(&mut self, why: &str, now: Instant) {
+        let rest = Rest::after(self.resting, now);
+        tracing::warn!(refusals = rest.times(), "frame generation: {why}, asked for again later");
+        self.resting = Some(rest);
+    }
+
+    fn refuses(&self, made: Made, now: Instant) -> bool {
+        self.refused.is_some_and(|(refused, rest)| refused == made && !rest.over(now))
+    }
+
     fn pictures_for(
         &mut self,
         size: [u32; 2],
@@ -2632,6 +2667,7 @@ fn switch(
         return 0;
     }
     STOPPED.store(false, Relaxed);
+    ask_anew(presenting);
     match presenting {
         Some(p) => {
             p.anew = true;
@@ -2812,7 +2848,7 @@ pub(crate) fn present(
             && let Some(render) = crate::presentation::upscale::dlss::context_render()
         {
             let made = Made { generator, picture: (size[0], size[1], format.0), render, flags: 0 };
-            if p.refused != Some(made) && p.ready_for(made, now) {
+            if !p.refuses(made, now) && p.ready_for(made, now) {
                 make_ahead(made);
             }
         }
@@ -2868,7 +2904,7 @@ pub(crate) fn present(
         trace.note(|d| d.decision = "changing_size");
         return aside(p, &MAKING_AHEAD);
     }
-    if p.refused == Some(wanted) {
+    if p.refuses(wanted, now) {
         trace.note(|d| d.decision = "feature_refused");
         return aside(p, failed);
     }
@@ -2881,8 +2917,8 @@ pub(crate) fn present(
                 p.earlier = None;
             }
             Err(under_way) => {
-                if refused_ahead(wanted) {
-                    p.refused = Some(wanted);
+                if let Some(rest) = refused_ahead(wanted, now) {
+                    p.refused = Some((wanted, rest));
                     trace.note(|d| d.decision = "feature_refused");
                     return aside(p, failed);
                 }
@@ -2898,6 +2934,10 @@ pub(crate) fn present(
         trace.note(|d| d.decision = "making_feature");
         return aside(p, &MAKING_AHEAD);
     }
+    if p.resting.is_some_and(|rest| !rest.over(now)) {
+        trace.note(|d| d.decision = "resting");
+        return aside(p, failed);
+    }
     if let Some(card) = p.card.as_mut() {
         std::mem::swap(&mut p.pictures, &mut card.spare);
         card.frame += 1;
@@ -2908,11 +2948,15 @@ pub(crate) fn present(
     let each = if target.2 { p.dynamic(ceiling) } else { ceiling };
     let Some(pictures) = p.pictures_for(size, format, ceiling as usize, over, trace) else {
         trace.note(|d| d.decision = "no_textures");
-        give_up(
-            generator,
-            GiveUp::NoTextures,
-            format_args!("no textures for the generated frames"),
-        );
+        if asked_again::on() {
+            p.rests("no textures for the generated frames", now);
+        } else {
+            give_up(
+                generator,
+                GiveUp::NoTextures,
+                format_args!("no textures for the generated frames"),
+            );
+        }
         return aside(p, failed);
     };
     let resized = sizes_changed(&mut p.input_sizes, [inputs.render, inputs.vectors_size, size]);
@@ -3125,11 +3169,15 @@ pub(crate) fn present(
     }
     if !ran {
         trace.note(|d| d.decision = "list_failed");
-        give_up(
-            generator,
-            GiveUp::ListNotRun,
-            format_args!("a list of ours did not run"),
-        );
+        if asked_again::on() {
+            p.rests("a list of ours did not run", now);
+        } else {
+            give_up(
+                generator,
+                GiveUp::ListNotRun,
+                format_args!("a list of ours did not run"),
+            );
+        }
         return aside(p, failed);
     }
     let route = planes::after_evaluation(feature.is_some(), failure.is_none(), recover);
@@ -3177,6 +3225,7 @@ pub(crate) fn present(
     }
     trace.note(|d| d.decision = "generated");
     p.failures = 0;
+    p.resting = None;
     p.anew = false;
     p.earlier = Some(view);
     RESETS.fetch_add(u64::from(reset), Relaxed);

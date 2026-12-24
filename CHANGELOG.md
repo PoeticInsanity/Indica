@@ -908,6 +908,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Where DLSS Frame Generation goes through Streamline, three faults spread over a
   whole session no longer end it. 1,800 images in a row without a fault clear the count; three faults close together
   still hand over to FSR's (`COROQ_STREAMLINE_FORGIVES=0`: as before).
+- **Upscaling and frame generation:** Frame generation that could not be made once, for want of memory for instance, no
+  longer stays off until the game is started again. It is asked for again by itself 5 seconds later, then after twice
+  the wait at each refusal, five minutes at most, and at once when you turn it off and on
+  (`COROQ_REFUSED_AGAIN_MS=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds

@@ -46,7 +46,7 @@ fn begun() -> Option<[u32; 2]> {
     match &*held(&AHEAD) {
         Some(Ahead::Making(made)) => Some(made.render),
         Some(Ahead::Made(feature)) => Some(feature.made_for.render),
-        Some(Ahead::Refused(made)) => panic!("{made:?} was refused"),
+        Some(Ahead::Refused(made, _)) => panic!("{made:?} was refused"),
         Some(Ahead::Cancelled) | None => None,
     }
 }

@@ -135,6 +135,7 @@ fn a_feature_no_picture_has_taken_yet_is_made_again_for_the_next_size() {
     assert_eq!(latest(None, &waiting), Some(made(ultra)), "the menu is open since the last change");
     assert_eq!(outgrown(made(ultra), Generator::Dlss, native), Some(made(native)));
     assert_eq!(latest(None, &Some(Ahead::Making(made(ultra)))), None, "its thread has not ended");
-    assert_eq!(latest(None, &Some(Ahead::Refused(made(ultra)))), None);
+    let rest = crate::presentation::asked_again::Rest::after(None, Instant::now());
+    assert_eq!(latest(None, &Some(Ahead::Refused(made(ultra), rest))), None);
     assert_eq!(latest(None, &None), None, "the generation has not run yet");
 }

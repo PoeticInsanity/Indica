@@ -45,7 +45,7 @@ impl Presenting {
         }
         let render = sent.or_else(dlss::context_render);
         if let Some(made) = render.and_then(|render| self.lacks(generator, render))
-            && self.refused != Some(made)
+            && !self.refuses(made, now)
             && self.ready_for(made, now)
         {
             make_ahead(made);
