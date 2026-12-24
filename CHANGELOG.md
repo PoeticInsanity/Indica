@@ -454,10 +454,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   many results. A game already set keeps its console, and Optimize offers the change.
 - **Memory and streaming:** The game keeps some 2 GB less in RAM than 1.4.2 did: 10.3 GB against 12.2 in the city, on
   our PC of 64 GB. Once it has started, and before the world shows, all of it but the sound leaves the RAM once, and
-  only what the game uses again comes back. The world shows 0.3 seconds later, at the same frame rate
-  (`COROQ_RAM_BACK_WHILE_LOADING=0`: what it needed to start stays until you quit). Where the page file of Windows is on
-  a hard disk, nothing leaves: Windows could write to it while the game loads (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves
-  all the same).
+  only what the game uses again comes back. The frame rate is the same, and the world shows 0.2 seconds later on 16
+  cores, 0.3 on eight and 0.8 on six (`COROQ_RAM_BACK_WHILE_LOADING=0`: what it needed to start stays until you quit).
+  Where the page file of Windows is on a hard disk, nothing leaves: Windows could write to it while the game loads
+  (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves all the same).
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
