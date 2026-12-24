@@ -42,7 +42,7 @@ internal static class GameShortcut {
     internal static Func<string,string> FolderProbe;
     internal static string Folder(string where) {
         if (FolderProbe != null) return FolderProbe(where);
-        return Environment.GetFolderPath(where == Desktop ? Environment.SpecialFolder.DesktopDirectory : Environment.SpecialFolder.Programs);
+        return Environment.GetFolderPath(where == Desktop ? Environment.SpecialFolder.DesktopDirectory : Environment.SpecialFolder.Programs,Environment.SpecialFolderOption.DoNotVerify);
     }
     internal static string FileName(string title) {
         var name = new StringBuilder();

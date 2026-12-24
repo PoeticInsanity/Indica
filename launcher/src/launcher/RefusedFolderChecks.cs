@@ -59,6 +59,17 @@ internal sealed partial class Shell {
             }
         } finally { Refusing(closed,false); }
         need(!Directory.EnumerateFileSystemEntries(closed).Any(),"nothing left in the protected folder");
+        string profile = Environment.GetEnvironmentVariable("USERPROFILE"), asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS"), gone = Path.Combine(root,"gone");
+        Environment.SetEnvironmentVariable("USERPROFILE",gone); Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",null);
+        try {
+            string desktop = GameShortcut.Folder(GameShortcut.Desktop), pictures = ScreenshotsFolder(), game = Path.Combine(root,"title","title.exe");
+            need(Path.IsPathRooted(pictures) && Path.GetFileName(pictures) == "Coroq","a Pictures folder that is gone keeps its place: " + pictures);
+            need(Path.IsPathRooted(desktop),"a Desktop that is gone keeps its place: " + desktop);
+            if (Files.Within(desktop,gone)) {
+                need(!Directory.Exists(gone) && GameShortcut.Write(GameShortcut.Desktop,"Title",SteamProgram,game,null)
+                    && GameShortcut.Exists(GameShortcut.Desktop,"Title",SteamProgram,game),"a shortcut makes the Desktop again");
+            }
+        } finally { Environment.SetEnvironmentVariable("USERPROFILE",profile); Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked); }
         Console.WriteLine("refusedFolder: a folder that Windows protects is named, with what to do, in every language; any other reason stays itself");
     }
 }

@@ -67,7 +67,7 @@ internal sealed partial class Shell {
     internal static string ScreenshotsFolder() {
         string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
         if (!String.IsNullOrWhiteSpace(asked)) return asked.Trim();
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"Coroq");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures,Environment.SpecialFolderOption.DoNotVerify),"Coroq");
     }
     internal static List<StoreClean.Kind> DemoDiskUse() {
         Func<string,long,long,StoreClean.Kind> kind = (k,bytes,free) => new StoreClean.Kind { Key = k, Bytes = bytes, Freeable = free, Measured = true };

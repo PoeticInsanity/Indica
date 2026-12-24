@@ -443,7 +443,7 @@ internal static class SetupPlaces {
     internal static string Shortcut(bool desktop,bool allUsers) {
         var folder = desktop ? (allUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory)
                              : (allUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
-        return System.IO.Path.Combine(Environment.GetFolderPath(folder),"Coroq.lnk");
+        return System.IO.Path.Combine(Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify),"Coroq.lnk");
     }
     internal static void RemoveShortcuts(bool desktop,bool startMenu,bool allUsers) {
         foreach (var pair in new[]{ new KeyValuePair<bool,bool>(true,desktop), new KeyValuePair<bool,bool>(false,startMenu) }) {

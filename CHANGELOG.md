@@ -854,6 +854,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   are saved in Coroq's own folder, and the launcher shows them with the others (`COROQ_SCREENSHOTS_KEPT=0`: as before).
 - **Launcher:** When Windows does not let Coroq write to a folder, such as a protected Desktop, the message now names
   the folder and says what to do. This covers reports, shortcuts and exported files.
+- **Launcher:** "Add to desktop" now works when the Desktop folder no longer exists, which can happen after OneDrive is
+  removed: the launcher creates the folder again and puts the shortcut in it. It used to say that another shortcut was
+  already there. When the Pictures folder is gone, the launcher now shows where your screenshots will be saved.
 - **Launcher:** Shader preparation now stops before the drive is full. With less than 1 GB left, the launcher names the
   drive and keeps the shaders already prepared. It used to fill the drive, then go on to the end without saving anything
   more (`COROQ_PREP_ROOM=0`: as before).
