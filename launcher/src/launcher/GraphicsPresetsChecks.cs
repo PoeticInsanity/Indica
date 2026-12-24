@@ -140,10 +140,11 @@ internal static class GraphicsPresetsChecks {
         }
         Need(seriesX.Settings.ContainsKey("console_request") && Equals(seriesX.Settings["console_request"],"series-x"),"Console asks for series-x");
         Need(seriesS.Settings.ContainsKey("console_request") && Equals(seriesS.Settings["console_request"],"series-s"),"Balanced asks for series-s");
-        Need(!seriesS.Settings.ContainsKey("title_settings"),"Series S omits title_settings: the engine's own Series S console profile applies");
-        Need(seriesX.Settings.ContainsKey("title_settings"),"Series X puts the title frame rate back with the console's own rate");
-        var xTitle = seriesX.Settings["title_settings"] as Dictionary<string,object>;
-        Need(xTitle != null && xTitle.Count == 1 && xTitle.ContainsKey("frame_rate") && xTitle["frame_rate"] == null,"Series X: only title_settings.frame_rate null");
+        Need(!seriesS.Settings.Keys.Any(k => k == "title_settings" || k.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)),"Series S omits title_settings: the engine's own Series S console profile applies");
+        Need(seriesX.Settings.ContainsKey("title_settings.frame_rate") && seriesX.Settings["title_settings.frame_rate"] == null,"Series X puts the title frame rate back with the console's own rate");
+        var xTitle = seriesX.Settings.Keys.Where(k => k.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)).OrderBy(k => k,StringComparer.Ordinal).ToList();
+        Need(xTitle.Count == 1 && xTitle[0] == "title_settings.frame_rate" && seriesX.Settings["title_settings.frame_rate"] == null,
+            "Series X: only title_settings.frame_rate null (" + String.Join(", ",xTitle) + ")");
         foreach (var p in new[]{seriesX,seriesS}) {
             foreach (var pair in new Dictionary<string,object> { {"upscaler","off"}, {"dlss_mode","quality"}, {"sharpen",0}, {"frame_generation","off"}, {"frame_rate_cap",30},
                 {"ray_tracing_mode","card"}, {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100} }) {
@@ -424,10 +425,10 @@ internal static class GraphicsPresetsChecks {
         string file = GraphicsSettings.PathIn(dir), text = File.ReadAllText(file);
         var settings = Files.Json.Deserialize<Dictionary<string,object>>(text);
         var words = (Dictionary<string,object>)settings["title_settings"];
-        words["gamma"] = "default"; words["water_quality"] = null; words["texture_streaming_quality"] = " Default ";
+        words["gamma"] = "default"; words["water_quality"] = null; words["motion_blur"] = " Default ";
         File.WriteAllText(file,Files.Json.Serialize(settings));
         var g = GraphicsSettings.Load(dir);
-        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("texture_streaming_quality") && g.Refused.Count == 0,
+        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("motion_blur") && g.Refused.Count == 0,
             "\"default\" or nothing written by the game's menu: the setting is not set (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(Is(g,pc,"quality"),"and it is no change of the preset (" + Rows(State(g,pc)) + ")");
         g.SetTitleChoice("gamma","20"); g.Save(dir,"launcher");

@@ -34,7 +34,9 @@ internal sealed partial class Shell {
     internal static bool AllowedAddress(string url) {
         Uri uri;
         if (String.IsNullOrEmpty(url) || !Uri.TryCreate(url,UriKind.Absolute,out uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length > 0) return false;
-        return (uri.Host == "coroq.app" || uri.Host == "fluxer.gg") && uri.IsDefaultPort;
+        if (!uri.IsDefaultPort) return false;
+        if (uri.Host == "github.com" && uri.AbsolutePath == "/PoeticInsanity/Indica/releases" && uri.Query.Length == 0 && uri.Fragment.Length == 0) return true;
+        return uri.Host == "coroq.app" || uri.Host == "fluxer.gg";
     }
     static string FormerNameIn(string text) {
         if (text == null) return null;
@@ -72,7 +74,7 @@ internal sealed partial class Shell {
         string program = assembly.Location;
         string named = File.Exists(program) ? FormerNameInFile(program) : "nothing, the file is missing";
         need(named == null,"the executable " + program + " names " + named);
-        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the license and its holders, the upstream projects and the third parties, no former maker in any text, Brand's " + kept.Count + " addresses on coroq.app or Fluxer, no former maker in the executable (ASCII or UTF-16)");
+        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the license and its holders, the upstream projects and the third parties, no former maker in any text, Brand's " + kept.Count + " addresses on coroq.app, Fluxer or the Indica releases page, no former maker in the executable (ASCII or UTF-16)");
     }
 
     internal static void AboutClean46WindowChecks(string home) {
@@ -120,12 +122,14 @@ internal sealed partial class Shell {
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     need(opened.Count == 1 && opened[0] == Path.Combine(Product.Base,file),code + ": " + label + " opens " + String.Join(",",opened));
                 }
-                foreach (string community in new[]{ shell.T("fluxerCommunity"), "coroq.app" }) {
-                    var b = buttons.FirstOrDefault(x => NameOf(x) == shell.T("open") + ", " + community);
-                    need(b != null,code + ": the " + community + " button");
+                foreach (var link in new[]{
+                    new KeyValuePair<string,string>(shell.T("fluxerCommunity") + " · Coroq",Brand.Fluxer),
+                    new KeyValuePair<string,string>("Indica releases",Brand.Site) }) {
+                    var b = buttons.FirstOrDefault(x => NameOf(x) == shell.T("open") + ", " + link.Key);
+                    need(b != null,code + ": the " + link.Key + " button");
                     opened.Clear();
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : Brand.Fluxer),code + ": " + community + " opens " + String.Join(",",opened));
+                    need(opened.Count == 1 && opened[0] == link.Value,code + ": " + link.Key + " opens " + String.Join(",",opened));
                 }
             }
         } finally {
@@ -134,7 +138,7 @@ internal sealed partial class Shell {
             foreach (string path in created) { try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         }
         Console.WriteLine("aboutClean46 (window): About in " + Locale.Codes.Length + " languages with the trademark notice and no former maker, " + clicked
-            + " buttons clicked, each opening coroq.app, Fluxer or the package's LICENSE, NOTICE or THIRD_PARTY.md");
+            + " buttons clicked, each opening the Indica releases page, Fluxer or the package's LICENSE, NOTICE or THIRD_PARTY.md");
     }
 }
 }
