@@ -92,8 +92,8 @@ internal sealed partial class Shell {
                     var opened = new List<string>();
                     OpenProbe = url => opened.Add(url);
                     foreach (var b in Logical(shell.stage).OfType<Button>().Where(b => b.IsEnabled && NameOf(b) != shell.T("firstStartAgain") && NameOf(b) != shell.T("aboutTourStart")).ToList()) LocalClick(b);
-                    NeedLocal(opened.Count == 2 && opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer),
-                        lang + ": About opens " + String.Join(", ",opened) + " (coroq.app and Fluxer only)");
+                    NeedLocal(opened.Count == 3 && opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer) && opened.Contains(ProductNames.BenchToolPage),
+                        lang + ": About opens " + String.Join(", ",opened) + " (coroq.app, Fluxer and the benchmark tool only)");
                     NeedLocal(!Logical(shell.stage).OfType<Hyperlink>().Any(),lang + ": a hyperlink in About (the credits are plain text)");
                 }
                 shell.page = "help"; shell.RenderPage(false); lay();
@@ -155,7 +155,7 @@ internal sealed partial class Shell {
             NeedLocal(wrong.Count == 0,"guides to pages of what left: " + String.Join(", ",wrong));
         } finally { OpenProbe = oldOpen; }
         Console.WriteLine("localOnly46: 9 languages: no consent, privacy, code, handle, tester's nor send's word in " + keys + " texts, " + screens +
-            " screens (Settings, Help, the report, the window) and " + steps + " tour steps; About's two links coroq.app and Fluxer, no other; " +
+            " screens (Settings, Help, the report, the window) and " + steps + " tour steps; About's three links coroq.app, Fluxer and the benchmark tool, no other; " +
             guides.Count + " guides, each a file of the package; the report saved on this PC, nothing to send");
     }
 }

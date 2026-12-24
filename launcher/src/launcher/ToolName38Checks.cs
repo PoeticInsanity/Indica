@@ -30,10 +30,12 @@ internal sealed partial class Shell {
         shell.page = "settings"; shell.section = "about"; shell.RenderPage(false);
         var texts = LogicalTexts(shell.stage).ToList();
         need(texts.Contains(shell.T("benchAuthors")),"the credit on the About page");
-        need(!texts.Any(t => HiddenInTexts.IsMatch(t)),"nothing of the tool's name on the About page");
+        var named = texts.Where(t => HiddenInTexts.IsMatch(t)).ToList();
+        need(named.Count == 1 && named[0].StartsWith(shell.T("playBench") + " " + shell.T("benchPowered"),StringComparison.Ordinal) && named[0].EndsWith(ProductNames.BenchTool,StringComparison.Ordinal),
+            "the tool named once on the About page, on the benchmark's line: " + String.Join(" | ",named));
         string head = shell.SummaryHead(shell.DemoRuns()[0]);
         need(head.StartsWith("Coroq ") && !HiddenInTexts.IsMatch(head),"the copied summary's first line: " + head);
-        Console.WriteLine("toolName38: the tool's name in no language file, no help text and no About page; the author's credit (GPL-3.0) in " + Locale.Codes.Length + " languages");
+        Console.WriteLine("toolName38: the tool's name in no language file and no help text, once on the About page; the author's credit (GPL-3.0) in " + Locale.Codes.Length + " languages");
     }
 }
 }

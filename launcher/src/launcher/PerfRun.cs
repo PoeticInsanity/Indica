@@ -72,6 +72,7 @@ internal sealed partial class Shell {
             var panes = Panes(rest);
             RunSettings(panes,r); RunMeasure(panes,r,d);
             RunNoteBox(rest,demo ? null : RunNote.Home(r.Folder));
+            var tool = PoweredBy(false); tool.HorizontalAlignment = HorizontalAlignment.Right; tool.Margin = new Thickness(0,16,0,0); rest.Children.Add(tool);
         });
     }
     FrameworkElement RunFacts(BenchRecord r,List<BenchRecord> all,RunDetail d) {

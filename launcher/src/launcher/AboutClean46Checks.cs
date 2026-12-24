@@ -110,7 +110,8 @@ internal sealed partial class Shell {
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     clicked++;
                     foreach (string target in opened)
-                        need(AllowedAddress(target) || LicenceFiles.Any(f => target == Path.Combine(Product.Base,f)),code + ": " + name + " opens " + target);
+                        need(AllowedAddress(target) || LicenceFiles.Any(f => target == Path.Combine(Product.Base,f)) || target == ProductNames.BenchToolPage && name == shell.T("open") + ", " + ProductNames.BenchTool,
+                            code + ": " + name + " opens " + target);
                 }
                 foreach (string file in LicenceFiles) {
                     string label = file == "LICENSE.txt" ? "LICENSE" : file;
@@ -120,12 +121,13 @@ internal sealed partial class Shell {
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     need(opened.Count == 1 && opened[0] == Path.Combine(Product.Base,file),code + ": " + label + " opens " + String.Join(",",opened));
                 }
-                foreach (string community in new[]{ shell.T("fluxerCommunity"), "coroq.app" }) {
+                foreach (string community in new[]{ shell.T("fluxerCommunity"), "coroq.app", ProductNames.BenchTool }) {
                     var b = buttons.FirstOrDefault(x => NameOf(x) == shell.T("open") + ", " + community);
                     need(b != null,code + ": the " + community + " button");
                     opened.Clear();
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : Brand.Fluxer),code + ": " + community + " opens " + String.Join(",",opened));
+                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : community == ProductNames.BenchTool ? ProductNames.BenchToolPage : Brand.Fluxer),
+                        code + ": " + community + " opens " + String.Join(",",opened));
                 }
             }
         } finally {
@@ -134,7 +136,7 @@ internal sealed partial class Shell {
             foreach (string path in created) { try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         }
         Console.WriteLine("aboutClean46 (window): About in " + Locale.Codes.Length + " languages with the trademark notice and no former maker, " + clicked
-            + " buttons clicked, each opening coroq.app, Fluxer or the package's LICENSE, NOTICE or THIRD_PARTY.md");
+            + " buttons clicked, each opening coroq.app, Fluxer, the benchmark tool's page or the package's LICENSE, NOTICE or THIRD_PARTY.md");
     }
 }
 }

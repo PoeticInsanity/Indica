@@ -4,7 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -65,7 +67,11 @@ internal sealed partial class Shell {
         Func<List<string>> texts = () => LogicalTexts(shell.overlay).ToList();
         var routes = choice("benchRouteChoice");
         VerifySuggestion(routes != null && routes.Items.Count == shell.OfferedRoutes().Count && routes.SelectedIndex == 0,"route choice, the default first");
-        VerifySuggestion(texts().Contains(shell.BenchBy(shell.OfferedRoutes()[0])) && texts().Count(t => t.Contains(shell.T("benchCredit"))) == 1,"its line, the credit once");
+        var tool = LogicalAll<Button>(shell.overlay).Where(b => NameOf(b) == shell.T("open") + ", " + ProductNames.BenchTool).ToList();
+        VerifySuggestion(texts().Contains(shell.BenchBy(shell.OfferedRoutes()[0])) && texts().Count(t => t == shell.T("benchPowered")) == 1 && tool.Count == 1,"its line, the tool named once");
+        string page = null; var probe = OpenProbe; OpenProbe = url => page = url;
+        try { tool[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); } finally { OpenProbe = probe; }
+        VerifySuggestion(page == ProductNames.BenchToolPage,"the tool's page: " + page);
         int variant = shell.OfferedRoutes().FindIndex(r => r == Benchmark.Weather);
         choice("benchCfgZones").SelectedIndex = 2;
         routes.SelectedIndex = variant;

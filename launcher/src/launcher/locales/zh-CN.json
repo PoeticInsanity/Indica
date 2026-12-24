@@ -1007,6 +1007,7 @@
   "benchByCamera": "正午和 22:00 镜头各飞越 {0} 个区域",
   "benchByRoute": "正午和 22:00 各测 {0} 个区域",
   "benchCredit": "基准测试由 enzo_frnt 团队制作（GPL-3.0），为 Coroq 修改",
+  "benchPowered": "Powered by",
   "benchByBuiltin": "正午和 22:00 镜头各飞越 5 个区域",
   "benchByVaried": "共 {0} 个区域，每个区域天气固定，分别在正午和 22:00 测试",
   "benchBy_atlantic": "22:00 镜头沿一条道路飞行 5 分钟",

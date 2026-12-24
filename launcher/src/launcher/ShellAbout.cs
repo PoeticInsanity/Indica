@@ -7,6 +7,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace Coroq {
@@ -27,7 +28,7 @@ internal sealed partial class Shell {
 
         var rights = Labeled(panel,T("openSourceLicences"));
         SettingLine(rights,"Coroq",LicenceButton("LICENSE.txt"),T("licenceCoroq",T("trademarkNotice")));
-        SettingLine(rights,T("playBench"),null,T("benchAuthors"));
+        BenchToolLine(rights);
         SettingLine(rights,T("aboutUpstream"),LicenceButton("NOTICE"),T("aboutUpstreamHint"));
         SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
@@ -67,10 +68,21 @@ internal sealed partial class Shell {
         var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
         return new FormattedText(text.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,text.FontSize,Brushes.Black,1.0).OverhangTrailing;
     }
-    void LinkRow(Panel list,string label,string address) {
+    void LinkRow(Panel list,string label,string address) { SettingLine(list,label,LinkButton(label,address)); }
+    Button LinkButton(string label,string address) {
         var open = RowButton(T("open"),delegate { Open(address); },"Ghost","external-link");
         AutomationProperties.SetName(open,T("open") + ", " + label);
-        SettingLine(list,label,open);
+        return open;
+    }
+    void BenchToolLine(Panel list) {
+        string before = T("playBench") + " " + T("benchPowered") + " ";
+        var name = SettingLine(list,before + ProductNames.BenchTool,LinkButton(ProductNames.BenchTool,ProductNames.BenchToolPage),T("benchAuthors")).Label;
+        var mark = BenchEmblem.Draw(16); mark.Margin = new Thickness(0,0,5,0);
+        AutomationProperties.SetName(name,before + ProductNames.BenchTool);
+        name.Inlines.Clear();
+        name.Inlines.Add(new Run(before));
+        name.Inlines.Add(new InlineUIContainer(mark) { BaselineAlignment = BaselineAlignment.Center });
+        name.Inlines.Add(new Run(ProductNames.BenchTool));
     }
     Button LicenceButton(string file) {
         string path = Path.Combine(Product.Base,file);

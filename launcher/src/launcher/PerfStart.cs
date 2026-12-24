@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Coroq {
@@ -28,8 +29,10 @@ internal sealed partial class Shell {
         bool picked = false;
         if (zone > route.Zones.Length) zone = 0;
         var sheet = OpenSheet(T("benchRun"),offered.Count > 1 ? null : BenchBy(route),StartWidth);
+        sheet.Body.Children.Add(new SideRow(PoweredBy(true),DocsButton("benchmark")) { Margin = new Thickness(0,-6,-12,0) });
         var rows = new StackPanel { Margin = new Thickness(-16,6,-10,0) };
         sheet.Body.Children.Add(rows);
+        TopLayer.First = () => FirstIn(rows,sheet);
         var length = Words("",14,20,P("Ink"),500);
         var timing = demo ? new Benchmark.Timing() : BenchHistory.Timing(perfRuns ?? BenchHistory.Load(Benchmark.Runs(home)));
         Action measure = delegate {
@@ -73,11 +76,21 @@ internal sealed partial class Shell {
                 var line = (FrameworkElement)Warning(T("benchBusy",t.Result.Value.ToString("0",locale.Culture))); line.Margin = new Thickness(0,14,0,0); busy.Children.Add(line);
             },TaskScheduler.FromCurrentSynchronizationContext());
         }
-        var credit = Words(T("benchCredit"),12,17,P("Faint"),400,true); credit.VerticalAlignment = VerticalAlignment.Center;
-        sheet.Body.Children.Add(new SideRow(credit,DocsButton("benchmark")) { Margin = new Thickness(0,8,0,-6) });
         sheet.Foot(Btn(T("cancel"),delegate { sheet.Close(); },"Ghost"),
             Btn(T("benchStart"),delegate { sheet.Close(); WhenPrepared(g,delegate { RunBenchmark(g,zone,zone > 0 || picked ? route : null); },BenchConsole(g)); },"Primary"));
         FootLength(sheet,length);
+    }
+    StackPanel PoweredBy(bool linked) {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent, ToolTip = T("benchCredit") };
+        var mark = BenchEmblem.Draw(16); mark.Margin = new Thickness(0,0,7,0);
+        var said = Words(T("benchPowered") + (linked ? "" : " " + ProductNames.BenchTool),12.5,17,P("Faint")); said.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(mark); line.Children.Add(said);
+        if (!linked) return line;
+        var page = TextLink(ProductNames.BenchTool,delegate { Open(ProductNames.BenchToolPage); });
+        page.FontSize = 12.5; page.Padding = new Thickness(4,0,4,0);
+        AutomationProperties.SetName(page,T("open") + ", " + ProductNames.BenchTool);
+        line.Children.Add(page);
+        return line;
     }
     void FootLength(Sheet sheet,TextBlock length) {
         length.VerticalAlignment = VerticalAlignment.Center; length.Margin = new Thickness(0,0,8,0);

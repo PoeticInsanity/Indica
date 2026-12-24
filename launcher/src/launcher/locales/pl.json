@@ -1007,6 +1007,7 @@
   "benchByCamera": "Przelot kamery przez strefy ({0}) w południe i o 22:00",
   "benchByRoute": "Strefy: {0}, w południe i o 22:00",
   "benchCredit": "Test: enzo_frnt i zespół (GPL-3.0), zmiany na potrzeby Coroq",
+  "benchPowered": "Powered by",
   "benchByBuiltin": "Przelot kamery przez strefy (5) w południe i o 22:00",
   "benchByVaried": "{0} stref, w każdej stała pogoda, w południe i o 22:00",
   "benchBy_atlantic": "Przelot kamery nad jedną drogą przez 5 minut o 22:00",

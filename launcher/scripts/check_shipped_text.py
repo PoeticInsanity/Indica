@@ -22,6 +22,7 @@ def shipped_texts(root):
 CODE_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*V[Ii]' + "rage" + r'(?![A-Za-z0-9_])(?:[^"\\\n]|\\.)*"')
 DOC_NAME = re.compile(r"V[Ii]" + "rage" + r"(?![A-Za-z0-9_])")
 SELF_TESTS = re.compile(r"(Checks|Demo)\.cs$|Checks\.cs$")
+CREDIT = ("ProductNames.cs", re.compile(r'\s*internal const string BenchTool = "\w+", BenchToolPage = "https://[^"\s]+";'))
 
 
 def code_findings(root):
@@ -33,6 +34,8 @@ def code_findings(root):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             doc = path.suffix == ".rs" and line.lstrip().startswith("///")
             if line.lstrip().startswith("//") and not doc:
+                continue
+            if path.name == CREDIT[0] and CREDIT[1].fullmatch(line):
                 continue
             if CODE_LITERAL.search(line) or (doc and DOC_NAME.search(line)):
                 found.append(f"{path.relative_to(root).as_posix()}:{number}: the tool's name in a displayed or logged string")

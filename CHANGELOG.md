@@ -301,6 +301,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Text size, in Settings › General: Small, Medium (115%) or Large (130%). Letters, buttons and pictures
   grow together, at once, in the launcher and in the windows it opens. In a small window the size is held back to what
   fits, and the setting says so. Nothing changes until you pick another size.
+- **Launcher:** VIrage, the tool that takes the measurements, is now named, with its logo, in the benchmark's window,
+  under the results of a run and in About. The window and About open its page. Its name never shows in the game.
 - **Diagnostics:** `COROQ_FG_DIRECT_TRIES=<name>,<name>...:<milliseconds>` changes by turns what DLSS frame generation
   is told of the motion vectors and the jitter (`plain`, `repair`, `ignored`, `pixels`, `normal`, `opposite`, `double`,
   `clip`, `nojitter`, `pixeljitter`, `clipjitter`, `dilated`, `nocamera`), to compare its pictures in one run. Off by

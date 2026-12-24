@@ -1007,6 +1007,7 @@
   "benchByCamera": "{0} zones survolées par la caméra, à midi puis à 22 h",
   "benchByRoute": "{0} zones, à midi puis à 22 h",
   "benchCredit": "Benchmark : enzo_frnt et son équipe (GPL-3.0), modifié pour Coroq",
+  "benchPowered": "Powered by",
   "benchByBuiltin": "5 zones survolées par la caméra, à midi puis à 22 h",
   "benchByVaried": "{0} zones, une météo fixe par zone, à midi puis à 22 h",
   "benchBy_atlantic": "Une route survolée par la caméra pendant 5 minutes, à 22 h",

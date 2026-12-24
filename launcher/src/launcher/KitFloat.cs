@@ -181,11 +181,12 @@ internal sealed partial class Shell {
         };
         host.Children.Add(shade);
         TopLayer.Close = sheet.Close; TopLayer.Enter = () => sheet.Enter;
-        TopLayer.First = () => Below<Control>(sheet.Body).FirstOrDefault(c => c.Focusable && c.IsTabStop && c.IsVisible && c.IsEnabled) ?? sheet.Enter;
+        TopLayer.First = () => FirstIn(sheet.Body,sheet);
         if (!Motion.Calm) { shade.Opacity = 0; Motion.To(shade,OpacityProperty,1,Motion.Ms("shade")); }
         Motion.Come(card,10,Motion.Ms("sheet"),0,0.985);
         return sheet;
     }
+    static Control FirstIn(Panel part,Sheet sheet) { return Below<Control>(part).FirstOrDefault(c => c.Focusable && c.IsTabStop && c.IsVisible && c.IsEnabled) ?? sheet.Enter; }
     void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null,bool closing = false) {
         if (overlay == null) return;
         var sheet = OpenSheet(title,message);
