@@ -514,7 +514,7 @@ impl HostList {
         self.card_budget_out();
         self.deferred().at_close.run(true);
         self.rest_owned_textures();
-        crate::diag::card_time::close(self);
+        self.list.marked(|| crate::diag::card_time::close(self));
         #[cfg(feature = "diagnostics")]
         if let Some((heap, back)) = self.stamps() {
             let count = (self.notes.lock().unwrap_or_else(|e| e.into_inner()).len() as u32).min(STAMPS - 1);
@@ -524,7 +524,7 @@ impl HostList {
             }
         }
         if crate::diag::gpu_markers::on() {
-            self.markers.closing(&self.list7);
+            self.list.marked(|| self.markers.closing(&self.list7));
         }
         crate::diag::frame_chain::list_closed(|| self.list.natives());
         if self.list.close_deferred(late_open::closer(&self.leases)) {
@@ -634,7 +634,7 @@ impl HostList {
 
     fn markers_opened(&self) {
         if crate::diag::gpu_markers::on() {
-            self.markers.opened(&self.list7);
+            self.list.marked(|| self.markers.opened(&self.list7));
         } else {
             self.markers.cleared();
         }

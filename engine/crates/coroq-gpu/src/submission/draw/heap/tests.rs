@@ -137,10 +137,13 @@ fn shown_by(heap: This, slot: u32, target: This) -> ID3D12Fence {
     let host = title::heap(heap).host().expect("a host heap");
     title::create_uav(NOTHING, target, std::ptr::null(), &words(&texture_uav()), at);
     assert!(host.mirror(slot, at, true).is_some() && host.keeps(slot));
-    let copy = crate::textures::resource::host_copy(target).expect("its host side");
+    mark_on(&crate::textures::resource::host_copy(target).expect("its host side").texture)
+}
+
+fn mark_on(object: &ID3D12Object) -> ID3D12Fence {
     let mark: ID3D12Fence =
         unsafe { crate::host::made().expect("a device").device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a mark");
-    unsafe { copy.texture.SetPrivateDataInterface(&windows::core::GUID::from_u128(0x6b1f), &mark) }.expect("marked");
+    unsafe { object.SetPrivateDataInterface(&windows::core::GUID::from_u128(0x6b1f), &mark) }.expect("marked");
     mark
 }
 
@@ -150,9 +153,13 @@ fn list_opened() -> This {
     made(|out| list::create_list(NOTHING, 0, 0, allocator, NOTHING, iid, out))
 }
 
-fn list_sent(list: This) {
+fn list_closed(list: This) {
     let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*list).table().add(9).read()) };
     assert_eq!(close(list), 0);
+}
+
+fn list_sent(list: This) {
+    list_closed(list);
     let (lists, order) = list::detach(&[list]);
     crate::host::made().expect("a device").execute_late(lists, order, GRAPHICS, [0; 2]);
 }
@@ -280,4 +287,60 @@ fn a_list_not_sent_yet_keeps_the_target_it_names_and_the_slot_that_shows_it() {
     list_sent(open);
     println!("the target left the card {:.0} ms after the list was sent", gone(&mark, a_list_sent_as_a_title_does));
     assert!(!lives(&mark) && !host.keeps(0), "the card is done with the list");
+}
+
+fn let_go_by_the_layer() -> [(&'static str, ID3D12Fence); 3] {
+    let device = &crate::host::made().expect("a device").device;
+    let on_the_card = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+    let room = D3D12_HEAP_DESC { SizeInBytes: PART as u64, Properties: on_the_card, ..Default::default() };
+    let slots = D3D12_DESCRIPTOR_HEAP_DESC {
+        Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+        NumDescriptors: SLOTS,
+        ..Default::default()
+    };
+    let (mut memory, mut picture): (Option<ID3D12Heap>, Option<ID3D12Resource>) = (None, None);
+    let views: ID3D12DescriptorHeap = unsafe {
+        let (none, common) = (D3D12_HEAP_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
+        device.CreateHeap(&room, &mut memory).expect("memory");
+        device.CreateCommittedResource(&on_the_card, none, &texture(PLANE, 64, 1, 1), common, None, &mut picture).expect("a picture");
+        device.CreateDescriptorHeap(&slots).expect("views")
+    };
+    let (memory, picture) = (memory.expect("memory"), picture.expect("a picture"));
+    let marks = [("memory", mark_on(&memory)), ("a texture", mark_on(&picture)), ("descriptors", mark_on(&views))];
+    crate::host::retire(memory);
+    crate::host::retire(picture);
+    crate::host::retire(views);
+    marks
+}
+
+#[test]
+fn a_list_closed_empty_holds_nothing_back_even_with_the_layers_marks_in_it() {
+    const NAME: &str = "a_list_closed_empty_holds_nothing_back_even_with_the_layers_marks_in_it";
+    const SWITCH: &str = "COROQ_LIST_FENCE_MARKS";
+    if !is_the_child() {
+        for [markers, times, switch] in [["0", "0", "1"], ["1", "0", "1"], ["0", "1", "1"], ["1", "0", "0"]] {
+            let mut test = a_process_for(module_path!(), NAME, true);
+            test.env("COROQ_GPU_MARKERS", markers).env("COROQ_CARD_TIMES", times).env(SWITCH, switch);
+            let output = test.output().expect("a process");
+            let said = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success() && said.contains("1 passed"), "{said}\n{}", String::from_utf8_lossy(&output.stderr));
+            print!("markers {markers}, times {times}, {SWITCH}={switch}: {said}");
+        }
+        return;
+    }
+    crate::host::install_warp();
+    list_closed(list_opened());
+    let marks = let_go_by_the_layer();
+    for _ in 0..20 {
+        a_list_sent_as_a_title_does();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    if std::env::var(SWITCH).is_ok_and(|asked| asked == "0") {
+        return assert!(marks.iter().all(|(_, mark)| lives(mark)), "nothing waits for the list: this replays nothing");
+    }
+    for (what, mark) in &marks {
+        println!("{what} left {:.0} ms later", gone(mark, a_list_sent_as_a_title_does));
+        assert!(!lives(mark), "{what} still waits for a list the title closed empty");
+    }
+    assert_eq!(crate::host::list_fence::title_lists_open(), 0);
 }

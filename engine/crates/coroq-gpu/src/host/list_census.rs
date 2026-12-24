@@ -32,7 +32,7 @@ pub(crate) struct Facts {
 pub(crate) fn classify(f: Facts) -> Class {
     if f.pipeline || f.work & work::DRAW != 0 {
         Class::Draw
-    } else if f.work & (work::COPY | work::OTHER) != 0 || f.traces || f.ends_at_write {
+    } else if f.work & (work::COPY | work::OTHER | work::MARKS) != 0 || f.traces || f.ends_at_write {
         Class::Transfer
     } else if f.work & work::BARRIER != 0 {
         Class::Barrier
@@ -147,4 +147,17 @@ pub(crate) fn second(frames: f64) {
         t[IN_RUNS],
         t[SUBMISSIONS],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_with_the_layers_marks_alone_is_still_sent() {
+        let of = |work: u8| Facts { work, ..Facts::default() };
+        assert!(is_idle(of(0)) && !is_idle(of(work::MARKS)));
+        assert_eq!(classify(of(work::MARKS | work::BARRIER)), Class::Transfer);
+        assert_eq!(classify(of(work::MARKS | work::DRAW)), Class::Draw);
+    }
 }

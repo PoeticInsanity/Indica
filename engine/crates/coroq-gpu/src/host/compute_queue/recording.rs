@@ -19,6 +19,7 @@ pub(crate) mod work {
     pub(crate) const COPY: u8 = 2;
     pub(crate) const BARRIER: u8 = 4;
     pub(crate) const OTHER: u8 = 8;
+    pub(crate) const MARKS: u8 = 16;
 }
 
 pub(super) fn changes_contents(bits: u8) -> bool {
@@ -282,6 +283,14 @@ impl<T> Recording<T> {
     #[inline]
     pub(crate) fn work_bits(&self) -> u8 {
         self.work.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn marked(&self, marks: impl FnOnce()) {
+        let before = self.work_bits();
+        marks();
+        if self.work_bits() != before {
+            self.work.store(before | work::MARKS, Ordering::Release);
+        }
     }
 
     pub(crate) fn mark_contents(&self) {

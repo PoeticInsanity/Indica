@@ -7,6 +7,7 @@ mod ledger;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use super::compute_queue::work;
 use super::lists::HostList;
 
 pub(crate) struct Kept(Box<dyn std::any::Any>, u64);
@@ -152,9 +153,25 @@ pub(crate) fn title_list_discarded(list: &HostList) {
 }
 
 pub(crate) fn title_list_closed_empty(list: &HostList) {
-    if list.list.work_bits() == 0 && list.untouched() {
+    let work = list.list.work_bits();
+    if (work == 0 || work == work::MARKS && marks_hold_nothing()) && list.untouched() {
         title_list_discarded(list);
     }
+}
+
+fn marks_hold_nothing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_LIST_FENCE_MARKS").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "list fence: a title list closed with nothing in it but the layer's own marks (GPU markers, times) {} \
+             (COROQ_LIST_FENCE_MARKS)",
+            if on { "holds nothing back" } else { "holds back what is retired after it, until it is opened again or sent" }
+        );
+        on
+    })
 }
 
 fn late_skip_on() -> bool {

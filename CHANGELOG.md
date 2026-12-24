@@ -1081,6 +1081,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   PC to sleep after 5 or 15 minutes without mouse or keyboard input, depending on the PC, even when the processor is
   busy. The preparation then stopped until you came back. The screen can still turn off, and on battery the PC sleeps as
   before (`COROQ_PREP_AWAKE=0`: as before when plugged in too).
+- **Engine and performance:** On Intel Arc cards, and on any card in the session that follows a loss of the graphics
+  driver, VRAM that is no longer used is given back sooner. There the engine writes marks in the game's command lists,
+  to say what the card was doing if its driver stops. A list that the game closed empty then held these marks, passed
+  for a list in use, and kept back all that the engine let go after it: textures, memory, descriptors, ray tracing
+  structures. Two test runs with the marks had 436 and 505 such lists at the first count, against 4 in the runs without
+  them (`COROQ_LIST_FENCE_MARKS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

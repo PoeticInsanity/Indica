@@ -1051,7 +1051,7 @@ fn opened(this: This, pipeline: This, fenced: bool) {
         } else {
             host.list.begin_direct(crate::diag::gpu_markers::on());
         }
-        crate::diag::card_time::own(host, crate::diag::card_time::GUEST_LIST_OPENING);
+        host.list.marked(|| crate::diag::card_time::own(host, crate::diag::card_time::GUEST_LIST_OPENING));
         if pristine {
             state.begin_effects();
             state.set_pipeline(pipeline);
