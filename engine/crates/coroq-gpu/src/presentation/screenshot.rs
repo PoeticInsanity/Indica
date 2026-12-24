@@ -90,9 +90,20 @@ fn beside_the_logs() -> Option<PathBuf> {
     if std::env::var_os("COROQ_SCREENSHOTS_KEPT").is_some_and(|v| v == "0") {
         return None;
     }
-    let named = std::env::var_os("COROQ_LOG_DIR").filter(|named| !named.is_empty()).map(PathBuf::from);
-    let home = named.or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))?;
-    Some(fallback_under(&home))
+    let named = std::env::var_os("COROQ_LOG_DIR")
+        .filter(|named| !named.is_empty())
+        .map(PathBuf::from);
+    let appdata = std::env::var_os("APPDATA")
+        .filter(|base| !base.is_empty())
+        .map(PathBuf::from);
+    beside_logs(named.as_deref(), appdata.as_deref())
+}
+
+fn beside_logs(log_dir: Option<&Path>, appdata: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = log_dir {
+        return Some(dir.join("screenshots"));
+    }
+    appdata.map(fallback_under)
 }
 
 fn fallback_under(appdata: &Path) -> PathBuf {
@@ -403,5 +414,16 @@ mod tests {
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "{legacy} gained a screenshot");
         }
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn screenshots_beside_logs_use_the_log_folder_without_doubling_indica() {
+        let root = std::env::temp_dir().join(format!("indica-screenshot-logs-{}", std::process::id()));
+        let logs = root.join("Indica");
+        assert_eq!(beside_logs(Some(&logs), Some(&root)), Some(logs.join("screenshots")));
+        assert_eq!(beside_logs(Some(&logs), None), Some(logs.join("screenshots")));
+        assert_eq!(beside_logs(None, Some(&root)), Some(root.join("Indica").join("screenshots")));
+        assert_eq!(beside_logs(None, None), None);
+        assert!(!logs.join("screenshots").ends_with("Indica/Indica/screenshots"));
     }
 }
