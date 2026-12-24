@@ -253,11 +253,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   turns: `COROQ_TURNS=COROQ_DEFERRED_WORKERS:8f` compares the number asked for with the engine's own in one run.
 - **Diagnostics:** `COROQ_FG_REFLEX_MARKERS=1` can take turns: `COROQ_TURNS=COROQ_FG_REFLEX_MARKERS:10` compares both in
   one run.
-- **Engine and performance:** `COROQ_LISTS_NOTED_MORE=11,69`, off by default and still being measured: other threads
-  carry out the command lists of these parts of the image too, beside those of the lighting. Once the lighting is handed
-  over, they are what the image waits for on the fast road. Six threads carry the lists out instead of three
-  (`COROQ_LIST_TRANSLATORS`), and each of these parts still begins where it did.
-  `COROQ_TURNS=COROQ_LISTS_NOTED_MORE:2f` compares both in one run.
 - **Upscaling and frame generation:** `COROQ_FG_FLIP_METERING=1`, off by default and still being measured, for NVIDIA
   cards with the driver 570 or later: the generated pictures and the image they lead to go to the screen's queue as soon
   as they are made, and the driver is asked to space them (`NvAPI_D3D12_SetFlipConfig`). Otherwise a thread of the
@@ -389,9 +384,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   threads of the engine carry it out, several command lists at once. The picture waited for that one thread, and most of
   its time was the engine's. It needs eight fast cores with two threads each: smaller processors record as before until it
   has been measured on them. On a processor with two L3 domains those threads run on the one the game does not use. The
-  log says whether it acts (`COROQ_LISTS_NOTED=0`: as before, `1`: on every processor, `all`: every list of the game;
-  `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out; `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's
-  threads).
+  log says whether it acts (`COROQ_LISTS_NOTED=0`: as before, `1`: the lighting alone, on every processor, `all`: every
+  list of the game; `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out;
+  `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's threads).
+- **Engine and performance:** The two parts of the image that take longest once the lighting is handed over are handed
+  over too, to six threads in all, where the processor has twenty-four logical processors or more: on the fast road, the
+  image waited for one or the other (`COROQ_LISTS_NOTED_MORE=0`: the lighting alone, `11,69`: these two phases,
+  `COROQ_TURNS=COROQ_LISTS_NOTED_MORE:2f` compares both in one run).
 - **Engine and performance:** While other threads record the lighting, a command list the game resets is opened for the
   graphics driver by the engine thread that writes its first command. The game's own thread did it, for some two hundred
   lists in every image, between the pieces of work the others wait for. A list the game closes empty, some forty of

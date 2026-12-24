@@ -33,7 +33,9 @@ const SPINS: u32 = 2000;
 const LOOK_AGAIN_MS: u32 = 1;
 const NO_FLAGS: u32 = !0x3F;
 const LIGHTING: u32 = 1;
+const NEXT_LONGEST: [u32; 2] = [11, 69];
 const ROOM_FROM: usize = 16;
+const ROOM_FOR_MORE_FROM: usize = 24;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Which {
@@ -66,6 +68,16 @@ struct Asked {
 }
 
 impl Asked {
+    fn of([first, more]: [&str; 2], fast: usize, all: usize) -> Asked {
+        let which = Which::asked(first, fast);
+        let by_default = [first, more].iter().all(|value| value.trim().is_empty());
+        let more = match by_default && which != Which::None && all >= ROOM_FOR_MORE_FROM {
+            true => NEXT_LONGEST.to_vec(),
+            false => which.and(more),
+        };
+        Asked { which, more }
+    }
+
     fn many(&self) -> bool {
         self.which == Which::Every || !self.more.is_empty()
     }
@@ -79,21 +91,23 @@ impl Asked {
 fn asked() -> &'static Asked {
     static ASKED: OnceLock<Asked> = OnceLock::new();
     ASKED.get_or_init(|| {
-        let (fast, value) = (processors::fast(), |name: &str| std::env::var(name).unwrap_or_default());
-        let which = Which::asked(&value("COROQ_LISTS_NOTED"), fast);
-        let asked = Asked { more: which.and(&value("COROQ_LISTS_NOTED_MORE")), which };
+        let (fast, all) = (processors::fast(), processors::usable());
+        let given = ["COROQ_LISTS_NOTED", "COROQ_LISTS_NOTED_MORE"].map(|name| std::env::var(name).unwrap_or_default());
+        let asked = Asked::of(given.each_ref().map(String::as_str), fast, all);
         let on = asked.which != Which::None;
         tracing::info!(
             on,
             which = ?asked.which,
             more = ?asked.more,
             fast,
+            all,
             translators = if on { translators::count_for(asked.many()) } else { 0 },
             each = translators::each(),
             few = translators::few(),
             "command lists: the title's calls are {} (COROQ_LISTS_NOTED: 0 none noted, 1 those of the lighting, which is phase 1, \
              the default where the fast cores have {ROOM_FROM} logical processors or more, 1,11 those of these phases, all every list; \
-             COROQ_LISTS_NOTED_MORE: those of these phases too)",
+             COROQ_LISTS_NOTED_MORE: those of these phases too, beside the lighting {NEXT_LONGEST:?} by default where there are \
+             {ROOM_FOR_MORE_FROM} logical processors or more in all, 0 none)",
             if on { "noted by the thread that makes them and carried out by others" } else { "carried out by the thread that makes them" }
         );
         asked
@@ -676,6 +690,16 @@ mod tests {
     }
 
     #[test]
+    fn the_longest_phases_after_the_lighting_are_noted_too_by_default_where_processors_are_left() {
+        let more = |given, fast, all| Asked::of(given, fast, all).more;
+        assert_eq!([(16, 24), (16, 32), (24, 24)].map(|(fast, all)| more(["", " "], fast, all)), [[11, 69]; 3]);
+        assert!([(16, 16), (16, 23), (12, 24), (8, 32)].into_iter().all(|(fast, all)| more(["", ""], fast, all).is_empty()));
+        let given = [["", "0"], ["1", ""], ["0", ""], ["all", ""], ["0", "11"], ["", "11,x"]];
+        assert!(given.into_iter().all(|given| more(given, 16, 32).is_empty()));
+        assert_eq!([["", "25"], ["1", "25"], ["1,11", "11,25"]].map(|given| more(given, 16, 32)), [[25]; 3]);
+    }
+
+    #[test]
     fn an_object_that_ends_waits_for_the_calls_noted_before_it_and_for_no_more() {
         static ENDED: AtomicU32 = AtomicU32::new(0);
         const LATE: u32 = 2;
@@ -923,10 +947,7 @@ mod tests {
 
     #[test]
     fn more_phases_are_noted_beside_the_first_ones_by_turns_of_their_own() {
-        let asked = |which: &str, more: &str| {
-            let which = Which::asked(which, 0);
-            Asked { more: which.and(more), which }
-        };
+        let asked = |which: &str, more: &str| Asked::of([which, more], 0, 0);
         let of = |asked: &Asked, first: bool, more: bool| {
             let on = |turns: &Turns| if std::ptr::eq(turns, &TURNS) { first } else { more };
             [1, 11, 69, 25].map(|id| asked.noted(id, on))
