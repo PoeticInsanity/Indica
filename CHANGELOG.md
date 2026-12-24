@@ -1214,10 +1214,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   same waits, when one of their pictures could not be made. They stayed off until the game was started again
   (`COROQ_REFUSED_AGAIN_MS=0`: as before).
 - **Upscaling and frame generation:** On an RTX 40 or 50, what moves fast and near no longer tears nor leaves a trail in
-  the pictures DLSS generates (2x, 3x, 4x). Since 1.2.8 the engine gave it the game's motion vectors divided by the size
-  of the picture, as Streamline is told them. Called directly, DLSS reads pixels: the vectors were as good as missing.
-  They are now in pixels, and the jitter too (`COROQ_FG_MVEC_NORMALIZE=1`, `COROQ_FG_JITTER_CLIP=1`: as before).
-  Reported and tested by Thanatosxps.
+  the pictures DLSS generates, and the scenery no longer warps in them when the camera turns fast. Since 1.2.8 the engine
+  gave it the game's motion vectors divided by the size of the picture, as Streamline is told them. Called directly, DLSS
+  reads pixels: the vectors were as good as missing. They are now in pixels, and the jitter too
+  (`COROQ_FG_MVEC_NORMALIZE=1`, `COROQ_FG_JITTER_CLIP=1`: as before). Seen on an RTX 5080, at 2x, 3x, 4x and 6x: an RTX
+  40 runs the same code, but none was tried. Reported by Thanatosxps (BenchTests4K), whose test runs on an RTX 5080 led
+  to the cause.
 
 ## [1.4.2] - 2026-12-23
 

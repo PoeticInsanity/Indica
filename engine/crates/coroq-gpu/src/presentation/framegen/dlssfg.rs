@@ -1096,10 +1096,14 @@ fn normalized_mv_scale(pixels: [f32; 2], extent: [u32; 2]) -> [f32; 2] {
     })
 }
 
+fn former_unit_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
 fn mvec_normalized() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_FG_MVEC_NORMALIZE").is_ok_and(|v| v.trim() == "1");
+        let on = former_unit_by(std::env::var("COROQ_FG_MVEC_NORMALIZE").ok().as_deref());
         tracing::info!(
             target: "coroq_gpu::host",
             on,
@@ -1113,7 +1117,7 @@ fn mvec_normalized() -> bool {
 fn jitter_in_clip_space() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_FG_JITTER_CLIP").is_ok_and(|v| v.trim() == "1");
+        let on = former_unit_by(std::env::var("COROQ_FG_JITTER_CLIP").ok().as_deref());
         tracing::info!(
             target: "coroq_gpu::host",
             on,
@@ -3530,7 +3534,13 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod motion_scale_tests {
-    use super::normalized_mv_scale;
+    use super::{former_unit_by, normalized_mv_scale};
+
+    #[test]
+    fn dlss_is_told_the_motion_and_the_jitter_in_pixels_unless_1_is_written() {
+        let former = [None, Some("0"), Some("1"), Some(" 1 "), Some(""), Some("on")].map(former_unit_by);
+        assert_eq!(former, [false, false, true, true, false, false]);
+    }
 
     #[test]
     fn signed_pixel_motion_is_normalised_in_the_vector_grid() {
