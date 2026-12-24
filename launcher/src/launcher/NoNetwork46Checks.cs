@@ -129,8 +129,8 @@ internal sealed partial class Shell {
 
                 var store = UpdateStore.Current;
                 string staged = Directory.CreateDirectory(Path.Combine(store.Root,"v" + Product.Version,"staged")).FullName;
-                var record = new UpdateRecord { tag = "v" + Product.Version, from = "0.3.1-test.45", install = store.Install, staged = staged,
-                    backup = UpdateStore.Backup(store.Install,"0.3.1-test.45"), state = "applied",
+                var record = new UpdateRecord { tag = "v" + Product.Version, from = "0.3.1-rc.45", install = store.Install, staged = staged,
+                    backup = UpdateStore.Backup(store.Install,"0.3.1-rc.45"), state = "applied",
                     helper = System.Diagnostics.Process.GetCurrentProcess().Id };
                 store.Publish(record);
                 var waiting = store.Load();

@@ -186,7 +186,7 @@ mod launcher {
         }
         let aside = std::fs::read_dir(folder)?
             .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".coroq-backup-"))
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".indica-backup-"))
             .map(|entry| entry.path().join(NAME))
             .find(|file| file.is_file());
         if aside.is_some_and(|file| std::fs::rename(file, &desktop).is_ok()) {
@@ -200,7 +200,7 @@ mod launcher {
     }
 
     fn alone(folder: &Path) -> bool {
-        !["coroq-cli.exe", "coroq-files.json", "native"].iter().any(|name| folder.join(name).exists())
+        !["coroq-cli.exe", "indica-files.json", "native"].iter().any(|name| folder.join(name).exists())
     }
 
     fn companion(launcher: &Path) -> Result<PathBuf> {
@@ -431,13 +431,13 @@ mod launcher {
     mod tests {
         #[test]
         fn missing_desktop_comes_back_from_a_cut_update() {
-            let root = std::env::temp_dir().join(format!("coroq-bootstrap-{}", std::process::id()));
-            let aside = root.join(".coroq-backup-1.2.8");
+            let root = std::env::temp_dir().join(format!("indica-bootstrap-{}", std::process::id()));
+            let aside = root.join(".indica-backup-1.2.8");
             std::fs::create_dir_all(&aside).unwrap();
-            let launcher = root.join("Coroq.exe");
+            let launcher = root.join("Indica.exe");
             assert!(super::alone(&root));
             let alone = super::desktop(&launcher).unwrap_err().to_string();
-            std::fs::write(root.join("coroq-files.json"), "{}").unwrap();
+            std::fs::write(root.join("indica-files.json"), "{}").unwrap();
             assert!(!super::alone(&root));
             let refused = super::desktop(&launcher).unwrap_err().to_string();
             assert!([&alone, &refused].iter().all(|said| said.contains(&root.display().to_string())) && alone != refused, "{alone} {refused}");

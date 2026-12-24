@@ -8,21 +8,22 @@ using System.Diagnostics;
 
 namespace Coroq {
 internal static class UpdateStoreChecks {
-    const string Before = "0.3.1-test.40", After = "0.3.1-test.41", Tag = "v" + After;
+    const string Before = "0.3.1-rc.40", After = "0.3.1-rc.41", Tag = "v" + After;
 
     static void Check(bool ok,string reason) {
         if (!ok) throw new InvalidOperationException("updateCopies: " + reason);
     }
 
-    internal static UpdateRecord Plan(UpdateStore store,string root) {
+    internal static UpdateRecord Plan(UpdateStore store,string root,string version = After) {
+        string tag = "v" + version;
         Directory.CreateDirectory(store.Install);
-        string staged = Directory.CreateDirectory(Path.Combine(root,Tag,"staged")).FullName;
+        string staged = Directory.CreateDirectory(Path.Combine(root,tag,"staged")).FullName;
         File.WriteAllText(Path.Combine(staged,"sample.txt"),store.Install);
         foreach (string name in ProductNames.Required) File.WriteAllText(Path.Combine(staged,name),name);
-        File.WriteAllText(Path.Combine(root,Tag,KeptVersion.StagedName),Files.Json.Serialize(new UpdateManifest { format = 1, product = UpdateManifest.Product, channel = "rc", version = After,
+        File.WriteAllText(Path.Combine(root,tag,KeptVersion.StagedName),Files.Json.Serialize(new UpdateManifest { format = 1, product = UpdateManifest.Product, channel = "rc", version = version,
             files = ProductNames.Required.Concat(new[]{"sample.txt"}).Select(name => new UpdateFile { path = name, size = new FileInfo(Path.Combine(staged,name)).Length,
                 sha256 = Updater.HashFile(Path.Combine(staged,name)) }).ToList() }));
-        return new UpdateRecord { tag = Tag, from = Before, install = store.Install, staged = staged,
+        return new UpdateRecord { tag = tag, from = Before, install = store.Install, staged = staged,
             backup = UpdateStore.Backup(store.Install,Before), state = "staged" };
     }
 
@@ -158,21 +159,22 @@ internal static class UpdateStoreChecks {
                 string journal = Path.Combine(queue,"update.json"), notice = Path.Combine(work,"notice.json");
                 var a = new UpdateStore(queue,Path.Combine(work,"A"));
                 var b = new UpdateStore(queue,Path.Combine(work,"B"));
-                var plan = Plan(a,queue);
+                const string legacy = "0.3.1-test.41";
+                var plan = Plan(a,queue,legacy);
                 var text = new Dictionary<string,string>();
                 foreach (string code in InterfaceLanguages.Bundled.Take(all ? InterfaceLanguages.Bundled.Length : 7))
-                    text[code] = code + " " + After;
-                string body = Files.Json.Serialize(new { id = "update-" + After, kind = "update", version = After, text = text });
+                    text[code] = code + " " + legacy;
+                string body = Files.Json.Serialize(new { id = "update-" + legacy, kind = "update", version = legacy, text = text });
                 Action publish = () => {
                     Files.WriteAtomic(notice,body);
                     plan.state = "applied";
                     Files.WriteAtomic(journal,Files.Json.Serialize(plan));
                 };
                 publish();
-                Updater.Confirm(b,After);
+                Updater.Confirm(b,legacy);
                 Check(File.Exists(notice) && a.Pending().state == "applied","other copy consumed legacy notice");
                 Environment.SetEnvironmentVariable(option,"0");
-                Updater.Confirm(a,After);
+                Updater.Confirm(a,legacy);
                 Check(File.Exists(notice),"disabled cleanup");
                 Environment.SetEnvironmentVariable(option,null);
                 publish();
@@ -190,7 +192,7 @@ internal static class UpdateStoreChecks {
                 Check(refused && File.Exists(notice) &&
                     Files.Json.Deserialize<UpdateRecord>(File.ReadAllText(journal)).install == b.Install,"foreign publication lost");
                 publish();
-                Updater.Confirm(a,After);
+                Updater.Confirm(a,legacy);
                 Check(!File.Exists(notice),"confirmed notice still offered");
             }
         } finally { Environment.SetEnvironmentVariable(option,saved); }

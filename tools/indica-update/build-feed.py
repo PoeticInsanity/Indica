@@ -28,7 +28,7 @@ from pathlib import Path
 EXPECTED_PUBKEY = "df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd"
 PAYLOAD_PREFIX = "https://github.com/PoeticInsanity/Indica/releases/download/"
 PAYLOAD_ASSET = "indica-payload.zip"
-VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z]{1,10}\.(?:0|[1-9][0-9]{0,4}))?$")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]{0,4})?$")
 BUILD_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 STAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 MAX_PAYLOAD = 4 << 30
@@ -59,7 +59,7 @@ def main() -> int:
 
     version = args.version
     if version.startswith("v") or not VERSION_RE.match(version):
-        fail("version must look like 0.3.0 or 0.3.0-rc.2 (no leading v, lower-case prerelease word)")
+        fail("version must look like 0.3.0 or 0.3.0-rc.2 (no leading v; rc channel accepts only -rc.N, N >= 1)")
     if int(version.split(".")[0]) != 0:
         fail("Indica release line is 0.x; upstream 1.x versions are not accepted")
     prerelease = "-" in version

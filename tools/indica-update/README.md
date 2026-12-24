@@ -12,7 +12,7 @@ embedded in the launcher is:
 | Channel | Versions accepted | Feed branch | Feed URL |
 | --- | --- | --- | --- |
 | `stable` | `X.Y.Z` (no prerelease) | `indica-update-stable` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json` |
-| `rc` | prereleases such as `0.3.0-rc.2` | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.0-rc.2`; beta/test/exp refused) | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches are
 used by old 0.1.2/0.2.0 launchers and must not be overwritten with 1.5.0
@@ -61,6 +61,9 @@ feed, the update fails closed and says so.
 
 5. Commit only `latest.json` on the matching feed branch (`indica-update-rc` or
    `indica-update-stable`).
+
+The rc channel accepts only `-rc.N` (N >= 1) prerelease versions; `-beta.N`,
+`-test.N`, `-exp.N` and `-rc.0` are refused by the launcher and the tools.
 
 ## Schema 2
 

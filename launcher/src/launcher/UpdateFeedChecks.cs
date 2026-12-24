@@ -381,7 +381,7 @@ internal static class UpdateFeedChecks {
         Need(!loop.AcceptsPayloadUrl(new Uri("http://127.0.0.1:8124/files/x/indica-payload.zip"),"0.3.0-rc.2") &&
             !loop.AcceptsPayloadUrl(new Uri("http://127.0.0.1:8123/files/x/indica-payload.zip?x=1"),"0.3.0-rc.2") &&
             !loop.AcceptsPayloadUrl(new Uri("https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip"),"0.3.0-rc.2"),"loopback payload must stay on the test origin");
-        string saved = Environment.GetEnvironmentVariable(UpdateSource.Variable);
+        string saved = Environment.GetEnvironmentVariable(UpdateSource.Variable), savedHeadless = Environment.GetEnvironmentVariable("COROQ_TEST_HEADLESS");
         try {
             UpdateSource.TestRun = true;
             Environment.SetEnvironmentVariable(UpdateSource.Variable,null);
@@ -398,12 +398,26 @@ internal static class UpdateFeedChecks {
             Need(UpdateSource.Current == null,"production HTTPS override not used in self-test");
             var fixedSource = UpdateSource.Parse(IndicaUpdate.FeedUrl("stable"),true);
             Need(fixedSource != null && fixedSource.AcceptsChannel("stable") && !fixedSource.AcceptsChannel("rc"),"allowlisted Indica feed override accepted for matching channel only");
+            // Normal (non-test) launch: loopback override is refused; only exact allowlisted Indica HTTPS feeds are accepted.
+            UpdateSource.TestRun = false;
+            Environment.SetEnvironmentVariable("COROQ_TEST_HEADLESS",null);
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:8123/feed/rc/latest.json");
+            Need(UpdateSource.Current == null,"a normal launch refuses a loopback COROQ_UPDATE_SOURCE override");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,IndicaUpdate.FeedUrl("rc"));
+            var releaseSource = UpdateSource.Current;
+            Need(releaseSource != null && !releaseSource.Loopback && releaseSource.AcceptsChannel("rc") && !releaseSource.AcceptsChannel("stable"),"a normal launch accepts an exact allowlisted Indica HTTPS feed override");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,"https://git.gtahub.st/InternalEXE/coroq");
+            Need(UpdateSource.Current == null,"a normal launch refuses an upstream override");
+            UpdateSource.TestRun = true;
         } finally {
             Environment.SetEnvironmentVariable(UpdateSource.Variable,saved);
+            Environment.SetEnvironmentVariable("COROQ_TEST_HEADLESS",savedHeadless);
         }
         Need(IndicaUpdate.Display("0.3.0-rc.2") == "0.3.0 RC.2" && IndicaUpdate.Display("0.3.0") == "0.3.0","display version");
         Need(IndicaUpdate.DefaultChannel("0.3.0-rc.2") == "rc" && IndicaUpdate.DefaultChannel("0.3.0") == "stable","default channel by version");
         Need(IndicaUpdate.Accepts("rc","0.3.0-rc.2") && !IndicaUpdate.Accepts("stable","0.3.0-rc.2") && IndicaUpdate.Accepts("stable","0.3.0") && !IndicaUpdate.Accepts("rc","0.3.0"),"channel/version pairing");
+        Need(IndicaUpdate.Accepts("rc","0.3.0-rc.1") && !IndicaUpdate.Accepts("rc","0.3.0-rc.0") && !IndicaUpdate.Accepts("rc","0.3.0-beta.1") &&
+            !IndicaUpdate.Accepts("rc","0.3.0-test.1") && !IndicaUpdate.Accepts("rc","0.3.0-exp.5") && !IndicaUpdate.Accepts("rc","0.3.0-alpha.1"),"rc channel accepts only rc.N with N >= 1");
         string guardChannel; ReleaseNumber guardNumber;
         Need(!IndicaUpdate.Accepts("stable","1.5.0") && !IndicaUpdate.Accepts("rc","1.5.0-rc.1") && !IndicaUpdate.ChannelOf("1.5.0",out guardChannel,out guardNumber),"major 0 guard rejects upstream 1.x versions");
         Need(UpdateFeed.ChannelFor("0.3.0-rc.2",new Preferences()) == "rc" && UpdateFeed.ChannelFor("0.3.0",new Preferences()) == "stable" &&
@@ -456,6 +470,9 @@ internal static class UpdateFeedChecks {
         // Semantically invalid feeds signed with the test key are refused after verification.
         State("wrong feed channel",FeedJson("http://127.0.0.1:8123/",release,"stable"),false,source,"rc",out feed,out problem,out why);
         State("unsupported schema",FeedJson("http://127.0.0.1:8123/",release,"rc",schema:"1"),false,source,"rc",out feed,out problem,out why);
+        State("beta version on rc",FeedJson("http://127.0.0.1:8123/",release,"rc",version:"0.3.0-beta.1"),false,source,"rc",out feed,out problem,out why);
+        State("test version on rc",FeedJson("http://127.0.0.1:8123/",release,"rc",version:"0.3.0-test.1"),false,source,"rc",out feed,out problem,out why);
+        State("rc.0 version on rc",FeedJson("http://127.0.0.1:8123/",release,"rc",version:"0.3.0-rc.0"),false,source,"rc",out feed,out problem,out why);
         State("upstream 1.5.0",FeedJson("http://127.0.0.1:8123/",release,"stable",version:"1.5.0",tweak:f => f["payload_url"] = "http://127.0.0.1:8123/files/1.5.0/indica-payload.zip"),false,source,"stable",out feed,out problem,out why);
         State("upstream github payload",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadUrl:"https://github.com/EternalEXE/coroq/releases/download/v0.3.0-rc.2/indica-payload.zip"),false,source,"rc",out feed,out problem,out why);
         State("wrong repo payload",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadUrl:"http://127.0.0.1:8124/files/x/" + IndicaUpdate.PayloadAsset),false,source,"rc",out feed,out problem,out why);

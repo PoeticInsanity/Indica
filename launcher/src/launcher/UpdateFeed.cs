@@ -53,6 +53,7 @@ internal sealed class UpdateSource {
                 if (source == null) return null;
             }
             if (ForTests && !source.loopback) return null;
+            if (source.loopback && !TestRun) return null;
             return source;
         }
     }

@@ -23,7 +23,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z]{1,10}\.(?:0|[1-9][0-9]{0,4}))?$")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]{0,4})?$")
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)
 MAX_FILE = 8 << 30
 MAX_TOTAL = 32 << 30
@@ -63,7 +63,7 @@ def main() -> int:
 
     version = args.version
     if version.startswith("v") or not VERSION_RE.match(version):
-        fail("version must look like 0.3.0 or 0.3.0-rc.2 (no leading v, lower-case prerelease word)")
+        fail("version must look like 0.3.0 or 0.3.0-rc.2 (no leading v; rc channel accepts only -rc.N, N >= 1)")
     if int(version.split(".")[0]) != 0:
         fail("Indica release line is 0.x; upstream 1.x versions are not accepted")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", args.file_list):

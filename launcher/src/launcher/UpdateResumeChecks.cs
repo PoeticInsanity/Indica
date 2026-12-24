@@ -43,7 +43,7 @@ internal static class UpdateResumeChecks {
     }
 
     static void Shared(string root) {
-        const string before = "0.3.1-test.40", after = "0.3.1-test.41", tag = "v" + after;
+        const string before = "0.3.1-rc.40", after = "0.3.1-rc.41", tag = "v" + after;
         string queue = Path.Combine(root,"queue"), shared = Path.Combine(queue,"update.json");
         var store = new UpdateStore(queue,Path.Combine(root,"first"));
         var plan = UpdateStoreChecks.Plan(store,queue);

@@ -63,7 +63,9 @@ internal static class IndicaUpdate {
         if (String.IsNullOrEmpty(version) || version.Length > 33) return false;
         number = ReleaseNumber.Parse(version);
         if (number == null || number.ToString() != version || number.Core.Major != MaxVersionMajor) { number = null; return false; }
-        channel = number.Pre == null ? "stable" : "rc";
+        if (number.Pre == null) channel = "stable";
+        else if (number.Pre == "rc" && number.PreNumber >= 1) channel = "rc";
+        else { number = null; return false; }
         return true;
     }
 

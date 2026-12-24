@@ -21,12 +21,13 @@ The updater has two channels, each on its own signed feed branch:
 | Channel | Versions accepted | Feed branch | Default build |
 | --- | --- | --- | --- |
 | `stable` | `0.Y.Z` with no prerelease | `indica-update-stable` | stable builds |
-| `rc` | prereleases such as `0.3.0-rc.2` | `indica-update-rc` | prerelease builds |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.0-rc.2`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
 
 A prerelease build defaults to `rc`; a stable build defaults to `stable`. An explicit choice in **Settings > Updates** is
 preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq launcher normalize to the build default and
-never select another product or feed. Channels are strict: a stable feed may not offer a prerelease, an rc feed may not
-offer a non-prerelease, and a version from the upstream Coroq 1.x line (including 1.5.0) is refused even if signed.
+never select another product or feed. Channels are strict: a stable feed may not offer a prerelease, an rc feed accepts
+only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from the upstream Coroq 1.x line (including
+1.5.0) is refused even if signed.
 
 ## Making a release
 
