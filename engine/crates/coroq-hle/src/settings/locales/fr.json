@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "La mémoire du PC est presque pleine",
   "perf.alert.memory.do": "Fermez les autres programmes",
   "perf.alert.page_file": "Fichier d’échange désactivé ou trop petit",
-  "perf.alert.page_file.do": "Laissez Windows gérer sa taille"
+  "perf.alert.page_file.do": "Laissez Windows gérer sa taille",
+  "perf.alert.disk": "Le disque du jeu ne répond plus",
+  "perf.alert.disk.do": "Vérifiez son branchement"
 }

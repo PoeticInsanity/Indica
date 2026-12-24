@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "A memória do PC está quase cheia",
   "perf.alert.memory.do": "Feche outros programas",
   "perf.alert.page_file": "Arquivo de paginação desligado ou pequeno",
-  "perf.alert.page_file.do": "Deixe o Windows gerenciar o tamanho"
+  "perf.alert.page_file.do": "Deixe o Windows gerenciar o tamanho",
+  "perf.alert.disk": "O disco do jogo não responde",
+  "perf.alert.disk.do": "Verifique a conexão"
 }

@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "电脑内存即将占满",
   "perf.alert.memory.do": "请关闭其他程序",
   "perf.alert.page_file": "分页文件已关闭或过小",
-  "perf.alert.page_file.do": "请交由 Windows 自动管理大小"
+  "perf.alert.page_file.do": "请交由 Windows 自动管理大小",
+  "perf.alert.disk": "游戏所在的磁盘没有响应",
+  "perf.alert.disk.do": "请检查其连接"
 }

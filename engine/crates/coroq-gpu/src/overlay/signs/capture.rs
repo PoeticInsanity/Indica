@@ -22,13 +22,14 @@ pub enum Sign {
 }
 
 impl Sign {
-    const ALL: [(&'static str, Sign); 13] = [
+    const ALL: [(&'static str, Sign); 14] = [
         ("gauge", Sign::Gauge),
         ("vram", Sign::Advice(Advice::LowerTextures)),
         ("vram-shared", Sign::Advice(Advice::ClosePrograms)),
         ("vram-limit", Sign::Advice(Advice::RaiseLimit)),
         ("memory", Sign::Advice(Advice::FreeMemory)),
         ("page-file", Sign::Advice(Advice::PageFile)),
+        ("disk", Sign::Advice(Advice::CheckDisk)),
         ("world", Sign::World),
         ("shaders", Sign::Shaders),
         ("shaders-done", Sign::ShadersDone),

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use coroq_gpu::overlay::advisor;
 use windows_sys::Win32::Foundation::{
     ERROR_CRC, ERROR_DEV_NOT_EXIST, ERROR_DEVICE_HARDWARE_ERROR, ERROR_DEVICE_NOT_CONNECTED, ERROR_FILE_INVALID,
     ERROR_GEN_FAILURE, ERROR_IO_DEVICE, ERROR_MEDIA_CHANGED, ERROR_NETNAME_DELETED, ERROR_NO_MEDIA_IN_DRIVE,
@@ -118,6 +119,7 @@ fn ended(trouble: Option<Trouble>) {
     let mut outage = outage();
     outage.ends(trouble);
     GIVEN_UP.store(outage.given_up, Ordering::Relaxed);
+    advisor::disk_away(outage.given_up);
 }
 
 pub(super) fn answered() {
@@ -195,6 +197,7 @@ impl Back {
             return Err(failed);
         }
         let most = outage().begins(failed.1, most);
+        advisor::disk_away(true);
         let attempt = |rest: &mut [u8], at| {
             let file = self.open().ok_or((0, NOT_THERE))?;
             read_exact_at(&file, rest, at)?;

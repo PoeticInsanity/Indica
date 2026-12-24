@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "Der PC-Speicher ist fast voll",
   "perf.alert.memory.do": "Andere Programme schließen",
   "perf.alert.page_file": "Auslagerungsdatei aus oder zu klein",
-  "perf.alert.page_file.do": "Größe von Windows verwalten lassen"
+  "perf.alert.page_file.do": "Größe von Windows verwalten lassen",
+  "perf.alert.disk": "Das Laufwerk des Spiels antwortet nicht",
+  "perf.alert.disk.do": "Anschluss prüfen"
 }

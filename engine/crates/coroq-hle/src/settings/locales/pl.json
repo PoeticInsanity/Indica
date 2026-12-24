@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "Pamięć komputera jest prawie pełna",
   "perf.alert.memory.do": "Zamknij inne programy",
   "perf.alert.page_file": "Plik stronicowania wyłączony lub za mały",
-  "perf.alert.page_file.do": "Pozwól systemowi Windows ustalać rozmiar"
+  "perf.alert.page_file.do": "Pozwól systemowi Windows ustalać rozmiar",
+  "perf.alert.disk": "Dysk z grą nie odpowiada",
+  "perf.alert.disk.do": "Sprawdź jego podłączenie"
 }

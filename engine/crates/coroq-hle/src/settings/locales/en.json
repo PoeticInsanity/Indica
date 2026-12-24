@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "PC memory is almost full",
   "perf.alert.memory.do": "Close other programs",
   "perf.alert.page_file": "The paging file is off or too small",
-  "perf.alert.page_file.do": "Let Windows manage its size"
+  "perf.alert.page_file.do": "Let Windows manage its size",
+  "perf.alert.disk": "The game’s drive is not answering",
+  "perf.alert.disk.do": "Check its connection"
 }

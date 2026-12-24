@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "Память ПК почти заполнена",
   "perf.alert.memory.do": "Закройте другие программы",
   "perf.alert.page_file": "Файл подкачки отключён или слишком мал",
-  "perf.alert.page_file.do": "Пусть его размером управляет Windows"
+  "perf.alert.page_file.do": "Пусть его размером управляет Windows",
+  "perf.alert.disk": "Диск с игрой не отвечает",
+  "perf.alert.disk.do": "Проверьте его подключение"
 }

@@ -1463,5 +1463,7 @@
   "perf.alert.memory": "La memoria del PC è quasi piena",
   "perf.alert.memory.do": "Chiudi gli altri programmi",
   "perf.alert.page_file": "File di paging disattivato o troppo piccolo",
-  "perf.alert.page_file.do": "Lascia gestire la dimensione a Windows"
+  "perf.alert.page_file.do": "Lascia gestire la dimensione a Windows",
+  "perf.alert.disk": "Il disco del gioco non risponde",
+  "perf.alert.disk.do": "Controlla il collegamento"
 }

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -70,11 +70,18 @@ pub enum Advice {
     RaiseLimit,
     FreeMemory,
     PageFile,
+    CheckDisk,
 }
 
 impl Advice {
-    pub const ALL: [Advice; 5] =
-        [Advice::LowerTextures, Advice::ClosePrograms, Advice::RaiseLimit, Advice::FreeMemory, Advice::PageFile];
+    pub const ALL: [Advice; 6] = [
+        Advice::LowerTextures,
+        Advice::ClosePrograms,
+        Advice::RaiseLimit,
+        Advice::FreeMemory,
+        Advice::PageFile,
+        Advice::CheckDisk,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
@@ -83,6 +90,7 @@ impl Advice {
             Advice::RaiseLimit => "perf.alert.vram_limit",
             Advice::FreeMemory => "perf.alert.memory",
             Advice::PageFile => "perf.alert.page_file",
+            Advice::CheckDisk => "perf.alert.disk",
         }
     }
 
@@ -100,15 +108,17 @@ impl Advice {
 enum Problem {
     VideoMemory,
     Memory,
+    Disk,
 }
 
 impl Problem {
-    const ALL: [Problem; 2] = [Problem::VideoMemory, Problem::Memory];
+    const ALL: [Problem; 3] = [Problem::VideoMemory, Problem::Memory, Problem::Disk];
 
     const fn word(self) -> &'static str {
         match self {
             Problem::VideoMemory => "vram",
             Problem::Memory => "memory",
+            Problem::Disk => "disk",
         }
     }
 
@@ -128,10 +138,11 @@ impl Problem {
         format!("{PREFIX}{}.{shown}", self.word())
     }
 
-    fn seen(self) -> bool {
+    fn seen(self, world: bool) -> bool {
         match self {
-            Problem::VideoMemory => pressure::vram_short(),
-            Problem::Memory => crate::memory::commit::low_ram::low_ram(),
+            Problem::VideoMemory => world && pressure::vram_short(),
+            Problem::Memory => world && crate::memory::commit::low_ram::low_ram(),
+            Problem::Disk => DISK_AWAY.load(Relaxed),
         }
     }
 
@@ -143,8 +154,15 @@ impl Problem {
                 Advice::for_video_memory(source, budget, crate::memory::ballast::effective_size())
             }
             Problem::Memory => Advice::FreeMemory,
+            Problem::Disk => Advice::CheckDisk,
         }
     }
+}
+
+static DISK_AWAY: AtomicBool = AtomicBool::new(false);
+
+pub fn disk_away(away: bool) {
+    DISK_AWAY.store(away, Relaxed);
 }
 
 static MODE: AtomicU8 = AtomicU8::new(Mode::Auto as u8);
@@ -332,7 +350,7 @@ pub(crate) fn frame() {
         notice::dismiss(PREFIX);
     }
     for (at, problem) in Problem::ALL.into_iter().enumerate() {
-        let turn = st.tracks[at].step(now, world && problem.seen());
+        let turn = st.tracks[at].step(now, problem.seen(world));
         if turn == Turn::Starts && !quiet && !on_panel {
             advise(&mut st, at, problem);
         } else if (turn == Turn::Ends || on_panel)
@@ -393,6 +411,15 @@ mod tests {
         assert_eq!(t.step(at(40), true), Turn::Same, "resting");
         assert_eq!(t.step(at(10) + AGAIN - Duration::from_millis(500), true), Turn::Same);
         assert_eq!(t.step(at(10) + AGAIN, true), Turn::Starts);
+    }
+
+    #[test]
+    fn a_disk_that_does_not_answer_is_told_on_a_loading_screen_too() {
+        disk_away(true);
+        assert!([false, true].map(|world| Problem::Disk.seen(world)) == [true; 2]);
+        assert_eq!(Problem::Disk.advice(), Advice::CheckDisk);
+        disk_away(false);
+        assert!(!Problem::Disk.seen(true));
     }
 
     #[test]
