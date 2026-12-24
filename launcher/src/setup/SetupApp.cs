@@ -86,7 +86,7 @@ internal static class SetupApp {
     }
 
     static int SilentInstall(Payload payload,List<string> words,string language,bool workerCopy = false) {
-        if (payload == null) { Console.Error.WriteLine("Coroq Setup: no installer is embedded in this program."); return 1; }
+        if (payload == null) { Console.Error.WriteLine("Indica Setup: no installer is embedded in this program."); return 1; }
         string folder = BackendRun.NewFolder();
         SetupProfile profile = null;
         try {
@@ -121,7 +121,7 @@ internal static class SetupApp {
                         if (profile != null) profile.Dispose();
                         if (relaunch && !SetupPlaces.TestMode && !SetupPlaces.Elevated) {
                             Installed.RequireIdleProfile();
-                            Process.Start(new ProcessStartInfo(Path.Combine(target.Location,"Coroq.exe")) {
+                            Process.Start(new ProcessStartInfo(Path.Combine(target.Location,"Indica.exe")) {
                                 UseShellExecute = false, WorkingDirectory = target.Location
                             });
                         }
@@ -178,7 +178,7 @@ internal static class SetupApp {
                 words.Add("/scope=" + (installed.AllUsers ? "machine" : "user"));
                 words.Add("/target=" + installed.Location);
             }
-            string copy = Path.Combine(Path.GetTempPath(),"CoroqSetup-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".exe");
+            string copy = Path.Combine(Path.GetTempPath(),"IndicaSetup-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".exe");
             File.Copy(self,copy);
             string args = String.Join(" ",words.Select(Pass)) + " /fromcopy /parent=" + Process.GetCurrentProcess().Id;
             using (var worker = Process.Start(new ProcessStartInfo(copy,args) { UseShellExecute = false })) {

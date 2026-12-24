@@ -1,10 +1,10 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draw the Inno Setup wizard images of Coroq Setup into installer/art.
+"""Draw the Inno Setup wizard images of Indica Setup into installer/art.
 
   python installer/wizard_images.py
 
-The large image (Welcome and Finished pages) is the stacked brand block on soot: the flat mark above the COROQ
+The large image (Welcome and Finished pages) is the stacked brand block on soot: the Indica leaf mark above the INDICA
 wordmark, under the identity's three glows. One 24-bit BMP per size Inno Setup 6.6+ asks for at 100 to 250 % DPI. The
 small image (upper right corner of the other pages) is the mark alone, 32-bit BMP with a straight alpha channel
 (WizardImageAlphaFormat=defined), so it sits on the light and the dark page colours. The mark and the wordmark are the
@@ -32,7 +32,7 @@ WORD_CAP = 0.065
 CAP_TOP = 33.55
 BASELINE = 102.3
 CAP_BOTTOM = 103.5
-WORDMARK_ASSET = "coroq-logo-horizontal-on-dark.svg"
+WORDMARK_ASSET = "indica-wordmark-horizontal-on-dark.svg"
 WORDMARK = re.findall(r' d="([^"]+)"', (ROOT.parent / "engine/assets/brand" / WORDMARK_ASSET).read_text(encoding="utf-8"))[-1]
 
 

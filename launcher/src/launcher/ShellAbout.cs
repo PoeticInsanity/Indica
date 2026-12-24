@@ -26,14 +26,14 @@ internal sealed partial class Shell {
         ComponentRows(panel);
 
         var rights = Labeled(panel,T("openSourceLicences"));
-        SettingLine(rights,"Coroq",LicenceButton("LICENSE.txt"),T("licenceCoroq",T("trademarkNotice")));
+        SettingLine(rights,"Indica",LicenceButton("LICENSE.txt"),T("licenceIndica",T("trademarkNotice")));
         SettingLine(rights,T("playBench"),null,T("benchAuthors"));
         SettingLine(rights,T("aboutUpstream"),LicenceButton("NOTICE"),T("aboutUpstreamHint"));
         SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
         var people = Labeled(panel,T("aboutCommunity"));
-        LinkRow(people,T("fluxerCommunity"),Brand.Fluxer);
-        LinkRow(people,"coroq.app",Brand.Site);
+        LinkRow(people,T("fluxerCommunity") + " · Coroq",Brand.Fluxer);
+        LinkRow(people,"Indica releases",Brand.Site);
         SettingLine(people,T("aboutTour"),RowButton(T("aboutTourStart"),delegate { StartTour(0); },"Button","compass"),T("aboutTourHint"));
         SettingLine(people,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));
     }
@@ -43,7 +43,7 @@ internal sealed partial class Shell {
         var name = Theme.Logotype(24,P(BannerArt ? "OnArt" : "Ink"),Cyrillic ? Theme.DisplayPlain : null);
         name.Margin = new Thickness(11,0,0,0);
         brand.Children.Add(name);
-        AutomationProperties.SetName(brand,"Coroq");
+        AutomationProperties.SetName(brand,"Indica");
         var line = Words(T("tagline"),14,20,BannerArt ? OnPoster("muted") : P("Muted"),400,true); line.Margin = new Thickness(0,8,0,0);
         var banner = Banner(170,new StackPanel { Children = { brand,line } });
         banner.Margin = new Thickness(0,0,0,24);

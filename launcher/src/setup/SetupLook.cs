@@ -106,7 +106,7 @@ internal static class SetupType {
                 }
                 sha.TransformFinalBlock(new byte[0],0,0);
                 string id = BitConverter.ToString(sha.Hash,0,6).Replace("-","").ToLowerInvariant();
-                string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Coroq-Setup","fonts-" + id);
+                string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Indica-Setup","fonts-" + id);
                 Directory.CreateDirectory(dir);
                 for (int i = 0; i < Files.Length; i++) {
                     string file = System.IO.Path.Combine(dir,Files[i]);

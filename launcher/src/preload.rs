@@ -23,16 +23,12 @@ use windows::{
 const WIDTH: i32 = 960;
 const HEIGHT: i32 = 540;
 const SKIP: u32 = WM_APP + 12;
-const INK: u32 = 0xf1e9df;
+const INK: u32 = 0xf4ecff;
 const BRAND: f32 = 21.;
 const BRAND_X: f32 = 52.;
-const BRAND_Y: f32 = 64.;
-const MARK_EM: f32 = 1.67;
-const GAP_EM: f32 = 0.763;
-const LOWER_EM: f32 = 0.015;
-const REACH: f32 = 45.93;
-const TIP: (f32, f32) = (39.93, 12.53);
-const TRACKING: f32 = 0.02;
+const BRAND_Y: f32 = 58.;
+const LEAF_BOX: f32 = 86.;
+const TRACKING: f32 = -0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Progress {
@@ -129,7 +125,7 @@ impl Window {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
             let apartment = Apartment;
             let instance = GetModuleHandleW(None)?.into();
-            let class = w!("CoroqShaderPreload");
+            let class = w!("IndicaShaderPreload");
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(events),
                 hInstance: instance,
@@ -148,7 +144,7 @@ impl Window {
             let form = Form(CreateWindowExW(
                 WS_EX_APPWINDOW,
                 class,
-                w!("Coroq"),
+                w!("Indica"),
                 WS_POPUP,
                 (GetSystemMetrics(SM_CXSCREEN) - w) / 2,
                 (GetSystemMetrics(SM_CYSCREEN) - h) / 2,
@@ -242,11 +238,12 @@ impl Window {
     }
 }
 
-const FONTS: [&[u8]; 4] = [
+const FONTS: [&[u8]; 5] = [
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-Regular.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-SemiBold.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexMono-Medium.ttf"),
     include_bytes!("../assets/launcher/fonts/ArchivoExpanded-ExtraBold.ttf"),
+    include_bytes!("../assets/launcher/fonts/IndicaWordmark.ttf"),
 ];
 
 #[derive(Clone, Copy)]
@@ -255,6 +252,7 @@ pub(crate) enum Face {
     TextStrong,
     Mono,
     Logo,
+    Wordmark,
 }
 
 impl Face {
@@ -264,13 +262,14 @@ impl Face {
             Face::TextStrong => ("Plex Sans", DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STRETCH_NORMAL),
             Face::Mono => ("Plex Mono", DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_STRETCH_NORMAL),
             Face::Logo => ("Archivo", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_EXPANDED),
+            Face::Wordmark => ("Overlay", DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STRETCH_SEMI_EXPANDED),
         }
     }
 
     fn fallback(self) -> PCWSTR {
         match self {
             Face::Mono => w!("Cascadia Mono"),
-            Face::Logo => w!("Segoe UI Variable Display"),
+            Face::Logo | Face::Wordmark => w!("Segoe UI Variable Display"),
             Face::Text | Face::TextStrong => w!("Segoe UI Variable Text"),
         }
     }
@@ -378,132 +377,109 @@ impl Drop for Faces {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Pose {
-    sx: f32,
-    sy: f32,
-    top: f32,
-    neck: f32,
-    bottom: f32,
-    bead: f32,
-    opacity: f32,
+const LEAFLETS: [(f32, f32); 7] = [
+    (-64.0, 42.0 / 86.0),
+    (-43.0, 58.0 / 86.0),
+    (-22.0, 74.0 / 86.0),
+    (0.0, 1.0),
+    (22.0, 74.0 / 86.0),
+    (43.0, 58.0 / 86.0),
+    (64.0, 42.0 / 86.0),
+];
+const LEAF_CURVES: [[f32; 6]; 8] = [
+    [-6.45, -6.88, -14.19, -13.76, -13.42, -22.36],
+    [-24.51, -29.24, -24.51, -34.40, -14.96, -37.84],
+    [-26.32, -47.30, -23.74, -53.32, -11.87, -58.48],
+    [-14.19, -68.80, -5.68, -79.12, 0.00, -86.00],
+    [5.68, -79.12, 14.19, -68.80, 11.87, -58.48],
+    [23.74, -53.32, 26.32, -47.30, 14.96, -37.84],
+    [24.51, -34.40, 24.51, -29.24, 13.42, -22.36],
+    [14.19, -13.76, 6.45, -6.88, 0.00, 0.00],
+];
+const LEAF_VEINS: [[f32; 4]; 5] = [
+    [0.0, -0.02, 0.0, -75.68],
+    [0.0, -0.20, -14.19, -39.56],
+    [0.0, -0.20, 14.19, -39.56],
+    [0.0, -0.40, -11.87, -56.76],
+    [0.0, -0.40, 11.87, -56.76],
+];
+
+fn leaf_point(x: f32, y: f32, angle: f32) -> (f32, f32) {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let ly = y - 14.0;
+    let rx = x * cos - ly * sin;
+    let ry = x * sin + ly * cos;
+    (64.0 + 0.86 * rx, 104.0 + 0.86 * ry)
 }
 
-const REST: Pose = Pose { sx: 1., sy: 1., top: 34., neck: 1., bottom: 34.5, bead: 1., opacity: 0. };
-
-struct Drip {
-    period: f32,
-    fps: f32,
-    tables: [Vec<f32>; 7],
+fn vector(at: (f32, f32)) -> windows_numerics::Vector2 {
+    windows_numerics::Vector2 { X: at.0, Y: at.1 }
 }
 
-fn drip() -> Option<&'static Drip> {
-    static DRIP: std::sync::OnceLock<Option<Drip>> = std::sync::OnceLock::new();
-    DRIP.get_or_init(|| {
-        let tokens: serde_json::Value = serde_json::from_str(include_str!("../design/tokens.json")).ok()?;
-        let drip = tokens.get("motion")?.get("drip")?;
-        let number = |key: &str| drip.get(key)?.as_f64().map(|v| v as f32);
-        let table = |key: &str| -> Option<Vec<f32>> {
-            let values: Vec<f32> = drip.get(key)?.as_array()?.iter().filter_map(|v| v.as_f64().map(|v| v as f32)).collect();
-            (!values.is_empty()).then_some(values)
-        };
-        Some(Drip {
-            period: number("loop")? / 1000.,
-            fps: number("fps")?,
-            tables: [table("scaleX")?, table("scaleY")?, table("top")?, table("neck")?, table("bottom")?, table("bead")?, table("opacity")?],
-        })
-    })
-    .as_ref()
-}
-
-fn sample(table: &[f32], at: f32) -> f32 {
-    let last = table.len().saturating_sub(1);
-    let i = at.floor();
-    let f = at - i;
-    let get = |k: f32| table[(k.max(0.) as usize).min(last)];
-    let (p0, p1, p2, p3) = (get(i - 1.), get(i), get(i + 1.), get(i + 2.));
-    0.5 * (2. * p1 + (p2 - p0) * f + (2. * p0 - 5. * p1 + 4. * p2 - p3) * f * f + (3. * p1 - p0 - 3. * p2 + p3) * f * f * f)
-}
-
-fn still() -> bool {
-    let mut animate = windows::core::BOOL(1);
-    let read = unsafe {
-        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut animate).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
-    };
-    read.is_ok() && !animate.as_bool()
-}
-
-fn pose(seconds: f32) -> Pose {
-    let Some(d) = drip() else { return REST };
-    let at = seconds.rem_euclid(d.period) * d.fps;
-    let [sx, sy, top, neck, bottom, bead, opacity] = &d.tables;
-    Pose {
-        sx: sample(sx, at),
-        sy: sample(sy, at),
-        top: sample(top, at),
-        neck: sample(neck, at),
-        bottom: sample(bottom, at),
-        bead: sample(bead, at),
-        opacity: sample(opacity, at).clamp(0., 1.),
-    }
-}
-
-enum Step {
-    Line(f32, f32),
-    Arc(f32, f32, f32, f32, bool, bool),
-}
-
-fn outline(factory: &ID2D1Factory, start: (f32, f32), steps: &[Step]) -> Result<ID2D1PathGeometry> {
+fn leaf_fan(factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
     unsafe {
         let path = factory.CreatePathGeometry()?;
         let sink = path.Open()?;
         sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-        sink.BeginFigure(windows_numerics::Vector2 { X: start.0, Y: start.1 }, D2D1_FIGURE_BEGIN_FILLED);
-        for step in steps {
-            match *step {
-                Step::Line(x, y) => sink.AddLine(windows_numerics::Vector2 { X: x, Y: y }),
-                Step::Arc(x, y, rx, ry, large, clockwise) => sink.AddArc(&D2D1_ARC_SEGMENT {
-                    point: windows_numerics::Vector2 { X: x, Y: y },
-                    size: D2D_SIZE_F { width: rx, height: ry },
-                    rotationAngle: 0.,
-                    sweepDirection: if clockwise { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
-                    arcSize: if large { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
-                }),
+        for (angle, factor) in LEAFLETS {
+            let start = leaf_point(0.0, 2.0 * factor, angle);
+            sink.BeginFigure(vector(start), D2D1_FIGURE_BEGIN_FILLED);
+            for curve in LEAF_CURVES {
+                let point1 = leaf_point(curve[0] * factor, curve[1] * factor, angle);
+                let point2 = leaf_point(curve[2] * factor, curve[3] * factor, angle);
+                let point3 = leaf_point(curve[4] * factor, curve[5] * factor, angle);
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: vector(point1), point2: vector(point2), point3: vector(point3) });
             }
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
         }
-        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
         sink.Close()?;
         Ok(path)
     }
 }
 
-fn swollen(factory: &ID2D1Factory, pose: &Pose) -> Result<ID2D1PathGeometry> {
-    let swell = |u: f32, v: f32| (TIP.0 + (u - TIP.0) * pose.sx, TIP.1 + (v - TIP.1) * pose.sy);
-    let (rx, ry) = swell(45.65, 30.56);
-    let (lx, ly) = swell(34.21, 30.56);
-    outline(factory, TIP, &[Step::Line(rx, ry), Step::Arc(lx, ly, 6. * pose.sx, 6. * pose.sy, true, true)])
+fn leaf_veins(factory: &ID2D1Factory, stem: bool) -> Result<ID2D1PathGeometry> {
+    unsafe {
+        let path = factory.CreatePathGeometry()?;
+        let sink = path.Open()?;
+        sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+        if stem {
+            sink.BeginFigure(vector((64.0, 104.0)), D2D1_FIGURE_BEGIN_FILLED);
+            sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                point1: vector((64.0 - 0.86 * 2.0, 104.0 + 0.86 * 10.0)),
+                point2: vector((64.0 + 0.86 * 2.0, 104.0 + 0.86 * 18.0)),
+                point3: vector((64.0, 104.0 + 0.86 * 28.0)),
+            });
+            sink.EndFigure(D2D1_FIGURE_END_OPEN);
+        } else {
+            for (angle, factor) in LEAFLETS {
+                for vein in LEAF_VEINS {
+                    let from = leaf_point(vein[0] * factor, vein[1] * factor, angle);
+                    let to = leaf_point(vein[2] * factor, vein[3] * factor, angle);
+                    sink.BeginFigure(vector(from), D2D1_FIGURE_BEGIN_FILLED);
+                    sink.AddLine(vector(to));
+                    sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                }
+            }
+        }
+        sink.Close()?;
+        Ok(path)
+    }
 }
 
-fn droplet(factory: &ID2D1Factory, pose: &Pose) -> Result<Option<ID2D1PathGeometry>> {
-    if pose.opacity <= 0.002 {
-        return Ok(None);
+fn leaf_gradient(target: &ID2D1RenderTarget) -> Result<ID2D1LinearGradientBrush> {
+    unsafe {
+        let stops = [
+            D2D1_GRADIENT_STOP { position: 0.0, color: color(0xe2b8ff, 1.0) },
+            D2D1_GRADIENT_STOP { position: 0.45, color: color(0xb45cff, 1.0) },
+            D2D1_GRADIENT_STOP { position: 1.0, color: color(0x6d28d9, 1.0) },
+        ];
+        let collection = target.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
+        Ok(target.CreateLinearGradientBrush(
+            &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: vector((32.0, 10.0)), endPoint: vector((68.0, 118.0)) },
+            None,
+            &collection,
+        )?)
     }
-    let x = TIP.0;
-    let bead = pose.bead.max(0.05);
-    let neck = pose.neck.clamp(0., bead);
-    let length = (pose.bottom - pose.top).max(bead - neck + 0.001);
-    let top = pose.bottom - length;
-    let s = (bead - neck) / length;
-    let c = (1. - s * s).max(0.).sqrt();
-    let mut steps = vec![
-        Step::Line(x + bead * c, pose.bottom - bead * s),
-        Step::Arc(x - bead * c, pose.bottom - bead * s, bead, bead, true, true),
-        Step::Line(x - neck * c, top - neck * s),
-    ];
-    if neck > 0.001 {
-        steps.push(Step::Arc(x + neck * c, top - neck * s, neck, neck, false, true));
-    }
-    outline(factory, (x + neck * c, top - neck * s), &steps).map(Some)
 }
 
 struct Brand {
@@ -514,8 +490,8 @@ struct Brand {
 }
 
 fn brand(faces: &Faces) -> Result<Brand> {
-    let format = faces.format(Face::Logo, BRAND)?;
-    let text: Vec<u16> = "COROQ".encode_utf16().collect();
+    let format = faces.format(Face::Wordmark, BRAND)?;
+    let text: Vec<u16> = "INDICA".encode_utf16().collect();
     unsafe {
         let layout = faces.write.CreateTextLayout(&text, &format, 4. * WIDTH as f32, 4. * BRAND)?;
         if let Ok(spaced) = layout.cast::<IDWriteTextLayout1>() {
@@ -536,8 +512,11 @@ struct Canvas {
     target: ID2D1RenderTarget,
     factory: ID2D1Factory,
     brush: ID2D1SolidColorBrush,
-    ring: ID2D1PathGeometry,
-    still: bool,
+    leaf: ID2D1PathGeometry,
+    veins: ID2D1PathGeometry,
+    stem: ID2D1PathGeometry,
+    leaf_fill: ID2D1LinearGradientBrush,
+    vein_fill: ID2D1SolidColorBrush,
     _faces: Faces,
     brand: Brand,
     heading: IDWriteTextFormat,
@@ -576,11 +555,11 @@ impl Canvas {
         unsafe {
             let brush = target.CreateSolidColorBrush(&color(INK, 1.), None)?;
             let factory = target.GetFactory()?;
-            let ring = outline(
-                &factory,
-                (36.5, 3.51),
-                &[Step::Arc(22.4, 47.95, 24., 24., true, false), Step::Line(26.26, 35.78), Step::Arc(32.64, 15.67, 12., 12., true, true)],
-            )?;
+            let leaf = leaf_fan(&factory)?;
+            let veins = leaf_veins(&factory, false)?;
+            let stem = leaf_veins(&factory, true)?;
+            let leaf_fill = leaf_gradient(&target)?;
+            let vein_fill = target.CreateSolidColorBrush(&color(0x4ade80, 1.), None)?;
             let faces = Faces::new()?;
             let right = faces.format(Face::Text, 16.)?;
             right.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
@@ -592,47 +571,41 @@ impl Canvas {
                 target,
                 factory,
                 brush,
-                ring,
-                still: still(),
-                right,
-                button,
+                leaf,
+                veins,
+                stem,
+                leaf_fill,
+                vein_fill,
                 brand,
                 heading: faces.format(Face::Logo, 40.)?,
                 number: faces.format(Face::Mono, 30.)?,
                 body: faces.format(Face::Text, 16.)?,
+                right,
+                button,
                 _faces: faces,
             })
         }
     }
 
-    fn symbol(&self, x: f32, y: f32, size: f32, rgb: u32, pose: &Pose) -> Result<()> {
-        let k = size / 48.;
-        let drop = swollen(&self.factory, pose)?;
-        let bead = droplet(&self.factory, pose)?;
+    fn leaf_mark(&self, x: f32, y: f32, size: f32) -> Result<()> {
+        let k = size / 128.0;
         unsafe {
             let mut before = windows_numerics::Matrix3x2::identity();
             self.target.GetTransform(&mut before);
             let place = windows_numerics::Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: x, M32: y };
             self.target.SetTransform(&place);
-            self.brush.SetColor(&color(rgb, 1.));
-            self.target.FillGeometry(&self.ring, &self.brush, None);
-            if let Some(bead) = &bead {
-                self.brush.SetColor(&color(rgb, pose.opacity));
-                self.target.FillGeometry(bead, &self.brush, None);
-                self.brush.SetColor(&color(rgb, 1.));
-            }
-            self.target.FillGeometry(&drop, &self.brush, None);
+            self.target.FillGeometry(&self.leaf, &self.leaf_fill, None);
+            self.target.DrawGeometry(&self.veins, &self.vein_fill, 1.45, None);
+            self.target.DrawGeometry(&self.stem, &self.vein_fill, 2.75, None);
             self.target.SetTransform(&before);
         }
         Ok(())
     }
 
-    fn lockup(&self, ink: u32, pose: &Pose) -> Result<()> {
-        let size = MARK_EM * BRAND;
-        let k = size / 48.;
-        self.symbol(BRAND_X, BRAND_Y + LOWER_EM * BRAND - size / 2., size, visual::tone(0x9a4f1f, 0xd07a3e), pose)?;
-        let x = BRAND_X + REACH * k + GAP_EM * BRAND - self.brand.left;
-        let y = BRAND_Y - (self.brand.top + self.brand.baseline) / 2.;
+    fn lockup(&self, ink: u32) -> Result<()> {
+        self.leaf_mark(BRAND_X, BRAND_Y, LEAF_BOX)?;
+        let x = BRAND_X + LEAF_BOX + 8.0 - self.brand.left;
+        let y = BRAND_Y + LEAF_BOX / 2.0 - (self.brand.top + self.brand.baseline) / 2.0;
         unsafe {
             self.brush.SetColor(&color(ink, 1.));
             self.target.DrawTextLayout(windows_numerics::Vector2 { X: x, Y: y }, &self.brand.layout, &self.brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
@@ -698,16 +671,16 @@ impl Canvas {
         skip: bool,
     ) -> Result<()> {
         use visual::{t, tone};
-        let ink = tone(0x1b1511, 0xf1e9df);
-        let muted = tone(0x55473b, 0xcdbfb0);
-        let accent = tone(0xb0490c, 0xff8a3d);
+        let ink = tone(0x120b1d, 0xf4ecff);
+        let muted = tone(0x55466e, 0xb9a8d6);
+        let accent = tone(0x6d28d9, 0xb45cff);
         unsafe {
             self.target.BeginDraw();
             self.target
-                .Clear(Some(&color(tone(0xf3eee6, 0x14100d), 1.)));
+                .Clear(Some(&color(tone(0xf4f0fa, 0x07040d), 1.)));
         }
-        let pose = if self.still { REST } else { pose(elapsed.as_secs_f32()) };
-        self.lockup(ink, &pose)?;
+        let _ = elapsed;
+        self.lockup(ink)?;
         let title = t("warmTitle");
         let title = if title.split_whitespace().count() <= 4 { title.to_uppercase() } else { title.to_owned() };
         self.text(&title, &self.heading, rect(50., 132., 870., 72.), ink);
@@ -715,7 +688,7 @@ impl Canvas {
         self.block(
             rect(32., 294., 896., 216.),
             28.,
-            tone(0xfbf8f3, 0x1f1813),
+            tone(0xfbf9ff, 0x1a0e26),
             1.,
         );
         self.text(
@@ -759,9 +732,9 @@ impl Canvas {
             }
         };
         self.text(&eta, &self.right, rect(580., 329., 324., 32.), muted);
-        self.block(rect(55., 378., 850., 5.), 2.5, tone(0xeae3d8, 0x2a211a), 1.);
+        self.block(rect(55., 378., 850., 5.), 2.5, tone(0xede4f8, 0x241434), 1.);
         if fraction > 0. {
-            self.bar(rect(55., 378., 850. * fraction, 5.), tone(0x9a4f1f, 0xd07a3e), accent);
+            self.bar(rect(55., 378., 850. * fraction, 5.), tone(0x6d28d9, 0x9d6bff), accent);
         }
         if skip {
             self.text(t("skipping"), &self.body, rect(55., 454., 680., 44.), muted);
@@ -775,7 +748,7 @@ impl Canvas {
         self.block(
             rect(791., 449., 114., 46.),
             23.,
-            tone(0xfbf8f3, 0x1f1813),
+            tone(0xfbf9ff, 0x1a0e26),
             1.,
         );
         self.text(t("skip"), &self.button, rect(790., 448., 116., 48.), ink);
@@ -852,7 +825,6 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
                 ..Default::default()
             },
         )?)?;
-        scene.still = false;
         if let Some(window) = &window {
             let _ = ShowWindow(window.form.0, SW_SHOW);
         }

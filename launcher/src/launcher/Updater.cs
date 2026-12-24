@@ -41,10 +41,10 @@ internal static class Updater {
             if (RootForTests != null) return RootForTests;
             string local = Product.Local;
             if (String.IsNullOrEmpty(local)) local = Path.GetTempPath();
-            return Path.Combine(local,"Coroq","updates");
+            return Path.Combine(local,"Indica","updates");
         }
     }
-    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","CoroqSetup.exe"};
+    internal static readonly string[] Programs = {"Indica.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","IndicaSetup.exe"};
 
     internal static string HashFile(string path) { using (var s = File.OpenRead(path)) return Files.Hash(s); }
 
@@ -92,7 +92,7 @@ internal static class Updater {
         try { Files.Probe(install,"updateFolderUnwritable"); return true; } catch (Problem) { return false; }
     }
 
-    internal const string IncomingName = ".coroq-incoming";
+    internal const string IncomingName = ".indica-incoming";
     internal static string Incoming(string install) { return Path.Combine(install,IncomingName); }
     static string Carry(string from,string to) {
         using (var input = new FileStream(from,FileMode.Open,FileAccess.Read,FileShare.Read))
@@ -180,21 +180,21 @@ internal static class Updater {
         if (applied && UpdateStore.Resume && r.state == "applied") {
             if (!window || r.Legacy) return false;
             if (r.reason != Opening) { r.reason = Opening; store.Save(r); return false; }
-            Say("Coroq " + opening + " closed before its window at its last start; Coroq " + r.from + " is put back");
+            Say("Indica " + opening + " closed before its window at its last start; Indica " + r.from + " is put back");
             Rollback(r,store,"exited");
             return true;
         }
         if (applied && UpdateStore.Resume && !r.Legacy) {
             try {
                 SwapIn(r,store,Bring(r,store,true));
-                Say("the update to Coroq " + opening + ", cut short, was completed");
+                Say("the update to Indica " + opening + ", cut short, was completed");
                 return false;
             } catch (Exception e) {
                 if (!Diagnostics.Unavailable(e)) throw;
-                Say("the update to Coroq " + opening + ", cut short, could not be completed (" + Files.Reason(e) + "); Coroq " + r.from + " is put back");
+                Say("the update to Indica " + opening + ", cut short, could not be completed (" + Files.Reason(e) + "); Indica " + r.from + " is put back");
             }
         } else if (!applied && r.from != opening) {
-            Say("the update to Coroq " + r.tag.Substring(1) + ", cut short, is dropped: Coroq " + opening + " was installed since");
+            Say("the update to Indica " + r.tag.Substring(1) + ", cut short, is dropped: Indica " + opening + " was installed since");
             r.state = "done"; store.Save(r);
             Clear(r);
             return false;
@@ -267,7 +267,7 @@ internal static class Updater {
         } catch (Exception e) {
             if (!Diagnostics.Unavailable(e)) throw;
             string reason = Reason(e);
-            Say("Coroq " + tag.Substring(1) + " was not installed (" + reason + ")");
+            Say("Indica " + tag.Substring(1) + " was not installed (" + reason + ")");
             bool untouched = r.state == "staged";
             if (untouched) {
                 r.reason = reason;
@@ -286,7 +286,7 @@ internal static class Updater {
             try { if (now == null || now.state != "done") Commit(r,store); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; Leave(r,store); }
             return outcome;
         }
-        Say("Coroq " + tag.Substring(1) + " did not open (" + outcome + "); Coroq " + r.from + " is put back");
+        Say("Indica " + tag.Substring(1) + " did not open (" + outcome + "); Indica " + r.from + " is put back");
         KillTree(started);
         StopFolder(r.install);
         Undo(r,store,outcome);
@@ -437,8 +437,8 @@ internal static class ProcessTree {
         finally { if (tree != null) foreach (var p in tree) CloseHandle(p.Handle); }
     }
     internal const int QuitWait = 30000;
-    internal static string QuitEvent(int engine) { return @"Local\Coroq-Quit-" + engine.ToString(CultureInfo.InvariantCulture); }
-    internal static string SkipShadersEvent(int engine) { return @"Local\Coroq-SkipShaders-" + engine.ToString(CultureInfo.InvariantCulture); }
+    internal static string QuitEvent(int engine) { return @"Local\Indica-Quit-" + engine.ToString(CultureInfo.InvariantCulture); }
+    internal static string SkipShadersEvent(int engine) { return @"Local\Indica-SkipShaders-" + engine.ToString(CultureInfo.InvariantCulture); }
     internal static int SkipShaders(Process root,string[] names) {
         if (root == null) return 0;
         List<Held> tree = null;

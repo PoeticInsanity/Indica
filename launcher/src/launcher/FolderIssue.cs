@@ -43,7 +43,7 @@ internal sealed class FolderIssue {
         if (role != "data" && role != "cache") return null;
         foreach (string suffix in new[]{"","-2"}) {
             try {
-                string folder = FolderPath.Root(Path.Combine(Product.Local,"Coroq",role + suffix));
+                string folder = FolderPath.Root(Path.Combine(Product.Local,"Indica",role + suffix));
                 if (Directory.Exists(folder) || File.Exists(folder)) continue;
                 FolderPath.Separate(folder,home);
                 FolderPath.Separate(folder,Product.Base);

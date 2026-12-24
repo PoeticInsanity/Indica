@@ -1,3 +1,5 @@
+Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.4.2; the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.
+
 Coroq — © the Coroq contributors. Portions are derived from other open-source projects: see NOTICE.
 
 # Third-party components
@@ -44,7 +46,7 @@ per component.
 | Dear ImGui, in MFG Unlocker | MIT | `licenses/MFG-Unlocker-ImGui-MIT.txt` |
 | MinHook, in MFG Unlocker | BSD-2-Clause | `licenses/MFG-Unlocker-MinHook-BSD-2-Clause.txt` |
 | Ultimate ASI Loader, in MFG Unlocker | MIT | `licenses/MFG-Unlocker-Ultimate-ASI-Loader-MIT.txt` |
-| Archivo 2.001 fonts, Expanded ExtraBold and SemiExpanded Bold (in the engine's overlay and launch window), by the Archivo Project Authors | OFL-1.1 | `licenses/OFL-1.1-archivo.txt` |
+| Archivo 2.001 fonts, Expanded ExtraBold, SemiExpanded Bold and the Indica wordmark face (Overlay ItalicBlack instance; in the engine's overlay and launch window), by the Archivo Project Authors | OFL-1.1 | `licenses/OFL-1.1-archivo.txt` |
 | IBM Plex Sans 3.006 and IBM Plex Mono 2.005 fonts, Regular, Medium and SemiBold (in the engine's overlay and launch window), by IBM Corp., Reserved Font Name "Plex" | OFL-1.1 | `licenses/OFL-1.1-ibm-plex.txt` |
 | Lucide 1.94.0 icons (in the engine's overlay) | ISC | `licenses/ISC-lucide.txt` |
 | Coroq | GPL-3.0-or-later | `licenses/GPL-3.0.txt` |

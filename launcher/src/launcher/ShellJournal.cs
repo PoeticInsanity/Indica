@@ -98,7 +98,7 @@ internal sealed partial class Shell {
         else if (journalWindow != null) JournalHeader();
     }
 
-    string JournalTitle() { return T("journalShort") + " - Coroq"; }
+    string JournalTitle() { return T("journalShort") + " - Indica"; }
     void ShowJournal(bool activate,bool minimized = false) {
         if (journalSession == null) journalSession = LastJournal();
         if (journalWindow == null) {
@@ -229,7 +229,7 @@ internal sealed partial class Shell {
     static DataTemplate lineTemplate;
     static DataTemplate LineTemplate() {
         return lineTemplate ?? (lineTemplate = (DataTemplate)XamlReader.Parse(Theme.Xaml(
-            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:k='clr-namespace:Coroq;assembly=@ASSEMBLY@'>" +
+            "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:k='clr-namespace:Indica;assembly=@ASSEMBLY@'>" +
             "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='76'/><ColumnDefinition Width='112'/><ColumnDefinition Width='176'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>" +
             "<TextBlock Text='{Binding Time}' Foreground='{Binding FaintBrush}' FontFamily='{DynamicResource MonoFace}' FontSize='{{type.readout.size}}' LineHeight='{{type.readout.line}}' LineStackingStrategy='BlockLineHeight'/>" +
             "<StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Top' Height='{{type.readout.line}}' Margin='0,0,12,0'>" +
@@ -242,7 +242,7 @@ internal sealed partial class Shell {
     static Style lineStyle;
     static Style LineStyle() {
         return lineStyle ?? (lineStyle = (Style)XamlReader.Parse(Theme.Xaml(
-            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:k='clr-namespace:Coroq;assembly=@ASSEMBLY@' TargetType='ListBoxItem'>" +
+            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:k='clr-namespace:Indica;assembly=@ASSEMBLY@' TargetType='ListBoxItem'>" +
             "<Setter Property='FocusVisualStyle' Value='{x:Null}'/><Setter Property='Template'><Setter.Value>" +
             "<ControlTemplate TargetType='ListBoxItem'><Grid><k:Plate x:Name='Row' Role='row' Fill='Transparent' Stroke='Transparent' Padding='12,4,12,4'><ContentPresenter/></k:Plate>" +
             "<k:Plate x:Name='Mark' Role='bar' Width='3' Height='14' Fill='{DynamicResource Accent}' HorizontalAlignment='Left' VerticalAlignment='Top' Margin='-1,6,0,0' Visibility='Hidden'/></Grid>" +
@@ -343,7 +343,7 @@ internal sealed partial class Shell {
     }
     void JournalSave() {
         if (journalSession == null) return;
-        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "coroq-journal-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".txt",
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "indica-journal-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".txt",
             Filter = T("journalFileType") + " (*.txt)|*.txt", DefaultExt = ".txt", AddExtension = true,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
         if (dialog.ShowDialog(journalWindow) != true) return;

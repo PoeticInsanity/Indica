@@ -1,14 +1,14 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Coroq Setup = the launcher-styled front-end (CoroqSetup.exe) carrying the Inno Setup
-installer (installer/coroq.iss) as a resource, which it runs silently.
+"""Indica Setup = the launcher-styled front-end (IndicaSetup.exe) carrying the Inno Setup
+installer (installer/indica.iss) as a resource, which it runs silently.
 
   1. python installer/build_bundle.py light --tree TREE --version X.Y.Z
-     Builds the front-end without payload and puts it in the release tree as CoroqSetup.exe
+     Builds the front-end without payload and puts it in the release tree as IndicaSetup.exe
      (installed beside the launcher, it opens from Windows' Apps list to uninstall).
   2. python installer/build_bundle.py full --tree TREE --version X.Y.Z
      Builds the silent installer from the tree, then the front-end carrying it, and writes
-     target/dist/CoroqSetup.exe, unsigned. Every release publishes it under that one name.
+     target/dist/IndicaSetup.exe, unsigned. Every release publishes it under that one name.
 
 TREE is the release tree written by scripts/release_tree.py tree.
 """
@@ -42,7 +42,7 @@ def front_end(out, version, payload=None, payload_json=None):
     if payload:
         command += ["--payload", str(payload), "--payload-json", str(payload_json)]
     subprocess.run(command, check=True)
-    exe = Path(out) / "CoroqSetup.exe"
+    exe = Path(out) / "IndicaSetup.exe"
     if not exe.is_file():
         sys.exit(f"error: the builder wrote no {exe}")
     return exe
@@ -57,27 +57,27 @@ def cmd_light(args):
     tree = Path(args.tree)
     with tempfile.TemporaryDirectory(prefix="coroq-setup-light-") as work:
         exe = front_end(work, args.version)
-        shutil.copyfile(exe, tree / "CoroqSetup.exe")
+        shutil.copyfile(exe, tree / "IndicaSetup.exe")
     release_tool().write_file_list(tree)
-    print(f"{tree / 'CoroqSetup.exe'} (front-end without payload, in the release tree)")
+    print(f"{tree / 'IndicaSetup.exe'} (front-end without payload, in the release tree)")
 
 
 def cmd_full(args):
     tree, out = Path(args.tree), Path(args.out)
-    if not (tree / "CoroqSetup.exe").is_file():
-        sys.exit("error: run `light` first: the release tree has no CoroqSetup.exe")
+    if not (tree / "IndicaSetup.exe").is_file():
+        sys.exit("error: run `light` first: the release tree has no IndicaSetup.exe")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="coroq-setup-full-") as work:
         work = Path(work)
         command = [sys.executable, str(HERE / "build_installer.py"), "--tree", str(tree), "--version", args.version, "--out", str(work)]
         subprocess.run(command, check=True)
-        payload = work / f"Coroq-Setup-{args.version}.exe"
+        payload = work / f"Indica-Setup-{args.version}.exe"
         installed = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file())
         (work / "payload.json").write_text(json.dumps({
             "version": args.version, "sha256": sha256(payload), "size": payload.stat().st_size, "installed_bytes": installed,
         }), encoding="utf-8")
         exe = front_end(work / "front-end", args.version, payload, work / "payload.json")
-        target = out / "CoroqSetup.exe"
+        target = out / "IndicaSetup.exe"
         shutil.copyfile(exe, target)
         shutil.copyfile(payload, out / payload.name)
     print(f"{target} ({target.stat().st_size / 1e6:.1f} MB, UNSIGNED (test build)); backend {out / payload.name}")

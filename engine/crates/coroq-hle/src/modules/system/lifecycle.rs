@@ -109,7 +109,7 @@ pub extern "system" fn CreateWindowExW(
     let (window, style, x, y, width, height) =
         creation_bounds(parent, style, ex_style, x, y, width, height);
     let (hidden, ex_style, style) = hidden_style(parent, ex_style, style);
-    let name = if parent.is_null() { w!("Coroq") } else { name };
+    let name = if parent.is_null() { w!("Indica") } else { name };
     let hwnd = unsafe {
         wm::CreateWindowExW(
             ex_style, class, name, style, x, y, width, height, parent, menu, instance, param,
@@ -136,7 +136,7 @@ pub extern "system" fn CreateWindowExA(
     let (window, style, x, y, width, height) =
         creation_bounds(parent, style, ex_style, x, y, width, height);
     let (hidden, ex_style, style) = hidden_style(parent, ex_style, style);
-    let name = if parent.is_null() { s!("Coroq") } else { name };
+    let name = if parent.is_null() { s!("Indica") } else { name };
     let hwnd = unsafe {
         wm::CreateWindowExA(
             ex_style, class, name, style, x, y, width, height, parent, menu, instance, param,

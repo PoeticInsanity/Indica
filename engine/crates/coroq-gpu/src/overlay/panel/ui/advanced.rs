@@ -223,7 +223,7 @@ fn rows_said<'a>(pen: &Pen, i: &'a Inputs, uses: &'a [(String, u64)]) -> Vec<Row
             memory_row(pen, w, &w.vram, room, uses.iter().map(|(name, bytes)| (name.as_str(), size(*bytes))).collect())
         }));
         rows.extend(facts::pc_memory(st).map(|room| {
-            memory_row(pen, w, &w.ram, room, st.private.map(|bytes| ("Coroq", size(bytes))).into_iter().collect())
+            memory_row(pen, w, &w.ram, room, st.private.map(|bytes| ("Indica", size(bytes))).into_iter().collect())
         }));
     }
     rows

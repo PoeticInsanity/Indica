@@ -79,10 +79,10 @@ internal sealed class WindowsEntry {
             if (here.Count == 0) return;
             if (here[0].Version != version) {
                 using (var key = scope.OpenSubKey(List + "\\" + here[0].Name,true)) key.SetValue("DisplayVersion",version);
-                say("Coroq " + here[0].Version + " is now " + version);
+                say("Indica " + here[0].Version + " is now " + version);
             }
             if (!Same(here[0].Name,Own)) return;
-            foreach (var second in here.Skip(1)) { Remove(scope,second); say("the second entry of this folder, Coroq " + second.Version + ", is removed"); }
+            foreach (var second in here.Skip(1)) { Remove(scope,second); say("the second entry of this folder, Indica " + second.Version + ", is removed"); }
             RemoveDead(scope,other,folder);
             Renumber(folder);
         } catch (Exception e) { if (!Expected(e)) throw; say("not up to date (" + e.GetType().Name + ": " + e.Message + ")"); }

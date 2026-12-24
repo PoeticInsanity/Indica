@@ -1,58 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FILL_MODE_WINDING};
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    ID2D1Factory, ID2D1PathGeometry,
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_BEZIER_SEGMENT, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_FILL_MODE_WINDING,
 };
+use windows::Win32::Graphics::Direct2D::{ID2D1Factory, ID2D1PathGeometry};
 use windows::core::Result;
 
 use super::gpu::point;
-use crate::overlay::design::tokens::motion::drip;
-
-pub(crate) const GRID: f32 = 48.0;
-pub(crate) const REACH: f32 = 45.93;
-const TIP: (f32, f32) = (39.93, 12.53);
-const SHOWN: f32 = 0.002;
-const FLATNESS: f32 = 0.05;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Pose {
-    pub sx: f32,
-    pub sy: f32,
-    pub top: f32,
-    pub neck: f32,
-    pub bottom: f32,
-    pub bead: f32,
-    pub opacity: f32,
-}
-
-fn sample(table: &[f32], at: f32) -> f32 {
-    let last = table.len().saturating_sub(1);
-    let i = at.floor();
-    let f = at - i;
-    let get = |k: f32| table[(k.max(0.0) as usize).min(last)];
-    let (p0, p1, p2, p3) = (get(i - 1.0), get(i), get(i + 1.0), get(i + 2.0));
-    0.5 * (2.0 * p1 + (p2 - p0) * f + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f * f + (3.0 * p1 - p0 - 3.0 * p2 + p3) * f * f * f)
-}
-
-pub(crate) fn pose(seconds: f32) -> Pose {
-    let at = seconds.rem_euclid(drip::LOOP / 1000.0) * drip::FPS;
-    Pose {
-        sx: sample(&drip::SCALE_X, at),
-        sy: sample(&drip::SCALE_Y, at),
-        top: sample(&drip::TOP, at),
-        neck: sample(&drip::NECK, at),
-        bottom: sample(&drip::BOTTOM, at),
-        bead: sample(&drip::BEAD, at),
-        opacity: sample(&drip::OPACITY, at).clamp(0.0, 1.0),
-    }
-}
-
-pub(crate) fn rest() -> Pose {
-    pose(0.0)
-}
+use crate::brand;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Place {
@@ -66,76 +22,35 @@ impl Place {
         Place { x: origin[0] + self.x * by, y: origin[1] + self.y * by, k: self.k * by }
     }
 
-    fn at(&self, (u, v): (f32, f32)) -> (f32, f32) {
-        (self.x + u * self.k, self.y + v * self.k)
+    fn at(&self, [u, v]: [f32; 2]) -> [f32; 2] {
+        [self.x + u * self.k, self.y + v * self.k]
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Arc {
-    to: (f32, f32),
-    radii: (f32, f32),
-    large: bool,
-    clockwise: bool,
-}
-
-impl Arc {
-    fn points(&self, from: (f32, f32)) -> Vec<[f32; 2]> {
-        let (rx, ry) = self.radii;
-        let middle = ((from.0 + self.to.0) / 2.0, (from.1 + self.to.1) / 2.0);
-        let half = ((from.0 - self.to.0) / 2.0 / rx, (from.1 - self.to.1) / 2.0 / ry);
-        let reach = half.0 * half.0 + half.1 * half.1;
-        let grown = reach.sqrt().max(1.0);
-        let half = (half.0 / grown, half.1 / grown);
-        let side = if self.large == self.clockwise { -1.0 } else { 1.0 };
-        let away = side * (grown * grown / reach - 1.0).max(0.0).sqrt();
-        let centre = (away * half.1, -away * half.0);
-        let start = (half.1 - centre.1).atan2(half.0 - centre.0);
-        let mut turn = (-half.1 - centre.1).atan2(-half.0 - centre.0) - start;
-        if self.clockwise && turn < 0.0 {
-            turn += std::f32::consts::TAU;
-        } else if !self.clockwise && turn > 0.0 {
-            turn -= std::f32::consts::TAU;
-        }
-        let (rx, ry) = (rx * grown, ry * grown);
-        let count = (turn.abs() * (rx.max(ry) / (8.0 * FLATNESS)).sqrt()).ceil().max(2.0) as usize;
-        (1..=count)
-            .map(|n| {
-                let (sin, cos) = (start + turn * n as f32 / count as f32).sin_cos();
-                [middle.0 + rx * (centre.0 + cos), middle.1 + ry * (centre.1 + sin)]
-            })
-            .collect()
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
 enum Step {
-    Line((f32, f32)),
-    Arc(Arc),
+    Line([f32; 2]),
+    Cubic([f32; 2], [f32; 2], [f32; 2]),
 }
 
-#[derive(Clone, Debug)]
 pub(crate) struct Outline {
-    start: (f32, f32),
+    start: [f32; 2],
     steps: Vec<Step>,
 }
 
 impl Outline {
-    pub(super) fn geometry(&self, factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
+    pub(crate) fn geometry(&self, factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
         unsafe {
             let path = factory.CreatePathGeometry()?;
             let sink = path.Open()?;
             sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-            sink.BeginFigure(point(self.start.0, self.start.1), D2D1_FIGURE_BEGIN_FILLED);
+            sink.BeginFigure(point(self.start[0], self.start[1]), D2D1_FIGURE_BEGIN_FILLED);
             for step in &self.steps {
                 match *step {
-                    Step::Line((x, y)) => sink.AddLine(point(x, y)),
-                    Step::Arc(arc) => sink.AddArc(&D2D1_ARC_SEGMENT {
-                        point: point(arc.to.0, arc.to.1),
-                        size: D2D_SIZE_F { width: arc.radii.0, height: arc.radii.1 },
-                        rotationAngle: 0.0,
-                        sweepDirection: if arc.clockwise { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
-                        arcSize: if arc.large { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
+                    Step::Line(to) => sink.AddLine(point(to[0], to[1])),
+                    Step::Cubic(c1, c2, to) => sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                        point1: point(c1[0], c1[1]),
+                        point2: point(c2[0], c2[1]),
+                        point3: point(to[0], to[1]),
                     }),
                 }
             }
@@ -145,18 +60,25 @@ impl Outline {
         }
     }
 
-    pub(crate) fn points(&self) -> Vec<[f32; 2]> {
-        let mut points = vec![[self.start.0, self.start.1]];
-        let mut at = self.start;
+    pub(crate) fn points(&self, steps: usize) -> Vec<[f32; 2]> {
+        let steps = steps.max(1);
+        let mut points = vec![self.start];
+        let mut current = self.start;
         for step in &self.steps {
-            match step {
+            match *step {
                 Step::Line(to) => {
-                    points.push([to.0, to.1]);
-                    at = *to;
+                    points.push(to);
+                    current = to;
                 }
-                Step::Arc(arc) => {
-                    points.extend(arc.points(at));
-                    at = arc.to;
+                Step::Cubic(c1, c2, to) => {
+                    for n in 1..=steps {
+                        let t = n as f32 / steps as f32;
+                        let u = 1.0 - t;
+                        let x = u * u * u * current[0] + 3.0 * u * u * t * c1[0] + 3.0 * u * t * t * c2[0] + t * t * t * to[0];
+                        let y = u * u * u * current[1] + 3.0 * u * u * t * c1[1] + 3.0 * u * t * t * c2[1] + t * t * t * to[1];
+                        points.push([x, y]);
+                    }
+                    current = to;
                 }
             }
         }
@@ -164,94 +86,71 @@ impl Outline {
     }
 }
 
-pub(crate) fn ring(place: &Place) -> Outline {
-    let arc = |to, radius: f32, clockwise| Step::Arc(Arc { to: place.at(to), radii: (radius * place.k, radius * place.k), large: true, clockwise });
+pub(crate) fn leaves(place: &Place) -> Vec<Outline> {
+    brand::LEAFLETS
+        .iter()
+        .map(|&(angle, factor)| {
+            let at = |x: f32, y: f32| place.at(brand::leaf_point(x * factor, y * factor, angle));
+            let mut steps = Vec::with_capacity(brand::LEAF_CURVES.len());
+            let start = at(0.0, 2.0);
+            let mut current = (0.0f32, 2.0f32);
+            for curve in brand::LEAF_CURVES {
+                let end = (curve[4], curve[5]);
+                steps.push(Step::Cubic(at(curve[0], curve[1]), at(curve[2], curve[3]), at(end.0, end.1)));
+                current = end;
+            }
+            let _ = current;
+            Outline { start, steps }
+        })
+        .collect()
+}
+
+pub(crate) fn veins(place: &Place) -> Vec<Outline> {
+    let mut paths = Vec::new();
+    for &(angle, factor) in &brand::LEAFLETS {
+        for vein in brand::LEAF_VEINS {
+            let from = place.at(brand::leaf_point(vein[0] * factor, vein[1] * factor, angle));
+            let to = place.at(brand::leaf_point(vein[2] * factor, vein[3] * factor, angle));
+            paths.push(Outline { start: from, steps: vec![Step::Line(to)] });
+        }
+    }
+    paths
+}
+
+pub(crate) fn stem(place: &Place) -> Outline {
+    let at = |x: f32, y: f32| place.at([64.0 + 0.86 * x, 104.0 + 0.86 * y]);
     Outline {
-        start: place.at((36.5, 3.51)),
-        steps: vec![arc((22.4, 47.95), 24.0, false), Step::Line(place.at((26.26, 35.78))), arc((32.64, 15.67), 12.0, true)],
+        start: at(0.0, 0.0),
+        steps: vec![Step::Cubic(at(-2.0, 10.0), at(2.0, 18.0), at(0.0, 28.0))],
     }
 }
 
-pub(crate) fn drop(place: &Place, pose: &Pose) -> Outline {
-    let swell = |u: f32, v: f32| place.at((TIP.0 + (u - TIP.0) * pose.sx, TIP.1 + (v - TIP.1) * pose.sy));
-    let radii = (6.0 * place.k * pose.sx, 6.0 * place.k * pose.sy);
-    Outline {
-        start: place.at(TIP),
-        steps: vec![Step::Line(swell(45.65, 30.56)), Step::Arc(Arc { to: swell(34.21, 30.56), radii, large: true, clockwise: true })],
-    }
-}
-
-pub(crate) fn bead(place: &Place, pose: &Pose) -> Option<Outline> {
-    if pose.opacity <= SHOWN {
-        return None;
-    }
-    let x = TIP.0;
-    let bead = pose.bead.max(0.05);
-    let neck = pose.neck.clamp(0.0, bead);
-    let length = (pose.bottom - pose.top).max(bead - neck + 0.001);
-    let top = pose.bottom - length;
-    let s = (bead - neck) / length;
-    let c = (1.0 - s * s).max(0.0).sqrt();
-    let k = place.k;
-    let arc = |to, radius: f32, large| Step::Arc(Arc { to: place.at(to), radii: (radius * k, radius * k), large, clockwise: true });
-    let start = (x + neck * c, top - neck * s);
-    let mut steps = vec![
-        Step::Line(place.at((x + bead * c, pose.bottom - bead * s))),
-        arc((x - bead * c, pose.bottom - bead * s), bead, true),
-        Step::Line(place.at((x - neck * c, top - neck * s))),
-    ];
-    if neck * k > 0.01 {
-        steps.push(arc(start, neck, false));
-    }
-    Some(Outline { start: place.at(start), steps })
+pub(crate) fn leaf_polygons(place: &Place) -> Vec<Vec<[f32; 2]>> {
+    leaves(place).iter().map(|outline| outline.points(8)).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_loop_starts_and_ends_at_rest() {
-        let start = pose(0.0);
-        assert!((start.sx - 1.0).abs() < 1e-4 && (start.sy - 1.0).abs() < 1e-4);
-        assert_eq!(start.opacity, 0.0);
-        let end = pose(drip::LOOP / 1000.0 - 0.01);
-        assert!((end.sx - 1.0).abs() < 1e-4 && (end.sy - 1.0).abs() < 1e-4);
-        assert_eq!(end.opacity, 0.0);
-        assert_eq!(pose(drip::LOOP / 1000.0 + 0.25), pose(0.25));
-    }
-
-    const HERE: Place = Place { x: 10.0, y: 20.0, k: 2.0 };
-
-    fn grid(points: &[[f32; 2]]) -> Vec<(f32, f32)> {
-        points.iter().map(|p| ((p[0] - HERE.x) / HERE.k, (p[1] - HERE.y) / HERE.k)).collect()
-    }
+    const HERE: Place = Place { x: 10.0, y: 20.0, k: 1.0 };
 
     #[test]
-    fn the_ring_runs_between_two_circles_about_the_same_centre() {
-        let points = grid(&ring(&HERE).points());
-        assert!(points.len() > 40);
-        for (x, y) in points {
-            let away = ((x - 24.0).powi(2) + (y - 24.0).powi(2)).sqrt();
-            assert!((11.95..=24.05).contains(&away), "{x} {y} is {away} away");
+    fn the_leaf_fan_has_seven_leaflets_inside_its_place() {
+        let polygons = leaf_polygons(&HERE);
+        assert_eq!(polygons.len(), 7);
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for point in polygons.iter().flatten() {
+            assert!(point[0] >= HERE.x && point[0] <= HERE.x + brand::GRID, "{point:?}");
+            assert!(point[1] >= HERE.y && point[1] <= HERE.y + brand::GRID, "{point:?}");
+            x0 = x0.min(point[0]);
+            y0 = y0.min(point[1]);
+            x1 = x1.max(point[0]);
+            y1 = y1.max(point[1]);
         }
-    }
-
-    #[test]
-    fn the_drop_at_rest_hangs_from_its_tip() {
-        let points = grid(&drop(&HERE, &rest()).points());
-        let across = |pick: fn(&(f32, f32)) -> f32| {
-            points.iter().map(pick).fold((f32::MAX, f32::MIN), |(low, high), v| (low.min(v), high.max(v)))
-        };
-        let ((left, right), (top, bottom)) = (across(|p| p.0), across(|p| p.1));
-        assert!((left - 33.93).abs() < 0.05 && (right - 45.93).abs() < 0.05, "{left} {right}");
-        assert!((top - TIP.1).abs() < 1e-3 && (bottom - 38.37).abs() < 0.05, "{top} {bottom}");
-    }
-
-    #[test]
-    fn the_samples_are_met_on_their_frames() {
-        for (i, &sy) in drip::SCALE_Y.iter().enumerate() {
-            assert!((pose(i as f32 / drip::FPS).sy - sy).abs() < 1e-4);
-        }
+        assert!(x1 - x0 > 45.0 && y1 - y0 > 65.0, "{x0} {y0} {x1} {y1}");
+        assert_eq!(veins(&HERE).len(), 35);
+        let stem = stem(&HERE).points(8);
+        assert!(stem.last().unwrap()[1] > y1);
     }
 }

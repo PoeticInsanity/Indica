@@ -11,7 +11,7 @@ use super::mask::Mask;
 use crate::overlay::design::fonts::{Embedded, File};
 use crate::overlay::design::tokens::r#type::logotype::TRACKING;
 
-const WORD: &str = "COROQ";
+const WORD: &str = "INDICA";
 const WIDE: f32 = 2880.0;
 const TALL: f32 = 120.0;
 
@@ -44,7 +44,7 @@ fn embedded_family(face: &IDWriteFontFace, collection: &IDWriteFontCollection) -
 
 impl Logotype {
     pub(super) fn embedded(dwrite: &IDWriteFactory, embedded: &Embedded, collection: &IDWriteFontCollection) -> Result<Logotype> {
-        let (name, weight, stretch) = embedded_family(&embedded.face(File::Logo)?, collection)?;
+        let (name, weight, stretch) = embedded_family(&embedded.face(File::Wordmark)?, collection)?;
         Self::new(dwrite, PCWSTR(name.as_ptr()), Some(collection), weight, stretch)
     }
 
@@ -57,7 +57,7 @@ impl Logotype {
     ) -> Result<Logotype> {
         let text: Vec<u16> = WORD.encode_utf16().collect();
         unsafe {
-            let format = dwrite.CreateTextFormat(family, collection, weight, DWRITE_FONT_STYLE_NORMAL, stretch, LOGO, w!(""))?;
+            let format = dwrite.CreateTextFormat(family, collection, weight, DWRITE_FONT_STYLE_ITALIC, stretch, LOGO, w!(""))?;
             format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
             format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             let layout = dwrite.CreateTextLayout(&text, &format, WIDE, TALL)?;
@@ -109,7 +109,7 @@ pub(crate) fn draw(at: [f32; 2], scale: f32) -> Result<(Lockup, Mask)> {
         let letters = logotype.letters()?;
         let left = at[0] + (lockup.word[0] + letters[0]) * scale;
         let baseline = (at[1] + lockup.baseline(&logotype.metrics, scale)).round();
-        let face = embedded.face(File::Logo)?;
+        let face = embedded.face(File::Wordmark)?;
         let size = LOGO * scale;
         let (mode, fit) = rendering(&face, size)?;
         let codes: Vec<u32> = WORD.chars().map(u32::from).collect();

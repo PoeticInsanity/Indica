@@ -67,7 +67,7 @@ fn shared_language() -> Option<&'static str> {
         .or_else(|| {
             Some(
                 std::path::PathBuf::from(std::env::var_os("APPDATA")?)
-                    .join("Coroq")
+                    .join("Indica")
                     .join("graphics.json"),
             )
         })?;
@@ -109,7 +109,7 @@ fn resolve() -> &'static str {
     }
     let stored = || -> Option<&'static str> {
         let path = std::path::PathBuf::from(std::env::var_os("APPDATA")?)
-            .join("Coroq")
+            .join("Indica")
             .join("settings");
         let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
         let code = value.get("language")?.as_str()?;

@@ -879,7 +879,7 @@ fn the_engines_own_low_latency_is_offered_beside_the_one_of_the_cards_maker() {
         let mut s = menu();
         let row = setting(&s, "reflex");
         assert_eq!((model::label(&s, row), model::help(&s, row)), (model::tr("menu.latency"), model::tr("menu.latency.help")));
-        let names = [model::tr("off"), "Coroq".to_owned(), model::tr(maker)];
+        let names = [model::tr("off"), "Indica".to_owned(), model::tr(maker)];
         for (level, asked, now, waits) in [
             (None, false, 1, Timing::None),
             (Some("off"), false, 0, Timing::None),

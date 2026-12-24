@@ -133,7 +133,7 @@ internal static class CliSettings {
         if (ProductNames.IsVariable(key) || key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) return key + " is an engine variable, never a setting";
         reason = null;
         var s = Find(key);
-        if (s == null) return key + (InWindow.Contains(key) ? ": chosen in Coroq's window" : ": not a setting (see \"coroq-cli settings\")");
+        if (s == null) return key + (InWindow.Contains(key) ? ": chosen in Indica's window" : ": not a setting (see \"coroq-cli settings\")");
         if (taken.ContainsKey(s.Key)) return s.Key + ": given twice";
         string word = s.Word(value);
         if (word == null) { reason = "value_not_offered"; return s.Key + ": " + value + " is not one of its values (" + s.Offered + ")"; }

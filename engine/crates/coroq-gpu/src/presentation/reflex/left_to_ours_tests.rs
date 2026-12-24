@@ -90,7 +90,7 @@ fn the_driver_sleeps_where_a_limit_holds_the_images_and_leaves_the_rest_to_the_e
     assert!(API.set(Ok(Api { device: 0, calls })).is_ok());
     let free = Load { frame_us: 20_000, capped: true, slept_us: 5_000, present_us: 300, ..Load::default() };
     let at_the_limit = Load { frame_us: LIMIT_US, limit_us: LIMIT_US, paced_us: 5_000, ..free };
-    let engine_s = |modes: &[(bool, bool)]| Played { modes: modes.to_vec(), slept_last: false, ours: true, named: Some("Coroq") };
+    let engine_s = |modes: &[(bool, bool)]| Played { modes: modes.to_vec(), slept_last: false, ours: true, named: Some("Indica") };
     let driver_s = |modes: &[(bool, bool)], named| Played { modes: modes.to_vec(), slept_last: true, ours: false, named: Some(named) };
 
     low_latency::set_level(Mode::On);
@@ -106,7 +106,7 @@ fn the_driver_sleeps_where_a_limit_holds_the_images_and_leaves_the_rest_to_the_e
     generate(1);
     let with_frames = play(100, free);
     assert!(with_frames.slept_last && with_frames.ours, "{with_frames:?}");
-    assert_eq!(with_frames.named, Some("Coroq"));
+    assert_eq!(with_frames.named, Some("Indica"));
     generate(0);
 
     low_latency::set_level(Mode::Off);

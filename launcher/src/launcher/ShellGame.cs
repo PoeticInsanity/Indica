@@ -145,7 +145,7 @@ internal sealed partial class Shell {
     void ExportKeys() {
         if (demo) return;
         var save = new Microsoft.Win32.SaveFileDialog { Filter = M("menu.keys.filter") + " (*.toml)|*.toml", DefaultExt = ".toml", Title = M("menu.keys.export"),
-            FileName = "coroq-keys.toml" };
+            FileName = "indica-keys.toml" };
         if (save.ShowDialog(this) != true) return;
         try {
             Files.WriteAtomic(save.FileName,GameMenu.ExportKeys(OverlayText(),Product.Version));

@@ -199,7 +199,7 @@ impl Pen<'_> {
         let mark = *self.font.mark(Mark::Small);
         let middle = line + (14.0 * s - mark.height as f32) / 2.0;
         self.out.mark(self.font, Mark::Small, left, middle.round(), ink(self.inks.copper, 1.0));
-        let name = self.text(Style::Fine, left + mark.advance + 9.0 * s, base, "Coroq", bright);
+        let name = self.text(Style::Fine, left + mark.advance + 9.0 * s, base, "Indica", bright);
         let mut x = self.text(Style::Fine, name + 5.0 * s, base, &foot.release, plain);
         let mut end = self.text_right(Style::Fine, right, base, played, plain);
         for part in &foot.about {

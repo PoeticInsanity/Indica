@@ -32,7 +32,7 @@ fn place() -> &'static Place {
                 std::env::var_os("APPDATA")
                     .map(PathBuf::from)
                     .unwrap_or_else(std::env::temp_dir)
-                    .join("Coroq/graphics.json")
+                    .join("Indica/graphics.json")
             },
             PathBuf::from,
         );

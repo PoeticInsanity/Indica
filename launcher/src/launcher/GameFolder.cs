@@ -155,7 +155,7 @@ internal static class GameFolder {
         catch (Exception e) { if (Expected(e)) return false; throw; }
     }
     internal static void Apart(string root,Preferences p) {
-        if (Files.Overlap(root,p.ActiveData) || Files.Overlap(root,p.ActiveCache)) throw new Problem("gameHoldsCoroq");
+        if (Files.Overlap(root,p.ActiveData) || Files.Overlap(root,p.ActiveCache)) throw new Problem("gameHoldsIndica");
     }
     internal static bool Unused(GameEntry g) {
         return g.lastPlayed == 0 && g.playSeconds == 0 && g.benchAt == 0 && g.prepared == 0 && g.pipelines == 0 && g.shaders == "never";

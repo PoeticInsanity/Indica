@@ -9,7 +9,7 @@ internal static class LowLatency {
     internal const string AntiLagSwitch = "COROQ_ANTILAG2";
     internal const string XellSwitch = "COROQ_XELL";
     internal const string ProfileSwitch = "COROQ_VENDOR_LATENCY_DEFAULT";
-    internal const string OwnWaitSwitch = "COROQ_TICK_PACE", Own = "coroq", OwnName = "Coroq";
+    internal const string OwnWaitSwitch = "COROQ_TICK_PACE", Own = "coroq", OwnName = "Indica";
     internal const string Reflex = "reflex", AntiLag = "anti_lag", Xell = "xell";
     internal const string NoBoostRefusal = "AMD Anti-Lag 2 has no Boost", XellNoBoostRefusal = "Intel XeLL has no Boost";
     internal const string NvidiaRefusal = "NVIDIA Reflex needs an NVIDIA card";

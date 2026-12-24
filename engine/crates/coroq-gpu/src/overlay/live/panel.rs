@@ -160,7 +160,7 @@ mod tests {
                 "{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\"},",
                 "{\"value\":\"2560 \u{d7} 1440\",\"name\":\"output\",\"cost\":null},{\"value\":\"DLSS \u{d7}3\",\"name\":\"generation\",\"cost\":\"2.6 ms\"},",
                 "{\"value\":\"144 Hz\",\"name\":\"screen\",\"cost\":null}],",
-                "\"foot\":[\"Coroq ",
+                "\"foot\":[\"Indica ",
                 env!("CARGO_PKG_VERSION"),
                 "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\"],",
                 "\"frames_end\":5120,\"frames_ms\":[23.1,22.95,31.4]}"

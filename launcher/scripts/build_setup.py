@@ -1,10 +1,10 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build CoroqSetup.exe.
+"""Build IndicaSetup.exe.
 
   python scripts/build_setup.py --out DIR --version X.Y.Z
-      the light build, for the release tree: it uninstalls an installation ({app}\\CoroqSetup.exe)
-  python scripts/build_setup.py --out DIR --version X.Y.Z --payload Coroq-Setup-X.Y.Z.exe --payload-json payload.json
+      the light build, for the release tree: it uninstalls an installation ({app}\\IndicaSetup.exe)
+  python scripts/build_setup.py --out DIR --version X.Y.Z --payload Indica-Setup-X.Y.Z.exe --payload-json payload.json
       the full build, the one download: the silent installer and its description embedded
 
 The program is not signed here; signing is a separate step of the release.
@@ -29,41 +29,41 @@ def build(out, version, payload=None, payload_json=None):
     launcher = ROOT / "src/launcher"
     setup = ROOT / "src/setup"
     art = ROOT / "assets/launcher"
-    icon = art / "coroq.ico"
+    icon = art / "indica.ico"
     work = out / "setup-build"
     work.mkdir(exist_ok=True)
     core, _, pre = version.partition("-test.")
     numeric = core + "." + (pre if pre else "0")
     manifest = work / "setup.manifest"
     manifest.write_text((launcher / "app.manifest").read_text(encoding="utf-8")
-                        .replace("@VERSION@.0", numeric).replace("@VERSION@", core).replace("Coroq.Desktop", "Coroq.Setup"), encoding="utf-8")
+                        .replace("@VERSION@.0", numeric).replace("@VERSION@", core).replace("Indica.Desktop", "Indica.Setup"), encoding="utf-8")
     attrs = work / "version.cs"
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyFileVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
-                     '[assembly:System.Reflection.AssemblyCompany("Coroq")]\n'
-                     '[assembly:System.Reflection.AssemblyProduct("Coroq")]\n'
-                     '[assembly:System.Reflection.AssemblyTitle("Coroq Setup")]\n'
-                     '[assembly:System.Reflection.AssemblyCopyright("Copyright (C) 2026 the Coroq contributors")]\n',
+                     '[assembly:System.Reflection.AssemblyCompany("Coroq contributors and Indica contributors")]\n'
+                     '[assembly:System.Reflection.AssemblyProduct("Indica")]\n'
+                     '[assembly:System.Reflection.AssemblyTitle("Indica Setup")]\n'
+                     '[assembly:System.Reflection.AssemblyCopyright("Copyright (C) 2026 the Coroq contributors and Indica contributors")]\n',
                      encoding="ascii")
     resources = [(p, p.name) for p in sorted((setup / "locales").glob("setup-*.json"))]
-    resources += [(setup / "setup.xaml", "setup.xaml"), (icon, "coroq.ico"),
+    resources += [(setup / "setup.xaml", "setup.xaml"), (icon, "indica.ico"),
                   (ROOT / "LICENSE", "LICENSE.txt")]
     from build_desktop import check_shapes, check_tokens, check_us_english
     check_shapes(ROOT / "design/tokens.json", launcher, setup)
     check_us_english(setup / "locales/setup-en.json")
     shared = ROOT / "assets/launcher/fonts"
-    fonts = [shared / name for name in ("ArchivoExpanded-ExtraBold.ttf", "ArchivoSemiExpanded-Bold.ttf", "IBMPlexSans-Regular.ttf",
+    fonts = [shared / name for name in ("ArchivoExpanded-ExtraBold.ttf", "ArchivoSemiExpanded-Bold.ttf", "IndicaWordmark.ttf", "IBMPlexSans-Regular.ttf",
                                         "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexMono-Regular.ttf",
                                         "IBMPlexMono-Medium.ttf", "IBMPlexMono-SemiBold.ttf")]
     missing = [p.name for p in fonts if not p.is_file()]
     if missing:
-        raise SystemExit(f"{shared}: the Archivo and IBM Plex faces of Coroq Setup are missing: {', '.join(missing)}")
+        raise SystemExit(f"{shared}: the Archivo, Indica wordmark and IBM Plex faces of Indica Setup are missing: {', '.join(missing)}")
     resources += [(p, p.name) for p in fonts]
     resources += [(check_tokens(ROOT / "design/tokens.json", setup / "setup.xaml"), "tokens.json")]
     if payload is not None:
-        resources += [(Path(payload), "Coroq.Payload.exe"), (Path(payload_json), "Coroq.Payload.json")]
+        resources += [(Path(payload), "Indica.Payload.exe"), (Path(payload_json), "Indica.Payload.json")]
     sources = sorted(setup.glob("*.cs")) + [launcher / "Ui.cs", launcher / "Brand.cs", launcher / "FolderPicker.cs",
                                            launcher / "Theme.cs", launcher / "Icons.cs", launcher / "IconPaths.cs",
                                            launcher / "CopyMetrics.cs", launcher / "Authenticode.cs", launcher / "ProfileFile.cs",
@@ -73,7 +73,7 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "ProfileRemoval.cs", launcher / "RecycleBin.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]
-    dest = out / "CoroqSetup.exe"
+    dest = out / "IndicaSetup.exe"
     target = ["/target:winexe"]
     subprocess.run([framework / "csc.exe", "/nologo", *target, "/platform:x64", "/optimize+",
                     "/utf8output", "/codepage:65001", "/win32manifest:" + str(manifest), "/win32icon:" + str(icon),
@@ -91,5 +91,5 @@ if __name__ == "__main__":
     parser.add_argument("--payload-json")
     a = parser.parse_args()
     if sys.platform != "win32":
-        parser.error("Coroq Setup is built on Windows")
+        parser.error("Indica Setup is built on Windows")
     print(build(a.out, a.version, a.payload, a.payload_json))

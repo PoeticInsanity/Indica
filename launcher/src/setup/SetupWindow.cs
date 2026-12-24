@@ -45,7 +45,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     internal string SamplePhase; internal long SampleDone, SampleTotal;
 
     internal SetupWindow(string language,Payload payload,Installed installed,bool uninstall,bool capturing = false,bool? forceDark = null,
-            Installed personal = null,Installed shared = null) : base(forceDark ?? SystemDark(),"Coroq",ResizeMode.CanMinimize) {
+            Installed personal = null,Installed shared = null) : base(forceDark ?? SystemDark(),ProductNames.Product,ResizeMode.CanMinimize) {
         personalCopy = personal;
         sharedCopy = shared;
         this.payload = payload; this.installed = installed; this.uninstall = uninstall; Capturing = capturing;
@@ -67,7 +67,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         Width = 880; Height = 660; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = SetupType.Text;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("indica.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         Closing += (s,e) => { if (removing || run != null && !run.Finished && !Capturing) { e.Cancel = true; AskCancel(); } };
         Activated += delegate { if (page == "uninstall" && !Capturing && !weighing && SetupPlaces.RemovalRefused != removalRefused) Show("uninstall",false); };
@@ -593,14 +593,14 @@ internal sealed partial class SetupWindow : GlassWindow {
             return;
         }
         AddButton(buttons,Btn(T("close"),delegate { ApplyShortcuts(); Close(); }));
-        var launch = Main(T("launch"),"Coroq " + Version,"play",delegate {
+        var launch = Main(T("launch"),"Indica " + Version,"play",delegate {
             try { Installed.RequireIdleProfile(); }
             catch (SetupProblem problem) {
                 GlassDialog.Show(this,dark,GlassDialog.Tone.Info,GlassDialog.Words.Of(T(problem.Message),T("ok")));
                 return;
             }
             ApplyShortcuts();
-            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(folder,"Coroq.exe")) { UseShellExecute = true, WorkingDirectory = folder });
+            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(folder,ProductNames.Launcher)) { UseShellExecute = true, WorkingDirectory = folder });
             Close();
         });
         AddButton(buttons,launch);
@@ -609,7 +609,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     void Failed(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T(uninstall ? "uninstallFailedTitle" : "failedTitle")));
         var why = Text(failure ?? "",Pt("body"),P("Ink")); why.Margin = new Thickness(0,16,0,0); content.Children.Add(why);
-        var tail = run != null ? run.LogTail(8).ToList() : (Capturing ? new List<string>{ "2026-12-06 14:02:11.410   RestartManager found an application using one of our files: Coroq", "2026-12-06 14:02:11.412   Can use RestartManager to avoid reboot? No (0: Not shut down)", "2026-12-06 14:02:11.420   Setup cannot continue." } : new List<string>());
+        var tail = run != null ? run.LogTail(8).ToList() : (Capturing ? new List<string>{ "2026-12-06 14:02:11.410   RestartManager found an application using one of our files: Indica", "2026-12-06 14:02:11.412   Can use RestartManager to avoid reboot? No (0: Not shut down)", "2026-12-06 14:02:11.420   Setup cannot continue." } : new List<string>());
         if (tail.Count > 0) {
             var details = new DockPanel { Margin = new Thickness(0,16,0,0) };
             var copy = Btn(T("copy"),delegate { Clipboard.SetText(String.Join("\r\n",tail)); },"ButtonSmall","copy");
@@ -626,13 +626,13 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (run != null && File.Exists(run.LogFile))
             AddButton(buttons,Btn(T("openLog"),delegate { Process.Start(new ProcessStartInfo(run.LogFile) { UseShellExecute = true }); },"Button","file-text"));
         AddButton(buttons,Btn(T("close"),delegate { Close(); }));
-        if (!uninstall) AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
+        if (!uninstall) AddButton(buttons,Main(T("retry"),"Indica " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
     }
     void Cancelled(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T(installed != null ? "cancelledUpdate" : "cancelledTitle")));
         var l = Text(T(installed != null ? "keptVersion" : "cancelledLine"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
         AddButton(buttons,Btn(T("close"),delegate { Close(); }));
-        AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
+        AddButton(buttons,Main(T("retry"),"Indica " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
     }
 
     void UninstallConfirm(StackPanel content,StackPanel buttons) {

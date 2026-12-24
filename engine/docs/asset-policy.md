@@ -44,9 +44,9 @@ accepted.
 
 Outside the repository, in folders given by environment variables:
 `COROQ_GAME_DIR` (the user's dump of the title), `COROQ_CACHE_DIR`
-for everything derived (default `%LOCALAPPDATA%\Coroq\cache`) and
+for everything derived (default `%LOCALAPPDATA%\Indica\cache`) and
 `COROQ_DATA_DIR` for what the title writes and keeps (default
-`%LOCALAPPDATA%\Coroq\data`). `coroq-engine config` shows them.
+`%LOCALAPPDATA%\Indica\data`). `coroq-engine config` shows them.
 
 ## Enforcement
 

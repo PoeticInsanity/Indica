@@ -6,7 +6,7 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
-pub(super) const NAME: &str = r"Local\CoroqSettingsWrite";
+pub(super) const NAME: &str = r"Local\IndicaSettingsWrite";
 
 pub(super) const WAIT: Duration = Duration::from_millis(2000);
 

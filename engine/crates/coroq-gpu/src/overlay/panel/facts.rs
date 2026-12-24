@@ -333,7 +333,7 @@ impl Foot {
 
 pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String> {
     let w = &s.words;
-    let mut parts = vec![format!("Coroq {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
+    let mut parts = vec![format!("Indica {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
     if let Some(info) = info {
         parts.extend([info.cpu.clone(), info.gpu.clone()]);
         if !info.driver.is_empty() {
@@ -573,10 +573,10 @@ mod tests {
     fn the_foot_drops_what_it_does_not_know() {
         let mut s = sample(State::Generation);
         let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14"]);
+        assert_eq!(full, ["Indica 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14"]);
         s.ray_tracing = false;
         s.low_latency = Some("Reflex");
-        assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
+        assert_eq!(foot(&s, None, "1.3.0"), ["Indica 1.3.0", "Series X", "Reflex", "ray tracing off"]);
         assert_eq!(played(&s), "0:42 played");
     }
 

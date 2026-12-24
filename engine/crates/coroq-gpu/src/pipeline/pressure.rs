@@ -300,6 +300,15 @@ pub(super) fn limit() -> usize {
     if on() { measure(false) } else { usize::MAX }
 }
 
+pub(super) fn splash_pressure() -> Option<(usize, usize)> {
+    if !on() {
+        return None;
+    }
+    let ceiling = maximum(commit::room().total_mb);
+    let slots = measure(false);
+    (slots < ceiling).then_some((slots.min(ceiling), ceiling))
+}
+
 #[cfg(test)]
 thread_local! {
     static DRIVER_SAMPLE: Cell<Option<Sample>> = const { Cell::new(None) };

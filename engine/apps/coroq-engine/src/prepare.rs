@@ -291,7 +291,7 @@ fn player_graphics() -> Option<PathBuf> {
     std::env::var_os("COROQ_GRAPHICS_FILE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Coroq").join("graphics.json")))
+        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Indica").join("graphics.json")))
 }
 
 fn sweep() {

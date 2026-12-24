@@ -68,7 +68,7 @@ internal sealed partial class Shell {
 
     List<BenchRecord> demoRuns;
     static DateTime DemoAt(int daysAgo,int hour,int minute) { return Demo.Clock.Date.AddDays(-daysAgo).AddHours(hour).AddMinutes(minute); }
-    static string DemoFolder(DateTime at) { return @"%APPDATA%\Coroq\benchmarks\" + at.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture); }
+    static string DemoFolder(DateTime at) { return @"%APPDATA%\Indica\benchmarks\" + at.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture); }
     static BenchRecord DemoRun(DateTime at,string version,double fps,double? displayed,string mode = "quality",bool warm = false,string folder = null) {
         var d = DemoResult(fps,displayed,warm);
         var o = d.Overall;
@@ -224,7 +224,7 @@ internal sealed partial class Shell {
             step(T("percent",75),"DLSS 5",Tenth(3.4) + " ms"); step("2560 × 1440",said[5],null);
             if (!limited) step("DLSS ×3",said[2],Tenth(2.6) + " ms");
             step("144 Hz HDR10",said[6],null);
-            f.Foot = new[]{ "Coroq " + Product.Version, "Series X", "Ryzen 7 9800X3D", "GeForce RTX 5080", String.Format(said[7],"621.14"), "Windows 11 26300", "Reflex" };
+            f.Foot = new[]{ "Indica " + Product.Version, "Series X", "Ryzen 7 9800X3D", "GeForce RTX 5080", String.Format(said[7],"621.14"), "Windows 11 26300", "Reflex" };
             feed.Take(f);
         }
         return feed;

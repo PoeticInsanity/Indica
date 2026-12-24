@@ -27,10 +27,10 @@ La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. T
 | --- | --- | --- | --- | --- |
 | **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Celle du jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
-| **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
+| **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Indica sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Réduit la latence entre vos commandes et l'image. La ligne est celle de votre carte. Tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes ; quand c'est FSR, ou DLSS sur RTX 40 et 50, la faible latence de Coroq agit, même si la ligne est désactivée, sauf si Anti-Lag 2 ou XeLL est au travail. Elle n'a été mesurée que sur une carte GeForce pour l'instant : pas de chiffre pour AMD ni Intel. Sur une carte GeForce, la faible latence de Coroq remplace aussi l'attente de Reflex sans génération d'images, et coûte moins de FPS ; Reflex prend le relais quand la limite de FPS ou l'écran bride le jeu. Boost garde les fréquences du GPU élevées dans les deux cas. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Réduit la latence entre vos commandes et l'image. La ligne est celle de votre carte. Tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes ; quand c'est FSR, ou DLSS sur RTX 40 et 50, la faible latence de Indica agit, même si la ligne est désactivée, sauf si Anti-Lag 2 ou XeLL est au travail. Elle n'a été mesurée que sur une carte GeForce pour l'instant : pas de chiffre pour AMD ni Intel. Sur une carte GeForce, la faible latence de Indica remplace aussi l'attente de Reflex sans génération d'images, et coûte moins de FPS ; Reflex prend le relais quand la limite de FPS ou l'écran bride le jeu. Boost garde les fréquences du GPU élevées dans les deux cas. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
 
 Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Génération d'images avancée](#génération-dimages-avancée)) :
 
@@ -77,7 +77,7 @@ Les valeurs par défaut des trois premières lignes conviennent à presque toute
 | **Modèle DLSS** | Affiché avec DLSS. Par défaut : K sur RTX 20 et 30 ; sur RTX 40 et 50, K en DLAA, Qualité et Équilibré, M en Performance, L en Ultra performance. Recommandé : cette table sur toutes les cartes. | Par défaut, Recommandé, J, K, L, M | Par défaut | prochain lancement |
 | **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. | Auto, FSR 4, FSR 3.1 | Auto | prochain lancement |
 | **Taille de rendu sur une grille de 16 pixels** | Arrondit la taille dessinée à des blocs entiers de 16 pixels. Désactivé garde la taille exacte. | Désactivé, Activé | Activé | prochain lancement |
-| **DLSS 5** | Expérimental, RTX 40 et 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Son fichier est livré avec Coroq : rien à télécharger. Non officiel sur RTX 40 : NVIDIA ne le propose pas encore sur ces cartes, et l'activer prend effet au prochain lancement. | Désactivé, Auto, Activé | Désactivé | tout de suite |
+| **DLSS 5** | Expérimental, RTX 40 et 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Son fichier est livré avec Indica : rien à télécharger. Non officiel sur RTX 40 : NVIDIA ne le propose pas encore sur ces cartes, et l'activer prend effet au prochain lancement. | Désactivé, Auto, Activé | Désactivé | tout de suite |
 
 Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
@@ -103,7 +103,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut, l'image suit des rotations plus rapides, mais les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS de ×3 à ×6, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
-| **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Coroq. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
+| **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Indica. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
 
 > [!NOTE]
 > Une ligne non officielle peut cesser de fonctionner après une mise à jour du pilote graphique.
@@ -117,7 +117,7 @@ Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à 
 | **Qualité des reflets**, **Qualité des structures RT**, **Ombres du soleil (RT)**, **Ombres locales (RT)** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
 | **Lumières lointaines (RT)**, **Ombres mobiles (RT)** | Désactivé, Activé | prochain lancement |
 
-Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil (RT)** sur Faible, et **Ombres locales (RT)** au plus à la valeur du jeu.
+Deux d'entre elles ont un plafond, quel que soit votre choix : Indica garde **Ombres du soleil (RT)** sur Faible, et **Ombres locales (RT)** au plus à la valeur du jeu.
 
 Puis :
 
@@ -212,7 +212,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité des arbres** | Faible à Ultra | tout de suite |
-| **Distance des arbres** | 100, 150, 200, 300, 400 %. Propre à Coroq et expérimental : jusqu'où arbres et buissons gardent tout leur détail. 100 % est la distance prévue par le jeu ; plus haut coûte plus | prochain lancement |
+| **Distance des arbres** | 100, 150, 200, 300, 400 %. Propre à Indica et expérimental : jusqu'où arbres et buissons gardent tout leur détail. 100 % est la distance prévue par le jeu ; plus haut coûte plus | prochain lancement |
 | **Tessellation des arbres** | Désactivé, Activé | tout de suite |
 | **Qualité de la fourrure**, **Budget mémoire des cheveux**, **Qualité de simulation des cheveux** | Faible à Ultra | tout de suite |
 

@@ -142,7 +142,7 @@ pub(crate) mod fonts {
     use windows::Win32::Graphics::DirectWrite::*;
     use windows::core::{IUnknown, Interface};
 
-    const FILES: [&[u8]; 7] = [
+    const FILES: [&[u8]; 8] = [
         include_bytes!("../../../../assets/fonts/IBMPlexSans-Regular.ttf"),
         include_bytes!("../../../../assets/fonts/IBMPlexSans-Medium.ttf"),
         include_bytes!("../../../../assets/fonts/IBMPlexSans-SemiBold.ttf"),
@@ -150,6 +150,7 @@ pub(crate) mod fonts {
         include_bytes!("../../../../assets/fonts/IBMPlexMono-SemiBold.ttf"),
         include_bytes!("../../../../assets/fonts/ArchivoSemiExpanded-Bold.ttf"),
         include_bytes!("../../../../assets/fonts/ArchivoExpanded-ExtraBold.ttf"),
+        include_bytes!("../../../../assets/fonts/IndicaWordmark.ttf"),
     ];
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,6 +162,7 @@ pub(crate) mod fonts {
         MonoStrong = 4,
         Title = 5,
         Logo = 6,
+        Wordmark = 7,
     }
 
     impl File {

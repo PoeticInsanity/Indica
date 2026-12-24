@@ -58,13 +58,33 @@ impl Cells {
 }
 
 pub(crate) fn fill(points: &[[f32; 2]]) -> Mask {
-    let edge = |axis: usize, pick: fn(f32, f32) -> f32| points.iter().map(|p| p[axis]).reduce(pick).unwrap_or(0.0);
-    let [left, top] = [edge(0, f32::min).floor(), edge(1, f32::min).floor()];
-    let [width, height] = [edge(0, f32::max) - left, edge(1, f32::max) - top].map(|side| side.ceil() as usize + 1);
+    fill_many(&[points.to_vec()])
+}
+
+pub(crate) fn fill_many(polygons: &[Vec<[f32; 2]>]) -> Mask {
+    let mut bounds: Option<(f32, f32, f32, f32)> = None;
+    for points in polygons {
+        for p in points {
+            bounds = Some(match bounds {
+                None => (p[0], p[1], p[0], p[1]),
+                Some((x0, y0, x1, y1)) => (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1])),
+            });
+        }
+    }
+    let Some((x0, y0, x1, y1)) = bounds else {
+        return Mask { left: 0, top: 0, width: 1, height: 1, pixels: vec![0] };
+    };
+    let [left, top] = [x0.floor(), y0.floor()];
+    let [width, height] = [x1 - left, y1 - top].map(|side| side.ceil() as usize + 1);
     let mut cells = Cells::new(width, height);
-    let inside: Vec<[f32; 2]> = points.iter().map(|p| [p[0] - left, p[1] - top]).collect();
-    for (n, &from) in inside.iter().enumerate() {
-        cells.edge(from, inside[(n + 1) % inside.len()]);
+    for points in polygons {
+        let inside: Vec<[f32; 2]> = points.iter().map(|p| [p[0] - left, p[1] - top]).collect();
+        if inside.len() < 2 {
+            continue;
+        }
+        for (n, &from) in inside.iter().enumerate() {
+            cells.edge(from, inside[(n + 1) % inside.len()]);
+        }
     }
     Mask { left: left as i32, top: top as i32, width: width as u32, height: height as u32, pixels: cells.pixels() }
 }

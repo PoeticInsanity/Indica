@@ -237,7 +237,7 @@ internal sealed partial class Shell {
     void ExportSaves(List<SaveSlot> slots) {
         if (demo || slots.Count == 0) return;
         string data = prefs.ActiveData, stamp = DateTime.Today.ToString("yyyyMMdd");
-        string target = AskZip(T("export"),(slots.Count == 1 ? Path.GetFileName(slots[0].Name) : "Coroq") + "-" + stamp);
+        string target = AskZip(T("export"),(slots.Count == 1 ? Path.GetFileName(slots[0].Name) : "Indica") + "-" + stamp);
         if (target == null) return;
         Work(() => Task.Run(() => SaveFiles.Export(slots,data,target)),T("busy"),null,null,slots.Count == 1 ? T("saveExportedOne",slots[0].Label) : T("saveExportedMany",slots.Count),duringGame: true);
     }
@@ -380,7 +380,7 @@ internal sealed partial class Shell {
     }
     void ExportCopy(Snapshot snap) {
         if (demo) return;
-        string target = AskZip(T("export"),"Coroq-" + snap.Time.ToLocalTime().ToString("yyyyMMdd-HHmm"));
+        string target = AskZip(T("export"),"Indica-" + snap.Time.ToLocalTime().ToString("yyyyMMdd-HHmm"));
         if (target != null) Work(() => Task.Run(() => Archives.Export(snap.Path,target)),T("busy"),null,null,T("snapshotExported"),duringGame: true);
     }
     void RestoreCopy(Snapshot snap) {

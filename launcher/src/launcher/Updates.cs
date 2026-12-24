@@ -61,7 +61,7 @@ internal sealed class UpdateManifest {
     public string version { get; set; }
     public List<UpdateFile> files { get; set; }
 
-    internal const string FileList = "coroq-files.json";
+    internal const string FileList = ProductNames.FileList;
     internal const int MaxText = 4 * 1024 * 1024, MostFiles = 20000;
     internal const long MostFile = 8L << 30, MostTotal = 32L << 30;
     internal string Tag { get { return "v" + version; } }

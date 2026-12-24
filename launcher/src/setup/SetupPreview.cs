@@ -18,8 +18,8 @@ internal sealed partial class SetupWindow {
         SampleTotal = 1840; SamplePhase = cancelState.Open ? "prepare" : "copy"; SampleDone = 912;
         if (name == "progress-runtime") { SamplePhase = "runtime"; SampleDone = 0; SampleTotal = 0; }
         if (name == "uninstall-progress") { SamplePhase = "uninstall"; SampleDone = 1203; SampleTotal = 1840; }
-        SampleLocked = name == "uninstalled-locked" ? new List<string>{ System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"Coroq.exe"), System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"vcruntime140.dll") } : new List<string>();
-        if (name == "failed") failure = T("failLocked","Coroq");
+        SampleLocked = name == "uninstalled-locked" ? new List<string>{ System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"Indica.exe"), System.IO.Path.Combine(SetupPlaces.DefaultFolder(false),"vcruntime140.dll") } : new List<string>();
+        if (name == "failed") failure = T("failLocked","Indica");
         removalRefused = name == "uninstall-admin" ? "removeDataAdmin" : name == "uninstall-playing" ? "removeDataPlaying" : null;
         removal = name == "uninstalled-removed" ? SampleRemoval() : name == "uninstalled-partly" ? SampleRemoval(ProfileRemoval.Why.Chosen,ProfileRemoval.Why.Bin) : null;
         string target = name.StartsWith("welcome") ? "welcome" : name.StartsWith("progress") || name == "uninstall-progress" ? "progress" : name == "uninstall-running" ? "running" : name.StartsWith("uninstalled") ? "uninstalled" : name.StartsWith("uninstall-") ? "uninstall" : name;
@@ -28,7 +28,7 @@ internal sealed partial class SetupWindow {
     }
     internal static ProfileRemoval SampleRemoval(params ProfileRemoval.Why[] left) {
         var sample = new ProfileRemoval { Saves = 12, Bytes = 243L << 20, CacheBytes = 18842L << 20, Taken = 1 };
-        sample.Left.AddRange(left.Select(why => new ProfileRemoval.Kept { Path = why == ProfileRemoval.Why.Chosen ? @"D:\Coroq-data" : System.IO.Path.Combine(SetupPlaces.Roaming,ProductNames.Product), Reason = why }));
+        sample.Left.AddRange(left.Select(why => new ProfileRemoval.Kept { Path = why == ProfileRemoval.Why.Chosen ? @"D:\Indica-data" : System.IO.Path.Combine(SetupPlaces.Roaming,ProductNames.Product), Reason = why }));
         return sample;
     }
     internal FrameworkElement Root { get { return root; } }

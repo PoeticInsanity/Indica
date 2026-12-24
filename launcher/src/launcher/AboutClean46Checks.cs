@@ -50,7 +50,7 @@ internal sealed partial class Shell {
             need(l.Code == code,code + ": loaded as " + l.Code);
             string notice = l.Strings.ContainsKey("trademarkNotice") ? l.Strings["trademarkNotice"] : "";
             need(notice.Contains("Coroq") && notice.Contains("GPL-3.0") && notice.Contains("7(e)") && (code == "en" || notice != en),code + ": the notice " + notice);
-            string own = l.T("licenceCoroq",notice);
+            string own = l.T("licenceIndica",notice);
             need(own.StartsWith("GPL-3.0-or-later",StringComparison.Ordinal) && own.Contains("\u00A9") && own.EndsWith(notice,StringComparison.Ordinal),code + ": the license's line " + own);
             foreach (string key in new[]{ "aboutUpstream","aboutUpstreamHint","aboutThirdParties","licencesFolder" })
                 need(l.T(key).Length > 0 && (code == "en" || l.T(key) != new Locale("en","en").T(key)),code + ": " + key + " " + l.T(key));
@@ -96,7 +96,7 @@ internal sealed partial class Shell {
                 shell.BuildSection("about",about);
                 need(shell.lastPageFailure == null && about.Children.Count > 0,code + ": About built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
                 var words = LogicalTexts(about).Where(t => t != null).ToList();
-                need(words.Contains(Tied(shell.T("licenceCoroq",shell.T("trademarkNotice")))),code + ": the license and the trademark notice shown");
+                need(words.Contains(Tied(shell.T("licenceIndica",shell.T("trademarkNotice")))),code + ": the license and the trademark notice shown");
                 need(code != "en" || words.Any(w => w.EndsWith(TrademarkNoticeEn,StringComparison.Ordinal)),"en: the notice shown word for word");
                 foreach (string key in new[]{ "aboutUpstreamHint","licencesFolder","benchAuthors","tagline" }) need(words.Contains(Tied(shell.T(key))),code + ": " + key + " shown");
                 foreach (string said in words) need(FormerNameIn(said) == null,code + ": About says " + said);

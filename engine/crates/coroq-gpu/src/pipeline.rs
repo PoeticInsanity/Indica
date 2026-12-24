@@ -1077,6 +1077,8 @@ pub(crate) fn first_draw_line() {
 
 pub(crate) fn splash_counts() -> (u64, u64) { make::splash_counts() }
 
+pub(crate) fn splash_pressure() -> Option<(usize, usize)> { pressure::splash_pressure() }
+
 pub(crate) fn start_time_left() -> Option<std::time::Duration> { make::start_time_left() }
 
 pub(crate) fn bench_fields() -> String {

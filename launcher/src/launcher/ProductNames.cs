@@ -7,10 +7,10 @@ using System.Linq;
 
 namespace Coroq {
 internal static class ProductNames {
-    internal const string Product = "Coroq", Id = "coroq", Variables = "COROQ_", State = "coroq-state ";
-    internal const string Launcher = "Coroq.exe", Desktop = "coroq-desktop.exe", Setup = "CoroqSetup.exe", FileList = "coroq-files.json";
-    internal const string Marker = ".coroq-", Manifest = ".cqm", Seals = "cqseal", Images = "coroq";
-    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe",@"native\coroq-engine.exe",@"native\coroq-engine-znver5.exe",
+    internal const string Product = "Indica", Id = "indica", Variables = "COROQ_", State = "coroq-state ";
+    internal const string Launcher = "Indica.exe", Desktop = "coroq-desktop.exe", Setup = "IndicaSetup.exe", FileList = "indica-files.json";
+    internal const string Marker = ".indica-", Manifest = ".cqm", Seals = "cqseal", Images = "coroq";
+    internal static readonly string[] Programs = {"Indica.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe",@"native\coroq-engine.exe",@"native\coroq-engine-znver5.exe",
         @"native\coroq-engine-znver4.exe",@"native\coroq-watch.exe"};
     internal static readonly string[] Required = {Launcher,Desktop,FileList};
 

@@ -5,34 +5,34 @@ use serde_json::{Value, json};
 
 pub fn list() -> Vec<Value> {
     vec![
-        json!({"uri": "coroq://reference/settings.md", "name": "settings.md", "title": "Settings reference", "mimeType": "text/markdown", "description": "Every setting, its values, when it applies and its constraints."}),
-        json!({"uri": "coroq://reference/variables.md", "name": "variables.md", "title": "Variables", "mimeType": "text/markdown", "description": "The engine's variables an agent may set: none in this version."}),
-        json!({"uri": "coroq://reference/schema.json", "name": "schema.json", "title": "Command line schema", "mimeType": "application/json", "description": "Every JSON line's keys, the exit and error codes, the reasons, the constraints."}),
-        json!({"uri": "coroq://config", "name": "config", "title": "This PC", "mimeType": "application/json"}),
-        json!({"uri": "coroq://runs", "name": "runs", "title": "Results", "mimeType": "application/json"}),
-        json!({"uri": "coroq://runs/latest", "name": "latest-run", "title": "The newest run's results", "mimeType": "application/json"}),
-        json!({"uri": "coroq://games", "name": "games", "title": "Library", "mimeType": "application/json"}),
-        json!({"uri": "coroq://live", "name": "live", "title": "Live figures of the game that runs", "mimeType": "application/json"}),
-        json!({"uri": "coroq://doctor", "name": "doctor", "title": "PC checks", "mimeType": "application/json"}),
-        json!({"uri": "coroq://crashes", "name": "crashes", "title": "Crash reports", "mimeType": "application/json"}),
-        json!({"uri": "coroq://logs/launcher", "name": "launcher.log", "title": "The launcher's log (last 200 lines)", "mimeType": "text/plain"}),
-        json!({"uri": "coroq://logs/engine", "name": "engine.log", "title": "The engine's log (last 200 lines)", "mimeType": "text/plain"}),
-        json!({"uri": "coroq://version", "name": "version", "title": "Version", "mimeType": "application/json"}),
+        json!({"uri": "indica://reference/settings.md", "name": "settings.md", "title": "Settings reference", "mimeType": "text/markdown", "description": "Every setting, its values, when it applies and its constraints."}),
+        json!({"uri": "indica://reference/variables.md", "name": "variables.md", "title": "Variables", "mimeType": "text/markdown", "description": "The engine's variables an agent may set: none in this version."}),
+        json!({"uri": "indica://reference/schema.json", "name": "schema.json", "title": "Command line schema", "mimeType": "application/json", "description": "Every JSON line's keys, the exit and error codes, the reasons, the constraints."}),
+        json!({"uri": "indica://config", "name": "config", "title": "This PC", "mimeType": "application/json"}),
+        json!({"uri": "indica://runs", "name": "runs", "title": "Results", "mimeType": "application/json"}),
+        json!({"uri": "indica://runs/latest", "name": "latest-run", "title": "The newest run's results", "mimeType": "application/json"}),
+        json!({"uri": "indica://games", "name": "games", "title": "Library", "mimeType": "application/json"}),
+        json!({"uri": "indica://live", "name": "live", "title": "Live figures of the game that runs", "mimeType": "application/json"}),
+        json!({"uri": "indica://doctor", "name": "doctor", "title": "PC checks", "mimeType": "application/json"}),
+        json!({"uri": "indica://crashes", "name": "crashes", "title": "Crash reports", "mimeType": "application/json"}),
+        json!({"uri": "indica://logs/launcher", "name": "launcher.log", "title": "The launcher's log (last 200 lines)", "mimeType": "text/plain"}),
+        json!({"uri": "indica://logs/engine", "name": "engine.log", "title": "The engine's log (last 200 lines)", "mimeType": "text/plain"}),
+        json!({"uri": "indica://version", "name": "version", "title": "Version", "mimeType": "application/json"}),
     ]
 }
 pub fn templates() -> Vec<Value> {
     vec![
-        json!({"uriTemplate": "coroq://games/{n}/capabilities", "name": "capabilities", "title": "What the engine saw of a game", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://games/{n}/settings", "name": "game-settings", "title": "A game's settings", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://games/{n}/recommendations", "name": "recommendations", "title": "A game's recommended settings", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://games/{n}/vram", "name": "vram", "title": "A game's graphics memory estimate", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://games/{n}/saves", "name": "saves", "title": "A game's save snapshots", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://crashes/{id}", "name": "crash", "title": "A crash report", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://runs/{id}/results", "name": "results", "title": "A run's results", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://runs/{id}/frames.csv?offset={offset}&limit={limit}", "name": "frames", "title": "A run's frames (pages of 5000 lines at most)", "mimeType": "text/csv"}),
-        json!({"uriTemplate": "coroq://runs/{id}/shots/{name}", "name": "shot", "title": "A capture (with the player's permission)", "mimeType": "image/jpeg"}),
-        json!({"uriTemplate": "coroq://sweeps/{id}", "name": "sweep", "title": "A sweep or a matrix", "mimeType": "application/json"}),
-        json!({"uriTemplate": "coroq://jobs/{id}/log", "name": "job-log", "title": "A job's events", "mimeType": "application/x-ndjson"}),
+        json!({"uriTemplate": "indica://games/{n}/capabilities", "name": "capabilities", "title": "What the engine saw of a game", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://games/{n}/settings", "name": "game-settings", "title": "A game's settings", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://games/{n}/recommendations", "name": "recommendations", "title": "A game's recommended settings", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://games/{n}/vram", "name": "vram", "title": "A game's graphics memory estimate", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://games/{n}/saves", "name": "saves", "title": "A game's save snapshots", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://crashes/{id}", "name": "crash", "title": "A crash report", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://runs/{id}/results", "name": "results", "title": "A run's results", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://runs/{id}/frames.csv?offset={offset}&limit={limit}", "name": "frames", "title": "A run's frames (pages of 5000 lines at most)", "mimeType": "text/csv"}),
+        json!({"uriTemplate": "indica://runs/{id}/shots/{name}", "name": "shot", "title": "A capture (with the player's permission)", "mimeType": "image/jpeg"}),
+        json!({"uriTemplate": "indica://sweeps/{id}", "name": "sweep", "title": "A sweep or a matrix", "mimeType": "application/json"}),
+        json!({"uriTemplate": "indica://jobs/{id}/log", "name": "job-log", "title": "A job's events", "mimeType": "application/x-ndjson"}),
     ]
 }
 fn text(uri: &str, mime: &str, body: String) -> Value {
@@ -43,7 +43,7 @@ fn query(q: &str, key: &str) -> Option<usize> {
 }
 pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
     let uri = params["uri"].as_str().ok_or((-32602, "uri: required".to_string()))?.to_string();
-    let rest = uri.strip_prefix("coroq://").ok_or((-32602, "not a coroq:// resource".to_string()))?;
+    let rest = uri.strip_prefix("indica://").ok_or((-32602, "not a indica:// resource".to_string()))?;
     let (path, q) = rest.split_once('?').unwrap_or((rest, ""));
     let parts: Vec<&str> = path.split('/').collect();
     let cli = |s: &mut Server, args: Vec<String>| -> Result<super::launcher::Outcome, (i64, String)> {
@@ -100,7 +100,7 @@ pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
         }
         ["reference", "settings.md"] => {
             let o = cli(s, vec!["settings".into()])?;
-            let mut md = String::from("# Coroq settings\n\n| Key | Values | Applies | Variable | Requires |\n| --- | --- | --- | --- | --- |\n");
+            let mut md = String::from("# Indica settings\n\n| Key | Values | Applies | Variable | Requires |\n| --- | --- | --- | --- | --- |\n");
             for v in o.all("setting") {
                 let choices: Vec<String> = v["choices"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
                 let shown = match v["range"].as_array().map(Vec::as_slice) {

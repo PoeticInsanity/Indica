@@ -76,7 +76,7 @@ internal static class CliProfiles {
                 string reason;
                 string checkedFolder = Confined.Folder(home,Folder(home),out reason), file = Confined.Check(home,p.File,out reason);
                 if (checkedFolder == null || file == null || !Files.Names.Equals(Path.GetDirectoryName(file),checkedFolder))
-                    return Cli.Fail(Cli.Refused,"outside_root","the profile's file is outside the Coroq folder");
+                    return Cli.Fail(Cli.Refused,"outside_root","the profile's file is outside the Indica folder");
                 try { Confined.Delete(home,file); } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root",e.Message); }
                 Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","profile"}, {"name",p.Name}, {"status","deleted"} },"Deleted " + p.Name + ".");
                 return Cli.Ok;
@@ -142,7 +142,7 @@ internal static class CliProfiles {
         if (same == null && list.Count >= Presets.Most) return Cli.Fail(Cli.Refused,null,"at most " + Presets.Most + " agent profiles: delete one first");
         string folder = Folder(home);
         string reason;
-        if (Confined.Check(home,folder,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\profiles is outside the Coroq folder");
+        if (Confined.Check(home,folder,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\profiles is outside the Indica folder");
         string file = same != null ? same.File : null;
         if (file == null) {
             var stem = new string(name.Select(c => Char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' ? c : '_').ToArray()).Trim();
@@ -209,7 +209,7 @@ internal static class CliProfiles {
         try { text = Confined.ReadText(home,path,Confined.MostSettings,out reason); }
         catch (InvalidDataException) { return Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); }
         if (text == null && reason == Confined.InUse) return CliChanges.InUse();
-        if (text == null && Confined.Check(home,path,out reason) == null) return Cli.Fail(Cli.Refused,"outside_root","the game's settings are outside the Coroq folder");
+        if (text == null && Confined.Check(home,path,out reason) == null) return Cli.Fail(Cli.Refused,"outside_root","the game's settings are outside the Indica folder");
         gs = text != null ? GraphicsSettings.FromText(text) : GraphicsSettings.Defaults();
         if (!gs.Exists && !r.Agent) { var shared = GraphicsSettings.FromText(Confined.ReadRootFile(home,GraphicsSettings.FileName,Confined.MostSettings)); if (shared.Exists) gs = shared; }
         var values = new Dictionary<string,object>();

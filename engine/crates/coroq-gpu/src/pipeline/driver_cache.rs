@@ -634,7 +634,7 @@ fn probe(
              stop while the driver reads its cache (DRIVER_CACHE_PROBE_LATE; {WARM_SWITCH}=0 skips the probe)"
         );
         eprintln!(
-            "Coroq: the NVIDIA driver has not finished reading its shader cache after {} s; the game goes on and may pause \
+            "Indica: the NVIDIA driver has not finished reading its shader cache after {} s; the game goes on and may pause \
              until it does ({WARM_SWITCH}=0 skips this probe)",
             PROBE_MOST.as_secs()
         );

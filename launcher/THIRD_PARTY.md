@@ -1,3 +1,5 @@
+Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.4.2; the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.
+
 Coroq — © the Coroq contributors. Portions are derived from other open-source projects: see NOTICE.
 
 # Third-party components
@@ -31,7 +33,7 @@ Third-party components shipped in this package, each under its own licence; thei
 | VIrage up to 0.7.0, by enzo_frnt and the VIrage Team: the reference track in `tracks.json`, and the parts of the launcher's benchmark written after its runner | MIT | `licenses/VIrage-0.7.0-MIT.txt` |
 | windows-sys, in VIrage's `virage.dll` | MIT | `licenses/VIrage-windows-sys-MIT.txt` |
 | ScriptHook VI natives database, the native addresses in VIrage's `virage.dll` | CC BY 4.0 | `licenses/ScriptHookVI-Natives-CC-BY-4.0.txt` |
-| Archivo 2.001 fonts, Expanded ExtraBold and SemiExpanded Bold (in the launcher and Coroq Setup), by the Archivo Project Authors | OFL-1.1 | `licenses/OFL-1.1-archivo.txt` |
+| Archivo 2.001 fonts, Expanded ExtraBold, SemiExpanded Bold and the Indica wordmark face (Overlay ItalicBlack instance; in the launcher and Indica Setup), by the Archivo Project Authors | OFL-1.1 | `licenses/OFL-1.1-archivo.txt` |
 | IBM Plex Sans 3.006 and IBM Plex Mono 2.005 fonts, Regular, Medium and SemiBold (in the launcher and Coroq Setup), by IBM Corp., Reserved Font Name "Plex" | OFL-1.1 | `licenses/OFL-1.1-ibm-plex.txt` |
 | Lucide icons (in the launcher and Coroq Setup) | ISC | `licenses/ISC-lucide.txt` |
 | Brand outlines of Windows (Simple Icons 12.4.0), NVIDIA, AMD and Intel (Simple Icons 16.39.0), in the launcher | CC0-1.0 for the outlines; the trademarks remain their owners' | `licenses/CC0-1.0-simple-icons.txt` |

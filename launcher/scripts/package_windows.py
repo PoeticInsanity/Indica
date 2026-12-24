@@ -491,7 +491,7 @@ def fetch_inputs():
                 if hashlib.file_digest(stream, "sha256").hexdigest() == expected:
                     continue
         request = urllib.request.Request(
-            url, headers={"User-Agent": "Coroq packager"}
+            url, headers={"User-Agent": "Indica packager"}
         )
         with urllib.request.urlopen(request, timeout=90) as response:
             content = response.read()
@@ -665,7 +665,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
     if found:
         raise ValueError("shipped texts name the benchmark tool or github: " + "; ".join(found[:5]))
     mapping = {
-        "coroq-launcher.exe": "Coroq.exe",
+        "coroq-launcher.exe": "Indica.exe",
         "coroq-desktop.exe": "coroq-desktop.exe",
         "coroq-nvprofile.exe": "coroq-nvprofile.exe",
         "coroq-cli.exe": "coroq-cli.exe",
@@ -810,7 +810,7 @@ def verify(path):
             print("ui capture: skipped (COROQ_SKIP_UI_CAPTURE=1)", flush=True)
         else:
             subprocess.run(
-                [str(copied / "Coroq.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
+                [str(copied / "Indica.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
                 check=True, cwd=tmp, env=env,
             )
         for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():
@@ -905,7 +905,7 @@ def main():
     release = Path(args.prebuilt) if args.prebuilt is not None else release_build()
     out = TARGET / "dist"
     out.mkdir(exist_ok=True)
-    target = out / f"Coroq-{version}-windows-x64.zip"
+    target = out / f"Indica-{version}-windows-x64.zip"
     with tempfile.TemporaryDirectory(dir=out) as staging:
         candidate = Path(staging) / target.name
         with zipfile.ZipFile(candidate, "w") as archive:

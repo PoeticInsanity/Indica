@@ -88,7 +88,7 @@ internal static class KelvaroqImport {
         string at = new[]{ roaming,local }.First(r => !String.IsNullOrEmpty(r) && Path.IsPathRooted(r));
         try {
             using (var held = Hold(Path.Combine(at,ProductNames.Product + "-import.lock"),wait)) {
-                if (held == null) { Elsewhere = !Stopped; Say("another Coroq is importing; the import is tried again at the next start"); return; }
+                if (held == null) { Elsewhere = !Stopped; Say("another Indica is importing; the import is tried again at the next start"); return; }
                 var due = Due(roaming,local);
                 if (due.Count == 0) return;
                 if (Open(roaming,local)) {
@@ -137,7 +137,7 @@ internal static class KelvaroqImport {
                 root.Mark();
                 if (root.Missing == null) Imported = true;
                 Say((root.Missing == null ? "settings, library and saves" : "files left out before") + " copied from " + root.Source + " to " + root.Target
-                    + (root.Fresh ? "; Coroq's own settings, without a game, set aside" : "") + (root.Kept > 0 ? "; already there and left as they are: " + root.Kept : "")
+                    + (root.Fresh ? "; Indica's own settings, without a game, set aside" : "") + (root.Kept > 0 ? "; already there and left as they are: " + root.Kept : "")
                     + (root.Links > 0 ? "; links left out: " + root.Links : ""));
             } finally { try { Files.RemoveTree(root.Stage); } catch (Exception e) { if (!Expected(e)) throw; } }
         }
@@ -298,7 +298,7 @@ internal static class KelvaroqImport {
         var info = new FileInfo(path);
         if (!info.Exists || info.Length > 8 << 20) return false;
         string text = File.ReadAllText(path,Encoding.UTF8);
-        string next = TheirProduct.Replace(TheirFormat.Replace(text,"$1coroq-"),"$1coroq$2");
+        string next = TheirProduct.Replace(TheirFormat.Replace(text,"$1coroq-"),"$1indica$2");
         if (next == text) return false;
         File.WriteAllText(path,next,new UTF8Encoding(false));
         return true;

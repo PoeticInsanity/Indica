@@ -130,8 +130,8 @@ public sealed class Glass : Grid {
         string m = kind == GlassKind.Amber ? "amber." : kind == GlassKind.Clear ? "clear." : "frosted.";
         if (kind == GlassKind.Amber) {
             var fill = new LinearGradientBrush { StartPoint = new Point(0,0.4), EndPoint = new Point(1,0.6) };
-            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#FFA667") : Materials.C(dark,"amber.from"),0));
-            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#FF8A3D") : Materials.C(dark,"amber.to"),1));
+            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#C77DFF") : Materials.C(dark,"amber.from"),0));
+            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#B45CFF") : Materials.C(dark,"amber.to"),1));
             tint.Background = Veil ?? Materials.Frozen(fill);
             sheen.Background = Fade(Materials.C(dark,"amber.sheen"),0.5);
             deep.Background = Rise(Materials.C(dark,"amber.dense"),14);

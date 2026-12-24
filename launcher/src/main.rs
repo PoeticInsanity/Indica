@@ -34,7 +34,7 @@ use std::{
     name = "coroq-cli",
     version = concat!(env!("CARGO_PKG_VERSION"), " · ", env!("COROQ_CHANNEL")),
     about = concat!(
-        "Coroq ",
+        "Indica ",
         env!("CARGO_PKG_VERSION"),
         " · ",
         env!("COROQ_CHANNEL"),
@@ -240,13 +240,13 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Print the versions of Coroq and of its engine (coroq-cli version --help).")]
+    #[command(about = "Print the versions of Indica and of its engine (coroq-cli version --help).")]
     #[command(disable_help_flag = true)]
     Version {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Open a Coroq folder in Explorer: data, logs, captures, saves or shaders (coroq-cli open --help).")]
+    #[command(about = "Open a Indica folder in Explorer: data, logs, captures, saves or shaders (coroq-cli open --help).")]
     #[command(disable_help_flag = true)]
     Open {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -264,14 +264,14 @@ enum Action {
             vscode, windsurf, codex, gemini, lmstudio, zed, continue or generic.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         print_config: Option<String>,
-        #[arg(help = "Add coroq to the client's own configuration, after a backup of it: claude-desktop, claude-code, \
+        #[arg(help = "Add Indica to the client's own configuration, after a backup of it: claude-desktop, claude-code, \
             cursor, vscode, windsurf, codex, gemini or lmstudio.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         install: Option<String>,
-        #[arg(help = "Remove coroq from the client's configuration, after a backup of it.")]
+        #[arg(help = "Remove Indica from the client's configuration, after a backup of it.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         uninstall: Option<String>,
-        #[arg(help = "List the clients: which are on this PC, and which hold coroq.")]
+        #[arg(help = "List the clients: which are on this PC, and which hold Indica.")]
         #[arg(long, group = "act")]
         clients: bool,
         #[arg(help = "Write without a question (--install, --uninstall).")]
@@ -674,8 +674,8 @@ mod tests {
         assert!(asked(&["coroq-cli", "nosuchcommand", "--json"]) && asked(&["coroq-cli", "config", "--format", "json"]));
         assert!(!asked(&["coroq-cli", "config"]) && !asked(&["coroq-cli", "config", "--format", "text"]));
         assert_eq!(
-            problem::line("usage.unknown-command", "unrecognized subcommand 'x'", Some("C:\\Coroq")),
-            serde_json::json!({ "event": "error", "message": "Unrecognized subcommand 'x' (C:\\Coroq)", "error_code": "usage.unknown-command" })
+            problem::line("usage.unknown-command", "unrecognized subcommand 'x'", Some("C:\\Indica")),
+            serde_json::json!({ "event": "error", "message": "Unrecognized subcommand 'x' (C:\\Indica)", "error_code": "usage.unknown-command" })
         );
     }
 }

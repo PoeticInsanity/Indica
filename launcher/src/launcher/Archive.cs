@@ -225,7 +225,7 @@ internal static class Archives {
         public string token { get; set; }
         internal string Previous { get { return Beside(".previous"); } }
         internal string Incoming { get { return Beside(".incoming"); } }
-        string Beside(string kind) { return Path.Combine(Path.GetDirectoryName(destination),".coroq-" + token + kind); }
+        string Beside(string kind) { return Path.Combine(Path.GetDirectoryName(destination),".indica-" + token + kind); }
     }
     internal const string MarkerFile = "replacement.json", LeftFiles = "replacement-*.json";
     static string LeftFile(string history,Replacement r) { return Path.Combine(history,LeftFiles.Replace("*",r.token)); }

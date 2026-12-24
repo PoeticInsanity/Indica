@@ -222,7 +222,7 @@ pub(in crate::settings::menu) fn ultra_quality(s: &State) -> bool {
 pub(in crate::settings::menu) fn name(s: &State, i: usize, entry: Entry) -> String {
     match entry {
         Entry::Maker => card::latency_row().map_or_else(String::new, |row| tr(row.label_key())),
-        Entry::Choice(k) if beside(&s.opts[i]).is_some() && s.opts[i].def.choices[k].value != 0.0 => "Coroq".into(),
+        Entry::Choice(k) if beside(&s.opts[i]).is_some() && s.opts[i].def.choices[k].value != 0.0 => "Indica".into(),
         Entry::UltraQuality => tr("choice.ultra_quality"),
         Entry::Size(size) if display::next_monitor() == Some(size.pixels) => tell("menu.size.native", &[&size_words(size.pixels)]),
         Entry::Size(size) => size_words(size.pixels),

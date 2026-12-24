@@ -4263,7 +4263,7 @@ internal static class Checks {
                 Check(reason(() => Installation.Select(@"C:\Program Files\WindowsApps\Studio.Game_1.0_x64__abc")) == "protectedFolder");
                 File.WriteAllText(config,"<Game><ExecutableList><Executable Name='../outside.exe'/></ExecutableList></Game>"); Check(reason(() => Installation.Select(root)) == "badManifest");
                 File.WriteAllText(config,"<"); Check(reason(() => Installation.Select(root)) == "badManifest");
-                Check(reason(() => GameFolder.Apart(Path.Combine(root,"apart"),p)) == null && reason(() => GameFolder.Apart(root,p)) == "gameHoldsCoroq" && reason(() => GameFolder.Apart(Path.Combine(p.cache,"game"),p)) == "gameHoldsCoroq");
+                Check(reason(() => GameFolder.Apart(Path.Combine(root,"apart"),p)) == null && reason(() => GameFolder.Apart(root,p)) == "gameHoldsIndica" && reason(() => GameFolder.Apart(Path.Combine(p.cache,"game"),p)) == "gameHoldsIndica");
                 break;
             case "retention":
                 DateTime now = new DateTime(2026,11,10,16,0,0,DateTimeKind.Utc);

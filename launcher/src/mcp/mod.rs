@@ -100,7 +100,7 @@ impl<'a> Server<'a> {
         json!({
             "protocolVersion": self.version,
             "capabilities": {"tools": {"listChanged": false}, "resources": {"subscribe": false, "listChanged": false}, "prompts": {"listChanged": false}, "logging": {}},
-            "serverInfo": {"name": "coroq", "title": "Coroq", "version": env!("CARGO_PKG_VERSION")},
+            "serverInfo": {"name": "indica", "title": "Indica", "version": env!("CARGO_PKG_VERSION")},
             "instructions": INSTRUCTIONS
         })
     }
@@ -240,7 +240,7 @@ impl<'a> Server<'a> {
             (true, "bench_start") => StartMode::Plan,
             (true, _) => StartMode::Job,
         };
-        self.progress(token, 0, "asking the player in Coroq");
+        self.progress(token, 0, "asking the player in Indica");
         let o = self.launcher.start(&self.agent(cli), START_WAIT, mode).map_err(|e| (-32603, e))?;
         if o.code.is_some_and(|code| code != 0) || (self.start_error && o.last("error").is_some()) {
             let mut said = Self::failure(&o, o.code);
@@ -268,7 +268,7 @@ impl<'a> Server<'a> {
             said["result"] = r.clone();
         }
         if state == "asking" {
-            said["message"] = json!("The player is asked in Coroq; no answer in time is a refusal. Follow with job_wait.");
+            said["message"] = json!("The player is asked in Indica; no answer in time is a refusal. Follow with job_wait.");
         } else {
             self.progress(token, 1, if state == "done" { "done" } else { "started" });
         }
@@ -827,11 +827,11 @@ mod tests {
     #[test]
     fn the_new_resources_are_listed_and_read() {
         let uris: Vec<String> = resources::list().iter().map(|r| r["uri"].as_str().unwrap().to_string()).collect();
-        for uri in ["coroq://live", "coroq://doctor", "coroq://crashes", "coroq://logs/launcher", "coroq://logs/engine", "coroq://version", "coroq://games", "coroq://runs/latest"] {
+        for uri in ["indica://live", "indica://doctor", "indica://crashes", "indica://logs/launcher", "indica://logs/engine", "indica://version", "indica://games", "indica://runs/latest"] {
             assert!(uris.iter().any(|u| u == uri), "{uri}");
         }
         let templates: Vec<String> = resources::templates().iter().map(|r| r["uriTemplate"].as_str().unwrap().to_string()).collect();
-        for t in ["coroq://games/{n}/recommendations", "coroq://games/{n}/vram", "coroq://games/{n}/saves", "coroq://crashes/{id}"] {
+        for t in ["indica://games/{n}/recommendations", "indica://games/{n}/vram", "indica://games/{n}/saves", "indica://crashes/{id}"] {
             assert!(templates.iter().any(|u| u == t), "{t}");
         }
         let fake = Fake::new(|args| match (args[0].as_str(), args.get(1).map(String::as_str)) {
@@ -841,14 +841,14 @@ mod tests {
         });
         let sink = Sink::default();
         let mut s = server(&fake, &sink);
-        let log = ask(&mut s, "resources/read", json!({"uri": "coroq://logs/engine"}));
+        let log = ask(&mut s, "resources/read", json!({"uri": "indica://logs/engine"}));
         assert_eq!(log["result"]["contents"][0]["text"], "one\ntwo");
         assert_eq!(log["result"]["contents"][0]["mimeType"], "text/plain");
-        let latest = ask(&mut s, "resources/read", json!({"uri": "coroq://runs/latest"}));
+        let latest = ask(&mut s, "resources/read", json!({"uri": "indica://runs/latest"}));
         assert!(latest["result"]["contents"][0]["text"].as_str().unwrap().contains("\"ok\": true"));
-        ask(&mut s, "resources/read", json!({"uri": "coroq://crashes/crash%3Aabc"}));
-        ask(&mut s, "resources/read", json!({"uri": "coroq://games/4/vram"}));
-        assert_eq!(ask(&mut s, "resources/read", json!({"uri": "coroq://crashes/..%2Fx"}))["error"]["code"], -32002);
+        ask(&mut s, "resources/read", json!({"uri": "indica://crashes/crash%3Aabc"}));
+        ask(&mut s, "resources/read", json!({"uri": "indica://games/4/vram"}));
+        assert_eq!(ask(&mut s, "resources/read", json!({"uri": "indica://crashes/..%2Fx"}))["error"]["code"], -32002);
         let calls = fake.calls.borrow();
         let words: Vec<Vec<String>> = calls.iter().map(|c| c.args[..c.args.len() - 5].to_vec()).collect();
         assert_eq!(words[0], ["logs", "--engine", "--tail", "200"]);

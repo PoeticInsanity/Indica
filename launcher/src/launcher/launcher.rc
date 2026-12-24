@@ -12,12 +12,12 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
-   VALUE "CompanyName", "Coroq\0"
-   VALUE "ProductName", "Coroq\0"
-   VALUE "FileDescription", "Coroq\0"
+   VALUE "CompanyName", "Coroq contributors and Indica contributors\0"
+   VALUE "ProductName", "Indica\0"
+   VALUE "FileDescription", "Indica\0"
    VALUE "FileVersion", "@VERSION@\0"
    VALUE "ProductVersion", "@VERSION@\0"
-   VALUE "OriginalFilename", "Coroq.exe\0"
+   VALUE "OriginalFilename", "Indica.exe\0"
   END
  END
  BLOCK "VarFileInfo"

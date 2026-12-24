@@ -55,7 +55,7 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 | **Invert the wheel** | Each notch the other way round: the weapon before and the one after swap. | Off, On | Off | at once |
 | **Zoom with the wheel** | In a scope or in binoculars, each notch zooms instead of changing weapon. | Off, On | On | at once |
 | **Camera turn speed** | Lifts the game's limit on how fast the camera turns, for everything or for the mouse only. | Unlimited, Mouse unlimited, Game's limit | Unlimited | next launch |
-| **Keyboard and mouse** | Can be left out while a controller is connected. F10 and Coroq's other keys still work. | Active, Ignored when a controller is connected | Active | at once |
+| **Keyboard and mouse** | Can be left out while a controller is connected. F10 and Indica's other keys still work. | Active, Ignored when a controller is connected | Active | at once |
 | **Native keyboard and mouse** | Experimental, shown where it is offered. Each key sends the game its own action for what you are doing. | Off, On | Off | at once |
 
 ## Vehicles and steering

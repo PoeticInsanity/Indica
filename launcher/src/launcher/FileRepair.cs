@@ -78,7 +78,7 @@ internal sealed class PackageList {
 }
 
 internal sealed class FileRepair {
-    internal const string IncomingName = ".coroq-repair", AsideName = ".coroq-backup-repair", FolderName = "repair";
+    internal const string IncomingName = ".indica-repair", AsideName = ".indica-backup-repair", FolderName = "repair";
     const long Margin = 64L << 20;
 
     sealed class Shipped { internal string Name, Sha; internal long Size = -1; }

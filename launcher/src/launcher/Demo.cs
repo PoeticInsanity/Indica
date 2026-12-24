@@ -26,7 +26,7 @@ internal static partial class Demo {
             "coroq-state preparing 3900 3900", "coroq-state starting",
             traced(0.0,"INFO","coroq_engine::run","engine a8639551, console Xbox Series X, language fr"),
             "build          a8639551",
-            "title          4F1A22C0, storage D:\\Coroq\\data\\4F1A22C0\\storage (2048 MB)",
+            "title          4F1A22C0, storage D:\\Indica\\data\\4F1A22C0\\storage (2048 MB)",
             "console        Xbox Series X",
             traced(0.4,"INFO","coroq_gpu::device","device: D3D12 device made on NVIDIA GeForce RTX 4070 (12 GB), driver 32.0.16.2114"),
             traced(0.6,"INFO","coroq_gpu::shader_replace","shader replacements: folder read files=1204"),
@@ -34,7 +34,7 @@ internal static partial class Demo {
             traced(0.7,"INFO","coroq_gpu::shader_replace","shader replaced hash=\"191ecaed66eea3b1\" stage=\"compute\""),
             traced(1.1,"INFO","coroq_gpu::pipeline::make","pipelines: 3900 of 3900 ready from the cache, none to make"),
             traced(1.3,"INFO","coroq_hle::modules::mods","mod loaded: Better Lanterns 1.2 (3 files)"),
-            traced(1.3,"INFO","coroq_hle::modules::kernel","host dll: loaded D:\\Coroq\\hooks\\frame-counter.dll"),
+            traced(1.3,"INFO","coroq_hle::modules::kernel","host dll: loaded D:\\Indica\\hooks\\frame-counter.dll"),
             traced(1.5,"INFO","coroq_hle::settings::graphics","graphics: settings applied: upscaler=dlss, dlss_mode=performance, frame_rate_cap=60, reflex=on"),
             "settings       6 of 97 options set: frame_rate=60, upscaler=dlss, upscaler_mode=performance, reflex=on",
             traced(1.5,"WARN","coroq_hle::settings::graphics","graphics: ray_tracing=\"console\" not applied"),
@@ -61,12 +61,12 @@ internal static partial class Demo {
         "2026-11-28T09:14:59.310Z  warn   host view heap: 91% of the title's slots in use",
         "2026-11-28T09:15:00.006Z  error  device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG, 0x887A0006)",
         "2026-11-28T09:15:00.011Z  error  the engine stops: the graphics device is lost",
-        "2026-11-28T09:15:00.064Z  info   crash report: %APPDATA%\\Coroq\\crash-20261128-101500.txt"
+        "2026-11-28T09:15:00.064Z  info   crash report: %APPDATA%\\Indica\\crash-20261128-101500.txt"
     };
     internal static readonly string[] UnsupportedTail = {
         "2026-12-06T15:04:59.880Z  info   Windows 10 build 19042.746, NVIDIA GeForce RTX 3070 (8 GB), Agility SDK 620 requested",
         "2026-12-06T15:04:59.902Z  error  unsupported: Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on",
-        "2026-12-06T15:05:00.015Z  info   crash report: %APPDATA%\\Coroq\\crash-20261206-160500.txt"
+        "2026-12-06T15:05:00.015Z  info   crash report: %APPDATA%\\Indica\\crash-20261206-160500.txt"
     };
     static GameEntry Game(string title,double hoursAgo,long minutes,string shaders,int pipelines,string console) {
         return new GameEntry { title = title, path = Folder(title) + @"\" + title.Replace(" ","") + ".exe",
@@ -82,7 +82,7 @@ internal static partial class Demo {
             Game("Glass Meridian",-1,0,"never",0,"series-x"),
         };
         p.mods = new List<string> { "loose-files.dll", "free-camera.dll" };
-        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Coroq\hooks\frame-counter.dll" };
+        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Indica\hooks\frame-counter.dll" };
     }
     internal const string RouteMost = "4x";
     internal static string RouteCapabilities(string tier,string state,string reasonId) {
@@ -116,7 +116,7 @@ internal static partial class Demo {
         return Files.Json.Serialize(caps);
     }
     internal static List<ModFile> ModFiles() {
-        return new[]{"free-camera.dll","loose-files.dll","photo-filters.dll"}.Select(n => new ModFile { Name = n, Path = @"%LOCALAPPDATA%\Coroq\mods\" + n, Legacy = false }).ToList();
+        return new[]{"free-camera.dll","loose-files.dll","photo-filters.dll"}.Select(n => new ModFile { Name = n, Path = @"%LOCALAPPDATA%\Indica\mods\" + n, Legacy = false }).ToList();
     }
 
     static readonly Dictionary<string,Art> painted = new Dictionary<string,Art>();
@@ -433,15 +433,15 @@ internal sealed partial class Shell {
             Directory.CreateDirectory(dest);
             foreach (var shot in shots) {
                 if (shot == "folder-refusal") {
-                    var issue = new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache");
-                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = RefusalPanel(issue,locale,night,delegate {}) }.Picture(540) };
+                    var issue = new FolderIssue("cache",@"D:\Indica\cache","folderLink",@"%LOCALAPPDATA%\Indica\cache");
+                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Indica") { Content = RefusalPanel(issue,locale,night,delegate {}) }.Picture(540) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
                 if (shot == "folder-conflict") {
-                    var sample = new Preferences { data = @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
+                    var sample = new Preferences { data = @"D:\Indica\data", cache = @"D:\Indica\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
-                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = ConflictPanel(issue,locale,night,delegate {}) }.Picture(530) };
+                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Indica") { Content = ConflictPanel(issue,locale,night,delegate {}) }.Picture(530) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
@@ -509,30 +509,30 @@ internal sealed partial class Shell {
                 if (shot == "crash-report" || shot == "crash-antilag") {
                     var lost = new Crash { Game = prefs.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
                         Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "coroq 0.1.0 f962b38e",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
+                        ReportPath = @"%APPDATA%\Indica\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
                     if (shot == "crash-antilag") lost.NoteAntiLag(new JournalSession { AntiLagActive = true });
                     else lost.Hints.Add("nvidia-capture");
                     ShowReport(lost);
                 }
                 if (shot == "crash-freeze") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 3, Cause = "crash",
                     Summary = "The game crashed: an access violation in the game's code. Third-party modules in the game: shvi_core.dll, benchmark_flyover.asi and nvspcap64.dll.",
-                    Engine = "coroq 0.3.1", ReportPath = @"%APPDATA%\Coroq\crash-20261209-085701.txt", Duration = TimeSpan.FromMinutes(16).Add(TimeSpan.FromSeconds(20)),
+                    Engine = "coroq 0.3.1", ReportPath = @"%APPDATA%\Indica\crash-20261209-085701.txt", Duration = TimeSpan.FromMinutes(16).Add(TimeSpan.FromSeconds(20)),
                     Detail = "", Frozen = true, BenchTeleport = true });
                 if (shot == "crash-report-mfg") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 3, Cause = "crash",
                     Summary = "access violation in a frame generation call", Engine = "coroq 0.3.0",
-                    ReportPath = @"%APPDATA%\Coroq\crash-20261207-101500.txt", Duration = TimeSpan.FromSeconds(48), Detail = "", MfgFallback = "before_world" });
+                    ReportPath = @"%APPDATA%\Indica\crash-20261207-101500.txt", Duration = TimeSpan.FromSeconds(48), Detail = "", MfgFallback = "before_world" });
                 if (shot == "crash-unsupported") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 2, Cause = "unsupported",
                     Summary = "Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on: install the latest Windows updates.", Engine = "coroq 0.3.0",
-                    ReportPath = @"%APPDATA%\Coroq\crash-20261206-160500.txt", Duration = TimeSpan.FromSeconds(2), Detail = "" });
+                    ReportPath = @"%APPDATA%\Indica\crash-20261206-160500.txt", Duration = TimeSpan.FromSeconds(2), Detail = "" });
                 if (shot == "crash-start-diagnosis") {
                     ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 1, Engine = "coroq 0.3.1",
                         Summary = "the shader cache could not be written: there is not enough space on the disk (os error 112)",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
+                        ReportPath = @"%APPDATA%\Indica\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
                     if (reportDiagnose != null) reportDiagnose.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 }
                 if (shot == "driver-toast" && prefs.library.Count > 1)
                     ReportOutdated(new List<GameEntry>{ prefs.library[1] },true,new List<GameEntry>{ prefs.library[0] });
-                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Coroq\cache","Access is denied")),"error");
+                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Indica\cache","Access is denied")),"error");
                 if (shot.StartsWith("journal")) {
                     journalSession = Demo.Journal(shot == "journal-error"); jPaused = false; jDetails = false; jQuery = "";
                     var content = JournalContent();
@@ -584,15 +584,15 @@ internal sealed partial class Shell {
             GlassDialog.Words words;
             var tone = GlassDialog.Tone.Error;
             if (shot == "dialog-crash")
-                words = GlassDialog.Words.Of(T("launcherCrashed") + "\n\n" + T("launcherCrashReport",@"%APPDATA%\Coroq\crash-20261220-101500.txt"),T("featureYes"),T("featureNo"));
+                words = GlassDialog.Words.Of(T("launcherCrashed") + "\n\n" + T("launcherCrashReport",@"%APPDATA%\Indica\crash-20261220-101500.txt"),T("featureYes"),T("featureNo"));
             else if (shot == "dialog-error") words = GlassDialog.Words.Of(locale.Error(new Problem("engineMissing")),T("ok"));
             else if (shot == "dialog-question") {
                 tone = GlassDialog.Tone.Question;
-                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"D:\Coroq\cache"),T("featureYes"),T("featureNo"));
+                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"D:\Indica\cache"),T("featureYes"),T("featureNo"));
                 words.SafeDefault = true;
             } else if (shot == "dialog-info") {
                 tone = GlassDialog.Tone.Info;
-                words = Diagnostics.Saved(@"D:\Reports\coroq-diagnostics-20261220-101500.zip",locale);
+                words = Diagnostics.Saved(@"D:\Reports\indica-diagnostics-20261220-101500.zip",locale);
             } else {
                 tone = GlassDialog.Tone.Warning;
                 words = GlassDialog.Words.Of(T("drawingLostBusy"),T("ok"));

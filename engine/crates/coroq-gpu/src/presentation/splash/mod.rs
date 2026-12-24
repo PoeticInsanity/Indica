@@ -143,7 +143,7 @@ pub(crate) fn shot(stage: &str, language: &str, scale: f32, at: f32) -> std::res
     let [width, height] = lockup::CARD.map(|side| (side * scale).round() as u32);
     let preparing = stage == Stage::Shaders;
     let left = if preparing { language.left(Duration::from_secs(48)) } else { String::new() };
-    let what = gpu::What { t: at, still: false, stage, done: preparing.then_some(0.46), left: &left, language };
+    let what = gpu::What { t: at, still: false, stage, counts: preparing.then_some((58_565, 60_620)), pressure: None, left: &left, language };
     let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, chinese, &what).map_err(|e| e.to_string())?;
     Ok((adapter, width, height, pixels))
 }
@@ -212,7 +212,7 @@ impl Drop for Window {
 }
 
 fn create_launch_window(x: i32, y: i32, width: i32, height: i32) -> Result<Window> {
-    const CLASS_NAME: PCWSTR = w!("CoroqLaunch");
+    const CLASS_NAME: PCWSTR = w!("IndicaLaunch");
     unsafe {
         let instance = GetModuleHandleW(None)?;
         let icon = |metric_x, metric_y| {
@@ -241,7 +241,7 @@ fn create_launch_window(x: i32, y: i32, width: i32, height: i32) -> Result<Windo
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW,
             CLASS_NAME,
-            w!("Coroq"),
+            w!("Indica"),
             WS_POPUP,
             x,
             y,
@@ -444,8 +444,9 @@ fn run() -> Result<()> {
             _ => {}
         }
         let left = left.map(|left| language.left(left)).unwrap_or_default();
-        let done = (stage == Stage::Shaders && total > 0).then(|| done as f32 / total as f32);
-        renderer.draw(&gpu::What { t: clock(), still, stage, done, left: &left, language })?;
+        let counts = (stage == Stage::Shaders && total > 0).then_some((done, total));
+        let pressure = (stage == Stage::Shaders).then(crate::pipeline::splash_pressure).flatten();
+        renderer.draw(&gpu::What { t: clock(), still, stage, counts, pressure, left: &left, language })?;
         renderer.present(interval)?;
         if frames == 0 && !hold::is_ending() {
             unsafe {

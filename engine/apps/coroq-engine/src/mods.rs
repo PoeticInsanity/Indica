@@ -26,7 +26,7 @@ fn installed() -> Result<BTreeMap<String, PathBuf>> {
     let local = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is unset")?;
     let local = Path::new(&local);
     anyhow::ensure!(local.is_absolute(), "LOCALAPPDATA must be an absolute path");
-    let folder = local.join("Coroq").join("mods");
+    let folder = local.join("Indica").join("mods");
     let entries = std::fs::read_dir(&folder).with_context(|| format!("reading {folder:?}"))?;
     let mut files = BTreeMap::new();
     for entry in entries {

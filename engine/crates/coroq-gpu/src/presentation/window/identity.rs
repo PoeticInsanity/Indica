@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PCWSTR};
 
-pub const ENGINE: &str = "Coroq";
+pub const ENGINE: &str = "Indica";
 
 const LOGOS: [&str; 4] = ["Square44x44Logo", "Square150x150Logo", "Square480x480Logo", "StoreLogo"];
 
@@ -342,7 +342,7 @@ fn build_identity(dir: &Path, exe: &Path) -> Identity {
         name = name_from,
         logos = logos.len(),
         icon = big_icon.is_some() && small_icon.is_some(),
-        icon_from = if coroq { "coroq" } else { "game" },
+        icon_from = if coroq { "indica" } else { "game" },
         big,
         small,
         "window: the game's name and icon from its package"

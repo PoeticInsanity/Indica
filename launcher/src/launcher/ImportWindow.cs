@@ -21,7 +21,7 @@ internal static class ImportWindow {
         internal View(Locale locale,bool dark) {
             words = locale;
             var pal = new Palette(dark);
-            Window = new GlassWindow(dark,"Coroq") { Width = 480, SizeToContent = SizeToContent.Height, ShowInTaskbar = true,
+            Window = new GlassWindow(dark,"Indica") { Width = 480, SizeToContent = SizeToContent.Height, ShowInTaskbar = true,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen };
             var body = new StackPanel { Margin = new Thickness(24,8,24,28) };
             body.Children.Add(new TextBlock { Text = words.T("kelvaroqImportTitle"), FontFamily = Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Theme.StretchOf("title"),

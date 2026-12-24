@@ -44,7 +44,7 @@ internal sealed partial class UpdateStore {
         if (Release.Number(tag) == null) throw new Problem("updatePackage");
         return Path.Combine(Root,tag);
     }
-    internal const string Marker = ".coroq-installation";
+    internal const string Marker = ".indica-installation";
     internal static string Owner(UpdateRecord record) { return Path.Combine(record.staged,Marker); }
 
     internal void Replaceable() {
@@ -73,9 +73,9 @@ internal sealed partial class UpdateStore {
         if (r.installer != null)
             return r.state != "applied" && r.state != "applying" && r.backup == null && Same(r.staged,folder) && Same(Path.GetDirectoryName(r.installer),folder) &&
                 r.installer.EndsWith(".exe",StringComparison.OrdinalIgnoreCase);
-        Files.NoLinks(Path.Combine(Install,".coroq-backup-" + r.from));
+        Files.NoLinks(Path.Combine(Install,".indica-backup-" + r.from));
         return Same(r.staged,Path.Combine(folder,"staged")) &&
-            Same(r.backup,Path.Combine(Install,".coroq-backup-" + r.from)) &&
+            Same(r.backup,Path.Combine(Install,".indica-backup-" + r.from)) &&
             r.replaced.Concat(r.added).Concat(r.removed).All(name =>
                 name != null && UpdateManifest.SafePath(name.Replace('\\','/')));
     }

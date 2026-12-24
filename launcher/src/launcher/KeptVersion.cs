@@ -26,7 +26,7 @@ internal sealed class Kept {
 internal static class KeptVersion {
     internal const string Switch = "COROQ_KEEP_PREVIOUS";
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
-    internal const string Prefix = ".coroq-previous-", FilesFolder = "files", RecordName = "kept.json";
+    internal const string Prefix = ".indica-previous-", FilesFolder = "files", RecordName = "kept.json";
     internal const string InstalledName = "installed-channel.json", StagedName = "channel.json", LeftName = "left-version.txt";
 
     internal static string FolderOf(string install,string version) { return Path.Combine(install,Prefix + version); }

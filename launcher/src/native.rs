@@ -203,10 +203,10 @@ pub(crate) fn run(
                 let _ = FreeConsole();
                 AllocConsole().context(t("cliOpenLog"))?;
                 if desktop {
-                    let caption = format!("Coroq | {}", crate::preload::visual::t("journal"));
+                    let caption = format!("Indica | {}", crate::preload::visual::t("journal"));
                     SetConsoleTitleW(&windows::core::HSTRING::from(caption))?;
                 } else {
-                    SetConsoleTitleW(w!("Coroq | Journal du jeu"))?;
+                    SetConsoleTitleW(w!("Indica | Journal du jeu"))?;
                 }
             }
             Box::new(File::options().write(true).open("CONOUT$")?)
@@ -221,7 +221,7 @@ pub(crate) fn run(
             && let Some(folder) = std::env::var_os("APPDATA")
             && let Ok((reader, writer)) = std::io::pipe()
         {
-            let path = Path::new(&folder).join("Coroq/session.log");
+            let path = Path::new(&folder).join("Indica/session.log");
             redirect = Some(Box::new(writer));
             copy = Some(std::thread::spawn(move || {
                 copy_session(reader, log, &path, 4 << 20)

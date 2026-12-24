@@ -154,7 +154,7 @@ fn recover_for(base: usize, fault: &EXCEPTION_RECORD, ctx: &mut CONTEXT) -> bool
         let mut line = Line::default();
         let _ = writeln!(
             line,
-            "Coroq: stale job guard: skipped a job's call on a destroyed object {:#x} (vtable word {vtable:#x}), number \
+            "Indica: stale job guard: skipped a job's call on a destroyed object {:#x} (vtable word {vtable:#x}), number \
              {n} ({SWITCH}=0: off)",
             ctx.R15,
         );

@@ -109,7 +109,7 @@ pub(crate) fn apply_theme(hwnd: HWND, redraw: bool) {
     if (taken || dressed) && redraw {
         let _ = unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) };
     }
-    tracing::info!(dark, taken, dressed, "window: caption follows the theme, in the Coroq colours");
+    tracing::info!(dark, taken, dressed, "window: caption follows the theme, in the Indica colours");
 }
 
 #[cfg(test)]
@@ -119,11 +119,11 @@ mod tests {
     #[test]
     fn caption_colours_follow_the_tokens() {
         let night = frame_colours(true);
-        assert_eq!(night.caption, 0x000D_1014);
-        assert_eq!(night.text, 0x00DF_E9F1);
+        assert_eq!(night.caption, 0x000D_0407);
+        assert_eq!(night.text, 0x00FF_ECF4);
         let day = frame_colours(false);
-        assert_eq!(day.caption, 0x00E6_EEF3);
-        assert_eq!(day.text, 0x0011_151B);
+        assert_eq!(day.caption, 0x00FA_F0F4);
+        assert_eq!(day.text, 0x001D_0B12);
         assert_ne!(night.border, night.caption);
         assert_ne!(day.border, day.caption);
     }
@@ -139,9 +139,9 @@ mod tests {
 
     #[test]
     fn copper_edge_is_between_soot_and_copper() {
-        assert_eq!(mix(0x14100D, 0xD07A3E, 0.0), 0x14100D);
-        assert_eq!(mix(0x14100D, 0xD07A3E, 1.0), 0xD07A3E);
-        let edge = mix(0x14100D, 0xD07A3E, EDGE);
-        assert!(edge > 0x14100D && edge < 0xD07A3E);
+        assert_eq!(mix(0x07040D, 0x9D6BFF, 0.0), 0x07040D);
+        assert_eq!(mix(0x07040D, 0x9D6BFF, 1.0), 0x9D6BFF);
+        let edge = mix(0x07040D, 0x9D6BFF, EDGE);
+        assert!(edge > 0x07040D && edge < 0x9D6BFF);
     }
 }

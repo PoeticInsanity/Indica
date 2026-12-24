@@ -182,7 +182,7 @@ mod launcher {
         }
         let aside = std::fs::read_dir(folder)?
             .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".coroq-backup-"))
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".indica-backup-"))
             .map(|entry| entry.path().join(NAME))
             .find(|file| file.is_file());
         if aside.is_some_and(|file| std::fs::rename(file, &desktop).is_ok()) {
@@ -216,7 +216,7 @@ mod launcher {
             MessageBoxW(
                 None,
                 &HSTRING::from(text),
-                w!("Coroq"),
+                w!("Indica"),
                 MB_OK | MB_ICONERROR,
             );
         }
@@ -280,7 +280,7 @@ mod launcher {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok()?;
             let _apartment = Apartment;
             let instance = GetModuleHandleW(None)?.into();
-            let class = w!("CoroqLaunchForm");
+            let class = w!("IndicaLaunchForm");
             let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
             let cls = WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
@@ -305,7 +305,7 @@ mod launcher {
             let form = Form(CreateWindowExW(
                 WS_EX_DLGMODALFRAME,
                 class,
-                w!("Coroq — Ouvrir"),
+                w!("Indica — Ouvrir"),
                 style,
                 (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
                 (GetSystemMetrics(SM_CYSCREEN) - height) / 2,
@@ -420,9 +420,9 @@ mod launcher {
         #[test]
         fn missing_desktop_comes_back_from_a_cut_update() {
             let root = std::env::temp_dir().join(format!("coroq-bootstrap-{}", std::process::id()));
-            let aside = root.join(".coroq-backup-1.2.8");
+            let aside = root.join(".indica-backup-1.2.8");
             std::fs::create_dir_all(&aside).unwrap();
-            let launcher = root.join("Coroq.exe");
+            let launcher = root.join("Indica.exe");
             let refused = super::desktop(&launcher).unwrap_err().to_string();
             assert!(refused.contains(&root.display().to_string()), "{refused}");
             std::fs::write(aside.join("coroq-desktop.exe"), "old").unwrap();

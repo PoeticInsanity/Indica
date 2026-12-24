@@ -213,7 +213,7 @@ internal sealed partial class Shell {
             if (feedManual || feedAsked || feedResult == null) return FeedAs(FeedPhase.Checking,null,T("updateChecking"),null);
         }
         var r = feedResult;
-        if (r == null) return FeedAs(FeedPhase.Idle,null,"Coroq " + Product.Version,T("updateNotChecked"));
+        if (r == null) return FeedAs(FeedPhase.Idle,null,"Indica " + Product.Version,T("updateNotChecked"));
         switch (r.Outcome) {
             case UpdateFeed.Available: case UpdateFeed.Stopped:
                 return FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Cause == null ? FeedHave(r.Have) : T(r.Cause == UpdateFeed.Left ? "updateLeft" : "updateUndone"));
@@ -233,7 +233,7 @@ internal sealed partial class Shell {
             case UpdateFeed.Off:
                 return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
             case UpdateFeed.Skipped:
-                return FeedAs(FeedPhase.Idle,null,"Coroq " + Product.Version,T("updateNotChecked"));
+                return FeedAs(FeedPhase.Idle,null,"Indica " + Product.Version,T("updateNotChecked"));
             default:
                 return FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),FeedWhen());
         }
@@ -281,7 +281,7 @@ internal sealed partial class Shell {
             FeedCheck(true,true);
             return false;
         }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Coroq " + feedReady + " is applied by the helper; the launcher closes and starts again");
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Indica " + feedReady + " is applied by the helper; the launcher closes and starts again");
         try { UpdateFeed.StartHelper(store,tag); }
         catch (Exception e) {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is System.ComponentModel.Win32Exception)) throw;

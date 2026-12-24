@@ -124,7 +124,7 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
             if !told.again {
                 TELLING.set(Some(Told { again: true, ..told }));
                 eprintln!(
-                    "Coroq: a second exception, {:#010x} at {}, while the first of this thread was being written down",
+                    "Indica: a second exception, {:#010x} at {}, while the first of this thread was being written down",
                     code as u32,
                     Place(at)
                 );
@@ -141,7 +141,7 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
             }
             Verdict::Quiet => {}
             Verdict::Repeated(n) => eprintln!(
-                "Coroq: repeated first-chance exception {:#010x} at {} seen {n} times; reports after the first {} left \
+                "Indica: repeated first-chance exception {:#010x} at {} seen {n} times; reports after the first {} left \
                  out ({}=0: every one)",
                 code as u32,
                 locate(at),
@@ -183,7 +183,7 @@ impl fmt::Display for Head<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (record, c) = (self.record, self.context);
         let at = record.ExceptionAddress as usize;
-        write!(f, "Coroq: {} {:#010x} at {}", self.what, record.ExceptionCode as u32, Place(at))?;
+        write!(f, "Indica: {} {:#010x} at {}", self.what, record.ExceptionCode as u32, Place(at))?;
         write_detail(f, record)?;
         write!(
             f,
@@ -358,7 +358,7 @@ mod tests {
         assert_eq!(child.code, Some(EXCEPTION_ACCESS_VIOLATION), "{}", child.stderr);
         let exe = here();
         let damage = "\n  the stack is damaged: #0 is not code, and 0x3 on top of the stack is no return address\n  a guess, ";
-        let first = format!("Coroq: first-chance exception 0xc0000005 at {exe}+0x");
+        let first = format!("Indica: first-chance exception 0xc0000005 at {exe}+0x");
         let thread = " \"the thread that faults\"\n  #0  ";
         in_order(&child.stderr, &[&first, " (jumped to data)\n  rax ", thread, &exe, damage, &exe, "kernel32.dll+0x"]);
         let first = format!("\nexception: 0xC0000005 (an access violation) at {exe}+0x");
@@ -413,8 +413,8 @@ mod tests {
         });
         let Told { child, report } = told_by_a_child();
         assert_eq!(child.code, CRASHED, "{}", child.stderr);
-        let second = "\nCoroq: a second exception, 0xc0000005 at ";
-        in_order(&child.stderr, &["Coroq: first-chance exception 0xc0000005 at ", " (read 0x10: ", second]);
+        let second = "\nIndica: a second exception, 0xc0000005 at ";
+        in_order(&child.stderr, &["Indica: first-chance exception 0xc0000005 at ", " (read 0x10: ", second]);
         for (line, times) in [("first-chance exception", 1), ("a second exception", 1), ("unhandled exception", 0)] {
             assert_eq!(child.stderr.matches(line).count(), times, "{}", child.stderr);
         }

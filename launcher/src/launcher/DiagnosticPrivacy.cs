@@ -22,7 +22,7 @@ internal sealed class DiagnosticPrivacy {
         identities = new Regex(String.Join("|",patterns),Ignore);
     }
     internal static readonly string[] Common = {"game","games","content","app","apps","application","main","launcher","client","data","default","title",
-        "xbox","xboxgames","windowsapps","microsoft","program","files","user","users","admin","administrator","public","coroq"};
+        "xbox","xboxgames","windowsapps","microsoft","program","files","user","users","admin","administrator","public","coroq","indica"};
     internal static bool IsName(string name) {
         if (name == null) return false;
         string n = name.Trim();

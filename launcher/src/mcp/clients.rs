@@ -24,7 +24,7 @@ enum Form {
     Print,
 }
 
-const SERVER: &str = "coroq";
+const SERVER: &str = "indica";
 
 fn ours_named(name: &str) -> bool {
     name == SERVER
@@ -155,20 +155,20 @@ pub fn print_config(kind: &str) -> Result<String, String> {
 pub(crate) fn config_text(kind: &str, exe: &str) -> Option<String> {
     let pretty = |v: Value| serde_json::to_string_pretty(&v).unwrap_or_default();
     Some(match kind {
-        "claude-desktop" => pretty(json!({"mcpServers": {"coroq": {"command": exe, "args": ["mcp"]}}})),
-        "claude-code" => format!("claude mcp add coroq -- \"{exe}\" mcp"),
-        "generic" => pretty(json!({"name": "coroq", "transport": "stdio", "command": exe, "args": ["mcp"]})),
+        "claude-desktop" => pretty(json!({"mcpServers": {"indica": {"command": exe, "args": ["mcp"]}}})),
+        "claude-code" => format!("claude mcp add indica -- \"{exe}\" mcp"),
+        "generic" => pretty(json!({"name": "indica", "transport": "stdio", "command": exe, "args": ["mcp"]})),
         "codex" => toml_block(exe, "\n").trim_end().to_string(),
         "zed" => format!(
             "// Merge into Zed's settings.json (Zed > Settings > Open Settings).\n{}",
-            pretty(json!({"context_servers": {"coroq": {"source": "custom", "command": exe, "args": ["mcp"], "env": {}}}}))
+            pretty(json!({"context_servers": {"indica": {"source": "custom", "command": exe, "args": ["mcp"], "env": {}}}}))
         ),
         "continue" => format!(
-            "# Merge into Continue's config.yaml (%USERPROFILE%\\.continue\\config.yaml).\nmcpServers:\n  - name: coroq\n    command: {}\n    args: [mcp]",
+            "# Merge into Continue's config.yaml (%USERPROFILE%\\.continue\\config.yaml).\nmcpServers:\n  - name: indica\n    command: {}\n    args: [mcp]",
             yaml_string(exe)
         ),
         other => match find(other)?.form {
-            Form::Json(key, e) => pretty(json!({key: {"coroq": serde_json::from_str::<Value>(&entry_json(e, exe)).ok()?}})),
+            Form::Json(key, e) => pretty(json!({key: {"indica": serde_json::from_str::<Value>(&entry_json(e, exe)).ok()?}})),
             _ => return None,
         },
     })
@@ -624,7 +624,7 @@ fn stamp_ok(s: &str) -> bool {
     b.len() == 15 && b[8] == b'-' && b.iter().enumerate().all(|(i, c)| i == 8 || c.is_ascii_digit())
 }
 fn prune(folder: &Path, name: &str) {
-    let prefix = format!("{name}.coroq-");
+    let prefix = format!("{name}.indica-");
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let mut found: Vec<((String, u32), PathBuf)> = entries
         .flatten()
@@ -649,10 +649,10 @@ fn commit(file: &Path, text: &str, existed: bool) -> std::io::Result<Option<Path
     let name = file.file_name().ok_or_else(|| std::io::Error::other("no file name"))?.to_string_lossy().to_string();
     let backup = if existed {
         let stamp = super::stamp();
-        let mut backup = folder.join(format!("{name}.coroq-{stamp}.bak"));
+        let mut backup = folder.join(format!("{name}.indica-{stamp}.bak"));
         let mut n = 2;
         while backup.exists() {
-            backup = folder.join(format!("{name}.coroq-{stamp}-{n}.bak"));
+            backup = folder.join(format!("{name}.indica-{stamp}-{n}.bak"));
             n += 1;
         }
         std::fs::copy(file, &backup)?;
@@ -661,7 +661,7 @@ fn commit(file: &Path, text: &str, existed: bool) -> std::io::Result<Option<Path
     } else {
         None
     };
-    let temp = folder.join(format!("{name}.coroq-{}.tmp", std::process::id()));
+    let temp = folder.join(format!("{name}.indica-{}.tmp", std::process::id()));
     let written = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&temp)?;
         f.write_all(text.as_bytes())?;
@@ -676,7 +676,7 @@ fn commit(file: &Path, text: &str, existed: bool) -> std::io::Result<Option<Path
 }
 
 fn print_only(c: &Client) -> Fail {
-    fail("refused.print-only", 6, format!("Coroq does not write {}'s configuration: coroq-cli mcp --print-config {} prints it to copy", c.name, c.id))
+    fail("refused.print-only", 6, format!("Indica does not write {}'s configuration: coroq-cli mcp --print-config {} prints it to copy", c.name, c.id))
 }
 pub(crate) fn writable(id: &str, flag: &str) -> Result<&'static Client, Fail> {
     let c = find(id).ok_or_else(|| fail("usage.bad-argument", 2, format!("{flag}: {}, not {id}", ids(true))))?;
@@ -702,7 +702,7 @@ pub(crate) fn apply(c: &Client, homes: &Homes, exe: &str, remove: bool, ask: &mu
     let (plan, shown) = match c.form {
         Form::Json(key, e) => {
             let entry = entry_json(e, exe);
-            let shown = Node::parse(&entry).map(|n| format!("\"{key}\" > \"coroq\": {}", n.pretty())).unwrap_or_default();
+            let shown = Node::parse(&entry).map(|n| format!("\"{key}\" > \"indica\": {}", n.pretty())).unwrap_or_default();
             (plan_json(existing.as_deref(), key, &entry, remove), shown)
         }
         Form::Toml => (plan_toml(existing.as_deref(), exe, remove), toml_block(exe, "\n")),
@@ -725,7 +725,7 @@ fn confirm(yes: bool, a: &Ask) -> Result<(), Fail> {
     if !std::io::stdin().is_terminal() {
         return Err(fail("consent.not-confirmed", 7, "not confirmed, so nothing was written: add --yes to write without a question".into()));
     }
-    let what = if a.remove { format!("Remove coroq from {}'s configuration", a.name) } else { format!("Add coroq to {}'s configuration", a.name) };
+    let what = if a.remove { format!("Remove Indica from {}'s configuration", a.name) } else { format!("Add Indica to {}'s configuration", a.name) };
     let note = if a.new_file { "a new file" } else { "a backup is kept beside it" };
     let entry = a.entry.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n");
     let mut err = std::io::stderr().lock();
@@ -777,11 +777,11 @@ pub fn change(id: &str, remove: bool, yes: bool, json: bool) -> u8 {
     let file = done.file.display();
     let backup = done.backup.as_deref().map(|b| format!(" Backup: {}.", b.display())).unwrap_or_default();
     match done.status {
-        "installed" => println!("Added coroq to {}: {file}.{backup} Restart {} to load it.", c.name, c.name),
-        "updated" => println!("Updated coroq in {}: {file}.{backup} Restart {} to load it.", c.name, c.name),
-        "removed" => println!("Removed coroq from {}: {file}.{backup}", c.name),
-        "unchanged" => println!("coroq is already in {}: {file}. Nothing was written.", c.name),
-        _ => println!("coroq is not in {}: {file}. Nothing was written.", c.name),
+        "installed" => println!("Added Indica to {}: {file}.{backup} Restart {} to load it.", c.name, c.name),
+        "updated" => println!("Updated Indica in {}: {file}.{backup} Restart {} to load it.", c.name, c.name),
+        "removed" => println!("Removed Indica from {}: {file}.{backup}", c.name),
+        "unchanged" => println!("Indica is already in {}: {file}. Nothing was written.", c.name),
+        _ => println!("Indica is not in {}: {file}. Nothing was written.", c.name),
     }
     0
 }
@@ -848,13 +848,13 @@ pub fn list(json: bool) -> u8 {
             (None, true, _) => "here, print only",
             (None, false, _) => "print only",
             (Some(_), false, _) => "not here",
-            (Some(_), true, true) => "coroq added",
-            (Some(_), true, false) => "coroq not added",
+            (Some(_), true, true) => "indica added",
+            (Some(_), true, false) => "indica not added",
         };
         let place = r.file.as_deref().map_or_else(|| format!("coroq-cli mcp --print-config {}", r.client.id), |f| f.display().to_string());
         out.push_str(&format!("{:<15} {:<15} {:<16} {place}\n", r.client.id, r.client.name, state));
     }
-    out.push_str("coroq-cli mcp --install <client> adds coroq to a client; --print-config <client> prints its entry to copy.");
+    out.push_str("coroq-cli mcp --install <client> adds Indica to a client; --print-config <client> prints its entry to copy.");
     println!("{out}");
     0
 }
@@ -865,7 +865,7 @@ mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     static ENV: Mutex<()> = Mutex::new(());
-    const EXE: &str = r"C:\Program Files\Coroq\coroq-cli.exe";
+    const EXE: &str = r"C:\Program Files\Indica\coroq-cli.exe";
 
     struct Home {
         root: PathBuf,
@@ -925,22 +925,22 @@ mod tests {
         assert!(text.ends_with("}\n"));
         let v: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(v["mcpServers"]["other"], json!({"command": "o.exe", "args": [], "n": 1.50}));
-        assert_eq!(v["mcpServers"]["coroq"], json!({"command": EXE, "args": ["mcp"]}));
+        assert_eq!(v["mcpServers"]["indica"], json!({"command": EXE, "args": ["mcp"]}));
         assert!(text.contains("\"n\": 1.50"));
         assert!(text.find("\"zeta\"") < text.find("\"mcpServers\"") && text.find("\"mcpServers\"") < text.find("\"alpha\""));
-        assert!(text.find("\"other\"") < text.find("\"coroq\""));
+        assert!(text.find("\"other\"") < text.find("\"indica\""));
         let again = run(&h, "cursor", false).ok().unwrap();
         assert_eq!(again.status, "unchanged");
         assert!(again.backup.is_none());
-        assert_eq!(read(&file).matches("\"coroq\"").count(), 1);
-        std::fs::write(&file, read(&file).replace("Coroq\\\\coroq-cli.exe", "Old\\\\coroq-cli.exe")).unwrap();
+        assert_eq!(read(&file).matches("\"indica\"").count(), 1);
+        std::fs::write(&file, read(&file).replace("Indica\\\\coroq-cli.exe", "Old\\\\coroq-cli.exe")).unwrap();
         let updated = run(&h, "cursor", false).ok().unwrap();
         assert_eq!(updated.status, "updated");
-        assert_eq!(serde_json::from_str::<Value>(&read(&file)).unwrap()["mcpServers"]["coroq"]["command"], EXE);
+        assert_eq!(serde_json::from_str::<Value>(&read(&file)).unwrap()["mcpServers"]["indica"]["command"], EXE);
         let removed = run(&h, "cursor", true).ok().unwrap();
         assert_eq!(removed.status, "removed");
         let v: Value = serde_json::from_str(&read(&file)).unwrap();
-        assert!(v["mcpServers"].get("coroq").is_none());
+        assert!(v["mcpServers"].get("indica").is_none());
         assert_eq!(v["mcpServers"]["other"]["command"], "o.exe");
         assert_eq!(v["zeta"], 1);
         assert_eq!(run(&h, "cursor", true).ok().unwrap().status, "absent");
@@ -955,7 +955,7 @@ mod tests {
         assert!(done.backup.is_none());
         assert_eq!(
             read(&done.file),
-            "{\n  \"mcpServers\": {\n    \"coroq\": {\n      \"command\": \"C:\\\\Program Files\\\\Coroq\\\\coroq-cli.exe\",\n      \"args\": [\n        \"mcp\"\n      ]\n    }\n  }\n}\n"
+            "{\n  \"mcpServers\": {\n    \"indica\": {\n      \"command\": \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\",\n      \"args\": [\n        \"mcp\"\n      ]\n    }\n  }\n}\n"
         );
         assert!(backups(&h.root.join(".cursor")).is_empty());
     }
@@ -966,13 +966,13 @@ mod tests {
         std::fs::create_dir_all(h.root.join("AppData").join("Roaming").join("Code").join("User")).unwrap();
         let vscode = run(&h, "vscode", false).ok().unwrap();
         let v: Value = serde_json::from_str(&read(&vscode.file)).unwrap();
-        assert_eq!(v, json!({"servers": {"coroq": {"type": "stdio", "command": EXE, "args": ["mcp"]}}}));
+        assert_eq!(v, json!({"servers": {"indica": {"type": "stdio", "command": EXE, "args": ["mcp"]}}}));
         assert_eq!(run(&h, "claude-code", false).err().unwrap().code, "missing.client");
         std::fs::create_dir_all(h.root.join(".claude")).unwrap();
         let code = run(&h, "claude-code", false).ok().unwrap();
         assert_eq!(code.file, h.root.join(".claude.json"));
         let v: Value = serde_json::from_str(&read(&code.file)).unwrap();
-        assert_eq!(v["mcpServers"]["coroq"], json!({"type": "stdio", "command": EXE, "args": ["mcp"], "env": {}}));
+        assert_eq!(v["mcpServers"]["indica"], json!({"type": "stdio", "command": EXE, "args": ["mcp"], "env": {}}));
     }
 
     #[test]
@@ -1035,27 +1035,27 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("config.toml");
         let head = "model = \"o3\"\n# keep\n\n[mcp_servers.other]\ncommand = \"other.exe\"\nargs = [\n  \"[x]\",\n]\n";
-        let tail = "\n[profiles.fast]\nmodel = \"o4-mini\"\nnote = \"\"\"\n[mcp_servers.coroq]\n\"\"\"\n";
+        let tail = "\n[profiles.fast]\nmodel = \"o4-mini\"\nnote = \"\"\"\n[mcp_servers.indica]\n\"\"\"\n";
         std::fs::write(&file, format!("{head}{tail}")).unwrap();
         let done = run(&h, "codex", false).ok().unwrap();
         assert_eq!(done.status, "installed");
-        let block = "[mcp_servers.coroq]\ncommand = \"C:\\\\Program Files\\\\Coroq\\\\coroq-cli.exe\"\nargs = [\"mcp\"]\n";
+        let block = "[mcp_servers.indica]\ncommand = \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\"\nargs = [\"mcp\"]\n";
         assert_eq!(read(&file), format!("{head}{tail}\n{block}"));
         assert_eq!(run(&h, "codex", false).ok().unwrap().status, "unchanged");
         assert_eq!(run(&h, "codex", true).ok().unwrap().status, "removed");
         assert_eq!(read(&file), format!("{head}{tail}"));
-        let old = "[mcp_servers.coroq]\ncommand = \"old.exe\"\nargs = []\n\n[mcp_servers.coroq.env]\nA = \"1\"\n";
+        let old = "[mcp_servers.indica]\ncommand = \"old.exe\"\nargs = []\n\n[mcp_servers.indica.env]\nA = \"1\"\n";
         std::fs::write(&file, format!("{head}\n{old}{tail}")).unwrap();
         let updated = run(&h, "codex", false).ok().unwrap();
         assert_eq!(updated.status, "updated");
         assert_eq!(read(&file), format!("{head}\n{block}{tail}"));
         assert_eq!(run(&h, "codex", true).ok().unwrap().status, "removed");
         assert_eq!(read(&file), format!("{head}\n{tail}"));
-        std::fs::write(&file, "[mcp_servers]\ncoroq = { command = \"x\" }\n").unwrap();
+        std::fs::write(&file, "[mcp_servers]\nindica = { command = \"x\" }\n").unwrap();
         assert_eq!(run(&h, "codex", false).err().unwrap().code, "refused.client-config");
         std::fs::write(&file, "a = 1\r\n").unwrap();
         run(&h, "codex", false).ok().unwrap();
-        assert_eq!(read(&file), "a = 1\r\n\r\n[mcp_servers.coroq]\r\ncommand = \"C:\\\\Program Files\\\\Coroq\\\\coroq-cli.exe\"\r\nargs = [\"mcp\"]\r\n");
+        assert_eq!(read(&file), "a = 1\r\n\r\n[mcp_servers.indica]\r\ncommand = \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\"\r\nargs = [\"mcp\"]\r\n");
         assert!(toml_string("a\"b\\c").eq("\"a\\\"b\\\\c\""));
     }
 
@@ -1066,17 +1066,17 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("mcp.json"), "{}").unwrap();
         for n in 1..=4 {
-            std::fs::write(folder.join(format!("mcp.json.coroq-2020010{n}-000000.bak")), "{}").unwrap();
+            std::fs::write(folder.join(format!("mcp.json.indica-2020010{n}-000000.bak")), "{}").unwrap();
         }
-        std::fs::write(folder.join("other.json.coroq-20200101-000000.bak"), "{}").unwrap();
+        std::fs::write(folder.join("other.json.indica-20200101-000000.bak"), "{}").unwrap();
         run(&h, "cursor", false).ok().unwrap();
         run(&h, "cursor", true).ok().unwrap();
         let left = backups(&folder);
         let mine: Vec<&String> = left.iter().filter(|n| n.starts_with("mcp.json.")).collect();
         assert_eq!(mine.len(), 3, "{left:?}");
-        assert!(mine.iter().any(|n| n.as_str() == "mcp.json.coroq-20200104-000000.bak"), "{left:?}");
+        assert!(mine.iter().any(|n| n.as_str() == "mcp.json.indica-20200104-000000.bak"), "{left:?}");
         assert_eq!(mine.iter().filter(|n| !n.contains("-2020")).count(), 2, "{left:?}");
-        assert!(left.contains(&"other.json.coroq-20200101-000000.bak".to_string()));
+        assert!(left.contains(&"other.json.indica-20200101-000000.bak".to_string()));
     }
 
     #[test]
@@ -1098,14 +1098,14 @@ mod tests {
     fn print_config_keeps_its_text() {
         assert_eq!(
             config_text("claude-desktop", EXE).unwrap(),
-            "{\n  \"mcpServers\": {\n    \"coroq\": {\n      \"args\": [\n        \"mcp\"\n      ],\n      \"command\": \"C:\\\\Program Files\\\\Coroq\\\\coroq-cli.exe\"\n    }\n  }\n}"
+            "{\n  \"mcpServers\": {\n    \"indica\": {\n      \"args\": [\n        \"mcp\"\n      ],\n      \"command\": \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\"\n    }\n  }\n}"
         );
         assert_eq!(
             config_text("generic", EXE).unwrap(),
-            "{\n  \"args\": [\n    \"mcp\"\n  ],\n  \"command\": \"C:\\\\Program Files\\\\Coroq\\\\coroq-cli.exe\",\n  \"name\": \"coroq\",\n  \"transport\": \"stdio\"\n}"
+            "{\n  \"args\": [\n    \"mcp\"\n  ],\n  \"command\": \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\",\n  \"name\": \"indica\",\n  \"transport\": \"stdio\"\n}"
         );
-        assert_eq!(config_text("claude-code", EXE).unwrap(), "claude mcp add coroq -- \"C:\\Program Files\\Coroq\\coroq-cli.exe\" mcp");
-        assert!(config_text("codex", EXE).unwrap().starts_with("[mcp_servers.coroq]\ncommand = "));
+        assert_eq!(config_text("claude-code", EXE).unwrap(), "claude mcp add indica -- \"C:\\Program Files\\Indica\\coroq-cli.exe\" mcp");
+        assert!(config_text("codex", EXE).unwrap().starts_with("[mcp_servers.indica]\ncommand = "));
         assert!(config_text("zed", EXE).unwrap().contains("\"context_servers\""));
         assert!(config_text("continue", "C:\\it's\\coroq-cli.exe").unwrap().contains("command: 'C:\\it''s\\coroq-cli.exe'"));
         assert!(config_text("vscode", EXE).unwrap().contains("\"servers\""));

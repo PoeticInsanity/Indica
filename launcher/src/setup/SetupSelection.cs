@@ -104,7 +104,7 @@ internal sealed partial class SetupWindow {
         if (tooOld) { var old = Text(T("windowsTooOld",build),Pt("detail"),P("Danger"),600); old.Margin = new Thickness(0,16,0,0); content.Children.Add(old); }
         AddButton(buttons,Btn(T("cancel"),delegate { Close(); }));
         var go = Main(T(installed != null ? (installed.Version == Version ? "reinstall" : "update") : "install"),
-            "Coroq " + Version + (need > 0 ? ", " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
+            "Indica " + Version + (need > 0 ? ", " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
         go.IsEnabled = payload != null && !tooOld;
         AddButton(buttons,go);
         if (!Capturing) Dispatcher.BeginInvoke(new Action(delegate { go.Focus(); }),DispatcherPriority.Input);

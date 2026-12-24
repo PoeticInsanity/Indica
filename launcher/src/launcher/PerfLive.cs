@@ -391,7 +391,7 @@ internal sealed partial class Shell {
         LivePartShow(page.Vram,f.VramUsed,f.VramTotal,f.VramUsed.HasValue ? Tenth(size(f.VramUsed)) : null,total(f.VramTotal),warm ?? ink,warm ?? copper,null,
             f.Uses.SelectMany(u => new[]{ u.Name, Tenth(size(u.Mb)) }).ToArray());
         LivePartShow(page.Ram,f.RamUsed,f.RamTotal,f.RamUsed.HasValue ? Tenth(size(f.RamUsed)) : null,total(f.RamTotal),ink,copper,null,
-            "Coroq",f.RamOwn.HasValue ? Tenth(size(f.RamOwn)) : null);
+            "Indica",f.RamOwn.HasValue ? Tenth(size(f.RamOwn)) : null);
         LivePath(page,f);
         string foot = String.Join("\n",f.Foot);
         if (foot != page.Footed) {

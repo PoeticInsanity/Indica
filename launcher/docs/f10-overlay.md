@@ -40,11 +40,11 @@ The advanced view adds:
 | --- | --- |
 | **0.1% low**, **longest**, **hitches** | The slowest frame in a thousand, the longest frame, and the frames that took more than twice the usual time, over the last ten seconds. |
 | The thin mark on the CPU and GPU bars | The time a frame may take: that of the frame rate limit, else of the screen's refresh rate, else of 30 or 60 FPS. |
-| The details of VRAM and RAM | The three largest uses of video memory, and what Coroq takes of the PC's memory. |
+| The details of VRAM and RAM | The three largest uses of video memory, and what Indica takes of the PC's memory. |
 | The picture path | Each step from the size the game draws to the screen, with the time DLSS 5 and frame generation take on the card. |
-| The last line | Coroq's version, the console, the low latency mode, the processor, the graphics card and the time played. The driver's version is in the launcher's diagnostic export. |
+| The last line | Indica's version, the console, the low latency mode, the processor, the graphics card and the time played. The driver's version is in the launcher's diagnostic export. |
 
-A figure Coroq does not know is left out.
+A figure Indica does not know is left out.
 
 ## Appearance
 
@@ -67,5 +67,5 @@ One switch for each part of the advanced view, all on by default and in force at
 | --- | --- | --- | --- | --- |
 | **Benchmark panel size** | During a benchmark, its panel takes the place of this one. Compact leaves only the time left on screen while it measures; Full shows the advanced view. The panel key switches between them, then hides the panel. | Compact, Full | Compact | at once |
 | **Benchmark panel position** | Where it stands. | the four corners, Top center, Bottom center | Top left | at once |
-| **Measure this session** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
+| **Measure this session** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Indica\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
 | **Limited by** | A reading, not a setting: what has held the frame rate back over the last 2 seconds (graphics card, processor, video memory, system memory, frame limit or shader preparation). | | | |

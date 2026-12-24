@@ -141,7 +141,7 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
     let mut line = Line::new();
     let _ = write!(
         line,
-        "Coroq: unhandled exception {:#010x} at ",
+        "Indica: unhandled exception {:#010x} at ",
         record.ExceptionCode as u32
     );
     locate(&mut line, record.ExceptionAddress as usize);
@@ -261,10 +261,10 @@ mod tests {
     #[test]
     fn crash_report_lines_are_cut_short_and_keep_their_newline() {
         let mut line = Line::new();
-        let _ = write!(line, "Coroq: {}", "x".repeat(300));
+        let _ = write!(line, "Indica: {}", "x".repeat(300));
         let bytes = line.finish();
         assert_eq!(bytes.len(), 256);
-        assert!(bytes.starts_with(b"Coroq: xxx"));
+        assert!(bytes.starts_with(b"Indica: xxx"));
         assert_eq!(bytes.last(), Some(&b'\n'));
         let mut line = Line::new();
         locate(&mut line, 0x10);

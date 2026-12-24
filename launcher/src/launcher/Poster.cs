@@ -8,8 +8,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed class Poster : FrameworkElement {
     internal const double Foot = 20;
-    const double Wide = 752, High = 170, Stroke = 0.3, RingEnd = 15.67;
-    static readonly Point Rest = new Point(47.4,38.4);
+    const double Wide = 752, High = 170, Stroke = 0.45;
     readonly Brush ground, copper, rule, side, floor;
     readonly Pen flame;
     internal Poster() {
@@ -34,13 +33,15 @@ internal sealed class Poster : FrameworkElement {
         return Color.FromRgb((byte)(a.R + (b.R - a.R) * share),(byte)(a.G + (b.G - a.G) * share),(byte)(a.B + (b.B - a.B) * share));
     }
     protected override void OnRender(DrawingContext dc) {
-        double w = RenderSize.Width, h = RenderSize.Height, line = Math.Round(h - Foot), size = (line + 1) / (Rest.Y - RingEnd);
+        double w = RenderSize.Width, h = RenderSize.Height, line = Math.Round(h - Foot);
         if (line <= 0) return;
         var whole = new Rect(RenderSize);
         dc.DrawRectangle(ground,null,whole);
-        dc.PushTransform(new MatrixTransform(size,0,0,size,w - Rest.X * size,line - Rest.Y * size));
-        dc.DrawGeometry(copper,null,Theme.Ring);
-        dc.DrawGeometry(null,flame,Theme.Drop);
+        double leaf = (line + 1) * 1.1 / 128.0;
+        dc.PushTransform(new MatrixTransform(leaf,0,0,leaf,w - 118 * leaf,line - 122 * leaf));
+        dc.DrawGeometry(copper,null,Theme.Leaf);
+        dc.DrawGeometry(null,flame,Theme.LeafVeins);
+        dc.DrawGeometry(null,flame,Theme.LeafStem);
         dc.Pop();
         dc.DrawRectangle(rule,null,new Rect(0,line,w,2));
         dc.DrawRectangle(side,null,new Rect(0,0,Math.Max(w,Wide * h / High),h));

@@ -61,7 +61,7 @@ pub(super) unsafe fn put(block: *const u8) {
     }
     let now = unsafe { words(block) };
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    tracing::info!("title settings: apply {}, changed by Coroq: {}", seen.applies, changed(&seen.given, &now));
+    tracing::info!("title settings: apply {}, changed by Indica: {}", seen.applies, changed(&seen.given, &now));
     seen.put = now;
 }
 

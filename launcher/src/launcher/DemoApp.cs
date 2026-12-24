@@ -68,7 +68,7 @@ internal sealed partial class Shell {
             loading.Fraction = 31.0 / 48;
             return loading;
         }
-        if (state == "closed") return FeedAs(FeedPhase.Unwritable,next,T("updateAvailable",next),FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",@"C:\Program Files\Coroq","Access is denied") }));
+        if (state == "closed") return FeedAs(FeedPhase.Unwritable,next,T("updateAvailable",next),FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",@"C:\Program Files\Indica","Access is denied") }));
         if (state == "refused") return FeedAs(FeedPhase.Refused,next,T("updateRefused"),T("updateUntrusted"));
         if (state != "login") return null;
         var asked = FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),T("updateWhy." + UpdateFeed.Login) + " " + T("updateKeeps",Product.Version));
@@ -89,7 +89,7 @@ internal sealed partial class Shell {
         if (shot == KeptAskShot) AskRollback(demoKept);
         if (shot == "whats-new" && News != null) WhatsNewCard(News.releases[0]);
         if (shot.StartsWith("report-",StringComparison.Ordinal)) ShowReport(null,shot == "report-problem" || shot == "report-preview");
-        if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\coroq-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
+        if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\indica-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
         if (shot == "report-preview") {
             var fold = LogicalAll<ToggleButton>(overlay).Single(b => NameOf(b) == T("reportPreview"));
             fold.IsChecked = true; Push(fold);

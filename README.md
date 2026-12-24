@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/assets/brand/coroq-logo-hover.gif" width="720" alt="Coroq">
+  <img src="engine/assets/brand/indica-icon.svg" width="128" alt="Indica">
 </p>
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Fork of Kelvaroq.</sub>
+  <sub>Indica-branded fork of Indica 1.4.2 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
@@ -16,15 +16,15 @@
 </p>
 
 <p align="center">
-  <a href="https://coroq.app">coroq.app</a> ·
+  <a href="https://github.com/PoeticInsanity/Indica/releases">Indica releases</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://fluxer.gg/ofsm2vQL">Community</a>
 </p>
 
 > [!NOTE]
-> Coroq contains no game. It runs only a game you own, from your own lawful copy of its Xbox Series version.
-> Coroq never supplies, downloads or changes game files.
+> Indica contains no game. It runs only a game you own, from your own lawful copy of its Xbox Series version.
+> Indica never supplies, downloads or changes game files.
 
 **On this page:** [About](#about) · [Highlights](#highlights) · [Requirements](#requirements) · [Install](#install) ·
 [Build from source](#build-from-source) · [Repository layout](#repository-layout) · [Documentation](#documentation) ·
@@ -32,18 +32,18 @@
 
 ## About
 
-Coroq runs a game made for the Xbox Series consoles on a Windows PC, from the files of a copy you own. The engine loads
+Indica runs a game made for the Xbox Series consoles on a Windows PC, from the files of a copy you own. The engine loads
 the game's x86-64 executable into its own process and runs it natively, unchanged. It implements on Windows the system
 libraries the game calls, carries out the console's Direct3D 12 work with the PC's Direct3D 12, and translates the
 game's shaders to DXIL.
 
-Coroq is a fork of Kelvaroq.
+Indica is a fork of Coroq 1.4.2, which is itself a fork of Kelvaroq. Coroq is Copyright (C) 2026 the Coroq contributors and is distributed under GPL-3.0-or-later.
 
 Around the engine, the launcher prepares each game, checks the PC and keeps settings, saves and results. An overlay
 controls the game while it runs, and a command line tool with a local MCP server gives scripts and AI clients the same
 work, always with the player's consent.
 
-**What Coroq is not**
+**What Indica is not**
 
 - **Not a game.** The repository and the packages hold nothing from any game: see the
   [asset policy](engine/docs/asset-policy.md).
@@ -91,22 +91,22 @@ The launcher checks all of this on its first start, then in **Settings › This 
 
 ## Install
 
-Coroq is portable: it runs from any folder and needs no installation.
+Indica is portable: it runs from any folder and needs no installation.
 
-1. Download [`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip),
+1. Download [`Indica-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Indica-windows-x64.zip),
    the latest release. The **Releases** page has the installer and earlier versions.
-2. Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`. Keep the folder complete: the
-   engine lives in `native\`, next to `Coroq.exe`.
-3. Start `Coroq.exe`. The programs are not code-signed, so Windows SmartScreen may ask for confirmation
+2. Extract the whole archive into a folder of its own, for example `D:\Games\Indica`. Keep the folder complete: the
+   engine lives in `native\`, next to `Indica.exe`.
+3. Start `Indica.exe`. The programs are not code-signed, so Windows SmartScreen may ask for confirmation
    (**More info › Run anyway**).
 4. Add the folder of your game, apply the recommended settings and press **Play**.
 
-Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`.
+Indica keeps its settings, logs and reports in `%APPDATA%\Indica`.
 
 ## Build from source
 
 ```bash
-git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
+git clone https://github.com/PoeticInsanity/Indica.git
 ```
 
 The `downloads` branch holds the archives of the releases, which weigh more than everything else: this leaves it out.
@@ -156,7 +156,7 @@ Extract a release package, then replace its programs with yours:
 | --- | --- |
 | `engine\target\release\coroq-engine.exe` | `native\coroq-engine.exe` |
 | `engine\target\release\coroq-watch.exe` | `native\coroq-watch.exe` |
-| `launcher\target\release\coroq-launcher.exe` | `Coroq.exe` |
+| `launcher\target\release\coroq-launcher.exe` | `Indica.exe` |
 | `launcher\target\release\coroq-cli.exe` | `coroq-cli.exe` |
 | `launcher\target\release\coroq-desktop.exe` | `coroq-desktop.exe` |
 | `launcher\target\release\coroq-nvprofile.exe` | `coroq-nvprofile.exe` |
@@ -177,7 +177,7 @@ it with `--help` for its options.
 | [`engine/pgo/`](engine/pgo) | The profile-guided release build and its profile. |
 | [`engine/third-party/`](engine/third-party) | Vendored C libraries, unmodified. |
 | [`launcher/`](launcher) | The launcher, a Rust workspace with the WPF desktop app. |
-| [`launcher/src/`](launcher/src) | `Coroq.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Coroq Setup (`setup/`). |
+| [`launcher/src/`](launcher/src) | `Indica.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Indica Setup (`setup/`). |
 | [`launcher/installer/`](launcher/installer) | The Windows installer (Inno Setup). |
 | [`launcher/scripts/`](launcher/scripts) | Build, packaging and shipped-text checks. |
 | [`launcher/docs/`](launcher/docs) | The user documentation, in English and French. |
@@ -214,9 +214,11 @@ supported versions and the response targets.
 
 ## License
 
-Coroq is free software, licensed under the **GNU General Public License v3.0 or later**: see [LICENSE](LICENSE).
+Indica is free software, licensed under the **GNU General Public License v3.0 or later**: see [LICENSE](LICENSE).
 
-- Parts of Coroq are derived from other free software projects, listed with their authors and licenses in
+Indica is derived from Coroq 1.4.2 (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later), itself a fork of Kelvaroq. The upstream copyright, licence and trademark notices are preserved in engine/NOTICE, launcher/NOTICE and the THIRD_PARTY.md files.
+
+- Parts of Indica are derived from other free software projects, listed with their authors and licenses in
   [`engine/NOTICE`](engine/NOTICE) and [`launcher/NOTICE`](launcher/NOTICE). Where a part comes from a
   GPL-3.0-only project, builds that contain it are distributed under GPL-3.0.
 - Third-party components keep their own licenses: see `THIRD_PARTY.md` and `licenses/` in [`engine/`](engine/THIRD_PARTY.md),
@@ -225,12 +227,12 @@ Coroq is free software, licensed under the **GNU General Public License v3.0 or 
 - The BCPack format tables in `engine/crates/coroq-formats/src/bcpack-tables.bin` are not covered by the repository's
   license: see the [asset policy](engine/docs/asset-policy.md#the-one-exception).
 
-**Trademarks.** The GPL-3.0 grants no rights to the Coroq name, logo or visual identity (additional terms under
+**Trademarks.** The GPL-3.0 grants no rights to the Indica name, logo or visual identity (additional terms under
 section 7(e), in `NOTICE`). Xbox and Xbox Series are trademarks of the Microsoft group of companies; other names are
-trademarks of their owners. Coroq is an independent project, not affiliated with or endorsed by them.
+trademarks of their owners. Indica is an independent fork, not affiliated with or endorsed by them.
 
 ## Community
 
-- **Website:** [coroq.app](https://coroq.app)
-- **Fluxer:** [the Coroq server](https://fluxer.gg/ofsm2vQL), for help, setups and discussion with other players.
-- **Issues:** bug reports and feature requests go to this repository's issue tracker, through its forms.
+- **Upstream project:** [Coroq](https://coroq.app) (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later)
+- **Upstream Fluxer:** [the Coroq server](https://fluxer.gg/ofsm2vQL), for the upstream project's help, setups and discussion.
+- **Indica:** an independent Indica-branded fork; Indica is not affiliated with or endorsed by the Coroq project, console makers or game publishers.

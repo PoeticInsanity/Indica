@@ -28,7 +28,7 @@ pub fn list() -> Vec<Value> {
             "arguments": [{"name": "a", "description": "The first run's id", "required": true}, {"name": "b", "description": "The second run's id", "required": true}]}),
         json!({"name": "diagnose_crash", "title": "Diagnose a crash", "description": "Say why a game crashed and how to repair it.",
             "arguments": [{"name": "id", "description": "The crash report's id (default: the newest)", "required": false}]}),
-        json!({"name": "check_this_pc", "title": "Check this PC", "description": "List what to fix on this PC for Coroq, most important first.", "arguments": []}),
+        json!({"name": "check_this_pc", "title": "Check this PC", "description": "List what to fix on this PC for Indica, most important first.", "arguments": []}),
     ]
 }
 fn arg(params: &Value, name: &str) -> Result<String, (i64, String)> {

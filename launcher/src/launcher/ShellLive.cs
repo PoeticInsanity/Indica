@@ -39,8 +39,8 @@ internal sealed partial class Shell {
     const int TrayTextMost = 63;
     string TrayText() {
         var g = playing ? playGame : warmGame;
-        string tone, note = g == null ? null : GameNote(g,out tone), said = note == null ? "Coroq" : "Coroq\n" + g.Title + ", " + note;
-        return said.Length <= TrayTextMost ? said : "Coroq\n" + (note.Length <= TrayTextMost - 6 ? note : note.Substring(0,TrayTextMost - 6));
+        string tone, note = g == null ? null : GameNote(g,out tone), said = note == null ? "Indica" : "Indica\n" + g.Title + ", " + note;
+        return said.Length <= TrayTextMost ? said : "Indica\n" + (note.Length <= TrayTextMost - 6 ? note : note.Substring(0,TrayTextMost - 6));
     }
     void BringBack() {
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;

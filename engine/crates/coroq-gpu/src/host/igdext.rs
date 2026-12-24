@@ -238,7 +238,7 @@ fn newest_version(library: &Library, device: &ID3D12Device) -> Result<Version, S
 
 impl Context {
     fn open(library: &'static Library, device: &ID3D12Device, version: Version) -> Result<Self, String> {
-        let name = wide("Coroq");
+        let name = wide("Indica");
         let own = own_version();
         let mut app = AppInfo {
             application: name.as_ptr(),

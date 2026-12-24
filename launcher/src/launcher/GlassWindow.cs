@@ -222,7 +222,7 @@ public sealed class GlassFrame : Grid {
     internal readonly ContentPresenter Host = new ContentPresenter();
     Palette pal;
     bool dark = true, glazed;
-    string caption = "Coroq";
+    string caption = "Indica";
     bool minimize, maximize;
     Button maximizeButton;
     WinPath maximizeMark;
@@ -244,7 +244,7 @@ public sealed class GlassFrame : Grid {
     }
 
     internal void Set(bool night,string title,bool canMinimize,bool canMaximize,bool glass) {
-        dark = night; caption = title ?? "Coroq"; minimize = canMinimize; maximize = canMaximize; glazed = glass;
+        dark = night; caption = title ?? "Indica"; minimize = canMinimize; maximize = canMaximize; glazed = glass;
         Paint();
     }
     internal UIElement Body { get { return Host.Content as UIElement; } set { Host.Content = value; } }
@@ -273,7 +273,7 @@ public sealed class GlassFrame : Grid {
         TextElement.SetForeground(this,pal.Brush("Ink"));
         brand.Children.Clear();
         brand.Children.Add(Theme.Logo(18,pal.Brush("Copper")));
-        if (caption == "Coroq") {
+        if (caption == ProductNames.Product) {
             var word = Theme.Logotype(13,pal.Brush("Ink")); word.Margin = new Thickness(10,0,0,0);
             brand.Children.Add(word);
         } else {
@@ -352,7 +352,7 @@ public class GlassWindow : Window {
 
     internal GlassWindow(bool dark,string title,ResizeMode resize = ResizeMode.NoResize) {
         Dark = dark;
-        Title = title ?? "Coroq";
+        Title = title ?? "Indica";
         ResizeMode = resize;
         WindowStyle = WindowStyle.SingleBorderWindow;
         UseLayoutRounding = true; SnapsToDevicePixels = true;
@@ -473,7 +473,7 @@ internal static class GlassDialog {
     static bool Native(Words words,Tone tone) {
         var image = tone == Tone.Error ? MessageBoxImage.Error : tone == Tone.Warning ? MessageBoxImage.Warning : tone == Tone.Question ? MessageBoxImage.Question : MessageBoxImage.Information;
         string text = String.IsNullOrEmpty(words.Message) || words.Message == words.Title ? words.Title : words.Title + Environment.NewLine + Environment.NewLine + words.Message;
-        var result = MessageBox.Show(text,"Coroq",words.Cancel != null ? MessageBoxButton.YesNo : MessageBoxButton.OK,image,
+        var result = MessageBox.Show(text,"Indica",words.Cancel != null ? MessageBoxButton.YesNo : MessageBoxButton.OK,image,
             words.Cancel != null ? MessageBoxResult.No : MessageBoxResult.OK);
         return result == MessageBoxResult.Yes || (words.Cancel == null && result == MessageBoxResult.OK);
     }
@@ -482,7 +482,7 @@ internal static class GlassDialog {
         internal bool Answer;
         internal Button Confirm, Cancel;
         internal TextBlock Heading, Message;
-        internal View(bool dark) : base(dark,"Coroq") {}
+        internal View(bool dark) : base(dark,"Indica") {}
     }
 
     internal static View Build(bool dark,Tone tone,Words words) {

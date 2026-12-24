@@ -139,7 +139,7 @@ def build(out, version):
     nums = ",".join(numeric.split("."))
     manifest = out / "app.manifest"
     manifest.write_text((src / "app.manifest").read_text().replace("@VERSION@.0", numeric), encoding="utf-8")
-    icon = src.parents[1] / "assets/launcher/coroq.ico"
+    icon = src.parents[1] / "assets/launcher/indica.ico"
     native = out / "native.manifest"
     shutil.copyfile(src / "native.manifest", native)
     for name in ("launcher", "cli"):
@@ -155,8 +155,8 @@ def build(out, version):
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'
                      '[assembly:System.Reflection.AssemblyInformationalVersion("' + version + '")]\n'
-                     '[assembly:System.Reflection.AssemblyCompany("Coroq")]\n'
-                     '[assembly:System.Reflection.AssemblyProduct("Coroq")]\n', encoding="ascii")
+                     '[assembly:System.Reflection.AssemblyCompany("Coroq contributors and Indica contributors")]\n'
+                     '[assembly:System.Reflection.AssemblyProduct("Indica")]\n', encoding="ascii")
     codes = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
     locales = [src / "locales" / (code + ".json") for code in codes]
     locales += [src / "menu" / ("menu-" + code + ".json") for code in codes]
@@ -165,7 +165,7 @@ def build(out, version):
     locales += [src / "locales" / ("tools-" + code + ".json") for code in codes]
     art = src.parents[1] / "assets/launcher"
     check_texts(locales)
-    resources = locales + [src / "controls.xaml", art / "coroq.ico"]
+    resources = locales + [src / "controls.xaml", art / "indica.ico"]
     fxc = shutil.which("fxc.exe") or sorted(sdk.glob("10.*/x64/fxc.exe"), key=lambda p: tuple(map(int, p.parents[1].name.split("."))))[-1]
     shader = out / "glass.ps"
     subprocess.run([fxc, "/nologo", "/T", "ps_2_0", "/E", "main", "/O3", "/Fo", shader, src / "glass.fx"], check=True, stdout=subprocess.DEVNULL)

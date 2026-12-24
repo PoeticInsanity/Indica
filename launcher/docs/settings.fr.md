@@ -1,4 +1,4 @@
-# Fichiers de paramètres de Coroq
+# Fichiers de paramètres de Indica
 
 `Docs / Lanceur / Fichiers de paramètres`
 
@@ -12,18 +12,18 @@ Pour les joueurs. Version anglaise : `settings.md`.
 
 - Chaque jeu garde ses paramètres dans son propre dossier. Les **Paramètres du jeu** du lanceur et le menu en jeu (F10) sont un seul menu, avec les mêmes pages, les mêmes noms et les mêmes valeurs : ils lisent et écrivent les mêmes fichiers, et un changement fait dans l'un apparaît dans l'autre.
 - Pour comparer deux configurations, ou en porter une sur un autre PC, exportez un préréglage et importez-le là-bas.
-- Coroq ne modifie jamais les fichiers du jeu.
+- Indica ne modifie jamais les fichiers du jeu.
 
 ## Où sont les fichiers
 
 | Quoi | Où |
 | --- | --- |
-| Image, son et langue d'un jeu | `%APPDATA%\Coroq\games\<clé>\graphics.json` |
-| Panneau de performances et touches d'un jeu | `%APPDATA%\Coroq\games\<clé>\overlay.toml` |
-| Préréglages enregistrés | `%APPDATA%\Coroq\presets\<nom>.json` |
-| Fichiers du lanceur, point de départ d'un nouveau jeu | `%APPDATA%\Coroq\graphics.json`, `%APPDATA%\Coroq\overlay.toml` |
+| Image, son et langue d'un jeu | `%APPDATA%\Indica\games\<clé>\graphics.json` |
+| Panneau de performances et touches d'un jeu | `%APPDATA%\Indica\games\<clé>\overlay.toml` |
+| Préréglages enregistrés | `%APPDATA%\Indica\presets\<nom>.json` |
+| Fichiers du lanceur, point de départ d'un nouveau jeu | `%APPDATA%\Indica\graphics.json`, `%APPDATA%\Indica\overlay.toml` |
 
-`<clé>` est un court code tiré du nom de l'exécutable du jeu ; cherchez le dossier modifié en dernier dans `%APPDATA%\Coroq\games`.
+`<clé>` est un court code tiré du nom de l'exécutable du jeu ; cherchez le dossier modifié en dernier dans `%APPDATA%\Indica\games`.
 
 > [!IMPORTANT]
 > Les deux fichiers sont du texte : n'importe quel éditeur les ouvre, mais fermez d'abord le jeu et les paramètres du lanceur, sinon votre modification peut être écrasée.
@@ -42,7 +42,7 @@ Un préréglage contient la taille de l'image, la limite de FPS et ce qui règle
 
 Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
 
-Un fichier importé doit être un préréglage Coroq de 64 Ko au plus, en JSON simple. Un paramètre inconnu ou donné deux fois, l'écran, le périphérique audio, la langue ou la console de ce PC, ou une valeur que le jeu refuse arrêtent l'import avant toute écriture ; remplacer un préréglage du même nom demande d'abord.
+Un fichier importé doit être un préréglage Indica de 64 Ko au plus, en JSON simple. Un paramètre inconnu ou donné deux fois, l'écran, le périphérique audio, la langue ou la console de ce PC, ou une valeur que le jeu refuse arrêtent l'import avant toute écriture ; remplacer un préréglage du même nom demande d'abord.
 
 ## Clés de `graphics.json`
 

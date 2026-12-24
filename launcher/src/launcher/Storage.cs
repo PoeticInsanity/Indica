@@ -38,7 +38,7 @@ internal static class Files {
     }
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     internal static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }; } }
-    internal static string Unique(string parent) { return Path.Combine(parent, ".coroq-" + Guid.NewGuid().ToString("N")); }
+    internal static string Unique(string parent) { return Path.Combine(parent, ".indica-" + Guid.NewGuid().ToString("N")); }
     static readonly int[] PublishWaits = {25,50,100,200,400};
     internal static Action<string,string> ReplaceStep = Swap;
     internal static int Fallbacks;
@@ -392,9 +392,9 @@ internal sealed class Preferences {
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
         theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
-        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
+        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>(); discordHidden = true;
         profiles = new List<PlayerProfile>();
-        var root = Path.Combine(Product.Local,"Coroq");
+        var root = Path.Combine(Product.Local,"Indica");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");
         data = Environment.GetEnvironmentVariable("COROQ_DATA_DIR") ?? Path.Combine(root,"data");
     }
@@ -628,7 +628,7 @@ internal static class FormerFolders {
     internal static readonly string[] Kinds = {"data","cache"};
     internal const string BackupPrefix = "saves-before-move-";
     internal const long Margin = 512L * 1024 * 1024;
-    internal static string Today(string local,string kind) { return Path.Combine(local,"Coroq",kind); }
+    internal static string Today(string local,string kind) { return Path.Combine(local,"Indica",kind); }
     internal sealed class Outcome {
         internal string Kind, From, To;
         internal string Result;
@@ -682,7 +682,7 @@ internal static class FormerFolders {
             string saved = Get(prefs,kind);
             if (!Candidate(saved,local,kind)) continue;
             if (Signed(saved,kind)) found.Add(kind);
-            else if (Directory.Exists(saved)) Log(home,"Storage: the " + kind + " folder " + Product.Shown(saved) + " stays where it is: nothing in it is Coroq's");
+            else if (Directory.Exists(saved)) Log(home,"Storage: the " + kind + " folder " + Product.Shown(saved) + " stays where it is: nothing in it is Indica's");
         }
         if (found.Count == 0) return outcomes;
         if (busy()) {
@@ -811,7 +811,7 @@ internal static class FormerFolders {
         }
     }
     static string Backup(string local,List<string> titles,DateTime now) {
-        string stamp = Path.Combine(local,"Coroq",BackupPrefix + now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)), folder = stamp;
+        string stamp = Path.Combine(local,"Indica",BackupPrefix + now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)), folder = stamp;
         for (int n = 2; Directory.Exists(folder) || File.Exists(folder); n++) folder = stamp + "-" + n;
         try {
             var made = new List<string>();

@@ -52,7 +52,7 @@ pub struct Real {
 }
 impl Real {
     pub fn beside() -> Result<Real, String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Coroq.exe");
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Indica.exe");
         if !exe.is_file() {
             return Err(format!("{} not found beside this program", exe.display()));
         }

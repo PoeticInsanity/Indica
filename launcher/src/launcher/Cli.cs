@@ -139,7 +139,7 @@ internal static partial class Cli {
                     r.Console = value; i++; break;
                 case "--profile":
                     if (String.IsNullOrWhiteSpace(value) || value.StartsWith("--",StringComparison.Ordinal) || value.IndexOfAny(new[]{'\\','/',':'}) >= 0 || value.Length > 64) {
-                        error = "--profile: a preset's or a profile's name (a preset file goes in through Coroq's Profiles, or profile save NAME --from - < file)"; return null;
+                        error = "--profile: a preset's or a profile's name (a preset file goes in through Indica's Profiles, or profile save NAME --from - < file)"; return null;
                     }
                     r.Profile = value.Trim(); i++; break;
                 case "--zones":
@@ -396,7 +396,7 @@ internal static partial class Cli {
     internal static string HelpLine() { return "coroq-cli <command> --help [--lang en|fr]"; }
     internal static string Help(string lang) {
         if (lang == "fr") return String.Join(Environment.NewLine,
-            "coroq-cli : le lanceur Coroq sans sa fenêtre, pour les scripts et les agents (docs/cli.md).",
+            "coroq-cli : le lanceur Indica sans sa fenêtre, pour les scripts et les agents (docs/cli.md).",
             "",
             "  coroq-cli list [--json]",
             "      Les jeux de la bibliothèque : numéro, titre, console, état des shaders.",
@@ -481,7 +481,7 @@ internal static partial class Cli {
             "Une erreur s'écrit error[famille.motif] : ce qui s'est passé, puis une ligne fix ; coroq-cli explain <code> en dit plus.",
             "  --color auto|always|never : la couleur des erreurs (NO_COLOR l'emporte).");
         return String.Join(Environment.NewLine,
-            "coroq-cli: the Coroq launcher without its window, for scripts and agents (docs/cli.md).",
+            "coroq-cli: the Indica launcher without its window, for scripts and agents (docs/cli.md).",
             "",
             "  coroq-cli list [--json]",
             "      The games of the library: number, title, console, shader state.",

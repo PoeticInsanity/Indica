@@ -267,7 +267,7 @@ impl InUse {
             By::Maker(Row::Reflex) => "Reflex",
             By::Maker(Row::AntiLag) => "Anti-Lag 2",
             By::Maker(Row::Xell) => "XeLL",
-            By::Coroq => "Coroq",
+            By::Coroq => "Indica",
         }
     }
 }
@@ -327,11 +327,11 @@ mod tests {
         }
         for generating in [false, true] {
             let ours = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex, true, generating).map(InUse::name);
-            assert_eq!(ours(None, false, None), Some("Coroq"));
-            assert_eq!(ours(Some(Mode::Off), false, Some(Mode::Off)), Some("Coroq"));
+            assert_eq!(ours(None, false, None), Some("Indica"));
+            assert_eq!(ours(Some(Mode::Off), false, Some(Mode::Off)), Some("Indica"));
             assert_eq!(ours(None, true, None), Some("Anti-Lag 2"));
             assert_eq!(ours(Some(Mode::On), false, None), Some("XeLL"));
-            assert_eq!(ours(None, false, Some(Mode::On)), Some(if generating { "Coroq" } else { "Reflex" }));
+            assert_eq!(ours(None, false, Some(Mode::On)), Some(if generating { "Indica" } else { "Reflex" }));
         }
     }
 

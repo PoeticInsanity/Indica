@@ -77,7 +77,7 @@ def main():
     if not re.fullmatch(r"\d+\.\d+\.\d+(-test\.\d+)?", args.version):
         parser.error("--version X.Y.Z or X.Y.Z-test.N")
     tree = args.tree.resolve()
-    for required in ("Coroq.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "coroq-files.json", "LICENSE.txt"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
         if not (tree / required).is_file():
             parser.error(f"{tree} is not a release tree: no {required} (scripts/release_tree.py tree)")
     if args.redist:
@@ -100,9 +100,9 @@ def main():
         f"/DRedistMinor={redist_version[1]}",
         f"/DRedistBuild={redist_version[2]}",
     ]
-    command.append(str(HERE / "coroq.iss"))
+    command.append(str(HERE / "indica.iss"))
     subprocess.run(command, check=True)
-    setup = args.out / f"Coroq-Setup-{args.version}.exe"
+    setup = args.out / f"Indica-Setup-{args.version}.exe"
     print(f"{setup} ({setup.stat().st_size / 1e6:.1f} MB), unsigned (test build)")
 
 

@@ -38,7 +38,7 @@ pub(super) fn rail(p: &mut Paint, m: &Sheet) {
     let left = p.x(NAV_X + 12.);
     let end = p.out.mark(p.font, Mark::Rail, left, top, c(pal.copper, 1.));
     let word = (end - p.origin[0]) / p.s + 9.;
-    p.text(Style::Word, "COROQ", word, HEAD, NAV_X + NAV_WIDE - word, c(pal.ink, 1.));
+    p.text(Style::Word, "INDICA", word, HEAD, NAV_X + NAV_WIDE - word, c(pal.ink, 1.));
     let navs = navs(m);
     let over = m.over.filter(|_| p.motion.slides);
     let on = |nav: &Nav| over == Some(nav.hit);

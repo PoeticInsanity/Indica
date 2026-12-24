@@ -88,7 +88,7 @@ pub(crate) fn note_panic(info: &std::panic::PanicHookInfo<'_>) {
     }
     let id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
     let name = crate::report::lookup_thread_name(id);
-    journal::append(&journal::with_title_tail(&format!("Coroq: panic on thread {name:?}: {info}")));
+    journal::append(&journal::with_title_tail(&format!("Indica: panic on thread {name:?}: {info}")));
 }
 
 pub(crate) fn crash_instruction_on() -> bool {

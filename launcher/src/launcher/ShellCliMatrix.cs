@@ -76,7 +76,7 @@ internal sealed partial class Shell {
                     session = destination.Path;
                     using (var baseline = Confined.Reserve(home,session,"base",true))
                         baseFile = BenchConfigs.WriteGraphics(source,baseline.Path,fixedSet);
-                } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Coroq folder: " + e.Message); }
+                } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Indica folder: " + e.Message); }
             }
             string id = AgentStore.IdOf(home,session);
             bool firstAfterPrep = !plan.Throwaway && g.Is(r.Console,FirstAfterPrep);

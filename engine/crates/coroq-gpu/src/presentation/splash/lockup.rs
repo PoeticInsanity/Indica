@@ -2,24 +2,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::logotype::Metrics;
-use super::mark::{self, Place};
+use super::mark::Place;
+use crate::brand;
 use crate::overlay::design::{self, Tone, tokens};
 
 pub(crate) const CARD: [f32; 2] = [720.0, 440.0];
 pub(crate) const MARGIN: f32 = 36.0;
-pub(crate) const LOGO: f32 = 56.0;
-pub(crate) const BAR: [f32; 2] = [368.0, 4.0];
+pub(crate) const LEAF: f32 = 94.0;
+pub(crate) const LOGO: f32 = 40.0;
+pub(crate) const LEAF_TOP: f32 = 76.0;
+pub(crate) const WORD_TOP: f32 = 182.0;
+pub(crate) const LABEL: [f32; 2] = [230.0, 20.0];
+pub(crate) const DETAIL: [f32; 2] = [252.0, 18.0];
+pub(crate) const BAR: [f32; 2] = [280.0, 4.0];
+pub(crate) const BAR_W: f32 = 420.0;
 pub(crate) const BAR_RADIUS: f32 = BAR[1] * 0.375;
-pub(crate) const TRACK: f32 = 0.10;
-pub(crate) const LINE: [f32; 2] = [384.0, 20.0];
-pub(crate) const GLOW: [f32; 2] = [176.0, 150.0];
+pub(crate) const TRACK: f32 = 0.12;
+pub(crate) const READOUT: [f32; 2] = [292.0, 18.0];
+pub(crate) const WARNING: [f32; 2] = [318.0, 16.0];
+pub(crate) const LINE: [f32; 2] = [230.0, 20.0];
+pub(crate) const GLOW: [f32; 2] = [190.0, 150.0];
 pub(crate) const GLOW_STOPS: [(f32, f32); 3] = [(0.0, 0.9), (0.45, 0.38), (1.0, 0.0)];
+pub(crate) const BAR_LEFT: f32 = (CARD[0] - BAR_W) / 2.0;
 
 const GLIDE_FOR: f32 = 1.8;
-const MIDDLE: f32 = 176.0;
-const MARK_EM: f32 = 1.67;
-const GAP_EM: f32 = 0.763;
-const LOWER_EM: f32 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Lockup {
@@ -30,14 +36,12 @@ pub(crate) struct Lockup {
 
 impl Lockup {
     pub(super) fn new(word: &Metrics) -> Lockup {
-        let size = MARK_EM * LOGO;
-        let k = size / mark::GRID;
-        let before_word = mark::REACH * k + GAP_EM * LOGO;
-        let left = (CARD[0] - before_word - word.width) / 2.0;
+        let k = LEAF / brand::GRID;
+        let left = (CARD[0] - LEAF) / 2.0;
         Lockup {
-            place: Place { x: left, y: MIDDLE + LOWER_EM * LOGO - size / 2.0, k },
-            word: [left + before_word - word.left, MIDDLE - (word.top + word.baseline) / 2.0],
-            glow: [left + size / 2.0, MIDDLE],
+            place: Place { x: left, y: LEAF_TOP, k },
+            word: [(CARD[0] - word.width) / 2.0 - word.left, WORD_TOP - word.top],
+            glow: [CARD[0] / 2.0, LEAF_TOP + LEAF / 2.0],
         }
     }
 
@@ -84,12 +88,12 @@ pub(crate) fn light() -> Tone {
 
 pub(crate) fn tones() -> [Tone; 2] {
     let p = design::pal();
-    if design::light() { [p.copper, p.copper] } else { [p.copper, p.accent] }
+    if design::light() { [p.copper, p.copper] } else { [p.accent, p.accent] }
 }
 
 pub(crate) fn fill() -> [Tone; 2] {
     let p = design::pal();
-    [p.copper, p.accent_line]
+    [p.ink, p.brass]
 }
 
 #[cfg(test)]
@@ -97,13 +101,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_mark_and_the_word_stand_together_in_the_middle_of_the_card() {
+    fn the_leaf_and_the_word_stand_together_in_the_middle_of_the_card() {
         let word = Metrics { left: 1300.0, width: 250.0, top: 37.0, baseline: 78.0 };
         let lockup = Lockup::new(&word);
-        let (left, right) = (lockup.place.x, lockup.word[0] + word.left + word.width);
-        assert!((left - (CARD[0] - right)).abs() < 1e-2, "{left} {right}");
-        assert!(lockup.place.y > 0.0 && lockup.place.y + mark::GRID * lockup.place.k < BAR[0]);
-        assert!(BAR[0] + BAR[1] < LINE[0] && LINE[0] + LINE[1] + MARGIN <= CARD[1]);
+        assert!((lockup.place.x + LEAF / 2.0 - CARD[0] / 2.0).abs() < 1e-2);
+        assert!(((lockup.word[0] + word.left) + word.width / 2.0 - CARD[0] / 2.0).abs() < 1e-2);
+        assert!(lockup.place.y > 0.0 && lockup.place.y + LEAF < BAR[0]);
+        assert!(BAR[0] + BAR[1] < READOUT[0] && WARNING[0] + WARNING[1] <= CARD[1]);
+        assert!(BAR_LEFT > 0.0 && BAR_LEFT + BAR_W < CARD[0]);
     }
 
     #[test]

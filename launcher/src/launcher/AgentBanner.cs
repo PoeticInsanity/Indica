@@ -105,7 +105,7 @@ internal static class AgentBanner {
         internal ConsentDialog(AgentPolicy.Ask ask,int seconds) {
             Answer = "refused";
             words = Words(ask.Language);
-            View = new GlassWindow(Pal.Dark,"Coroq") { Width = 520, SizeToContent = SizeToContent.Height,
+            View = new GlassWindow(Pal.Dark,"Indica") { Width = 520, SizeToContent = SizeToContent.Height,
                 Topmost = true, ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
             var heading = Line(words.T(Title(ask.Kind)),Tokens.Number("type.sectionTitle.size"),Ink,FontWeights.SemiBold);
@@ -169,7 +169,7 @@ internal static class AgentBanner {
             }
             window.Loaded += delegate { window.Left = (SystemParameters.PrimaryScreenWidth - window.ActualWidth) / 2; window.Top = 8; };
             try {
-                icon = new System.Windows.Forms.NotifyIcon { Text = "Coroq", Visible = true };
+                icon = new System.Windows.Forms.NotifyIcon { Text = "Indica", Visible = true };
                 icon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
                 icon.Click += delegate { stop(); };
             } catch (Exception e) { if (!(e is ArgumentException || e is System.ComponentModel.Win32Exception || e is System.IO.IOException)) throw; icon = null; }
@@ -198,7 +198,7 @@ internal static class AgentBanner {
         if (Product.TestHeadless) return false;
         var l = Words(language);
         bool stop = true;
-        var window = new GlassWindow(Pal.Dark,"Coroq") { Width = 460, SizeToContent = SizeToContent.Height,
+        var window = new GlassWindow(Pal.Dark,"Indica") { Width = 460, SizeToContent = SizeToContent.Height,
             Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
         var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
         body.Children.Add(Line(l.T("agentOpenTitle",step,steps),16,Ink,FontWeights.SemiBold));

@@ -131,9 +131,9 @@ internal sealed partial class Shell {
     List<PlayerProfile> DemoProfiles() {
         long day = 86400, now = new DateTimeOffset(Demo.Clock).ToUnixTimeSeconds();
         return new List<PlayerProfile> {
-            new PlayerProfile { id = "4c1d9e07a2b3", name = "Second run", kind = PlayerProfiles.Player, created = now - 9 * day, folder = @"D:\Coroq\profiles\4c1d9e07a2b3" },
+            new PlayerProfile { id = "4c1d9e07a2b3", name = "Second run", kind = PlayerProfiles.Player, created = now - 9 * day, folder = @"D:\Indica\profiles\4c1d9e07a2b3" },
             new PlayerProfile { id = "9f30b6c18d45", name = "Harbor at night", kind = PlayerProfiles.Start, point = "team-harbor-night", created = now - 2 * day,
-                folder = @"D:\Coroq\profiles\9f30b6c18d45" } };
+                folder = @"D:\Indica\profiles\9f30b6c18d45" } };
     }
 }
 }

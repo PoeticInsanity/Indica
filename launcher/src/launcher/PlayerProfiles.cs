@@ -28,7 +28,7 @@ internal static class PlayerProfiles {
 
     internal static string Root(Preferences p) {
         string parent = Path.GetDirectoryName(Files.Full(p.data));
-        return Path.Combine(parent,Files.Names.Equals(Path.GetFileName(parent),"Coroq") ? "profiles" : "Coroq-profiles");
+        return Path.Combine(parent,Files.Names.Equals(Path.GetFileName(parent),"Indica") ? "profiles" : "Indica-profiles");
     }
     internal static string Removed(Preferences p) { return Path.Combine(Root(p),"removed"); }
     internal static string DataIn(PlayerProfile x) { return Path.Combine(x.folder,"data"); }

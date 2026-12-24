@@ -55,7 +55,7 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 | **Inverser la molette** | Inverse le sens de la molette : arme précédente et arme suivante sont échangées. | Désactivé, Activé | Désactivé | tout de suite |
 | **Zoomer à la molette** | Dans une lunette ou des jumelles, chaque cran zoome au lieu de changer d'arme. | Désactivé, Activé | Activé | tout de suite |
 | **Vitesse de rotation de la caméra** | Lève la limite que le jeu met à la rotation de la caméra, pour toutes les commandes ou pour la souris seule. | Illimitée, Souris illimitée, Limite du jeu | Illimitée | prochain lancement |
-| **Clavier et souris** | Peuvent être ignorés tant qu'une manette est branchée. F10 et les autres touches de Coroq marchent toujours. | Actifs, Ignorés si une manette est branchée | Actifs | tout de suite |
+| **Clavier et souris** | Peuvent être ignorés tant qu'une manette est branchée. F10 et les autres touches de Indica marchent toujours. | Actifs, Ignorés si une manette est branchée | Actifs | tout de suite |
 | **Clavier-souris natif** | Expérimental, affiché là où il est proposé. Chaque touche envoie au jeu sa propre action, selon ce que vous faites. | Désactivé, Activé | Désactivé | tout de suite |
 
 ## Véhicules et direction

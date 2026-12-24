@@ -80,7 +80,7 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<(
         && std::env::var_os("COROQ_LAUNCHER_DIAGNOSTICS").is_none_or(|v| v != "0")
         && let Some(home) = std::env::var_os("APPDATA")
     {
-        let path = std::path::Path::new(&home).join("Coroq/precompile.log");
+        let path = std::path::Path::new(&home).join("Indica/precompile.log");
         let _ = std::fs::remove_file(&path);
         if let Ok(mut file) = std::fs::File::options()
             .create_new(true)

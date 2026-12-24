@@ -81,7 +81,7 @@ pub fn folder() -> Option<&'static Path> {
             if let Some(asked) = std::env::var_os("COROQ_SCREENSHOTS").filter(|v| !v.to_string_lossy().trim().is_empty()) {
                 return Some(PathBuf::from(asked));
             }
-            pictures().map(|p| p.join("Coroq"))
+            pictures().map(|p| p.join("Indica"))
         })
         .as_deref()
 }
@@ -303,11 +303,11 @@ fn filtered(picture: &jpeg::Rgb) -> Vec<u8> {
 }
 
 fn free_name(folder: &Path, stamp: &str) -> String {
-    let first = format!("Coroq {stamp}.png");
+    let first = format!("Indica {stamp}.png");
     if !folder.join(&first).exists() {
         return first;
     }
-    (2..100).map(|n| format!("Coroq {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
+    (2..100).map(|n| format!("Indica {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
 }
 
 fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
