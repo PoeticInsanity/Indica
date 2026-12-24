@@ -13,7 +13,7 @@ using System.Windows;
 
 namespace Coroq {
 internal static class LogFiles {
-    internal static string Folder { get { return Path.Combine(Product.Roaming,"Coroq"); } }
+    internal static string Folder { get { return Path.Combine(Product.Roaming,"Indica"); } }
     internal static string CrashFolder;
     internal const int CrashesKept = 20;
     internal const string PipelinesShareLog = "pipelines-share.log";

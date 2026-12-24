@@ -13,7 +13,7 @@ internal static class StorageChoice {
         if (!FolderPath.Enabled) return Choose(original,home,parent,cache);
         string dest = parent;
         try {
-            dest = Path.Combine(parent,cache ? "Coroq-cache" : "Coroq-data");
+            dest = Path.Combine(parent,cache ? "Indica-cache" : "Indica-data");
             string physical = FolderPath.Resolve(parent);
             return Choose(original,home,physical,cache);
         } catch (Exception e) {
@@ -36,7 +36,7 @@ internal static class StorageChoice {
     static Preferences Choose(Preferences original,string home,string parent,bool cache) {
         bool explain = Enabled;
         if (!explain && !FolderPath.Enabled) Files.Probe(parent,"destinationUnwritable");
-        string dest = Path.Combine(parent,cache ? "Coroq-cache" : "Coroq-data");
+        string dest = Path.Combine(parent,cache ? "Indica-cache" : "Indica-data");
         if (explain || FolderPath.Enabled) {
             string full = Files.Full(dest);
             foreach (string folder in new[]{Product.Base,Environment.GetFolderPath(Environment.SpecialFolder.Windows),

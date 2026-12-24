@@ -5,7 +5,7 @@ using System.Threading;
 
 namespace Coroq {
 internal static class SettingsWriteLock {
-    internal const string Name = @"Local\CoroqSettingsWrite";
+    internal const string Name = @"Local\IndicaSettingsWrite";
     internal static string Taken = Name;
     internal static readonly TimeSpan Wait = TimeSpan.FromSeconds(2);
     internal static Action<string> Said;

@@ -159,7 +159,7 @@ internal static class Set42Checks {
         var before = SettingsWriteLock.Said;
         SettingsWriteLock.Said = line => { lock (said) said.Add(line); };
         try {
-            Need(SettingsWriteLock.Name == @"Local\CoroqSettingsWrite" && SettingsWriteLock.Wait == TimeSpan.FromSeconds(2),S,"the mutex's name and wait");
+            Need(SettingsWriteLock.Name == @"Local\IndicaSettingsWrite" && SettingsWriteLock.Wait == TimeSpan.FromSeconds(2),S,"the mutex's name and wait");
             Need(SettingsWriteLock.Taken != SettingsWriteLock.Name,S,"a lock of its own: neither a game nor another test waits for this one");
             int late = SettingsWriteLock.Late;
             var quick = Stopwatch.StartNew();

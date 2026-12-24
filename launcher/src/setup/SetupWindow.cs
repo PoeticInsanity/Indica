@@ -602,7 +602,7 @@ internal sealed partial class SetupWindow : GlassWindow {
                 return;
             }
             ApplyShortcuts();
-            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(folder,"Coroq.exe")) { UseShellExecute = true, WorkingDirectory = folder });
+            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(folder,ProductNames.Launcher)) { UseShellExecute = true, WorkingDirectory = folder });
             Close();
         });
         AddButton(buttons,launch);

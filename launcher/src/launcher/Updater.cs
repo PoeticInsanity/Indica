@@ -41,7 +41,7 @@ internal static class Updater {
             if (RootForTests != null) return RootForTests;
             string local = Product.Local;
             if (String.IsNullOrEmpty(local)) local = Path.GetTempPath();
-            return Path.Combine(local,"Coroq","updates");
+            return Path.Combine(local,"Indica","updates");
         }
     }
     internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","CoroqSetup.exe"};

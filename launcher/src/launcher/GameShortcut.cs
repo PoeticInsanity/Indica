@@ -49,7 +49,7 @@ internal static class GameShortcut {
         foreach (char c in title ?? "") if (c >= ' ' && Array.IndexOf(Path.GetInvalidFileNameChars(),c) < 0) name.Append(c);
         string clean = name.ToString().Trim().TrimEnd('.');
         if (clean.Length > 80) clean = clean.Substring(0,80).TrimEnd();
-        return (clean.Length == 0 ? "Coroq" : clean) + ".lnk";
+        return (clean.Length == 0 ? "Indica" : clean) + ".lnk";
     }
     internal static string PathFor(string where,string title) {
         string folder = Folder(where);
@@ -99,7 +99,7 @@ internal static class GameShortcut {
             s.SetDescription(title);
             s.SetShowCmd(ShowNormal);
             s.SetIconLocation(icon != null && File.Exists(icon) ? icon : program,0);
-            string temp = link + ".coroq-new";
+            string temp = link + ".indica-new";
             ((IPersistFile)shell).Save(temp,true);
             Files.Publish(temp,link);
             return true;
