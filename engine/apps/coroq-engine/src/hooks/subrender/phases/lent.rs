@@ -153,12 +153,12 @@ impl Pool {
         }
         if !state.may_take(key, urgent) {
             let started = Instant::now();
+            state.counts.waits += 1;
             state.urgent += u32::from(urgent);
             state = self.changed.wait_while(state, |state| !state.may_take(key, urgent)).unwrap_or_else(PoisonError::into_inner);
             state.urgent -= u32::from(urgent);
             let waited = started.elapsed();
             let counts = &mut state.counts;
-            counts.waits += 1;
             counts.waited += waited;
             counts.longest = counts.longest.max(waited);
             if urgent {
@@ -477,9 +477,6 @@ pub(in crate::hooks::subrender) fn install(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::atomic::Ordering::SeqCst;
-
     use super::*;
     use crate::hooks::title_image;
 
@@ -744,78 +741,235 @@ mod tests {
         assert_eq!((pool.queue(), pool.lock().counts.left), (0, 0));
     }
 
-    struct Run {
-        waiting: Mutex<Vec<(usize, u32)>>,
-        done: Vec<AtomicBool>,
-        holders: Vec<AtomicUsize>,
-        out: AtomicUsize,
-        most: AtomicUsize,
+    const TASKS: usize = 40;
+    const WAVES: usize = 400;
+
+    struct Dice(u64);
+
+    impl Dice {
+        fn below(&mut self, sides: usize) -> usize {
+            self.0 = self.0.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(0x1405_7B7E_F767_814F);
+            (self.0 >> 33) as usize % sides
+        }
     }
 
-    fn a_thread(pool: &Pool, run: &Run, in_order: bool, seed: usize) {
-        let mut turn = seed;
-        loop {
-            let (task, key) = {
-                let mut waiting = run.waiting.lock().unwrap();
-                if waiting.is_empty() {
-                    return;
-                }
-                turn = turn.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(seed | 1);
-                let picked = (turn >> 33) % waiting.len();
-                let free = (picked..waiting.len()).find(|&k| pool.free_for(waiting[k].1));
-                waiting.remove(if in_order { 0 } else { free.unwrap_or(picked) })
-            };
-            let context = (key != WITHOUT).then(|| pool.take(key, task % 7 == 0).unwrap());
-            if let Some(context) = context {
-                assert_eq!(run.holders[context].fetch_add(1, SeqCst), 0, "lent twice at once");
-                run.most.fetch_max(run.out.fetch_add(1, SeqCst) + 1, SeqCst);
+    #[derive(Clone, Copy)]
+    enum Doing {
+        Nothing,
+        Asking { task: usize, key: u32, waited: bool, asleep: bool },
+        Running { task: usize, loan: Option<(u32, usize)> },
+        GivingBack { key: u32, context: usize },
+        Ending { task: usize },
+    }
+
+    struct Wave<'a> {
+        pool: &'a Pool,
+        in_order: usize,
+        waiting: Vec<(usize, u32)>,
+        done: Vec<bool>,
+        threads: Vec<Doing>,
+        lent: Vec<usize>,
+        most: usize,
+        slept: [usize; 2],
+        dice: Dice,
+    }
+
+    impl<'a> Wave<'a> {
+        fn new(pool: &'a Pool, threads: usize, in_order: usize, turn: usize) -> Self {
+            pool.run_starts();
+            let key = |task: usize| if (task * 7 + turn) % 5 < 2 { pool.queue() } else { WITHOUT };
+            Self {
+                pool,
+                in_order,
+                waiting: (0..TASKS).map(|task| (task, key(task))).collect(),
+                done: vec![false; TASKS],
+                threads: vec![Doing::Nothing; threads],
+                lent: Vec::new(),
+                most: 0,
+                slept: [0; 2],
+                dice: Dice(turn as u64),
             }
-            while !run.done[..task].iter().all(|done| done.load(SeqCst)) {
-                std::thread::yield_now();
-            }
-            if let Some(context) = context {
-                run.out.fetch_sub(1, SeqCst);
-                run.holders[context].fetch_sub(1, SeqCst);
-                pool.give_back(key, context);
-            }
-            run.done[task].store(true, SeqCst);
         }
+
+        fn may_go_on(&self, thread: usize) -> bool {
+            match self.threads[thread] {
+                Doing::Nothing => !self.waiting.is_empty(),
+                Doing::Asking { asleep, .. } => !asleep,
+                Doing::Running { task, .. } => self.done[..task].iter().all(|&done| done),
+                Doing::GivingBack { .. } | Doing::Ending { .. } => true,
+            }
+        }
+
+        fn pick(&mut self, thread: usize) -> (usize, u32) {
+            let mut at = 0;
+            if thread >= self.in_order {
+                let picked = self.dice.below(self.waiting.len());
+                let free = (picked..self.waiting.len()).find(|&k| self.pool.free_for(self.waiting[k].1));
+                at = free.unwrap_or(picked);
+            }
+            self.waiting.remove(at)
+        }
+
+        fn ask(&mut self, task: usize, key: u32, waited: bool) -> Doing {
+            let urgent = task % 7 == 0;
+            if !self.pool.lock().may_take(key, urgent) {
+                self.pool.lock().urgent += u32::from(urgent && !waited);
+                self.slept[usize::from(urgent)] += 1;
+                return Doing::Asking { task, key, waited: true, asleep: true };
+            }
+            let context = self.pool.take(key, urgent).unwrap();
+            if urgent && waited {
+                self.pool.lock().urgent -= 1;
+                self.wake_all();
+            }
+            assert!(!self.lent.contains(&context), "lent twice at once");
+            self.lent.push(context);
+            self.most = self.most.max(self.lent.len());
+            Doing::Running { task, loan: Some((key, context)) }
+        }
+
+        fn give_back(&mut self, key: u32, context: usize) {
+            self.lent.retain(|&lent| lent != context);
+            self.pool.give_back(key, context);
+            self.wake_all();
+        }
+
+        fn wake_all(&mut self) {
+            for thread in &mut self.threads {
+                if let Doing::Asking { asleep, .. } = thread {
+                    *asleep = false;
+                }
+            }
+        }
+
+        fn go_on(&mut self, thread: usize) {
+            let doing = self.threads[thread];
+            self.threads[thread] = match doing {
+                Doing::Nothing => match self.pick(thread) {
+                    (task, WITHOUT) => Doing::Running { task, loan: None },
+                    (task, key) => Doing::Asking { task, key, waited: false, asleep: false },
+                },
+                Doing::Asking { task, key, waited, .. } => self.ask(task, key, waited),
+                Doing::Running { task, loan: Some((key, context)) } if self.dice.below(2) == 0 => {
+                    self.done[task] = true;
+                    Doing::GivingBack { key, context }
+                }
+                Doing::Running { task, loan } => {
+                    if let Some((key, context)) = loan {
+                        self.give_back(key, context);
+                    }
+                    Doing::Ending { task }
+                }
+                Doing::GivingBack { key, context } => {
+                    self.give_back(key, context);
+                    Doing::Nothing
+                }
+                Doing::Ending { task } => {
+                    self.done[task] = true;
+                    Doing::Nothing
+                }
+            };
+        }
+
+        fn ends(&mut self) -> bool {
+            loop {
+                let able: Vec<usize> = (0..self.threads.len()).filter(|&thread| self.may_go_on(thread)).collect();
+                if able.is_empty() {
+                    return self.done.iter().all(|&done| done);
+                }
+                let next = able[self.dice.below(able.len())];
+                self.go_on(next);
+            }
+        }
+    }
+
+    fn pool_beside(threads: usize) -> Pool {
+        let pool = Pool::new();
+        (0..room_beside(threads).0).for_each(|context| pool.add(context));
+        pool
+    }
+
+    fn no_wave_stops(threads: usize, in_order: usize) -> [usize; 2] {
+        let pool = pool_beside(threads);
+        let (mut most, mut slept) = (0, [0; 2]);
+        for turn in 0..WAVES {
+            let mut wave = Wave::new(&pool, threads, in_order, turn);
+            assert!(wave.ends(), "wave {turn}: {threads} threads, {in_order} in the title's order, wait for each other");
+            most = most.max(wave.most);
+            slept = [slept[0] + wave.slept[0], slept[1] + wave.slept[1]];
+        }
+        let state = pool.lock();
+        let all = state.made;
+        assert_eq!((most, state.free.len(), state.unfinished.len(), state.urgent), (all, all, 0, 0));
+        assert_eq!((state.counts.left, state.counts.loans, state.counts.waits), (0, WAVES as u64 * 16, 0));
+        slept
     }
 
     #[test]
     fn eight_threads_whose_tasks_wait_for_every_earlier_one_never_stop() {
-        const TASKS: usize = 40;
-        let (tell, told) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let pool = Pool::new();
-            (0..3).for_each(|context| pool.add(context));
-            let mut most = 0;
-            for turn in 0..400usize {
-                pool.run_starts();
-                let waiting = (0..TASKS).map(|task| (task, if (task * 7 + turn) % 5 < 2 { pool.queue() } else { WITHOUT })).collect();
-                let run = Run {
-                    waiting: Mutex::new(waiting),
-                    done: (0..TASKS).map(|_| AtomicBool::new(false)).collect(),
-                    holders: (0..3).map(|_| AtomicUsize::new(0)).collect(),
-                    out: AtomicUsize::new(0),
-                    most: AtomicUsize::new(0),
-                };
-                std::thread::scope(|threads| {
-                    for k in 0..8 {
-                        let (pool, run) = (&pool, &run);
-                        threads.spawn(move || a_thread(pool, run, k < 2, turn * 8 + k + 1));
-                    }
-                });
-                assert!(run.done.iter().all(|done| done.load(SeqCst)));
-                most = most.max(run.most.load(SeqCst));
+        for in_order in [2, 1] {
+            let [others, critical] = no_wave_stops(8, in_order);
+            assert!(others != 0 && critical != 0, "no thread ever waited: the test proves nothing");
+        }
+    }
+
+    #[test]
+    fn nor_does_any_other_number_of_threads() {
+        for threads in [6, 7, 9, 10] {
+            no_wave_stops(threads, 2);
+        }
+    }
+
+    #[test]
+    fn they_do_stop_when_none_of_them_keeps_to_the_title_s_order() {
+        let stops = (0..WAVES).filter(|&turn| !Wave::new(&pool_beside(8), 8, 0, turn).ends()).count();
+        assert!(stops != 0, "the waves of these tests cannot show threads that wait for each other");
+    }
+
+    fn until<T>(what: &str, mut seen: impl FnMut() -> Option<T>) -> T {
+        for _ in 0..6_000 {
+            if let Some(seen) = seen() {
+                return seen;
             }
-            let state = pool.lock();
-            let counts = &state.counts;
-            tell.send((most, state.free.len(), state.unfinished.len(), counts.left, counts.loans, counts.waits)).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("{what}");
+    }
+
+    #[test]
+    fn a_thread_that_waits_is_told_when_it_may_take_a_context() {
+        static SHARED: Pool = Pool::new();
+        (0..2).for_each(|context| SHARED.add(context));
+        SHARED.run_starts();
+        let keys = [(); 5].map(|()| SHARED.queue());
+        let held = [keys[0], keys[1]].map(|key| SHARED.take(key, false).unwrap());
+        let (tell, told) = std::sync::mpsc::channel();
+        let asks = |key: u32, urgent: bool| {
+            let (tell, waits) = (tell.clone(), SHARED.lock().counts.waits);
+            std::thread::spawn(move || tell.send((key, SHARED.take(key, urgent).unwrap())));
+            until("a thread does not wait though no context is free", || (SHARED.lock().counts.waits != waits).then_some(()));
+        };
+        let takes = || until("a thread goes on waiting though a context is free for it", || told.try_recv().ok());
+
+        asks(keys[2], false);
+        SHARED.give_back(keys[1], held[1]);
+        assert_eq!(takes(), (keys[2], held[1]));
+
+        asks(keys[3], true);
+        asks(keys[4], false);
+        let mut state = SHARED.lock();
+        state.free.extend(held);
+        state.unfinished.drain(..2);
+        drop(state);
+        until("the critical phase goes on waiting though a context is free for it", || {
+            let waits = SHARED.lock().urgent != 0;
+            if waits {
+                SHARED.changed.notify_one();
+            }
+            (!waits).then_some(())
         });
-        let (most, free, unfinished, left, loans, waits) =
-            told.recv_timeout(Duration::from_secs(60)).expect("the threads wait for each other");
-        assert_eq!((most, free, unfinished, left, loans), (3, 3, 0, 0, 400 * 16));
-        assert!(waits != 0, "no thread ever waited: the test proves nothing");
+        let mut both = [takes(), takes()].map(|(key, _)| key);
+        both.sort_unstable();
+        assert_eq!(both, [keys[3], keys[4]]);
     }
 }
