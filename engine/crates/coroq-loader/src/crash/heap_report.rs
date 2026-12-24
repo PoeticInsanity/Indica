@@ -39,6 +39,7 @@ unsafe extern "system" {
 const STD_ERROR_HANDLE: u32 = -12_i32 as u32;
 
 pub(super) const WATCH_THE_NEXT_RUN: &str = "heap-guard.next";
+const INSIDE: &str = "inside the heap";
 const STACK_WORDS: usize = 32;
 const NAME_UNITS: usize = 128;
 const HEAPS: [&str; 9] = [
@@ -161,7 +162,7 @@ impl fmt::Display for Site {
     }
 }
 
-struct ThreadName;
+pub(super) struct ThreadName;
 
 impl fmt::Display for ThreadName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -198,6 +199,14 @@ fn write_thread(handle: HANDLE) {
     write_all(handle, line.finish());
 }
 
+pub(super) fn first_chance(record: &EXCEPTION_RECORD) {
+    let (at, [_, stderr]) = (Site(record.ExceptionAddress as usize), outputs());
+    let mut line = Line::new();
+    let _ = write!(line, "Coroq: first-chance exception {:#010x} at {at} ({INSIDE})", record.ExceptionCode as u32);
+    write_all(stderr, line.finish());
+    write_thread(stderr);
+}
+
 fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low: usize, high: usize) {
     let emit = |line: &mut Line| write_all(handle, line.finish());
 
@@ -207,7 +216,8 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
         "Coroq: unhandled exception {:#010x} at ",
         record.ExceptionCode as u32
     );
-    let _ = write!(line, "{} (heap corruption)", Site(record.ExceptionAddress as usize));
+    let what = if record.ExceptionCode == super::HEAP_CORRUPTION { "heap corruption" } else { INSIDE };
+    let _ = write!(line, "{} ({what})", Site(record.ExceptionAddress as usize));
     emit(&mut line);
     write_thread(handle);
     if let Some(damage) = Damage::told_by(record) {
@@ -394,6 +404,13 @@ fn walk_into(pcs: &mut [u64; MAX_FRAMES], walk: &mut Walk) -> usize {
         count += 1;
     }
     count
+}
+
+pub(super) fn frames_of<T>(context: &CONTEXT, take: impl FnOnce(&[u64]) -> T) -> T {
+    let (low, high) = stack_limits();
+    let mut pcs = [0u64; MAX_FRAMES];
+    let count = walk_into(&mut pcs, &mut Walk::new(*context, low, high));
+    take(&pcs[..count])
 }
 
 pub(super) fn in_ntdll(address: usize) -> bool {

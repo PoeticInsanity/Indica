@@ -892,6 +892,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Crash reports:** When a damaged block of memory ends the game (code `0xC0000374`), the crash file names the module
   that found the damage, its thread, the calls that led there, and what Windows says of the block. It only said that
   Windows had stopped the game: the calls were in `crashes.log` alone (`COROQ_CRASH_HEAP=0`: as before).
+- **Crash reports:** When a call to Windows' own memory fails on damaged lists (code `0xC0000005` in `ntdll.dll`), the
+  crash file is written at once, without that memory, and the next start watches the memory as it does after
+  `0xC0000374`. The failed call keeps that memory locked, and the report needed it: after 30 seconds the game ended
+  without one (`COROQ_CRASH_HEAP=0`: as before).
 - **Crash reports:** When Windows has no memory left to give and a call to the graphics card fails for it, the crash
   message says that the game ran out of memory, with the advice on the page file. It said that the graphics card had
   run out of memory, which sent players to the wrong settings. The card is named only when the PC still had 1 GB to

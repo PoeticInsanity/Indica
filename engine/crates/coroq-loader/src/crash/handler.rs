@@ -16,6 +16,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 use super::describe::{Memory, Place, jumped_off_code, jumped_to_data};
 use super::first_chance::Verdict;
+use super::heap_report::ThreadName;
 use super::unwind::{Stack, diagnostic_bytes};
 use super::{MSVC_THROW_CODE, MSVC_THROW_MAGIC, describe_throw, dump_instruction_bytes, journal, locate};
 
@@ -128,6 +129,7 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     let mut damaged = false;
     if printed.contains(&code) {
         let at = record.ExceptionAddress as usize;
+        let in_the_heap = code == EXCEPTION_ACCESS_VIOLATION && unsafe { super::heap_calls::failed(info) };
         if let Some(told) = being_told() {
             if !told.again {
                 TELLING.set(Some(Told { again: true, ..told }));
@@ -136,13 +138,18 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
                     code as u32,
                     Place(at)
                 );
-                if told.stage == Stage::Printing {
-                    telling(told.info, Stage::Reporting, || unsafe { crate::report::interrupted(told.info) });
+                match told.stage {
+                    Stage::Printing if in_the_heap => unsafe { super::heap_report::report(told.info) },
+                    Stage::Printing => {
+                        telling(told.info, Stage::Reporting, || unsafe { crate::report::interrupted(told.info) });
+                    }
+                    Stage::Reporting => {}
                 }
             }
             return EXCEPTION_CONTINUE_SEARCH;
         }
         match super::first_chance::verdict(code, at) {
+            Verdict::Report if in_the_heap => super::heap_report::first_chance(record),
             Verdict::Report => {
                 let print = || unsafe { print(info, "first-chance exception", false) };
                 damaged = telling(info, Stage::Printing, print);
@@ -203,9 +210,7 @@ impl fmt::Display for Head<'_> {
             "\n  r8 {:#x} r9 {:#x} r10 {:#x} r11 {:#x} r12 {:#x} r13 {:#x} r14 {:#x} r15 {:#x}",
             c.R8, c.R9, c.R10, c.R11, c.R12, c.R13, c.R14, c.R15
         )?;
-        let thread = unsafe { GetCurrentThreadId() };
-        write!(f, "\n  thread {thread}")?;
-        write!(f, " {:?}", crate::report::lookup_thread_name(thread))
+        write!(f, "\n  thread {} \"{ThreadName}\"", unsafe { GetCurrentThreadId() })
     }
 }
 
@@ -341,6 +346,7 @@ mod tests {
     fn told_by_a_child() -> Told {
         let mut told = told_by_this_test(&[(CHILD, "1".as_ref())]);
         assert_eq!(told.reports.len(), 1, "{}", told.child.stderr);
+        assert!(!told.watches_the_next_run, "{}", told.reports[0]);
         Told { report: told.reports.remove(0), child: told.child }
     }
 

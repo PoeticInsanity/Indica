@@ -11,6 +11,7 @@ mod fallback;
 mod first_chance;
 pub(crate) mod frame_watch;
 mod handler;
+mod heap_calls;
 mod heap_checks;
 mod heap_report;
 mod journal;
@@ -25,8 +26,9 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use windows_sys::Win32::Foundation::EXCEPTION_STACK_OVERFLOW;
+use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, EXCEPTION_STACK_OVERFLOW};
 use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 pub use describe::locate;
 pub use registry_release::refused_releases;
@@ -48,6 +50,7 @@ pub(crate) fn prepare_heap_report() {
     let wanted = std::env::var_os("COROQ_CRASH_HEAP").is_none_or(|value| value != "0");
     if let Some(folder) = coroq_base::logging::log_dir().filter(|_| wanted) {
         heap_report::prepare(folder);
+        heap_calls::prepare();
     }
 }
 
@@ -85,6 +88,13 @@ pub unsafe fn report_unhandled(info: *const EXCEPTION_POINTERS) -> bool {
     if heap_report::started() {
         return false;
     }
+    let first = code == EXCEPTION_ACCESS_VIOLATION && crate::report::stopping().is_none();
+    if first && unsafe { heap_calls::failed(info) } {
+        unsafe { heap_report::report(info) };
+        crate::report::claim_stop(unsafe { GetCurrentThreadId() }, crate::report::Cause::Crash.exit_code());
+        coroq_base::logging::wait_drained_lockfree(150);
+        return true;
+    }
     unsafe { handler::unhandled(info, code != EXCEPTION_STACK_OVERFLOW) };
     true
 }
@@ -100,7 +110,7 @@ pub(crate) fn note_panic(info: &std::panic::PanicHookInfo<'_>) {
     if !journal::has_file() {
         return;
     }
-    let id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
+    let id = unsafe { GetCurrentThreadId() };
     let name = crate::report::lookup_thread_name(id);
     journal::append(&journal::with_title_tail(&format!("Coroq: panic on thread {name:?}: {info}")));
 }

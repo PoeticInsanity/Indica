@@ -362,3 +362,71 @@ fn a_heap_corruption_as_the_process_ends_ends_it_with_its_code() {
     assert!(reports.is_empty() && !watches_the_next_run, "{reports:?}");
     in_order(&crashes, &["\n  #0  ", "\n  found as the process was ending, "]);
 }
+
+fn overwrite_the_free_blocks(heap: Heap, _: *mut u8) {
+    let blocks: [*mut u8; 60] = std::array::from_fn(|_| heap.give());
+    blocks.iter().step_by(2).for_each(|&block| heap.take(block));
+    blocks.iter().step_by(2).for_each(|&block| unsafe { block.write_bytes(0x5A, 32) });
+    blocks.iter().for_each(|_| _ = heap.give());
+}
+
+fn overwrite_them_with_the_heap_of_the_process_held(heap: Heap, block: *mut u8) {
+    use windows_sys::Win32::System::Memory::HeapLock;
+
+    if unsafe { HeapLock(GetProcessHeap()) } == 0 {
+        end(98);
+    }
+    overwrite_the_free_blocks(heap, block);
+}
+
+fn overwrite_them_and_allocate_no_more(heap: Heap, block: *mut u8) {
+    WITHOUT_THE_HEAP.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
+    overwrite_them_with_the_heap_of_the_process_held(heap, block);
+}
+
+fn a_fault_inside_the_heap_is_told_at_once() {
+    let started = std::time::Instant::now();
+    let Told { child, crashes, reports, watches_the_next_run, .. } = told_by_a_child();
+    assert_eq!(child.code, Some(3), "{}\n{crashes}", child.stderr);
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+    assert!(watches_the_next_run);
+    assert_eq!(reports.len(), 1, "{}\n{crashes}", child.stderr);
+    let thread = " \"the thread that finds it\"\n";
+    in_order(
+        &reports[0],
+        &[
+            "cause: crash\ncode: 0xC0000005\n",
+            "\nsummary: The game crashed: an access violation found in the engine.",
+            "\nhint: heap-guard\n",
+            thread,
+            "\nexception: 0xC0000005 (an access violation) at ntdll.dll+0x",
+            "\nbacktrace:\n  #0  ntdll.dll+0x",
+            &format!("  {}+0x", this_program()),
+            "\nWritten as the damage was found, without the heap: ",
+        ],
+    );
+    let first = ["Coroq: first-chance exception 0xc0000005 at ntdll.dll+0x", " (inside the heap)\n", thread];
+    let last = ["Coroq: unhandled exception 0xc0000005 at ntdll.dll+0x", first[1], thread, "\n  #0  ntdll.dll+0x"];
+    in_order(&crashes, &last);
+    in_order(&child.stderr, &first);
+    in_order(&child.stderr, &last);
+    assert!(!child.stderr.contains("a second exception"), "{}", child.stderr);
+}
+
+#[test]
+fn a_fault_inside_the_heap_is_reported_with_the_heap_of_the_process_held() {
+    in_a_child(Heap::library, overwrite_them_with_the_heap_of_the_process_held);
+    a_fault_inside_the_heap_is_told_at_once();
+}
+
+#[test]
+fn a_fault_inside_the_heap_is_reported_without_an_allocation() {
+    in_a_child(Heap::library, overwrite_them_and_allocate_no_more);
+    a_fault_inside_the_heap_is_told_at_once();
+}
+
+#[test]
+fn a_fault_inside_the_heap_is_reported() {
+    in_a_child(Heap::library, overwrite_the_free_blocks);
+    a_fault_inside_the_heap_is_told_at_once();
+}

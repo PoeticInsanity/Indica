@@ -624,7 +624,7 @@ fn post_request(request: &Request) -> bool {
     }
 }
 
-fn claim_stop(me: u32, exit: u32) {
+pub(crate) fn claim_stop(me: u32, exit: u32) {
     loop {
         match OWNER.compare_exchange(0, me, Ordering::AcqRel, Ordering::Acquire) {
             Ok(_) => {

@@ -315,6 +315,12 @@ unsafe fn first_part(base: u64, mut function: Function) -> u64 {
     base + u64::from(unsafe { (*function).BeginAddress })
 }
 
+pub(super) fn start_of(pc: u64) -> Option<usize> {
+    let mut base = 0u64;
+    let function = unsafe { RtlLookupFunctionEntry(pc, &mut base, null_mut()) };
+    (!function.is_null()).then(|| unsafe { first_part(base, function) } as usize)
+}
+
 unsafe fn info_of(base: u64, function: Function) -> *const u8 {
     (base + u64::from(unsafe { (*function).Anonymous.UnwindInfoAddress })) as *const u8
 }
