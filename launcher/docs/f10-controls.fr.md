@@ -37,7 +37,7 @@ Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; 
 | **Baisser la sensibilité**, **Augmenter la sensibilité** | Chaque appui change la sensibilité de la souris de 15 % et l'enregistre. | deux touches | aucune | tout de suite |
 | **Libérer le curseur** | Appuyez pour libérer le curseur de la fenêtre ; appuyez de nouveau pour le capturer. | deux touches | aucune | tout de suite |
 | **Vue à la première personne** | Appuyez pour passer de la première à la troisième personne, et inversement. | deux touches | aucune | tout de suite |
-| **Touche de sprint** | Bouton de la manette que la touche **Sprint** actionne pendant vos déplacements. | Taper A, Maintenir A, Clic du stick gauche, Maintenir le stick gauche | Taper A | tout de suite |
+| **Touche de sprint** | Bouton de la manette que la touche **Sprint** actionne pendant vos déplacements. | Tapoter A, Maintenir A, Clic du stick gauche, Maintenir le stick gauche | Tapoter A | tout de suite |
 | **Vitesse de marche** | Inclinaison du stick gauche tant que la touche **Marcher** est maintenue. | 20 % à 80 % | 40 % | tout de suite |
 | **Visée** | Clavier et souris seulement. Basculer : un appui commence la visée, le suivant l'arrête. | Maintenir, Basculer | Maintenir | tout de suite |
 | **Lacet à gauche**, **Lacet à droite**, **Roulis à gauche**, **Roulis à droite**, **Tirer en vol** | Maintenez pour tourner, incliner et tirer en avion ou en hélicoptère, sans les boutons que le téléphone utilise aussi. | deux touches | Q et D pour le lacet, aucune pour les autres | tout de suite |
