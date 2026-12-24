@@ -13,8 +13,10 @@ pub(super) use camera::cut;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use crate::device::object::This;
+use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::framegen::dlssfg::Camera;
 
 pub(crate) const FEATURE: i32 = 13;
@@ -205,9 +207,9 @@ impl Reason {
             Reason::CardMemory => "The card's memory is short: the title's G-buffer shares its pages with later passes.",
             Reason::NoCamera => "The title's camera is not read: Super Resolution runs meanwhile.",
             Reason::GuidesMissing => "The title's G-buffer is not found readable: Super Resolution runs meanwhile.",
-            Reason::GuidesFailed => "The guides' pass could not be made: off for this run.",
-            Reason::CreateFailed => "NGX refused to make the feature: off for this run.",
-            Reason::EvaluateFailed => "NGX refused an evaluation: off for this run.",
+            Reason::GuidesFailed => "The guides' pass could not be made.",
+            Reason::CreateFailed => "NGX refused to make the feature.",
+            Reason::EvaluateFailed => "NGX refused an evaluation.",
         }
     }
 
@@ -361,16 +363,43 @@ static SHORT_AT: AtomicU64 = AtomicU64::new(0);
 static HDR: AtomicU8 = AtomicU8::new(0);
 
 static ENDED: Mutex<Option<(Reason, String)>> = Mutex::new(None);
+static RESTING: Mutex<Option<(Reason, Rest)>> = Mutex::new(None);
 
 pub(crate) fn end_for_the_run(reason: Reason, detail: &str) {
     debug_assert!(reason.for_the_run());
     let mut ended = ENDED.lock().unwrap_or_else(|e| e.into_inner());
     if ended.is_none() {
-        tracing::warn!(reason = reason.word(), detail, "DLSS Ray Reconstruction: {} DLSS Super Resolution answers.", reason.english());
+        tracing::warn!(reason = reason.word(), detail, "DLSS Ray Reconstruction: {} Off for this run: DLSS Super Resolution answers.", reason.english());
         *ended = Some((reason, detail.to_owned()));
     }
     drop(ended);
     watch_update();
+}
+
+fn could_not_be_made(reason: Reason, detail: &str) {
+    if !asked_again::on() {
+        return end_for_the_run(reason, detail);
+    }
+    let rest = {
+        let mut resting = RESTING.lock().unwrap_or_else(|e| e.into_inner());
+        let rest = Rest::after(resting.map(|(_, rest)| rest), Instant::now());
+        *resting = Some((reason, rest));
+        rest
+    };
+    tracing::warn!(
+        reason = reason.word(),
+        detail,
+        refusals = rest.times(),
+        "DLSS Ray Reconstruction: {} It is asked for again later: DLSS Super Resolution answers meanwhile.",
+        reason.english()
+    );
+    watch_update();
+}
+
+fn made_at_last() {
+    if let Some((_, rest)) = RESTING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        tracing::info!(refusals = rest.times(), "DLSS Ray Reconstruction: made after it was refused, it answers again");
+    }
 }
 
 pub(crate) fn ended_for_the_run() -> bool {
@@ -378,7 +407,9 @@ pub(crate) fn ended_for_the_run() -> bool {
 }
 
 fn ended() -> Option<Reason> {
-    ENDED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(r, _)| *r)
+    let ended = ENDED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(r, _)| *r);
+    let resting = || RESTING.lock().unwrap_or_else(|e| e.into_inner()).filter(|(_, rest)| !rest.over(Instant::now()));
+    ended.or_else(|| resting().map(|(reason, _)| reason))
 }
 
 fn conditions(dlss: bool, hdr: bool, paused: bool) -> Conditions {
@@ -664,7 +695,7 @@ pub(crate) fn before_discard(list: &crate::host::HostList, state: &mut crate::su
                 );
             }
         }
-        Err(why) => end_for_the_run(Reason::GuidesFailed, &why),
+        Err(why) => could_not_be_made(Reason::GuidesFailed, &why),
     }
 }
 
@@ -1113,6 +1144,9 @@ fn ready_now(
     d: &Dispatch,
 ) -> Result<Ready, Reason> {
     HDR.store(if d.hdr { 2 } else { 1 }, Relaxed);
+    if !WATCH.load(Relaxed) {
+        watch_update();
+    }
     decide(&conditions(true, d.hdr, false))?;
     let now = crate::submission::frame::current();
     let follow = *FOLLOW.lock().unwrap_or_else(|e| e.into_inner());
@@ -1179,7 +1213,7 @@ fn ready_now(
                 Some((made.each_ref().map(windows::core::Interface::as_raw), matrices))
             }
             Err(why) => {
-                end_for_the_run(Reason::GuidesFailed, &why);
+                could_not_be_made(Reason::GuidesFailed, &why);
                 None
             }
         },
@@ -1193,7 +1227,7 @@ fn ready_now(
                 Some((raw, matrices))
             }
             Err(why) => {
-                end_for_the_run(Reason::GuidesFailed, &why);
+                could_not_be_made(Reason::GuidesFailed, &why);
                 None
             }
         },
@@ -1372,6 +1406,7 @@ pub(crate) fn evaluated(ok: bool, result: u32) {
     if ok {
         REFUSED_IN_A_ROW.store(0, Relaxed);
         EVALUATED.fetch_add(1, Relaxed);
+        made_at_last();
         LAST_EVALUATED.store(crate::submission::frame::current().max(1), Relaxed);
         return;
     }
@@ -1397,7 +1432,21 @@ pub(crate) fn answered_by_super(ok: bool) {
 }
 
 pub(crate) fn refused(result: u32) {
-    end_for_the_run(Reason::CreateFailed, &format!("NGX's result {result:#x}"));
+    let why = format!("NGX's result {result:#x}");
+    if for_good(result) {
+        end_for_the_run(Reason::CreateFailed, &why);
+    } else {
+        could_not_be_made(Reason::CreateFailed, &why);
+    }
+}
+
+fn for_good(result: u32) -> bool {
+    const NOT_SUPPORTED: u32 = 0xBAD0_0001;
+    const NOT_FOUND: u32 = 0xBAD0_0004;
+    const OUT_OF_DATE: u32 = 0xBAD0_000C;
+    const DENIED: u32 = 0xBAD0_0011;
+    const NOT_IMPLEMENTED: u32 = 0xBAD0_0012;
+    matches!(result, NOT_SUPPORTED | NOT_FOUND | OUT_OF_DATE | DENIED | NOT_IMPLEMENTED)
 }
 
 pub(crate) fn preset() -> Option<u32> {
@@ -1604,6 +1653,20 @@ mod hand_over_tests {
             handed += u32::from(follow.until != before);
         }
         (fresh * 100 / (minutes * MINUTE), handed)
+    }
+
+    #[test]
+    fn only_a_refusal_that_time_cannot_change_ends_it_for_the_run() {
+        for (result, ends) in [
+            (0xBAD0_0001, true),
+            (0xBAD0_0002, false),
+            (0xBAD0_000B, false),
+            (0xBAD0_000C, true),
+            (0xBAD0_000D, false),
+            (0xBAD0_0011, true),
+        ] {
+            assert_eq!(for_good(result), ends, "{result:#x}");
+        }
     }
 
     #[test]

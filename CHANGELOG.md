@@ -912,6 +912,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   longer stays off until the game is started again. It is asked for again by itself 5 seconds later, then after twice
   the wait at each refusal, five minutes at most, and at once when you turn it off and on
   (`COROQ_REFUSED_AGAIN_MS=0`: as before).
+- **Upscaling and frame generation:** DLSS or XeSS that could not be made once, for want of memory for instance, now
+  comes back by itself, after the same waits. The image stayed the game's own, stretched and without anti-aliasing,
+  until another mode was chosen or the game started again. DLSS Ray Reconstruction went off for the whole session the
+  same way. On cards under 10 GB, both can be made again at each menu (`COROQ_REFUSED_AGAIN_MS=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds

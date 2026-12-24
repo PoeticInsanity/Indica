@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::core::Interface;
 
@@ -17,6 +17,7 @@ mod runtime;
 
 pub(crate) use ahead::making;
 
+use crate::presentation::asked_again::Rest;
 use crate::presentation::upscale::ahead::Ahead;
 use crate::presentation::upscale::dlss::{
     FFX_AUTO_EXPOSURE, FFX_DEPTH_INVERTED, FFX_DISPLAY_RESOLUTION_MV, FFX_HDR, FFX_MV_JITTERED,
@@ -491,7 +492,7 @@ fn make(
 pub(crate) struct Context {
     ahead: Ahead<ahead::Built>,
     made: Mutex<Option<Arc<Made>>>,
-    refused: Mutex<Option<Refusal>>,
+    refused: Mutex<Option<(Refusal, Rest)>>,
     responsive: Mutex<Responsive>,
     dispatches: AtomicU64,
 }
@@ -575,7 +576,7 @@ impl Context {
         let mut refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
         if refused
             .as_ref()
-            .is_some_and(|r| r.blocks(output, flags, render))
+            .is_some_and(|(r, rest)| r.blocks(output, flags, render) && !rest.over(Instant::now()))
         {
             return None;
         }
@@ -596,15 +597,15 @@ impl Context {
             request.retry.clear();
             made = make(api, None, &mut request, render, first);
         }
+        let before = refused.take().filter(|(r, _)| r.output == output && r.flags == flags).map(|(_, rest)| rest);
         match made {
             Ok(made) => {
-                *refused = None;
                 let made = Arc::new(made);
                 *slot = Some(made.clone());
                 Some(made)
             }
             Err(why) => {
-                *refused = Some(request);
+                *refused = Some((request, Rest::after(before, Instant::now())));
                 REFUSED.fetch_add(1, Relaxed);
                 tracing::error!("XeSS: {why}; the runtime refused the context");
                 None

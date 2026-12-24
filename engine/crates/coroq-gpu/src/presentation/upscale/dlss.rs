@@ -24,6 +24,7 @@ use windows::core::Interface;
 
 use crate::device::console::Console;
 use crate::device::object::This;
+use crate::presentation::asked_again::{self, Rest};
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::refusal;
 pub use crate::presentation::upscale::reset::quick as quick_reset;
@@ -32,6 +33,8 @@ pub mod title_sizes;
 pub mod chain;
 mod inputs;
 mod series_s;
+#[cfg(test)]
+mod refused_tests;
 
 pub fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -2211,6 +2214,8 @@ impl Drop for Feature {
     }
 }
 
+type AskedOf = ([u32; 2], [u32; 2], bool, Kind);
+
 struct Context {
     recovery: super::recovery::Recovery,
     flags: u32,
@@ -2219,7 +2224,7 @@ struct Context {
     feature: Mutex<Option<Arc<Feature>>>,
     spare: Mutex<Option<Arc<Feature>>>,
     ahead: super::ahead::Ahead<Feature>,
-    refused: Mutex<Option<([u32; 2], [u32; 2], bool, Kind)>>,
+    refused: Mutex<Option<(AskedOf, Rest)>>,
     dispatches: AtomicU64,
     idle: Mutex<spare::Idle>,
     remake: Mutex<spare::Remake>,
@@ -2939,8 +2944,9 @@ fn take_feature(
     }
     let asked = (wanted_render, upscale, auto_exposure, kind);
     let mut refused = ctx.refused.lock().unwrap_or_else(|e| e.into_inner());
-    if *refused == Some(asked) {
-        taken.gone.extend(slot.take());
+    let kept = |f: &Feature| asked_again::on() && kind == Kind::Reconstruction && f.kind == Kind::Super;
+    if refused.is_some_and(|(what, rest)| what == asked && !rest.over(now)) {
+        taken.gone.extend(slot.take_if(|f| !kept(f)));
         return taken;
     }
     let replacing = slot.as_ref().is_some_and(|f| f.kind == kind);
@@ -2962,11 +2968,19 @@ fn take_feature(
         make_feature(ngx, list, order)
     };
     let made = make(kind);
-    *refused = made.is_none().then_some(asked);
+    let before = refused.take().filter(|(what, _)| *what == asked).map(|(_, rest)| rest);
     let Some(made) = made.map(Arc::new) else {
-        taken.gone.extend(slot.take());
+        let rest = Rest::after(before, Instant::now());
+        if asked_again::on() {
+            tracing::warn!(kind = kind.name(), refusals = rest.times(), "DLSS: a feature could not be made, it is asked for again later");
+        }
+        *refused = Some((asked, rest));
+        taken.gone.extend(slot.take_if(|f| !kept(f)));
         return taken;
     };
+    if let Some(rest) = before {
+        tracing::info!(kind = kind.name(), refusals = rest.times(), "DLSS: a feature refused before is made");
+    }
     ctx.idle.lock().unwrap_or_else(|e| e.into_inner()).made(kind, now);
     match slot.replace(made.clone()) {
         Some(old) if old.kind != kind && !tight && keeps_spare(0) => taken.gone.extend(spare.replace(old)),
