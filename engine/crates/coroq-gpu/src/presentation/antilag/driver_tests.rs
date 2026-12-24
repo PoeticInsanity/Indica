@@ -122,7 +122,7 @@ fn card(factory: &IDXGIFactory6) -> IDXGIAdapter1 {
 
 impl Stage {
     fn new() -> Self {
-        crate::host::record_losses();
+        crate::host::keep_a_trail();
         unsafe {
             let factory: IDXGIFactory6 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
             let mut device: Option<ID3D12Device> = None;

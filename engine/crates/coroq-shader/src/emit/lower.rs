@@ -7069,7 +7069,7 @@ impl<'a> Lower<'a> {
             return self.binary(if max { 35 } else { 36 }, a, b);
         }
         let ftz = super::shader::fp32_ftz();
-        if super::fast_fp() && ftz && !exact_pair {
+        if ftz && !exact_pair && (super::fast_fp() || super::host_zeros_ordered()) {
             return self.binary(if max { 35 } else { 36 }, a, b);
         }
         let forms = min_max::on();

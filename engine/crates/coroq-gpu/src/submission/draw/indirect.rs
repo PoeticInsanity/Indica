@@ -301,8 +301,7 @@ impl State {
             Some(corners) => {
                 let drawn = self.groups_drawn(list, (&p.name, corners), (kind, stride, max), (&bounded, at));
                 if drawn.is_none() {
-                    why("its records were not turned into draws");
-                    return false;
+                    return numbers("its records were not turned into draws");
                 }
                 drawn
             }

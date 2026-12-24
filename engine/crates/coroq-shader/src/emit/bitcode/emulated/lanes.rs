@@ -630,10 +630,10 @@ impl Module {
         let is = |v: V| v == own || self.same_value(v, own, 0);
         let these = |a: V, b: V| (a == read && is(b)) || (b == read && is(a));
         these(a, b)
-            || self.halves(a).zip(self.halves(b)).is_some_and(|((low, high), (l, h))| these(low, l) || these(high, h))
+            || self.two_words(a).zip(self.two_words(b)).is_some_and(|((low, high), (l, h))| these(low, l) || these(high, h))
     }
 
-    fn halves(&self, v: V) -> Option<(V, V)> {
+    fn two_words(&self, v: V) -> Option<(V, V)> {
         let op = |v: V| match v {
             V::Inst(i) => Some(&self.insts[i as usize].op),
             _ => None,

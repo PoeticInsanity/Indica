@@ -292,7 +292,8 @@ fn a_list_not_sent_yet_keeps_the_target_it_names_and_the_slot_that_shows_it() {
 fn let_go_by_the_layer() -> [(&'static str, ID3D12Fence); 3] {
     let device = &crate::host::made().expect("a device").device;
     let on_the_card = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-    let room = D3D12_HEAP_DESC { SizeInBytes: PART as u64, Properties: on_the_card, ..Default::default() };
+    let (part, buffers) = (PART as u64, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS);
+    let room = D3D12_HEAP_DESC { SizeInBytes: part, Properties: on_the_card, Flags: buffers, ..Default::default() };
     let slots = D3D12_DESCRIPTOR_HEAP_DESC {
         Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
         NumDescriptors: SLOTS,
