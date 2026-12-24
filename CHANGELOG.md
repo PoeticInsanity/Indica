@@ -1106,6 +1106,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   number, or longer than twice the picture, becomes the one of the camera, and those of a camera turn that the game
   carried in part only are completed. The log says how many were corrected in each image. `COROQ_FG_DIRECT_REPAIR=0`
   gives them as before, and `COROQ_TURNS=COROQ_FG_DIRECT_REPAIR:3` compares both in one run.
+- **Upscaling and frame generation:** On an RTX 40 or 50, DLSS frame generation is now told the depth that sets two
+  objects apart and the value of a missing motion vector, as NVIDIA's own calls and the route through Streamline always
+  do. The engine left them out (`COROQ_FG_HELPER_VALUES=0`: as before).
 - **Shaders:** The PC no longer goes to sleep while shaders are being prepared. By default, Windows 11 puts a plugged-in
   PC to sleep after 5 or 15 minutes without mouse or keyboard input, depending on the PC, even when the processor is
   busy. The preparation then stopped until you came back. The screen can still turn off, and on battery the PC sleeps as

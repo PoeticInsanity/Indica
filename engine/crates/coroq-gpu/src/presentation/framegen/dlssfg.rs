@@ -1107,6 +1107,21 @@ fn mvec_normalized() -> bool {
     })
 }
 
+fn helper_values() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FG_HELPER_VALUES").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "DLSS frame generation (NGX): the depth that sets two objects apart and the value of a missing motion vector {} \
+             (COROQ_FG_HELPER_VALUES)",
+            if on { "given, as through Streamline" } else { "not given" }
+        );
+        on
+    })
+}
+
 fn series_from(start: Instant, step: Duration, each: u32) -> Vec<Instant> {
     (0..=each).map(|k| start + step * k).collect()
 }
@@ -2577,6 +2592,11 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     map.set_u32(c"DLSSG.MvecDilated", 0);
     map.set_u32(c"DLSSG.MvecJittered", u32::from(inputs.vectors_jittered));
     map.set_u32(c"DLSSG.MenuDetectionEnabled", 0);
+    if helper_values() {
+        map.set_u32(c"DLSSG.AutomodeOverrideReset", 0);
+        map.set_f32(c"DLSSG.MvecInvalidValue", 0.0);
+        map.set_f32(c"DLSSG.MinRelativeLinearDepthObjectSeparation", 40.0);
+    }
     for (base, size, used) in [
         ([c"DLSSG.MVecsSubrectBaseX", c"DLSSG.MVecsSubrectBaseY"], [c"DLSSG.MVecsSubrectWidth", c"DLSSG.MVecsSubrectHeight"], inputs.vectors_size),
         ([c"DLSSG.DepthSubrectBaseX", c"DLSSG.DepthSubrectBaseY"], [c"DLSSG.DepthSubrectWidth", c"DLSSG.DepthSubrectHeight"], inputs.render),
