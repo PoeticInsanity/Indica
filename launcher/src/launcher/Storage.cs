@@ -228,14 +228,14 @@ internal static class Files {
             return BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
         }
     }
+    internal static Action<string> RemoveWhole = path => Directory.Delete(path,true);
+    static bool NotEmpty(Exception e) { return e is IOException && (e.HResult & 0xFFFF) == 0x91; }
     internal static void RemoveTree(string path,bool patient = true) {
-        const int notEmpty = 0x91;
         for (int attempt = 0; ; attempt++) {
             try { RemoveAll(path); return; }
             catch (Exception e) {
-                bool held = Busy(e) || e is IOException && (e.HResult & 0xFFFF) == notEmpty;
                 bool going = attempt > 0 && (e is UnauthorizedAccessException || e is FileNotFoundException || e is DirectoryNotFoundException);
-                if (!patient || attempt == PublishWaits.Length || !(held || going)) throw;
+                if (!patient || attempt == PublishWaits.Length || !(Busy(e) || NotEmpty(e) || going)) throw;
             }
             System.Threading.Thread.Sleep(PublishWaits[attempt]);
         }
@@ -243,11 +243,11 @@ internal static class Files {
     static void RemoveAll(string path) {
         if (!Directory.Exists(path)) return;
         foreach (string unused in Tree(path)) {}
-        try { Directory.Delete(path,true); }
+        try { RemoveWhole(path); }
         catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-            bool changed = Unprotected(path), cloud = new[]{path}.Concat(Tree(path)).Any(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0);
-            if (cloud) RemoveEach(path); else if (changed) Directory.Delete(path,true); else throw;
+            bool changed = Unprotected(path), each = NotEmpty(e) || new[]{path}.Concat(Tree(path)).Any(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0);
+            if (each) RemoveEach(path); else if (changed) Directory.Delete(path,true); else throw;
         }
     }
     static void RemoveEach(string path) {
