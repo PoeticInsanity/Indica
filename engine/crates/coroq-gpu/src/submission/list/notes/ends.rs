@@ -195,6 +195,9 @@ mod tests {
 
     #[test]
     fn an_object_let_go_while_calls_noted_before_are_owed_ends_after_them_and_nobody_waits() {
+        if !for_test::alone(module_path!(), "an_object_let_go_while_calls_noted_before_are_owed_ends_after_them_and_nobody_waits") {
+            return;
+        }
         let owed = Owed::new();
         assert_eq!(let_go(thing(ALONE)), 0);
         assert_eq!([&LEFT, &ENDED].map(|of| times(of, ALONE)), [1, 0], "it ended before the calls noted before it");
@@ -206,6 +209,9 @@ mod tests {
 
     #[test]
     fn an_object_let_go_as_the_last_calls_are_carried_out_ends_all_the_same() {
+        if !for_test::alone(module_path!(), "an_object_let_go_as_the_last_calls_are_carried_out_ends_all_the_same") {
+            return;
+        }
         for_test::overtaken(Owed::new());
         assert_eq!(let_go(thing(OVERTAKEN)), 0);
         assert!(until(|| times(&ENDED, OVERTAKEN) != 0), "nobody looked at it after the calls were carried out");
@@ -214,6 +220,9 @@ mod tests {
 
     #[test]
     fn what_a_noted_call_names_is_there_until_it_is_carried_out_and_ends_once() {
+        if !for_test::alone(module_path!(), "what_a_noted_call_names_is_there_until_it_is_carried_out_and_ends_once") {
+            return;
+        }
         unsafe fn names(_: This, at: *const u8) -> usize {
             let number: usize = unsafe { tape::read(at) };
             EARLY.fetch_add(times(&ENDED, number), SeqCst);

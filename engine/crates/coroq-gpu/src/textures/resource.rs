@@ -4334,7 +4334,7 @@ static RESOURCE_FUNCTIONS: Table<32> = {
 #[cfg(test)]
 mod late_end_tests {
     use super::*;
-    use crate::submission::list::notes::for_test::{Owed, ends, until};
+    use crate::submission::list::notes::for_test::{Owed, alone, ends, until};
 
     const PLACE: u64 = 0x35_0000_0000;
 
@@ -4363,6 +4363,9 @@ mod late_end_tests {
 
     #[test]
     fn a_texture_let_go_while_noted_calls_are_owed_is_no_longer_found_at_its_address_and_ends_after_them() {
+        if !alone(module_path!(), "a_texture_let_go_while_noted_calls_are_owed_is_no_longer_found_at_its_address_and_ends_after_them") {
+            return;
+        }
         let owners = || textures().anchors.get(&PLACE).copied();
         for flags in [0, 1] {
             let (owed, [_, later]) = (Owed::new(), ends());
@@ -4383,6 +4386,9 @@ mod late_end_tests {
 
     #[test]
     fn a_buffer_let_go_is_found_until_its_end_or_until_another_is_made_over_it() {
+        if !alone(module_path!(), "a_buffer_let_go_is_found_until_its_end_or_until_another_is_made_over_it") {
+            return;
+        }
         use crate::memory::shadow::registered_around;
         let layout = Layout::from_size_align(1 << 16, 1 << 16).unwrap();
         let ptr = NonNull::new(unsafe { std::alloc::alloc_zeroed(layout) }).unwrap();
@@ -4414,6 +4420,9 @@ mod late_end_tests {
 
     #[test]
     fn what_holds_memory_of_the_title_ends_on_the_thread_that_lets_it_go() {
+        if !alone(module_path!(), "what_holds_memory_of_the_title_ends_on_the_thread_that_lets_it_go") {
+            return;
+        }
         let layout = Layout::from_size_align(1 << 20, 1 << 16).unwrap();
         let ptr = NonNull::new(unsafe { std::alloc::alloc_zeroed(layout) }).unwrap();
         let backing = Backing::Committed(Memory { ptr, of: Source::Title(0) });

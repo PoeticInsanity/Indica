@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use super::{Notes, ends, tape, translators};
 use crate::device::object::This;
+use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
 thread_local! {
     static ASKED: Cell<Option<bool>> = const { Cell::new(None) };
@@ -84,6 +85,14 @@ pub(crate) fn ends() -> [u64; 2] {
 
 pub(crate) fn looked_for_late() -> u64 {
     super::counts::of(super::N::LookedForLate)
+}
+
+pub(crate) fn alone(module: &str, name: &str) -> bool {
+    let child = is_the_child();
+    if !child {
+        in_a_process_of_its_own(module, name, false);
+    }
+    child
 }
 
 pub(crate) fn until(done: impl Fn() -> bool) -> bool {
