@@ -258,18 +258,18 @@ fn reset(pooled: &PooledAllocator) {
 
 fn park(pooled: Arc<PooledAllocator>, home: Option<Arc<Home>>) {
     let kind = pooled.kind;
-    match home {
-        None => IDLE.lock().unwrap_or_else(|e| e.into_inner())[kind].push(pooled),
-        Some(home) => {
-            let mut stock = home.stock.lock().unwrap_or_else(|e| e.into_inner());
-            if crate::host::arc::commands::keep() || stock[kind].len() < stock_limit(kind) {
-                stock[kind].push(pooled);
-            } else {
-                drop(stock);
-                BY_KIND[kind][OVER].fetch_add(1, Relaxed);
-            }
+    if let Some(home) = home {
+        let mut stock = home.stock.lock().unwrap_or_else(|e| e.into_inner());
+        if stock[kind].len() < stock_limit(kind) {
+            return stock[kind].push(pooled);
+        }
+        drop(stock);
+        if !crate::host::arc::commands::keep() {
+            BY_KIND[kind][OVER].fetch_add(1, Relaxed);
+            return;
         }
     }
+    IDLE.lock().unwrap_or_else(|e| e.into_inner())[kind].push(pooled);
 }
 
 struct Bound {
@@ -622,5 +622,44 @@ mod retirement_tests {
         assert!(!claim_retirement(&last, 1));
         assert!(!claim_retirement(&last, 2));
         assert!(claim_retirement(&last, 3));
+    }
+}
+
+#[cfg(test)]
+mod arc_tests {
+    use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn what_a_thread_no_longer_needs_serves_the_others_on_arc() {
+        const LISTS: usize = 40;
+        const THREADS: usize = 6;
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "what_a_thread_no_longer_needs_serves_the_others_on_arc", true);
+        }
+        crate::host::install_warp();
+        assert!(crate::host::host().is_some());
+        let turns = std::sync::Barrier::new(THREADS);
+        std::thread::scope(|scope| {
+            for own in 0..THREADS {
+                let turns = &turns;
+                scope.spawn(move || {
+                    crate::host::arc::commands::TEST_ON.set(Some(true));
+                    let lease = |frame: usize| lease_with_at(DIRECT, frame as u64, |_| Ok(())).expect("a lease").0;
+                    for turn in 0..THREADS {
+                        if turn == own {
+                            drop((0..LISTS).map(|_| lease(1)).collect::<Vec<_>>());
+                            drop(lease(2));
+                            reset_due();
+                        }
+                        turns.wait();
+                    }
+                });
+            }
+        });
+        let (alive, kept) = (alive_for_test() as usize, stock_limit(DIRECT));
+        println!("{THREADS} threads, {LISTS} lists each, one after the other: {alive} allocators, {kept} kept by a thread");
+        assert!(alive >= LISTS, "one for each list");
+        assert!(alive <= LISTS + THREADS * kept, "{alive} allocators");
     }
 }
