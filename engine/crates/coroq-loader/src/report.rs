@@ -107,6 +107,7 @@ static ENGINE: OnceLock<String> = OnceLock::new();
 static SERIES_S: AtomicBool = AtomicBool::new(false);
 static HINTS: AtomicBool = AtomicBool::new(true);
 static PAGEFILE: AtomicBool = AtomicBool::new(true);
+static DUMP_LIMIT: AtomicBool = AtomicBool::new(true);
 static ZERO_READS: AtomicU64 = AtomicU64::new(0);
 static SECTIONS: Mutex<Vec<(&'static str, fn() -> String)>> = Mutex::new(Vec::new());
 static EXE: OnceLock<Exe> = OnceLock::new();
@@ -160,6 +161,7 @@ const THREAD_FRAMES: usize = 16;
 const DEADLINE_MS: u32 = 30_000;
 const TITLE_FILTER_MS: u32 = 5_000;
 const STOP_WATCH_MS: u32 = 40_000;
+const DUMP_WATCH_MS: u32 = 20_000;
 const TITLE_FILTER_WATCH_MS: u32 = 8_000;
 pub const WATCHER_EXE: &str = "coroq-watch.exe";
 const CATCHING_THREADS: [&str; 2] = ["coroq-splash", "coroq-split-proof"];
@@ -173,6 +175,7 @@ static REQUEST_POSTED: AtomicUsize = AtomicUsize::new(0);
 static REPORT_WRITTEN: AtomicUsize = AtomicUsize::new(0);
 static RESUME: AtomicUsize = AtomicUsize::new(0);
 static STOP_WORD: AtomicU64 = AtomicU64::new(0);
+static WATCH_THREAD: AtomicU32 = AtomicU32::new(0);
 static WILD_SAID: AtomicBool = AtomicBool::new(false);
 static DAMAGE_SAID: AtomicBool = AtomicBool::new(false);
 static INTERRUPTED_SAID: AtomicBool = AtomicBool::new(false);
@@ -241,6 +244,7 @@ pub fn install() {
         redact_system_names();
         HINTS.store(std::env::var_os("COROQ_CRASH_HINTS").is_none_or(|v| v != "0"), Ordering::Relaxed);
         PAGEFILE.store(std::env::var_os("COROQ_CRASH_PAGEFILE").is_none_or(|v| v != "0"), Ordering::Relaxed);
+        DUMP_LIMIT.store(std::env::var_os("COROQ_CRASH_DUMP_LIMIT").is_none_or(|v| v != "0"), Ordering::Relaxed);
         PARACHUTE_MB.store(parachute_mb(std::env::var("COROQ_CRASH_PARACHUTE_MB").ok().as_deref()), Ordering::Relaxed);
         arm_parachute();
         unsafe { LoadLibraryW(windows_sys::core::w!("dbgcore.dll")) };
@@ -254,6 +258,9 @@ pub fn install() {
         }
         if let Err(e) = start_watcher() {
             tracing::warn!("crash report: no stop watcher ({e}); a stop's deadlines are kept by the run alone");
+            if DUMP_LIMIT.load(Ordering::Relaxed) {
+                let _ = std::thread::Builder::new().name("coroq-stop-watch".into()).spawn(watch_alone);
+            }
         }
         let _ = unsafe { std::ptr::from_ref(&ON_PROCESS_END).read_volatile() };
         unsafe { SetUnhandledExceptionFilter(Some(crate::crash::unhandled_filter)) };
@@ -578,6 +585,17 @@ fn start_watcher() -> std::io::Result<()> {
     Ok(())
 }
 
+fn watch_alone() {
+    WATCH_THREAD.store(current_thread_id(), Ordering::Release);
+    loop {
+        unsafe { Sleep(500) };
+        let word = STOP_WORD.load(Ordering::Acquire);
+        if word != 0 && unsafe { GetTickCount64() } >= word & ((1 << 56) - 1) {
+            end_process_with((word >> 56) as u32);
+        }
+    }
+}
+
 fn tell_watcher(code: u32, ms: u32) {
     let word = if ms == 0 {
         0
@@ -746,7 +764,11 @@ fn write(request: &Request, b: &mut Buffers) {
     }
     flush(&mut file, b);
     if !matches!(request.cause, Cause::OutOfMemory | Cause::StartUp | Cause::Unsupported) {
+        if DUMP_LIMIT.load(Ordering::Relaxed) {
+            tell_watcher(exit, DUMP_WATCH_MS);
+        }
         dump(dir, request, b);
+        tell_watcher(exit, STOP_WATCH_MS);
         flush(&mut file, b);
     }
 }
@@ -2023,7 +2045,11 @@ unsafe extern "system" fn dump_callback(
     unsafe {
         let around = &mut *param.cast::<Around>();
         match std::ptr::addr_of!((*input).CallbackType).read_unaligned() as i32 {
-            INCLUDE_THREAD | INCLUDE_MODULE | MODULE | THREAD_EX => 1,
+            INCLUDE_THREAD => {
+                let id = std::ptr::addr_of!((*input).Anonymous.IncludeThread.ThreadId).read_unaligned();
+                i32::from(id != WATCH_THREAD.load(Ordering::Acquire))
+            }
+            INCLUDE_MODULE | MODULE | THREAD_EX => 1,
             THREAD => {
                 let c: CONTEXT = std::ptr::addr_of!((*input).Anonymous.Thread.Context).read_unaligned();
                 if around.registers && in_title(c.Rip as usize) {

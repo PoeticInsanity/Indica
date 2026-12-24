@@ -613,6 +613,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Stops:** After a crash, the window of the game could stay frozen for 40 seconds, or for good where `coroq-watch.exe`
+  was missing. Windows holds every other thread while it writes the memory dump of the report, and one of them could
+  have what the dump was waiting for. The dump now has 20 seconds at most, with `coroq-watch.exe` or without it, and the
+  text of the report is on the disk before it begins (`COROQ_CRASH_DUMP_LIMIT=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
