@@ -60,6 +60,9 @@ internal static class GuidesChecks {
                 }
             }
         Need(File.Exists(Path.Combine(Path.GetDirectoryName(docs),"RELEASE_NOTES.md")),"RELEASE_NOTES.md beside docs");
+        string migration = Path.Combine(docs,"manual-migration.md");
+        Need(File.Exists(migration) && File.ReadAllText(migration).StartsWith("# Manual migration from Coroq",StringComparison.Ordinal),
+            "docs\\manual-migration.md ships with the guides");
 
         string package = Path.Combine(home,"guides-package"), inside = Path.Combine(package,"docs");
         Directory.CreateDirectory(inside);

@@ -191,6 +191,7 @@ STREAMLINE_LICENCES = {
 }
 MODS_DOCS = ("docs/mods.md", "docs/mods.fr.md")
 SETTINGS_DOCS = ("docs/settings.md", "docs/settings.fr.md")
+MIGRATION_DOCS = ("docs/manual-migration.md",)
 
 
 def guide_docs(root=ROOT):
@@ -741,7 +742,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         put(archive, "native/streamline/" + name, data)
         if name in STREAMLINE_LICENCES:
             licence(STREAMLINE_LICENCES[name], data)
-    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_docs())}.items():
+    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_docs()), **mods_docs(names=MIGRATION_DOCS)}.items():
         put(archive, name, data)
     put(archive, "LICENSE.txt", (ROOT / "LICENSE").read_bytes())
     put(archive, "NOTICE", (ROOT / "NOTICE").read_bytes())
@@ -817,6 +818,9 @@ def verify(path):
         subprocess.run([*worker, "-c", check], check=True, cwd=tmp, env=env)
         if not (copied / CLI_DOC).is_file():
             raise ValueError(f"the package has no {CLI_DOC}")
+        for name in MIGRATION_DOCS:
+            if not (copied / name).is_file():
+                raise ValueError(f"the package has no {name}")
         subprocess.run(
             [str(copied / "coroq-cli.exe"), "--version"],
             check=True,

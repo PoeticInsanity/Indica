@@ -95,6 +95,7 @@ internal static class BrandingGuardChecks {
                 jsonFiles++;
             }
             foreach (string path in Directory.GetFiles(Path.Combine(tree,"launcher","docs"),"*.md").OrderBy(p => p,StringComparer.OrdinalIgnoreCase)) {
+                if (Path.GetFileName(path).Equals("manual-migration.md",StringComparison.OrdinalIgnoreCase)) { docFiles++; continue; }
                 foreach (string line in File.ReadAllLines(path)) if (AnyCase.IsMatch(Clean(line))) findings.Add("docs/" + Path.GetFileName(path) + ": " + line.Trim());
                 docFiles++;
             }
@@ -149,7 +150,7 @@ internal static class BrandingGuardChecks {
         Need(tree == null || (jsonFiles >= 40 && docFiles >= 30 && codeFiles >= 100),"too little scanned: " + jsonFiles + " json, " + docFiles + " docs, " + codeFiles + " code files");
         Console.WriteLine(Suite + ": " + jsonFiles + " shipped locale/menu/setup/error/changelog JSON, " + docFiles + " docs/installer files and " + codeFiles +
             " UI source files scanned; no visible Coroq outside legal notices and technical identifiers" +
-            (tree == null ? " (embedded resources only: no source tree)" : " (allowlist: " + String.Join(", ",UiAllowlist.Keys.OrderBy(k => k,StringComparer.Ordinal)) + ")"));
+            (tree == null ? " (embedded resources only: no source tree)" : " (allowlist: " + String.Join(", ",UiAllowlist.Keys.OrderBy(k => k,StringComparer.Ordinal)) + "; docs/manual-migration.md approved migration guide)"));
     }
 }
 }
