@@ -425,6 +425,7 @@ fn sent_nothing(folder: &Path) {
     a_card();
     Player::read_pictures(false);
     let mut player = Player::open(folder, None).expect("a recording");
+    player.compare_reads(true);
     player.prepare().expect("ready");
     let [offered, taken] = super::play::touched::offered_and_taken_mb();
     println!("{taken} MB touched of {offered}");
@@ -441,6 +442,8 @@ fn sent_nothing(folder: &Path) {
             let played = player.frame(frame).expect("played");
             println!("pass {pass}, frame {frame}: {} calls, {:?} of {:?}", played.calls, played.cpu, played.whole);
             assert!(played.card.is_none() && played.planes.is_empty(), "something was sent");
+            let reads = played.reads.expect("the reads are compared");
+            assert!(reads.same > 0 && (reads.other, reads.not_in_the_recording) == (0, 0), "pass {pass}, frame {frame}: {reads:?}");
             calls.push(played.calls);
         }
         let (lists, expected) = (begun() - before, if pass == TURNED_OFF { 0..=0 } else { NO_LIST_SENT.in_a_pass });

@@ -33,7 +33,7 @@ pub(crate) struct Asked {
     #[arg(long, value_name = "MS")]
     short: Option<u64>,
     #[arg(help = "Make the title's lists and send the card none of them: the processor's time alone, and no picture")]
-    #[arg(long, conflicts_with_all = ["short", "against", "deep", "whole", "passes", "tables", "reads", "pipelines"])]
+    #[arg(long, conflicts_with_all = ["short", "against", "deep", "whole", "passes", "tables", "pipelines"])]
     unsent: bool,
     #[arg(help = "Write each frame's picture to this folder: as a PNG file to look at, and as it is for --against")]
     #[arg(long, value_name = "FOLDER")]
