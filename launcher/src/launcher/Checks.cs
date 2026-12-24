@@ -4875,6 +4875,9 @@ internal static class Checks {
                 PresetProfilesChecks.Run(root);
                 Shell.PresetProfilesWindowChecks(root,home);
                 break;
+            case "controlPresets":
+                ControlPresetsChecks.Run(root);
+                break;
             case "settingsContract":
                 SettingsContractChecks.Run(root);
                 break;
