@@ -35,7 +35,7 @@ internal static class CliChangelogChecks {
     }
 
     static string Plain(string channel,params ChangelogRelease[] releases) {
-        return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "coroq", channel = channel, releases = releases });
+        return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "indica", channel = channel, releases = releases });
     }
 
     internal static Dictionary<string,object> Read(string home,int expected,string reason,params string[] words) {

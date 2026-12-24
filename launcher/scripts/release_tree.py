@@ -1,6 +1,6 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unpack the Windows package into a release tree and write its file list, coroq-files.json.
+"""Unpack the Windows package into a release tree and write its file list, indica-files.json.
 
     python scripts/release_tree.py tree --package ZIP --out DIR
     python scripts/release_tree.py list --tree DIR
@@ -18,7 +18,7 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
-FILE_LIST = "coroq-files.json"
+FILE_LIST = "indica-files.json"
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
 
 

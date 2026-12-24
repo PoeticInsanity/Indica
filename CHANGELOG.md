@@ -1,10 +1,19 @@
 # Changelog
 
-All notable changes to Coroq are documented in this file.
+All notable changes to Indica are documented in this file.
 
-The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Coroq follows
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Indica follows
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
+
+## [0.3.0 RC.2] - 2026-12-24
+
+Second RC candidate, based on Coroq 1.5.0. This replaces the earlier RC.1 candidate (based on Coroq 1.4.2) and brings
+Indica onto the complete Coroq 1.5.0 engine and launcher: four built-in presets (Series S, Series X, Ultra, Ultrawide),
+Indica Classic and Indica Modern control presets (with Coroq 1.5.0's Accelerate key, key ramps and per-context controller
+buttons preserved and editable), fresh Indica data folders with no automatic import from legacy folders (manual migration
+optional), and the Coroq 1.5.0 engine and launcher changes listed below. Upstream Coroq 1.5.0 attribution, copyright and
+GPL notices are preserved.
 
 ## [Unreleased]
 

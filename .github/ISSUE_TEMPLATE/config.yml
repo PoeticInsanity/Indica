@@ -3,12 +3,9 @@
 
 blank_issues_enabled: false
 contact_links:
-  - name: Question or help
-    url: https://fluxer.gg/ofsm2vQL
-    about: Ask on the Coroq Fluxer server, where other players answer too. Issues are for bugs and feature requests.
   - name: Security problem
-    url: https://github.com/EternalEXE/coroq/blob/main/SECURITY.md
-    about: How to report a vulnerability in private.
-  - name: Download
-    url: https://github.com/EternalEXE/coroq/releases/latest
-    about: The latest version of Coroq, its installer and its notes.
+    url: https://github.com/PoeticInsanity/Indica/security/advisories/new
+    about: How to report a vulnerability in private (GitHub private vulnerability reporting).
+  - name: Indica releases
+    url: https://github.com/PoeticInsanity/Indica/releases
+    about: Releases, downloads, installer and release notes for Indica.

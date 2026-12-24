@@ -11,7 +11,7 @@ internal static class ChangelogChecks {
 
     internal static void Run() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("changelogTolerant: " + what); };
-        Func<string,byte[]> withReleases = value => Encoding.UTF8.GetBytes("{\"format\":\"coroq-changelog\",\"version\":1,\"product\":\"coroq\",\"channel\":\""
+        Func<string,byte[]> withReleases = value => Encoding.UTF8.GetBytes("{\"format\":\"coroq-changelog\",\"version\":1,\"product\":\"indica\",\"channel\":\""
             + Channel + "\",\"generated\":\"2026-12-09T20:00:00Z\",\"releases\":" + value + "}");
         Func<IEnumerable<string>,byte[]> payloadOf = releases => withReleases("[" + String.Join(",",releases) + "]");
         Func<byte[],string> plain = payload => Encoding.UTF8.GetString(payload);

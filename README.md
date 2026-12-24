@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="docs/assets/brand/coroq-logo-hover.gif" width="720" alt="Coroq">
+  <img src="engine/assets/brand/indica-icon.svg" width="128" alt="Indica">
 </p>
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Fork of Kelvaroq.</sub>
+  <sub>Indica 0.3.0 RC.2 — second RC candidate, based on Coroq 1.5.0 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.5.0">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.0 RC.2">
   <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">
@@ -16,16 +16,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/EternalEXE/coroq/releases/latest">Download</a> ·
+  <a href="https://github.com/PoeticInsanity/Indica/releases/latest">Indica releases</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://fluxer.gg/ofsm2vQL">Community</a> ·
-  <a href="https://git.gtahub.st/InternalEXE/coroq">GTAHub</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 > [!NOTE]
-> Coroq contains no game. It runs only a game you own, from your own lawful copy of its Xbox Series version.
-> Coroq never supplies, downloads or changes game files.
+> Indica contains no game. It runs only a game you own, from your own lawful copy of its Xbox Series version.
+> Indica never supplies, downloads or changes game files.
 
 **On this page:** [About](#about) · [Highlights](#highlights) · [Requirements](#requirements) · [Install](#install) ·
 [Updates](#updates) · [Build from source](#build-from-source) · [Repository layout](#repository-layout) ·
@@ -34,18 +33,18 @@
 
 ## About
 
-Coroq runs a game made for the Xbox Series consoles on a Windows PC, from the files of a copy you own. The engine loads
+Indica runs a game made for the Xbox Series consoles on a Windows PC, from the files of a copy you own. The engine loads
 the game's x86-64 executable into its own process and runs it natively, unchanged. It implements on Windows the system
 libraries the game calls, carries out the console's Direct3D 12 work with the PC's Direct3D 12, and translates the
 game's shaders to DXIL.
 
-Coroq is a fork of Kelvaroq.
+Indica is a fork of Coroq 1.5.0 (canonical project: [Coroq on Radicle](https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U)), which is itself a fork of Kelvaroq. Coroq is Copyright (C) 2026 the Coroq contributors and is distributed under GPL-3.0-or-later.
 
 Around the engine, the launcher prepares each game, checks the PC and keeps settings, saves and results. An overlay
 controls the game while it runs, and a command line tool with a local MCP server gives scripts and AI clients the same
 work, always with the player's consent.
 
-**What Coroq is not**
+**What Indica is not**
 
 - **Not a game.** The repository and the packages hold nothing from any game: see the
   [asset policy](engine/docs/asset-policy.md).
@@ -95,32 +94,34 @@ hardware they come from. The [changelog](CHANGELOG.md) adds the technical detail
 
 The launcher checks all of this on its first start, then in **Settings › This PC**, and says what is missing.
 
-Coroq is developed on GeForce RTX cards. Its maintainers have not played on a real AMD Radeon or Intel Arc card yet: if
+Indica is developed on GeForce RTX cards. Its maintainers have not played on a real AMD Radeon or Intel Arc card yet: if
 you have one, [tell us how it runs](#help-and-community).
 
 ## Install
 
-1. Download [**`CoroqSetup.exe`**](https://github.com/EternalEXE/coroq/releases/latest/download/CoroqSetup.exe),
-   the installer of the [latest version](https://github.com/EternalEXE/coroq/releases/latest).
-2. Run it. Coroq's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
-   anyway**. Some Windows 11 PCs also have **Smart App Control** on, which blocks them and allows no exception: Coroq
+1. Download [**`IndicaSetup.exe`**](https://github.com/PoeticInsanity/Indica/releases/latest/download/IndicaSetup.exe),
+   the installer of the [latest version](https://github.com/PoeticInsanity/Indica/releases/latest).
+2. Run it. Indica's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
+   anyway**. Some Windows 11 PCs also have **Smart App Control** on, which blocks them and allows no exception: Indica
    only runs there with this protection turned off (**Windows Security › App & browser control › Smart App Control
    settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
-**Slow download?** The same files are on [GTAHub](https://git.gtahub.st/InternalEXE/coroq/releases/latest).
-
 **Without an installer:** the same version is in
-[`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip).
-Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`, and start `Coroq.exe`. Keep the folder
-complete: the engine is in `native\`, next to `Coroq.exe`.
+[`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip).
+Extract the whole archive into a folder of its own, for example `D:\Games\Indica`, and start `Indica.exe`. Keep the folder
+complete: the engine is in `native\`, next to `Indica.exe`.
 
-Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`, and its saves, shader caches and mods in
-`%LOCALAPPDATA%\Coroq`.
+Indica keeps its settings, logs and reports in `%APPDATA%\Indica`, and its saves, shader caches and mods in
+`%LOCALAPPDATA%\Indica`.
+
+Indica starts with fresh `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica` folders. Existing Coroq, Kelvaroq, VODKA or
+earlier Indica folders are left untouched and are never read, changed, deleted or imported automatically. To carry
+settings or saves over yourself, follow [Manual migration from Coroq](docs/manual-migration.md).
 
 ## Updates
 
-Coroq updates itself. The launcher downloads a new version, usually only the files that changed, checks it against its
+Indica updates itself. The launcher downloads a new version, usually only the files that changed, checks it against its
 published SHA-256 and installs it when you restart the launcher. In **Settings › Updates**, **New versions** can also be
 set to **Only tell me** or **Do not check**, and **Go back** returns to the version before, with nothing to download.
 Your saves, settings and prepared shaders stay.
@@ -131,18 +132,18 @@ The source is on the `main` branch. These commands download about 50 MB and leav
 build does not need:
 
 ```bash
-git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/EternalEXE/coroq.git
-cd coroq
+git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/PoeticInsanity/Indica.git
+cd Indica
 git sparse-checkout set .github benchmarks docs engine launcher
 ```
 
 To have everything, `bin/` and its history included, several hundred megabytes:
 
 ```bash
-git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
+git clone --single-branch --branch main https://github.com/PoeticInsanity/Indica.git
 ```
 
-The files of each version are attached to its [release](https://github.com/EternalEXE/coroq/releases). One of them, `nvngx_dlssnr.dll` (DLSS 5), is larger than
+The files of each version are attached to its [release](https://github.com/PoeticInsanity/Indica/releases). One of them, `nvngx_dlssnr.dll` (DLSS 5), is larger than
 GitHub accepts in a repository: take it there and put it in `bin/native/streamline/`.
 
 ### Tools
@@ -190,7 +191,7 @@ Extract a release package, then replace its programs with yours:
 | --- | --- |
 | `engine\target\release\coroq-engine.exe` | `native\coroq-engine.exe` |
 | `engine\target\release\coroq-watch.exe` | `native\coroq-watch.exe` |
-| `launcher\target\release\coroq-launcher.exe` | `Coroq.exe` |
+| `launcher\target\release\coroq-launcher.exe` | `Indica.exe` |
 | `launcher\target\release\coroq-cli.exe` | `coroq-cli.exe` |
 | `launcher\target\release\coroq-desktop.exe` | `coroq-desktop.exe` |
 | `launcher\target\release\coroq-nvprofile.exe` | `coroq-nvprofile.exe` |
@@ -211,14 +212,14 @@ it with `--help` for its options.
 | [`engine/pgo/`](engine/pgo) | The profile-guided release build and its profile. |
 | [`engine/third-party/`](engine/third-party) | Vendored C libraries, unmodified. |
 | [`launcher/`](launcher) | The launcher, a Rust workspace with the WPF desktop app. |
-| [`launcher/src/`](launcher/src) | `Coroq.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Coroq Setup (`setup/`). |
+| [`launcher/src/`](launcher/src) | `Indica.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Indica Setup (`setup/`). |
 | [`launcher/installer/`](launcher/installer) | The Windows installer (Inno Setup). |
 | [`launcher/scripts/`](launcher/scripts) | Build, packaging and shipped-text checks. |
 | [`launcher/docs/`](launcher/docs) | The user documentation, in English and French. |
 | [`launcher/research/`](launcher/research) | Python reference models of the game's startup path. |
 | [`bin/`](bin) | A prebuilt portable package and the third-party runtime files it ships. |
 | [`benchmarks/`](benchmarks) | Anonymized benchmark results shared by testers, one JSON file per release, and their schema. |
-| [`docs/`](docs) | How releases and updates work, and the images of this page. |
+| [`docs/`](docs) | How releases and updates work, manual migration from Coroq, and the images of this page. |
 | [`.github/`](.github) | Issue forms and the pull request template. |
 
 ## Documentation
@@ -249,9 +250,13 @@ which versions get fixes.
 
 ## License
 
-Coroq is free software, licensed under the **GNU General Public License v3.0 or later**: see [LICENSE](LICENSE).
+Indica is free software, licensed under the **GNU General Public License v3.0 or later**: see [LICENSE](LICENSE).
 
-- Parts of Coroq are derived from other free software projects, listed with their authors and licenses in
+Indica is derived from Coroq 1.5.0 (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later; canonical project
+https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U), itself a fork of Kelvaroq. The upstream copyright, licence and
+trademark notices are preserved in `engine/NOTICE`, `launcher/NOTICE` and the `THIRD_PARTY.md` files.
+
+- Parts of Indica are derived from other free software projects, listed with their authors and licenses in
   [`engine/NOTICE`](engine/NOTICE) and [`launcher/NOTICE`](launcher/NOTICE). Where a part comes from a
   GPL-3.0-only project, builds that contain it are distributed under GPL-3.0.
 - Third-party components keep their own licenses: see `THIRD_PARTY.md` and `licenses/` in [`engine/`](engine/THIRD_PARTY.md),
@@ -260,13 +265,16 @@ Coroq is free software, licensed under the **GNU General Public License v3.0 or 
 - The BCPack format tables in `engine/crates/coroq-formats/src/bcpack-tables.bin` are not covered by the repository's
   license: see the [asset policy](engine/docs/asset-policy.md#the-one-exception).
 
-**Trademarks.** The GPL-3.0 grants no rights to the Coroq name, logo or visual identity (additional terms under
-section 7(e), in `NOTICE`). Xbox and Xbox Series are trademarks of the Microsoft group of companies; other names are
-trademarks of their owners. Coroq is an independent project, not affiliated with or endorsed by them.
+**Trademarks.** The GPL-3.0 grants no rights to the Indica name, logo or visual identity. The upstream Coroq name,
+logo and visual identity remain subject to their own additional terms under GPL-3.0 section 7(e), in `NOTICE`. Xbox and
+Xbox Series are trademarks of the Microsoft group of companies; other names are trademarks of their owners. Indica is an
+independent fork, not affiliated with or endorsed by them.
 
 ## Help and community
 
-- **A question, or your setup to discuss:** [the Coroq Fluxer server](https://fluxer.gg/ofsm2vQL), with other players.
 - **A bug or an idea:** look at [Troubleshooting](launcher/docs/troubleshooting.md) first, then
-  [fill in a form](https://github.com/EternalEXE/coroq/issues/new/choose). You need a GitHub account.
-- **Website:** [coroq.app](https://coroq.app)
+  [fill in a form](https://github.com/PoeticInsanity/Indica/issues/new/choose). You need a GitHub account.
+- **Upstream project:** Coroq 1.5.0 (Copyright (C) 2026 the Coroq contributors, GPL-3.0-or-later), canonical Radicle
+  project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U.
+- **Indica:** an independent Indica-branded fork; Indica is not affiliated with or endorsed by the Coroq project, console
+  makers or game publishers.

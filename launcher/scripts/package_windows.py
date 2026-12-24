@@ -602,10 +602,10 @@ def changelog(version):
     if (
         doc.get("format") != "coroq-changelog"
         or doc.get("version") != 1
-        or doc.get("product") != "coroq"
+        or doc.get("product") != "indica"
         or doc.get("channel") not in ("stable", "beta")
     ):
-        raise ValueError(f"{CHANGELOG} is not a coroq-changelog version 1 file of a stable or beta channel")
+        raise ValueError(f"{CHANGELOG} is not a coroq-changelog version 1 file of Indica (product indica) on a stable or beta channel")
     releases = doc.get("releases")
     if not isinstance(releases, list) or not releases or releases[0].get("version") != version:
         raise ValueError(f"{CHANGELOG} does not start with the notes of {version}")

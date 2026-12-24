@@ -1,6 +1,6 @@
 # Governance
 
-How the Coroq project is run: who decides, how a change gets in, and how branches and versions are managed.
+How the Indica project is run: who decides, how a change gets in, and how branches and versions are managed.
 
 ## Roles
 
@@ -8,7 +8,7 @@ How the Coroq project is run: who decides, how a change gets in, and how branche
   license and the releases, has the final word, and chooses the maintainers.
 - **Maintainers:** the accounts with write access to this repository. They answer issues, review pull requests and take
   accepted changes into the next version.
-- **Moderators:** those of the [Coroq Fluxer server](https://fluxer.gg/ofsm2vQL). They enforce the
+- **Moderators:** the moderators of the project's community spaces. They enforce the
   [Code of Conduct](CODE_OF_CONDUCT.md) in every community space.
 - **Contributors:** anyone who opens an issue or a pull request. They follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -34,8 +34,8 @@ Work on a change happens in a branch of your own fork.
 
 ## Versions
 
-- Coroq follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Pre-releases carry `-beta.N` or
-  `-test.N`.
+- Indica follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Release candidates and other
+  pre-releases carry a suffix such as `-rc.N`.
 - Each published version is a `vX.Y.Z` tag on `main`. Only the owner's account can create `v*` tags and push the
   `downloads` branch.
 - The changes of each version are in [CHANGELOG.md](CHANGELOG.md); how a version is made and how the launcher checks an

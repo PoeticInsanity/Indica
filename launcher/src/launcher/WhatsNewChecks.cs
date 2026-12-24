@@ -19,7 +19,7 @@ internal sealed partial class Shell {
         string tree = docs == null ? null : Path.Combine(Path.GetDirectoryName(docs),Changelog.CacheName);
         return tree != null && File.Exists(tree) ? tree : null;
     }
-    internal static string ChangelogText(string channel,string generated,IEnumerable<ChangelogRelease> releases,string product = "coroq",string format = "coroq-changelog",int level = 1) {
+    internal static string ChangelogText(string channel,string generated,IEnumerable<ChangelogRelease> releases,string product = "indica",string format = "coroq-changelog",int level = 1) {
         return Files.Json.Serialize(new Dictionary<string,object> { {"format",format}, {"version",level}, {"product",product}, {"channel",channel},
             {"generated",generated}, {"releases",releases.ToList()} });
     }
@@ -36,9 +36,9 @@ internal sealed partial class Shell {
 
     static void ShippedNotes(ChangelogFile file) {
         NeedNews(file != null && file.SetAside.Count == 0,"the shipped changelog.json read whole" + (file == null ? "" : " (" + String.Join(" | ",file.SetAside) + ")"));
-        NeedNews(file.format == "coroq-changelog" && file.version == 1 && file.product == "coroq" && file.channel == "stable","the shipped file: coroq-changelog 1, Coroq, stable");
+        NeedNews(file.format == "coroq-changelog" && file.version == 1 && ProductNames.IsProduct(file.product) && file.channel == "stable","the shipped file: coroq-changelog 1, Indica, stable");
         var numbers = file.releases.Select(r => ReleaseNumber.Parse(r.version)).ToList();
-        NeedNews(numbers.Count >= 3 && numbers.All(n => n != null) && Enumerable.Range(1,numbers.Count - 1).All(i => numbers[i - 1] > numbers[i] && String.CompareOrdinal(file.releases[i - 1].date,file.releases[i].date) >= 0)
+        NeedNews(numbers.Count >= 2 && numbers.All(n => n != null) && Enumerable.Range(1,numbers.Count - 1).All(i => numbers[i - 1] > numbers[i] && String.CompareOrdinal(file.releases[i - 1].date,file.releases[i].date) >= 0)
             && file.releases.All(r => Regex.IsMatch(r.date,@"\A20\d\d-\d\d-\d\d\z") && r.channel == "stable"),
             "the releases, newest first, dated, stable (" + String.Join(", ",file.releases.Select(r => r.version + " " + r.date + " " + r.channel)) + ")");
         foreach (var r in file.releases) {
@@ -126,7 +126,7 @@ internal sealed partial class Shell {
             NeedNews(Changelog.Cached(home,false).releases.Single().notes["en"].@new[0] == "Later copy","the same release, a later copy: the cache wins");
             File.WriteAllText(cache,ChangelogText("stable","2020-01-01T00:00:00Z",new[]{ ChangelogNote(newest,"Earlier copy") }));
             NeedNews(Changelog.Cached(home,false).releases.Count == versions.Count,"the same release, an earlier copy: the packaged notes win");
-            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(oldest,"Old copy"), ChangelogNote("0.3.1-test.46","Older") }));
+            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(oldest,"Old copy"), ChangelogNote("0.2.9","Older") }));
             read = Changelog.Cached(home,false);
             NeedNews(read.releases.Count == versions.Count && read.releases[0].version == newest && !NewsTexts(en).Contains("Old copy"),"an older cache: the packaged notes win");
 
