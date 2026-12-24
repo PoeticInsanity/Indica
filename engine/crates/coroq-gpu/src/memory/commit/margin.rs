@@ -19,6 +19,8 @@ static START: OnceLock<Instant> = OnceLock::new();
 const REFUSAL_WAIT_LEAST_MS: u64 = 10;
 const REFUSAL_WAIT_MOST_MS: u64 = 1000;
 const GIVE_EVERY: u32 = 10;
+const GIVE_SELDOM: u32 = 60;
+const GAVE_LITTLE: u64 = 256 << 20;
 const DECOMMIT_EVERY: u32 = 5;
 const LINE_EVERY: u32 = 5;
 
@@ -437,15 +439,35 @@ pub(crate) fn arena_refuses(bytes: u64) -> bool {
 
 struct Ticks {
     give: u32,
+    gave: u64,
     decommit: u32,
     line: u32,
 }
 
-static TICKS: std::sync::Mutex<Ticks> = std::sync::Mutex::new(Ticks {
-    give: 0,
-    decommit: 0,
-    line: 0,
-});
+static TICKS: std::sync::Mutex<Ticks> = std::sync::Mutex::new(Ticks { give: 0, gave: u64::MAX, decommit: 0, line: 0 });
+
+fn give_rests_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| switch("COROQ_GIVE_BACK_RESTS"))
+}
+
+fn give_again_after(gave: u64, emergency: bool, rests: bool) -> u32 {
+    if rests && !emergency && gave < GAVE_LITTLE { GIVE_SELDOM } else { GIVE_EVERY }
+}
+
+#[cfg(test)]
+#[test]
+fn a_give_back_that_gave_little_is_not_asked_for_again_for_a_minute() {
+    let mb = |m: u64| m << 20;
+    for gave in [0, mb(80), mb(255)] {
+        assert_eq!(give_again_after(gave, false, true), 60);
+        assert_eq!(give_again_after(gave, true, true), 10, "the emergency waits for nothing");
+        assert_eq!(give_again_after(gave, false, false), 10, "as before");
+    }
+    for gave in [mb(256), mb(700), u64::MAX] {
+        assert_eq!(give_again_after(gave, false, true), 10);
+    }
+}
 
 pub(crate) fn second() {
     super::driver_work::start();
@@ -457,6 +479,7 @@ pub(crate) fn second() {
         tracing::info!(
             kept_give_way = kept_give_way_on(),
             arena_decommit = arena_decommit_on(),
+            give_rests = give_rests_on(),
             pool_budget = pool_budget_live(),
             card_cut = card_cut_on(),
             card_cap = ?card_cap_on(),
@@ -467,7 +490,8 @@ pub(crate) fn second() {
              a tenth bounded by COROQ_MARGIN_THRESHOLD_MOST_MB \
              (COROQ_MARGIN_KEPT_GIVE_WAY, _ARENA_DECOMMIT, _POOL_BUDGET, _ARENA_REFUSE, _POOL_STARVE, \
              _SMALL_RESERVE: 0 turns one off; \
-             COROQ_MARGIN_CARD_CUT: 1 turns it on)"
+             COROQ_MARGIN_CARD_CUT: 1 turns it on; COROQ_GIVE_BACK_RESTS=0: what gave little is asked for again as \
+             often)"
         );
     });
     let mut r = super::room();
@@ -523,10 +547,12 @@ pub(crate) fn second() {
             );
         }
     }
-    if now && kept_give_way_on() && (!was || t.give >= GIVE_EVERY) {
+    let again_after = give_again_after(t.gave, emergency, give_rests_on());
+    if now && kept_give_way_on() && (!was || t.give >= again_after) {
         t.give = 0;
         let all = !*hysteresis::ENABLED || emergency;
         let (before, [pool, kept, copies], after) = super::give_back_parts(all);
+        t.gave = before.saturating_sub(after);
         OWN_GIVEN_MB.store((pool + kept + copies) >> 20, Relaxed);
         tracing::info!(
             "commit margin: given back ahead of a refusal: the snapshot pool {} MB, the kept mip textures {} MB, cold \

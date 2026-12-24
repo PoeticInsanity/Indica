@@ -871,6 +871,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the others, so a busy processor could leave it halfway: in a trial on four busy processors, it held Windows' heap for up
   to 0.8 seconds. It now goes first until it is done, and holds that heap 11 milliseconds at most
   (`COROQ_GIVE_BACK_HURRY=0`: as before).
+- **Memory:** On the same PC, that gave hardly anything once the first time was over: 80 MB half the time in five of our
+  runs, which the game took again before the next. After a time that gave less than 256 MB, Coroq now waits a minute
+  instead of ten seconds, unless Windows is about to refuse memory (`COROQ_GIVE_BACK_RESTS=0`: as before).
 - **Memory and streaming:** Views of 12-byte elements in the game's graphics heap share two buffers made over the
   whole heap. The engine made one more for nearly each 64 KB of the heap where such a view starts, kept them for the
   session and looked through all of them for each view (`COROQ_FED_GRIDS_SHARED=0`: as before).
