@@ -339,11 +339,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   L3 domains: the threads that record the frame go to the domain the game does not use only while the game's update is
   the last one done, as on the road at night, and come back when the rendering is (`other`: at all times). The log says
   which of the two is late.
-- **Memory and streaming:** `COROQ_RAM_BACK_WHILE_LOADING=1`, off by default. Once the game has started, and before the
-  world shows, all of it but the sound leaves the RAM once, and only what the game uses again comes back: on our PC of
-  64 GB, it then keeps some 4 GB less in the city. With it, the stop on six cores put right below came in 5 starts out
-  of 8, so it stays off until it has been tried again with the correction. Where the page file of Windows is on a hard
-  disk, nothing leaves (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves all the same).
 
 ### Changed
 
@@ -457,6 +452,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   benchmarks of 16 players' PCs, its heaviest area runs at 31 FPS on Series X, where a GeForce RTX 5070, advised Series
   X too, gives 28. Series S adds almost nothing: 33, on 9 PCs. The other RX 9000 cards keep Series S, for want of as
   many results. A game already set keeps its console, and Optimize offers the change.
+- **Memory and streaming:** The game keeps some 2 GB less in RAM than 1.4.2 did: 10.3 GB against 12.2 in the city, on
+  our PC of 64 GB. Once it has started, and before the world shows, all of it but the sound leaves the RAM once, and
+  only what the game uses again comes back. The world shows 0.3 seconds later, at the same frame rate
+  (`COROQ_RAM_BACK_WHILE_LOADING=0`: what it needed to start stays until you quit). Where the page file of Windows is on
+  a hard disk, nothing leaves: Windows could write to it while the game loads (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves
+  all the same).
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
