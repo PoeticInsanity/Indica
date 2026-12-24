@@ -4128,6 +4128,28 @@ internal static class Checks {
         try { Environment.SetEnvironmentVariable(key,"0"); test(); }
         finally { Environment.SetEnvironmentVariable(key,previous); }
     }
+    static void ThemeStaticInitChecks() {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("themeStaticInit: " + what); };
+        need(Theme.Leaf is System.Windows.Media.GeometryGroup && Theme.LeafVeins is System.Windows.Media.GeometryGroup && Theme.LeafStem is System.Windows.Media.GeometryGroup,"leaf geometry types");
+        var leaf = (System.Windows.Media.GeometryGroup)Theme.Leaf; var veins = (System.Windows.Media.GeometryGroup)Theme.LeafVeins; var stem = (System.Windows.Media.GeometryGroup)Theme.LeafStem;
+        need(ReferenceEquals(Theme.Symbol,Theme.Leaf),"Symbol is Leaf");
+        need(leaf.Children.Count == 7,"leaf children " + leaf.Children.Count);
+        need(veins.Children.Count == 35,"vein children " + veins.Children.Count);
+        need(stem.Children.Count == 1,"stem children " + stem.Children.Count);
+        foreach (System.Windows.Media.Geometry g in new[]{ Theme.Leaf, Theme.LeafVeins, Theme.LeafStem }) {
+            var b = g.Bounds;
+            need(g.IsFrozen && b.Width > 0 && b.Height > 0 && b.Left >= 0 && b.Top >= 0 && b.Right <= 128.1 && b.Bottom <= 128.1,
+                "leaf geometry bounds " + b);
+        }
+        need(Theme.LeafFill() != null && Theme.LeafVeinFill() != null,"leaf fills");
+        var glyph = Theme.Glyph(24,System.Windows.Media.Brushes.Purple) as System.Windows.Shapes.Path;
+        need(glyph != null && ReferenceEquals(glyph.Data,Theme.Symbol),"glyph");
+        need(Theme.Logo(24,System.Windows.Media.Brushes.Purple) != null,"logo");
+        need(Theme.Spinner(24,System.Windows.Media.Brushes.Purple) != null,"spinner");
+        need(Theme.DropFor(24,System.Windows.Media.Brushes.Purple) != null,"drop");
+        Console.WriteLine("themeStaticInit: Theme cctor order-proof; leaf children 7/35/1; bounds "
+            + string.Join(" ", new[]{ Theme.Leaf, Theme.LeafVeins, Theme.LeafStem }.Select(g => { var b = g.Bounds; return string.Format(CultureInfo.InvariantCulture,"{0:F2}x{1:F2}@{2:F2},{3:F2}",b.Width,b.Height,b.Left,b.Top); })));
+    }
     internal static void Run(string suite,string root) {
         if (Files.Names.Equals(App.RoamingHome,App.ConsentHome)) throw new InvalidOperationException("self-test: a profile of its own is needed, never the player's");
         using (var own = System.Diagnostics.Process.GetCurrentProcess()) SettingsWriteLock.Taken = SettingsWriteLock.Name + "-" + own.Id;
@@ -5673,6 +5695,7 @@ internal static class Checks {
             case "liveFeed": LiveFeedChecks.Run(root); break;
             case "runDates": RunDateChecks.Run(); break;
             case "perfViews": Shell.PerfViewChecks(Path.Combine(root,"perfviews")); break;
+            case "themeStaticInit": ThemeStaticInitChecks(); break;
             default: throw new ArgumentException(suite);
         }
     }
