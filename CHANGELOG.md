@@ -877,6 +877,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** Views of 12-byte elements in the game's graphics heap share two buffers made over the
   whole heap. The engine made one more for nearly each 64 KB of the heap where such a view starts, kept them for the
   session and looked through all of them for each view (`COROQ_FED_GRIDS_SHARED=0`: as before).
+- **Memory:** The thread that looks after the memory once a second ran after all the others, though at moments it holds
+  what a picture waits for. A busy processor could set it aside right then: 0.1 milliseconds of its work took up to 0.28
+  seconds in a trial with twelve logical processors. It now runs at the usual priority, and takes 0.3 milliseconds at most
+  in the same trial (`COROQ_MEMORY_WATCH_PACE=0`: as before).
 - **Memory and streaming:** The engine kept a small buffer for each place where the game ever asked for the size of a
   ray tracing structure, for the whole session. Past 256 of them, those asked more than 600 images ago are let go
   (`COROQ_RT_SIZES_LET_GO=0`: all are kept).

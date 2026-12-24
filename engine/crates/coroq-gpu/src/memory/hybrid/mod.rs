@@ -49,6 +49,16 @@ pub(crate) fn residency_priority() -> bool {
     })
 }
 
+fn usual_pace() -> bool {
+    let on = switch("COROQ_MEMORY_WATCH_PACE", true);
+    tracing::info!(
+        on,
+        "memory watch: its thread runs {} (COROQ_MEMORY_WATCH_PACE)",
+        if on { "at the usual priority, as it holds what the game waits for" } else { "below the others, as before" }
+    );
+    on
+}
+
 pub(crate) fn start() {
     static STARTED: OnceLock<()> = OnceLock::new();
     if STARTED.get().is_some() {
@@ -65,7 +75,9 @@ pub(crate) fn start() {
         crate::memory::card_budget::trim::start();
         let made = std::thread::Builder::new().name("coroq-hybrid-memory".to_owned()).spawn(move || {
             use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+            if !usual_pace() {
+                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+            }
             let budget_event = if pressure { crate::host::host().and_then(|h| h.budget_event()) } else { None };
             let mut seconds = 0u64;
             loop {
