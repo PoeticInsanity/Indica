@@ -4,7 +4,7 @@
 
 Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aide quand quelque chose ne va pas.
 
-**Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-laide)
+**Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-l-aide)
 
 > [!NOTE]
 > Coroq ne contient aucun jeu. Il lance seulement un jeu que vous possédez, installé depuis votre propre copie légale. Coroq ne fournit, ne télécharge ni ne modifie aucun fichier de jeu.
@@ -19,9 +19,9 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 ## Mises à jour et confidentialité
 
 - **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. En général, seuls les fichiers qui ont changé sont téléchargés, et chacun est d'abord comparé à son SHA-256 publié.
-- **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore à l'essai, **Versions d'essai** a tout en premier, y compris ce qui casse.
-- **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la reprend, sans rien télécharger. Vos sauvegardes, vos paramètres et vos shaders préparés restent.
-- **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers.
+- **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore en test, **Versions d'essai** a tout en premier, bugs compris.
+- **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la rétablit, sans rien télécharger. Vos sauvegardes, vos paramètres et vos shaders préparés restent.
+- **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers. Il demande au site de Coroq, `git.gtahub.st`, quelle est la dernière version et quel SHA-256 ses fichiers doivent avoir. Il télécharge les fichiers depuis ce site et ses serveurs de téléchargement, ou depuis GitHub.
 
 ## En jeu
 
@@ -35,7 +35,7 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 ## Aide
 
-- [Dépannage](troubleshooting.fr.md) : Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
+- [Dépannage](troubleshooting.fr.md) : Le jeu s'arrête, se fige, montre des points orange, manque de mémoire ou ne trouve pas vos sauvegardes : ce que cela veut dire et quoi faire.
 - [Journaux et rapports de plantage](crash-reports.fr.md) : Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistrer un rapport à partager si vous le souhaitez.
 - [Notes de version](../RELEASE_NOTES.md) : Les changements de la version actuelle de Coroq.
 
@@ -43,7 +43,7 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 - **Votre propre jeu.** La version Xbox Series d'un jeu que vous possédez, dans un dossier de ce PC.
 - **Windows.** Windows 10 21H2 (build 19044) ou plus récent ; Windows 11 est conseillé.
-- **Carte graphique.** Direct3D 12 avec le Shader Model 6.6 et les mesh shaders : NVIDIA GeForce RTX série 20, AMD Radeon RX série 6000, Intel Arc, ou plus récente. 8 Go de mémoire vidéo ou plus sont conseillés.
+- **Carte graphique.** Direct3D 12 avec le Shader Model 6.6 et les barrières avancées : NVIDIA GeForce GTX série 10, AMD Radeon RX série 5000, Intel Arc, ou plus récente. Les mesh shaders des GTX 10 et RX 5000 sont émulés, et le ray tracing y reste désactivé. 8 Go de mémoire vidéo ou plus sont conseillés.
 - **Mémoire et processeur.** 16 Go de mémoire vive et 6 cœurs ou plus sont conseillés. Un jeu demande environ 34 Go, RAM et fichier d'échange compris : laissez Windows gérer le fichier d'échange.
 
 Le lanceur vérifie tout cela à son premier démarrage, puis dans Paramètres › Ce PC, et dit ce qui manque.

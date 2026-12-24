@@ -4,7 +4,7 @@
 
 Where a game's settings files are, how the launcher and the in-game menu share them, and what each key of `graphics.json` means.
 
-**On this page:** [In short](#in-short) · [Where the files are](#where-the-files-are) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphicsjson)
+**On this page:** [In short](#in-short) · [Where the files are](#where-the-files-are) · [One file for the launcher and F10](#one-file-for-the-launcher-and-f10) · [Share or compare settings](#share-or-compare-settings) · [Keys of `graphics.json`](#keys-of-graphics-json)
 
 For players. French version: `settings.fr.md`.
 
@@ -38,9 +38,9 @@ The launcher and the in-game menu write the same `graphics.json`. Each one rerea
 2. Choose **Save these settings as…** to keep the current ones, then click the export icon beside the new preset.
 3. Copy the `.json` file to the other PC. There, open the same list and choose **Import…**.
 
-A preset holds the image size, the frame rate limit and the picture settings of **Quick settings** and **Graphics**; what it does not name goes back to its default. Everything else stays as it is on this PC: screen, keys, performance panel, sound, language, console and card memory limit. To compare 1:1 with another build, export a preset from both and compare the two files in a text editor: each line is one key of the tables below.
+A preset holds the resolution, the frame rate limit and the graphics settings of **Quick settings** and **Graphics**; what it does not name goes back to its default. Everything else stays as it is on this PC: screen, keys, performance panel, sound, language, console and VRAM limit. To compare 1:1 with another build, export a preset from both and compare the two files in a text editor: each line is one key of the tables below.
 
-The preset in use is ticked in the list. Change a setting it holds and the row says **Custom**, with the preset it comes from and how many settings changed: **Revert** goes back to that preset, **Save** keeps your mix under a name. Right after a pick, **Undo** puts back what was there before. The icons beside your own presets rename, export and delete them. Each game has its own preset in use, written under the key `preset` of its `graphics.json`.
+The preset in use is ticked in the list. Change a setting it holds and the row says **Custom**, with the preset it comes from and how many settings changed: **Revert** goes back to that preset, **Save** keeps your mix under a name. Right after a pick, **Undo** puts back what was there before. If you pick a preset while the row says **Custom**, those settings stay in the list as **Custom**, *as before*: pick it and they all come back. The icons beside your own presets rename, export and delete them. Each game has its own preset in use, written under the key `preset` of its `graphics.json`; the settings from before it are under `custom`.
 
 An imported file must be a Coroq preset of at most 64 KB in plain JSON. A setting given twice, an unknown setting, this PC's monitor, audio device, language or console, or a value the game's settings refuse stops the import before anything is written; replacing a preset of the same name asks first.
 
@@ -53,6 +53,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Upscaling | `off`, `dlss`, `fsr`, `xess` | `auto` | Live |
+| `fsr_version` | FSR version | `auto`, `4`, `4-light`, `3.1` | `auto` | Next launch |
 | `dlss_mode` | Upscaling mode | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | The one advised for the card, `quality` without advice | Live |
 | `render_scale` | Internal resolution | 33 – 100 | `75` | Live |
 | `sharpen` | Sharpening | 0 – 1 (step 0.1) | `0` | Live |
@@ -82,7 +83,6 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `traffic_density` | Traffic density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `rain_fix` | Free-roam rain | `true`, `false` | `true` | Live |
 | `dlss_preset` | DLSS model | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Next launch |
-| `fsr_version` | FSR version | `auto`, `4`, `3.1` | `auto` | Next launch |
 | `render_grid` | Render size on a 16-pixel grid | `on`, `off` | `on` | Next launch |
 | `dlss_nr` | DLSS 5 (experimental) | `off`, `auto`, `on` | `off` | Live |
 | `dlss_nr_scale` | DLSS 5 resolution | `100`, `75`, `50`, `25` | `100` | Live |
@@ -141,10 +141,11 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.height` | Resolution | 320 – 16384 or `null` | absent | Next launch |
 | `display.refresh` | Resolution | 1 – 1000 or `null` | absent | Next launch |
 | `display.shape` | Aspect ratio | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Next launch |
-| `display.aspect` | Picture fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
+| `display.aspect` | Image fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
 | `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |
+| `display.monitor_id` | Display | text or `null` | absent | Next launch |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Next launch |
 | `display.hdr_peak` | Peak brightness | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Next launch |
 | `display.hdr_paper_white` | Interface brightness | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |

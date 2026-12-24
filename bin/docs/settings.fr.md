@@ -4,7 +4,7 @@
 
 Où sont les fichiers de paramètres d'un jeu, comment le lanceur et le menu en jeu les partagent, et ce que veut dire chaque clé de `graphics.json`.
 
-**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphicsjson)
+**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphics-json)
 
 Pour les joueurs. Version anglaise : `settings.md`.
 
@@ -18,7 +18,7 @@ Pour les joueurs. Version anglaise : `settings.md`.
 
 | Quoi | Où |
 | --- | --- |
-| Image, son et langue d'un jeu | `%APPDATA%\Coroq\games\<clé>\graphics.json` |
+| Graphismes, son et langue d'un jeu | `%APPDATA%\Coroq\games\<clé>\graphics.json` |
 | Panneau de performances et touches d'un jeu | `%APPDATA%\Coroq\games\<clé>\overlay.toml` |
 | Préréglages enregistrés | `%APPDATA%\Coroq\presets\<nom>.json` |
 | Fichiers du lanceur, point de départ d'un nouveau jeu | `%APPDATA%\Coroq\graphics.json`, `%APPDATA%\Coroq\overlay.toml` |
@@ -38,9 +38,9 @@ Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le
 2. Choisissez **Enregistrer ces paramètres sous…** pour garder ceux du moment, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
 3. Copiez le fichier `.json` sur l'autre PC. Là, ouvrez la même liste et choisissez **Importer…**.
 
-Un préréglage contient la taille de l'image, la limite de FPS et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
+Un préréglage contient la résolution, la limite de FPS et les réglages graphiques de **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de VRAM. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
 
-Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
+Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Si vous choisissez un préréglage alors que la ligne indique **Personnalisé**, ces paramètres restent dans la liste sous **Personnalisé**, *comme avant* : choisissez-les et ils reviennent tous. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json` ; les paramètres d'avant sont sous `custom`.
 
 Un fichier importé doit être un préréglage Coroq de 64 Ko au plus, en JSON simple. Un paramètre inconnu ou donné deux fois, l'écran, le périphérique audio, la langue ou la console de ce PC, ou une valeur que le jeu refuse arrêtent l'import avant toute écriture ; remplacer un préréglage du même nom demande d'abord.
 
@@ -53,6 +53,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Mise à l’échelle | `off`, `dlss`, `fsr`, `xess` | `auto` | En direct |
+| `fsr_version` | Version de FSR | `auto`, `4`, `4-light`, `3.1` | `auto` | Prochain lancement |
 | `dlss_mode` | Mode de mise à l’échelle | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | Celui conseillé pour la carte, `quality` sans conseil | En direct |
 | `render_scale` | Résolution interne | 33 – 100 | `75` | En direct |
 | `sharpen` | Netteté | 0 – 1 (pas 0.1) | `0` | En direct |
@@ -70,7 +71,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `reflex` | NVIDIA Reflex | `off`, `on`, `boost` | `on` | En direct |
 | `anti_lag` | AMD Anti-Lag 2 | `true`, `false` | `true` | En direct |
 | `vendor_latency` | AMD Anti-Lag 2, Intel XeLL | `true`, `false` | `false` | Prochain lancement |
-| `ray_tracing_mode` | Lancer de rayons | `dxr`, `off` ou `null` | `dxr` | Prochain lancement |
+| `ray_tracing_mode` | Ray tracing | `dxr`, `off` ou `null` | `dxr` | Prochain lancement |
 | `dlss_rr` | DLSS Ray Reconstruction | `true`, `false` ou `null` | `false` | En direct |
 | `fsr_rr` | AMD FSR Ray Regeneration | `true`, `false` ou `null` | `false` | En direct |
 | `rt_off_light` | Éclairage de repli sans RT | `uniform`, `off` | `uniform` | Prochain lancement |
@@ -82,7 +83,6 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `traffic_density` | Densité du trafic | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` ou `null` | `100` | En direct |
 | `rain_fix` | Pluie hors mission | `true`, `false` | `true` | En direct |
 | `dlss_preset` | Modèle DLSS | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Prochain lancement |
-| `fsr_version` | Version de FSR | `auto`, `4`, `3.1` | `auto` | Prochain lancement |
 | `render_grid` | Taille de rendu sur une grille de 16 pixels | `on`, `off` | `on` | Prochain lancement |
 | `dlss_nr` | DLSS 5 (expérimental) | `off`, `auto`, `on` | `off` | En direct |
 | `dlss_nr_scale` | Résolution de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
@@ -118,15 +118,15 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `async_compute_queue` | File de calcul asynchrone | `off`, `on` | `off` | Prochain lancement |
 | `background_frame_cap` | Limite de FPS en arrière-plan | `0`, `30`, `60` | `0` | En direct |
 | `frame_rate_vrr` | Limite de FPS pour le VRR | `true`, `false` | `false` | En direct |
-| `frame_latency` | Limite d’images en file | `off`, `1`, `2` | `off` | Prochain lancement |
-| `vram_limit_mb` | Plafond VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
+| `frame_latency` | Limite d’images en file d’attente | `off`, `1`, `2` | `off` | Prochain lancement |
+| `vram_limit_mb` | Limite de VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
 | `alias_share` | Mémoire partagée des surfaces | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `texture_budget` | Budget de textures | `game`, `reduced`, `auto` | `game` | Prochain lancement |
 | `zlib_cache_mb` | Cache des données décodées | `auto`, `off`, `256`, `512`, `1024` | `auto` | Prochain lancement |
 | `driver_cache_trim` | Allègement du cache de shaders du pilote | `auto`, `off` | `auto` | Prochain lancement |
 | `shared_pressure` | Pression sur la mémoire partagée (expérimental) | `on`, `off` | `on` | Prochain lancement |
 | `world_targets_room` | Place pour l’entrée dans le monde (expérimental) | `on`, `off` | `on` | Prochain lancement |
-| `copy_heap_mib` | Taille des tas de copie | `auto`, `4`, `8`, `16` | `auto` | Prochain lancement |
+| `copy_heap_mib` | Taille des heaps de copie | `auto`, `4`, `8`, `16` | `auto` | Prochain lancement |
 | `stream_pool_12g` | Grande réserve de streaming | `on`, `off` | `on` | Prochain lancement |
 | `resizable_bar` | Resizable BAR | `on`, `off` | `on` | Prochain lancement |
 | `dlss_keep_sr` | Garder la mise à l’échelle DLSS chargée | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -145,6 +145,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
 | `display.tearing` | Autoriser le tearing | `true`, `false` | `true` | Prochain lancement |
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
+| `display.monitor_id` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |
 | `display.hdr_paper_white` | Luminosité de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
@@ -204,7 +205,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `ccd_placement` | Répartition sur les CCD | `ccd`, `split`, `off` | `ccd` | Prochain lancement |
 | `pipeline_workers` | Threads de compilation des shaders | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
 | `keep_awake` | Garder l’écran allumé | `true`, `false` | `true` | Prochain lancement |
-| `indirect_guard` | Garde des tracés indirects | `off`, `on` | `off` | Prochain lancement |
+| `indirect_guard` | Protection des draw calls indirects | `off`, `on` | `off` | Prochain lancement |
 | `amd_glass_prepass` | Prépasse du verre cassable | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `recording_threads` | Threads de rendu | `auto`, `5`, `6`, `7`, `8` | `auto` | Prochain lancement |
 | `weather_fix` | Correctif de la météo | `on`, `off` | `on` | Prochain lancement |

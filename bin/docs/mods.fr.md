@@ -4,7 +4,7 @@
 
 Ajouter des mods et des script hooks à un jeu, choisir leur ordre, et comprendre pourquoi l'un d'eux ne se charge pas.
 
-**Sur cette page :** [En bref](#en-bref) · [1. Installer un mod](#1-installer-un-mod) · [2. L'onglet Mods](#2-longlet-mods) · [3. Script hooks : `coroq_on_title_mapped`](#3-script-hooks--coroq_on_title_mapped) · [4. Journaux, et un mod qui plante](#4-journaux-et-un-mod-qui-plante) · [5. Mods connus pour poser problème](#5-mods-connus-pour-poser-problème) · [6. Aide-mémoire pour les agents](#6-aide-mémoire-pour-les-agents)
+**Sur cette page :** [En bref](#en-bref) · [1. Installer un mod](#1-installer-un-mod) · [2. L'onglet Mods](#2-l-onglet-mods) · [3. Script hooks : `coroq_on_title_mapped`](#3-script-hooks-coroq_on_title_mapped) · [4. Journaux, et un mod qui plante](#4-journaux-et-un-mod-qui-plante) · [5. Mods connus pour poser problème](#5-mods-connus-pour-poser-problème) · [6. Aide-mémoire pour les agents](#6-aide-mémoire-pour-les-agents)
 
 Pour les joueurs, les auteurs de mods et leurs agents. Version anglaise : `mods.md`.
 
@@ -47,7 +47,7 @@ Vous pouvez aussi copier vous-même une `.dll` dans le dossier des mods (**Dossi
 3. Retirer un script hook ne fait que l'ôter de la liste : ses fichiers restent où ils sont.
 
 > [!IMPORTANT]
-> Un script hook doit exporter `coroq_on_title_mapped` ([section 3](#3-script-hooks--coroq_on_title_mapped)). Une DLL sans cette fonction est ajoutée comme mod.
+> Un script hook doit exporter `coroq_on_title_mapped` ([section 3](#3-script-hooks-coroq_on_title_mapped)). Une DLL sans cette fonction est ajoutée comme mod.
 
 ### Les scripts `.asi`
 
@@ -79,7 +79,7 @@ Les chargeurs qui se font passer pour une DLL de Windows dans le dossier du jeu 
 
 ### Pendant un benchmark
 
-Le benchmark met vos mods et script hooks de côté et ne charge que son propre hook ; vos listes reviennent à la partie suivante. Un benchmark ne mesure donc jamais un mod. Pour voir ce que coûte un mod, jouez au même endroit avec et sans lui, avec le panneau de performances (F9).
+Le benchmark désactive vos mods et script hooks et ne charge que son propre hook ; vos listes reviennent à la partie suivante. Un benchmark ne mesure donc jamais un mod. Pour voir ce que coûte un mod, jouez au même endroit avec et sans lui, avec le panneau de performances (F9).
 
 ## 2. L'onglet Mods
 
@@ -174,7 +174,7 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
 
 ### Quand le jeu s'arrête
 
-1. **« Le jeu s'est arrêté »** : ce qui s'est passé, ce qu'il faut faire, et **Jouer une fois sans mods** quand des mods étaient chargés. « Le jeu s'est figé, puis s'est arrêté de lui-même » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté. Un mod ou un script qui attend le jeu est un suspect habituel.
+1. **« Le jeu s'est arrêté de façon inattendue »** : ce qui s'est passé, ce qu'il faut faire, et **Jouer une fois sans mods** quand des mods étaient chargés. « Le jeu s'est figé, puis s'est arrêté de lui-même » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté. Un mod ou un script qui attend le jeu est un suspect habituel.
 2. **Le rapport de plantage** (`crash-<date>-<heure>.txt`). Ses premières lignes :
 
    ```

@@ -4,7 +4,7 @@
 
 Le point d'entrée qu'appelle Coroq dans un script hook, ses règles, et comment tester un hook.
 
-**Sur cette page :** [Le point d'entrée](#le-point-dentrée) · [Quand il est appelé](#quand-il-est-appelé) · [Règles](#règles) · [Tester un hook](#tester-un-hook) · [Sans le lanceur](#sans-le-lanceur)
+**Sur cette page :** [Le point d'entrée](#le-point-d-entrée) · [Quand il est appelé](#quand-il-est-appelé) · [Règles](#règles) · [Tester un hook](#tester-un-hook) · [Sans le lanceur](#sans-le-lanceur)
 
 Un script hook est une DLL 64 bits que Coroq charge après les mods et appelle une fois avec le jeu, avant son premier code. Les joueurs l'ajoutent dans l'onglet **Mods** d'un jeu par **Ajouter un mod…**, comme tout mod : Coroq voit le point d'entrée ci-dessous et le marque **Script hook** ; voir [Mods](mods.fr.md).
 

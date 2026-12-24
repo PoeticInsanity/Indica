@@ -2,7 +2,7 @@
 
 `Docs / In-game menu (F10) / Quick settings`
 
-One preset for the whole picture, then the rows players change most.
+One preset for all the graphics, then the settings players change most.
 
 **On this page:** [Preset](#preset) · [After a pick](#after-a-pick) · [The rows](#the-rows)
 
@@ -12,8 +12,8 @@ One preset for the whole picture, then the rows players change most.
 
 | Preset | What you get |
 | --- | --- |
-| **Console** | The picture as the console draws it: no upscaling, no generated frames, full textures and the game's own frame rate. Heavy on most PCs. |
-| **Balanced**, for this PC | A sharp picture that stays smooth on this graphics card: its best upscaler, ray tracing where the card has it, textures that fit its memory. It follows the launcher's [recommended settings](recommendations.md). On a card with 6 GB, **Performance** is the one marked for this PC. |
+| **Console** | Same image as the console: no upscaling, no generated frames, full textures and the game's own frame rate. Heavy on most PCs. |
+| **Balanced**, for this PC | A sharp image that stays smooth on this graphics card: its best upscaler, ray tracing where the card supports it, textures that fit its VRAM. It follows the launcher's [recommended settings](recommendations.md). On a card with 6 GB, **Performance** is the one marked for this PC. |
 | **Quality** | For a card with power to spare: upscaling in Quality, or at native size up to 1080p, shadows and ray tracing on High, no generated frames, full textures from 10 GB of video memory. What you already set higher stays. |
 | **Performance** | Higher FPS: upscaling in Performance, lighter shadows and ray tracing, draw distance at 80%, crowd and traffic at 70%. A card that generates frames and has more than 8 GB also gets frame generation ×2, with **Automatic generation**. |
 | **PS5 Pro** | Close to what a PS5 Pro shows: 2560 × 1440 at native size, with ray tracing. The game runs at 30 FPS and frame generation doubles it. Listed when the console is Series X. |
@@ -38,12 +38,12 @@ They are the rows of the other pages, shown here again: a change made on one sid
 | Row | In short | Described in |
 | --- | --- | --- |
 | **Display mode** | A window or the whole screen | [Display](f10-display.md) |
-| **Resolution** | The size of the picture sent to the screen | [Display](f10-display.md) |
+| **Resolution** | The resolution sent to the screen | [Display](f10-display.md) |
 | **Frame rate limit** | The most frames shown per second | [Graphics](f10-graphics.md#frame-rate-and-latency) |
-| **Limit applies to** | The displayed frames or the rendered ones | [Graphics](f10-graphics.md#frame-rate-and-latency) |
-| **Upscaling** | Draws fewer pixels and rebuilds the picture: the largest gain in frame rate | [Graphics](f10-graphics.md#upscaling) |
-| **Upscaling mode** | Lower is faster, with a softer picture | [Graphics](f10-graphics.md#upscaling) |
-| **Frame generation** | Adds frames between those the game draws | [Graphics](f10-graphics.md#frame-rate-and-latency) |
-| **Ray tracing** | Shadows, reflections and indirect light by rays | [Graphics](f10-graphics.md#lighting) |
+| **Limit applies to** | The displayed FPS or the rendered FPS | [Graphics](f10-graphics.md#frame-rate-and-latency) |
+| **Upscaling** | Renders at a lower resolution, then upscales: the largest gain in FPS | [Graphics](f10-graphics.md#upscaling) |
+| **Upscaling mode** | Lower: higher FPS, softer image | [Graphics](f10-graphics.md#upscaling) |
+| **Frame generation** | Adds frames between those the game renders | [Graphics](f10-graphics.md#frame-rate-and-latency) |
+| **Ray tracing** | Ray-traced shadows, reflections and indirect lighting | [Graphics](f10-graphics.md#lighting) |
 | **Texture detail** | One or two levels down when video memory runs short | [Graphics](f10-graphics.md#detail) |
 | **HDR** | For a screen with HDR on in Windows | [Display](f10-display.md#brightness-and-color) |

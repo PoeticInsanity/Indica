@@ -7,6 +7,21 @@ their own notices: see THIRD_PARTY.md and the files under licenses/.
 Coroq is a fork of Kelvaroq (GPL-3.0-or-later), by the Kelvaroq contributors.
 
 
+Contributors
+============
+
+The changes below come from pull requests made to Coroq, under the license of the
+files they touch, or were reported and tested by the people named.
+
+  Thanatosxps                     the text sizes of the launcher
+                                  report and tests: the trails and the warped
+                                  scenery in the pictures DLSS generates on an
+                                  RTX 40 or 50
+  enzo_frnt                       VIrage's name, logo and link in the launcher
+  KernelBloom                     the lighter form of that change, with nothing in
+                                  the game
+
+
 Upstream projects
 =================
 
@@ -30,7 +45,7 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   rison1337, switchboy, BigBungus1234, amazedturnip, Kal0s-design, Selene0623,
                                   rinsrevenge, harkis123, manustik, Vados2343, iPixzl, ZakME, MiB119 and Logan1h
   jaxe                            https://git.gtahub.st/MrEikka/jaxe
-                                  GPL-3.0-or-later; MrEikka and the jaxe contributors
+                                  GPL-3.0-or-later; MrEikka and the jaxe contributors, among them DexterZoo
   DropItLikeItsHot (dilih-stable) https://github.com/RicerBoy/DropItLikeItsHot
                                   GPL-3.0-or-later; RicerBoy and the DropItLikeItsHot contributors
   VIctory-Kibagami-NVIDIA         https://github.com/kibagami-nc/VIctory-Kibagami-NVIDIA
@@ -130,8 +145,9 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later
   LarpCity larp                   https://github.com/larpcity/larp
                                   GPL-3.0-or-later; the LarpCity larp contributors, among them vanya890 (with
+                                  ambrosia-works, lysergia25 and grading7095 for the limits of loops, and with
                                   SnakeD and gamingwithhomie), ExzoTikStyle, SergeAx, RomanFama592, conewaffler,
-                                  Lakanya, Dr.Jumbled and MrHumanRebel
+                                  Lakanya, Dr.Jumbled, MrHumanRebel, BeegSchmooze, Bud-Open and DanteP
   larp-xmem                       https://github.com/DekompileDisDih/larp-xmem
                                   GPL-3.0-or-later
   larp-amd                        https://github.com/iceboerg00/larp-amd
@@ -163,7 +179,8 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; the Kelvaroq-Resurrectum contributors
   victory-bogdy                   https://git.victorybogdy.com/victory-bogdy/victory-bogdy
                                   GPL-3.0-or-later up to V2.5; GPL-3.0-only from V3.0 (the title list fence);
-                                  ByBogdy and the victory-bogdy contributors, among them rison1337 and adwen-007
+                                  ByBogdy and the victory-bogdy contributors, among them rison1337, adwen-007 and
+                                  DominickDuh
   larp-nerr                       https://git.gtahub.st/Nerr/larp-nerr
                                   GPL-3.0-or-later; Nerr, Knaox, phys1ks and the larp-nerr contributors
   PengVIn                         rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b (earlier https://git.gtahub.st/joshdude/PengVIn)
@@ -323,6 +340,7 @@ The projects below were studied for how they solve comparable problems. No
 code from them remains in Coroq.
 
   Cemu                            https://github.com/cemu-project/Cemu
+  deVIant                         https://git.gtahub.st/DanShag/deVIant
   Dolphin                         https://github.com/dolphin-emu/dolphin
   Eden                            https://github.com/eden-emulator/mirror
   RPCS3                           https://github.com/RPCS3/rpcs3
@@ -335,10 +353,12 @@ code from them remains in Coroq.
   vodka-reflex2-framewarp         https://github.com/tomk134/vodka-reflex2-framewarp-public
   Emberoq                         private fork, no public address
   FasterMP                        https://github.com/traidy2222/FasterMP
+  larp-gtx-edition                https://git.gtahub.st/spoffer/larp-gtx-edition
   LauncherVI                      https://git.gtahub.st/KitamaruRamito/LauncherVI
   Leila                           https://github.com/tshadofr/Leila
   Palmline                        https://github.com/DismalWraps/Palmline
   port-gellhorn                   https://github.com/luannzin/port-gellhorn
+  victory-rx580                   https://git.gtahub.st/github/bymsec--victory-rx580
   VIctory-xmem                    https://github.com/lobomfz/VIctory-xmem
   VIctory Suspect                 https://github.com/DKSus17/Suspect
 

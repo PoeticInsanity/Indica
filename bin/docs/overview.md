@@ -19,9 +19,9 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 ## Updates and privacy
 
 - **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Usually only the files that changed are downloaded, and each one is first checked against its published SHA-256.
-- **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tried, **Test builds** has everything first, including what breaks.
-- **Go back.** The version before an update stays on this PC: **Go back to …** takes it back, with nothing to download. Your saves, settings and prepared shaders stay.
-- **What is sent.** Nothing, except your activity on Discord while its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files.
+- **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tested, **Test builds** has everything first, bugs included.
+- **Go back.** The version before an update stays on this PC: **Go back to …** restores it, with nothing to download. Your saves, settings and prepared shaders stay.
+- **What is sent.** Nothing, except your activity on Discord while its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files. It asks Coroq's own site, `git.gtahub.st`, which version is the latest and which SHA-256 its files must have. It downloads the files from that site and its download servers, or from GitHub.
 
 ## In the game
 
@@ -35,7 +35,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 
 ## Help
 
-- [Troubleshooting](troubleshooting.md): The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
+- [Troubleshooting](troubleshooting.md): The game stops, freezes, shows orange dots, runs short of memory or does not find your saves: what it means and what to do.
 - [Logs and crash reports](crash-reports.md): Find the logs, read what the launcher says after a stop, and save a report you can share if you wish.
 - [Release notes](../RELEASE_NOTES.md): Changes in the current Coroq release.
 
@@ -43,7 +43,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 
 - **Your own game.** The Xbox Series version of a game you own, in a folder of this PC.
 - **Windows.** Windows 10 21H2 (build 19044) or later; Windows 11 is recommended.
-- **Graphics card.** Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended.
+- **Graphics card.** Direct3D 12 with Shader Model 6.6 and enhanced barriers: NVIDIA GeForce GTX 10 series, AMD Radeon RX 5000 series, Intel Arc, or newer. The mesh shaders of the GTX 10 and RX 5000 are emulated, and ray tracing stays off on them. 8 GB of video memory or more is recommended.
 - **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended. A game asks for about 34 GB, RAM and paging file together: leave the paging file managed by Windows.
 
 The launcher checks all of this on its first start, then in Settings › This PC, and says what is missing.

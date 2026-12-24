@@ -8,7 +8,7 @@ sur lequel un script peut compter.
 
 English: [cli.md](cli.md)
 
-**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-quil-affiche-json---json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
+**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-qu-il-affiche-json-json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
 
 ## Utilisation
 
@@ -73,7 +73,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | Les captures d’un passage (voir [Captures](#captures)). |
 | `coroq-cli stop [--json]` | Arrête la tâche de l’agent IA en cours : elle se termine par le code 5. |
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | Une page du `frames.csv` du passage (1000 lignes au plus), et l’endroit où la suivante commence. |
-| `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne)). |
+| `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps par image, 1 % low, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-qu-un-jeu-tourne)). |
 | `coroq-cli stop-game [--json]` | Arrête le jeu en cours, comme Échap puis Quitter. Le joueur l’autorise d’abord. |
 | `coroq-cli recommend <game> [--apply] [--json]` | Les paramètres conseillés pour ce PC, chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
 | `coroq-cli settings set <game> key=value... [--json]` | Change quelques paramètres du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\` ; `key=default` en remet un à son défaut. Le joueur l’autorise d’abord. |
@@ -111,7 +111,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 
 ## Sortie : texte, JSON, tableau, CSV
 
-- Du texte par défaut ; `--json` (ou `--format json`) donne un objet JSON par ligne (voir [Ce qu’il affiche](#ce-quil-affiche-json---json)).
+- Du texte par défaut ; `--json` (ou `--format json`) donne un objet JSON par ligne (voir [Ce qu’il affiche](#ce-qu-il-affiche-json-json)).
 - `--format table` affiche les éléments d’une lecture en colonnes alignées (une colonne par clé, les longues cellules
   coupées à 48 caractères), puis sa ligne de résultat ; `--format csv` les affiche en CSV (une ligne d’en-tête, puis une
   ligne par élément, les cellules entre guillemets si elles contiennent une virgule ou un guillemet) et rien d’autre.
@@ -134,7 +134,7 @@ par seconde tant que le lanceur le fait tourner (`%APPDATA%\Coroq\live\live.json
 ne répond que pendant que ce jeu tourne : sinon, code 3, `game_not_running`.
 
 Ligne `live` : `running`, `game`, `fps`, `displayed_fps` (images affichées, génération d’images comprise),
-`rendered_fps` (images que le jeu rend), `frame_ms`, `low1_fps` (le 1 % bas, dans la même unité que
+`rendered_fps` (images que le jeu rend), `frame_ms`, `low1_fps` (le 1 % low, dans la même unité que
 `fps`), `cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`, `gpu`, `vram`, `memory`, `display` ou
 `unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders` (`state` `idle` ou `compiling`,
 `pending`, `compiled`), `upscaler` (`name`, `mode`, tailles de rendu et de sortie, `frame_generation`,
@@ -146,11 +146,12 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
 - `doctor` donne une ligne `check` par vérification : `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
   (que faire, quand il y a quelque chose à faire). Les vérifications sont celles de Paramètres › Ce PC : la carte (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, mémoire vidéo), Resizable BAR (avec les étapes du firmware pour cette carte mère), le
-  pilote et son âge, la mémoire et si elle tourne sous sa vitesse nominale (XMP/EXPO), le fichier d’échange, les disques des
+  pilote et son âge, la mémoire, si elle tourne sous sa vitesse nominale (XMP/EXPO) et si elle tourne en single channel,
+  le fichier d’échange, les disques des
   jeux et du cache (un disque dur est signalé), l’espace libre, le délai du pilote graphique (TDR), la planification GPU
   accélérée par le matériel, le mode Jeu de Windows, le mode de gestion de l’alimentation, le mode d’alimentation de Windows et la batterie, la fréquence de rafraîchissement de
   l’écran principal et, avec deux cartes graphiques, celle où il est branché, les programmes connus
-  pour entrer en conflit (outils de remappage des touches, overlays), le runtime Visual C++, les instructions du processeur, Common Controls 6. Le
+  pour entrer en conflit (outils de remappage des touches, overlays), les instructions du processeur, Common Controls 6. Le
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la
   bibliothèque correspond), `cause`, `module` (le module fautif), `summary`, `rule` (une cause connue : `amd-compiler`,
@@ -191,7 +192,7 @@ console, l’écran, la sortie audio et la langue, comme le bouton de la page.
 `why` (la raison en mots), `proposal` (un choix plus léger proposé sur les petites cartes, jamais appliqué par `--apply`),
 `launcher` (un choix du lanceur, pas de `graphics.json`). `vram` donne `estimate_mb`, `budget_mb` (88 % de la
 carte), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (ce qui pèse : la console, la
-sortie, la reconstruction de rayons, la génération d’images...), `flagged`, `below_minimum`, `console`, `output`, `settings` (les
+sortie, Ray Reconstruction, la génération d’images...), `flagged`, `below_minimum`, `console`, `output`, `settings` (les
 valeurs `--set` essayées).
 
 ## Notes de version hors ligne
@@ -329,8 +330,8 @@ quand il a arrêté lui-même le vol, `camera_not_on_route` compris, `startup_ti
 `game_exited`, `hook_not_loaded`…), `folder`, `route`, `warmup_pass`, `zones`
 (un objet par zone : `zone`, `part`, puis les chiffres), `overall` (les chiffres de toutes les zones mesurées).
 
-Chiffres : `fps` (images que le jeu rend par seconde ; les images de la génération d’images exclues), `low1` (le 1 % bas),
-`p50`, `p95`, `p99` (temps d’image, ms), `over100` (images de plus de 100 ms), `worst` (ms), `samples`, `displayed` (images
+Chiffres : `fps` (images que le jeu rend par seconde ; les images de la génération d’images exclues), `low1` (le 1 % low),
+`p50`, `p95`, `p99` (temps par image, ms), `over100` (images de plus de 100 ms), `worst` (ms), `samples`, `displayed` (images
 affichées par seconde avec la génération d’images, sinon null). Ce sont les statistiques propres du benchmark, les mêmes que les résultats de la fenêtre.
 
 ## Les paramètres que connaît la ligne de commande
@@ -441,7 +442,7 @@ et un dossier par partie, `step-<n>\`.
   (`bench-settings.json`), les marques, `pipelines.jsonl` compté (ses premières lignes avec `--detail full`), le nombre de
   captures et les fichiers du passage. Les chemins sont masqués (`%COROQ%`, `%USERPROFILE%`) ; un fichier de plus de 2 Mo est refusé
   (`too_large`).
-- `results frames <id>` lit le `frames.csv` du passage : les temps d’image par tranches de `--step-ms` (le plus bas, la moyenne, le plus haut),
+- `results frames <id>` lit le `frames.csv` du passage : les temps par image par tranches de `--step-ms` (le plus bas, la moyenne, le plus haut),
   un histogramme, chaque saccade de plus de 50 et de 100 ms avec sa zone et sa phase, les fréquences de la carte (`gpu-clocks.csv`) et les
   lignes de la sonde (`probe.csv`) sur la même horloge (secondes depuis le premier vol mesuré). `--zone` garde une zone ;
   `--limit N [--offset N]` pagine les images elles-mêmes (`next_offset`).

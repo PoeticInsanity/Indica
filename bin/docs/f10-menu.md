@@ -10,15 +10,15 @@ Change the game's settings while you play: open the menu, find a row, and know w
 
 | Page | What is there |
 | --- | --- |
-| [Quick settings](f10-quick.md) | A preset for the whole picture, and the rows players change most |
+| [Quick settings](f10-quick.md) | One preset for all the graphics, and the settings players change most |
 | [Graphics](f10-graphics.md) | Upscaling, frame rate, frame generation, ray tracing, textures, shadows, distances, memory |
 | [Display](f10-display.md) | The window, the resolution, brightness and HDR, the camera, the screen effects |
 | [Controls](f10-controls.md) | The keyboard, the mouse, the controller, steering |
 | [Sound](f10-sound.md) | The output, the volume, the speakers, the latency |
 | [Overlay](f10-overlay.md) | The performance panel (F9), its keys, the alerts |
-| [System](f10-system.md) | The language, the console, the add-ons, the processor, restarting the game |
+| [System](f10-system.md) | The language, the console, the DLC, the processor, restarting the game |
 
-- To set the whole picture in one choice, pick a **Preset** on Quick settings.
+- To set all the graphics at once, pick a **Preset** on Quick settings.
 - The rows players change most stand on each page. The others are in folds: select one to open it. Leave a fold tagged **For support** alone unless support asks.
 - A row that means nothing on this PC is not shown. A row fixed for this session stays and says by what: "Set by … for this session; your choice is kept."
 - The launcher's **Game settings** writes the same files: a change made on one side shows on the other. At the first launch, the launcher writes the [recommended settings](recommendations.md) for this PC.
@@ -51,7 +51,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 | See the game | hold C | hold LT (L2) |
 | Close the menu | F10 | Menu (Options) |
 
-- Select flips a switch, goes to the next of a few choices, opens a long list or a fold, and makes a key row wait for the new key.
+- Select flips a switch, goes to the next of a few choices, opens a list or a fold, and makes a key row wait for the new key.
 - Go back leaves a list, a search or a fold. At the first level, it closes the menu.
 - The default of a game setting is the game's own value, as on the console. For the others, it is in the Default column of these guides. On a fold, Delete or Y puts back every row inside.
 - The mouse works everywhere: click a row or a value, scroll with the wheel, right-click to go back. A click outside the menu closes it.
@@ -65,7 +65,7 @@ Ctrl+F, or View on the controller, searches every page at once, folds included. 
 | In the guides | What happens |
 | --- | --- |
 | at once | You see it while the menu is open. |
-| short pause | The picture stops for a moment to be rebuilt. The change waits in the bar at the bottom of the menu until you choose **Apply** or close the menu. |
+| short pause | The game freezes for a moment while the change applies. It waits in the bar at the bottom of the menu until you choose **Apply** or close the menu. |
 | next launch | It is saved at once and used the next time the game starts. The bar says so and offers **Restart now**. |
 
 A dot marks the pages, the folds and the rows where a change waits. With the bar selected, or the pointer on it, the column on the right lists each change with its new value. **Discard**, in the bar, drops everything that waits.

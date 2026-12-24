@@ -4,20 +4,22 @@
 
 Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et le HDR, la caméra et les effets d'écran.
 
-**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Calibrage HDR du jeu](#calibrage-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-décran)
+**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Calibrage HDR du jeu](#calibrage-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-d-écran)
 
 ## Écran
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Mode d'affichage** | Alt+Entrée et F11 le basculent aussi. | Fenêtré, Plein écran | Plein écran | tout de suite |
-| **Résolution** | La taille de l'image envoyée à l'écran. Les choix suivent le **Format d'image** et ajoutent les tailles de votre écran. Une taille avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | en 16:9 : 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | la taille de l'écran, 1440 lignes au plus ; 1920 × 1080 en Series S et en 16:9 | prochain lancement |
-| **Format d'image** | La forme de l'image du jeu. Plus large montre plus sur les côtés, Écran prend celle de votre moniteur. | 16:9, Écran (auto), 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
-| **Ajustement de l'image** | Quand l'écran et l'image n'ont pas le même format. Étiré déforme l'image. | Bandes noires, Étiré | Bandes noires | tout de suite |
-| **Interface ultra-large** | Où se placent le HUD et les menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
-| **Autoriser le tearing** | Activé : le rafraîchissement variable (VRR) peut fonctionner. Désactivé : les images attendent l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
+| **Mode d'affichage** | Alt+Entrée et F11 changent aussi de mode. | Fenêtré, Plein écran | Plein écran | tout de suite |
+| **Résolution** | La résolution envoyée à l'écran. Les choix suivent le **Format d'image** et ajoutent celles de votre écran. Une résolution avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | en 16:9 : 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | celle de l'écran, 1440p au plus ; 1920 × 1080 en Series S et en 16:9 | prochain lancement |
+| **Format d'image** | Un format plus large montre davantage sur les côtés. Écran prend celui de votre moniteur. | 16:9, Écran (auto), 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
+| **Ajustement de l'image** | Quand le jeu et l'écran n'ont pas le même format d'image. Étiré déforme l'image. | Bandes noires, Étiré | Bandes noires | tout de suite |
+| **Interface ultra-large** | Position du HUD et des menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
+| **Autoriser le tearing** | Activé permet le rafraîchissement variable (VRR). Désactivé synchronise les images avec l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
 
-Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par **Mise à l'échelle**, dans [Graphismes](f10-graphics.fr.md#mise-à-léchelle).
+En mode fenêtré, chaque jeu rouvre sa fenêtre là où vous l'avez laissée, à la même taille. La fenêtre est de nouveau centrée si la taille ou l'échelle de l'écran, ou la **Résolution**, a changé.
+
+Pour un rendu à une résolution plus basse sans changer ce que reçoit l'écran, passez par **Mise à l'échelle**, dans [Graphismes](f10-graphics.fr.md#mise-à-l-échelle).
 
 ## Luminosité et couleurs
 
@@ -30,9 +32,9 @@ Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Pic de luminosité** | Le pic annoncé au jeu, qui règle ensuite sa luminosité dans son propre menu HDR. Écran : le pic que donne Windows. | Écran, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Écran | prochain lancement |
+| **Pic de luminosité** | Pic de luminosité annoncé au jeu. Il se règle ensuite dans le menu HDR du jeu. Écran : le pic que donne Windows. | Écran, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Écran | prochain lancement |
 | **Luminosité de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
-| **Niveau de noir** | Le noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
+| **Niveau de noir** | Niveau de noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
 | **Dolby Vision** | Demande l'option « Utiliser le mode Dolby Vision » de Windows. Auto retire les métadonnées HDR10 du jeu tant que Windows envoie du Dolby Vision. | Désactivé, Activé, Auto | Auto | prochain lancement |
 | **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une partie en Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
 
@@ -65,12 +67,12 @@ Les angles sont horizontaux, en 16:9. Par défaut garde celui du jeu.
 | **Flou de mouvement** | Floute l'image dans les mouvements rapides. | Désactivé, Activé | celui du jeu | courte pause |
 | **Longueur du flou** | La plus longue traînée. Affichée quand **Flou de mouvement** est activé. | 4, 8, 12, 16, 24, 32 | 16, comme sur console | tout de suite |
 | **Force du flou** | Son intensité. Affichée quand **Flou de mouvement** est activé. | 0,25 ; 0,5 ; 0,75 ; 1 ; 1,5 ; 2 | 1, comme sur console | tout de suite |
-| **Vignettage** | Désactivé : le filtre radial du jeu ne fonce plus les coins. | Désactivé, Activé | Activé | tout de suite |
+| **Vignettage** | Désactivé : les coins de l'image ne sont plus assombris. | Désactivé, Activé | Activé | tout de suite |
 | **Profondeur de champ** | Désactivé : tout reste net, cinématiques comprises. | Désactivé, Activé | Activé | tout de suite |
 | **Brume de chaleur** | Désactivé : l'air ne tremble plus au-dessus des surfaces chaudes. | Désactivé, Activé | Activé | tout de suite |
 | **Bords d'écran assombris** | Désactivé : plus de dégradés horizontaux ni verticaux sur les bords. | Désactivé, Activé | Activé | tout de suite |
-| **Vignettage à la visée** | Désactivé : la lumière est mesurée au même endroit quand vous visez. | Désactivé, Activé | Activé | tout de suite |
-| **Vignettage de vitesse** | Désactivé : la lumière est mesurée au même endroit à grande vitesse. | Désactivé, Activé | Activé | tout de suite |
-| **Grain de film** | Désactivé : plus de grain sur l'image. | Désactivé, Activé | Activé | tout de suite |
+| **Vignettage à la visée** | Désactivé : viser n'assombrit plus les coins et ne décale plus l'exposition. | Désactivé, Activé | Activé | tout de suite |
+| **Vignettage de vitesse** | Désactivé : la vitesse n'assombrit plus les coins et ne décale plus l'exposition. | Désactivé, Activé | Activé | tout de suite |
+| **Grain de film** | Le bruit fin que le jeu ajoute à l'image. Désactivé l'enlève. | Désactivé, Activé | Activé | tout de suite |
 | **Reflets d'objectif** | Désactivé : le soleil et les lumières vives ne laissent plus de reflets sur l'objectif. | Désactivé, Activé | Activé | tout de suite |
 | **Bandes noires des cinématiques** | Désactivé : plus de bandes en haut et en bas des cinématiques et de la caméra d'inactivité. | Désactivé, Activé | Activé | prochain lancement |

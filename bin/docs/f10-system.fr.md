@@ -2,9 +2,9 @@
 
 `Docs / Menu en jeu (F10) / Système`
 
-La langue, la console, les contenus additionnels, le processeur, et de quoi relancer le jeu.
+La langue, la console, les DLC, le processeur, et de quoi relancer le jeu.
 
-**Sur cette page :** [L'essentiel](#lessentiel) · [Contenus additionnels](#contenus-additionnels) · [Processeur et compatibilité](#processeur-et-compatibilité) · [À propos](#à-propos)
+**Sur cette page :** [L'essentiel](#l-essentiel) · [DLC](#dlc) · [Processeur et compatibilité](#processeur-et-compatibilité) · [À propos](#à-propos)
 
 ## L'essentiel
 
@@ -14,9 +14,9 @@ La langue, la console, les contenus additionnels, le processeur, et de quoi rela
 | **Console** | La console pour laquelle le jeu se croit lancé. Series S : ses paramètres, en 1080p sur un écran 16:9 sauf si une résolution est choisie. Se choisit aussi dans le lanceur, sur la page du jeu. | Series X, Series S | celle choisie dans le lanceur | prochain lancement |
 | **Passer les vidéos d'intro** | Le jeu démarre à son écran de chargement, sans les logos ni les vidéos d'ouverture. | Désactivé, Activé | Activé | prochain lancement |
 | **Tous les DLC** | Les contenus fournis avec le jeu sur la console. | Désactivé, Activé | Activé | prochain lancement |
-| **Relancer le jeu** | Le redémarre avec les changements gardés pour le prochain lancement. La progression depuis la dernière sauvegarde est perdue. | | | maintenant |
+| **Relancer le jeu** | Relance le jeu tout de suite et applique tous les changements en attente. La progression non sauvegardée est perdue. | | | maintenant |
 
-## Contenus additionnels
+## DLC
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
@@ -28,14 +28,14 @@ Ce volet porte la mention **Pour l'assistance** : les valeurs par défaut convie
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Priorité du jeu** | Au-dessus de la normale : le jeu passe avant les autres programmes sur le processeur. | Normale, Au-dessus de la normale | Normale | tout de suite |
+| **Priorité du jeu** | Supérieure à la normale : le jeu passe avant les autres programmes sur le processeur. | Normale, Supérieure à la normale | Normale | tout de suite |
 | **Cœurs du processeur** | Où tournent les threads du jeu. Les plus rapides : sur les cœurs les plus rapides. Console : répartis comme sur la console. Libre : Windows décide. Auto : selon l'agencement du processeur. Sans cœurs LP-E : loin des cœurs basse consommation. | Les plus rapides, Console, Libre, Auto, Sans cœurs LP-E | Les plus rapides | prochain lancement |
-| **Cœurs efficients (E-cores)** | Le travail de fond qu'ils prennent, sur les processeurs qui en ont. | Désactivé, Shaders, Shaders et chargement | Shaders | prochain lancement |
+| **Cœurs efficients (E-cores)** | Sur les processeurs à E-cores : le travail en arrière-plan qui leur est confié. | Désactivé, Shaders, Shaders et chargement | Shaders | prochain lancement |
 | **Répartition sur les CCD** | Ryzen à deux CCD. Ensemble : le jeu sur l'un (celui à V-Cache sur X3D), le travail de fond sur l'autre. Séparés : les threads d'image de Coroq y vont aussi. | Désactivé, Ensemble, Séparés | Ensemble | prochain lancement |
 | **Threads de compilation des shaders** | Moins en laisse davantage au jeu ; les nouveaux shaders mettent plus de temps à apparaître. | Auto, 1, 2, 4 | Auto | prochain lancement |
 | **Garder l'écran allumé** | Windows n'éteint pas l'écran pendant que vous jouez à la manette. | Désactivé, Activé | Activé | prochain lancement |
-| **Garde des tracés indirects** | Vérifie les tracés indirects du jeu. Plus stable sur certaines cartes, au prix de quelques FPS. | Désactivé, Activé | Désactivé | prochain lancement |
-| **Prépasse du verre cassable** | Cartes AMD. Auto : faite sur RDNA 3, omise sur les autres. | Désactivé, Activé, Auto | Auto | prochain lancement |
+| **Protection des draw calls indirects** | Vérifie les draw calls indirects du jeu. Plus stable sur certaines cartes, au prix de quelques FPS. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Prépasse du verre cassable** | Cartes AMD. Auto : activée sur RDNA 3, désactivée sur les autres. | Désactivé, Activé, Auto | Auto | prochain lancement |
 
 ## À propos
 

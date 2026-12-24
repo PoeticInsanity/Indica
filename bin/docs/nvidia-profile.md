@@ -4,7 +4,7 @@
 
 Know what the NVIDIA driver profile sets for the engine, how it is kept in place, and what Repair fixes.
 
-**On this page:** [The profile](#the-profile) · [Before each game](#before-each-game) · [The engine in another profile](#the-engine-in-another-profile) · [Repair](#repair) · [The driver's shader cache file](#the-drivers-shader-cache-file) · [Without an NVIDIA card](#without-an-nvidia-card)
+**On this page:** [The profile](#the-profile) · [Before each game](#before-each-game) · [The engine in another profile](#the-engine-in-another-profile) · [Repair](#repair) · [The driver's shader cache file](#the-driver-s-shader-cache-file) · [Without an NVIDIA card](#without-an-nvidia-card)
 
 ## The profile
 
@@ -14,9 +14,9 @@ The profile holds `coroq-engine.exe` and the executables of the games in your li
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Shader heap address space | 2 GB (Automatic, 1 GB when the card's memory is not known; 1 or 2 GB can be chosen), instead of the driver's DirectX 12 default of 512 MB | more room for the shaders, ray tracing ones included |
+| Shader heap address space | 2 GB (Automatic, 1 GB when the card's VRAM is not known; 1 or 2 GB can be chosen), instead of the driver's DirectX 12 default of 512 MB | more room for the shaders, ray tracing ones included |
 | Driver shader cache size | 10 GB | the driver opens its whole shader cache at every start; a smaller cache keeps that memory low, and the engine's own pipelines leave the driver little to compile |
-| Resizable BAR | on, up to 1 GB, where the PC has it on and the setting **Resizable BAR** is not off | the engine writes straight into the card's memory |
+| Resizable BAR | on, up to 1 GB, where the PC has it on and the setting **Resizable BAR** is not off | the engine writes straight into VRAM |
 
 > [!NOTE]
 > Changing driver settings needs administrator rights: Windows may ask once. NVIDIA's own profiles are never changed.
@@ -44,7 +44,7 @@ The driver can lose the profile without the launcher seeing it: a clean driver i
 
 - Something missing or changed, or the library's games changed since the last time: the profile is applied again before the game.
 - Administrator rights refused before: the launcher does not ask again, and says it in one line: **Coroq's NVIDIA profile is missing or changed: Settings › This PC › Repair the NVIDIA settings**
-- No NVIDIA driver answers: nothing is checked.
+- No NVIDIA driver responds: nothing is checked.
 
 The game starts in every case. What the check found goes to `launcher.log`, and crash reports carry the profile's state.
 
@@ -62,7 +62,7 @@ The engine is never moved without your yes. Crash reports never carry the other 
 Settings › This PC › **Repair the NVIDIA settings**. **Repair** runs these steps, then sums up what it did:
 
 1. **The profile** is applied again, while **Keep the NVIDIA profile up to date** is on. Off, it is left as it is.
-2. **The driver's caches** of the engine that are too large for this PC are deleted. The driver makes new ones.
+2. **The driver's caches** of the engine that are too large for this PC are deleted. The driver creates new ones.
 3. **Old installations**: the launcher looks in `%LOCALAPPDATA%`, `%APPDATA%` and `%LOCALAPPDATA%\Programs` for what earlier installations left: an engine's folder, its cache, its data folder. They are recognized by what they hold, never by a name. When it finds some, it asks **Remove old installations?**: *Folders: 2 (3.1 GB). Saves stay where they are.* **Remove** or **Keep**.
 4. **The engine in another profile**: **Put the engine back in Coroq's profile?**, as above.
 
@@ -87,7 +87,7 @@ When a new version of Coroq prepares the shaders again, the launcher deletes the
 
 A file Windows still holds is renamed `.old`, then deleted at the next start of the launcher. Only the engine's own files are touched, by their exact names.
 
-Settings › Shaders and storage › **NVIDIA driver cache** › **Clear…** deletes it at once: the driver makes it again at the next start of the game.
+Settings › Shaders and storage › **NVIDIA driver cache** › **Clear…** deletes it at once: the driver recreates it the next time the game starts.
 
 ## Without an NVIDIA card
 
