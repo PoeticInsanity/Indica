@@ -764,11 +764,14 @@ fn write(request: &Request, b: &mut Buffers) {
     }
     flush(&mut file, b);
     if !matches!(request.cause, Cause::OutOfMemory | Cause::StartUp | Cause::Unsupported) {
-        if DUMP_LIMIT.load(Ordering::Relaxed) {
+        let limited = DUMP_LIMIT.load(Ordering::Relaxed);
+        if limited {
             tell_watcher(exit, DUMP_WATCH_MS);
         }
         dump(dir, request, b);
-        tell_watcher(exit, STOP_WATCH_MS);
+        if limited {
+            tell_watcher(exit, STOP_WATCH_MS);
+        }
         flush(&mut file, b);
     }
 }
