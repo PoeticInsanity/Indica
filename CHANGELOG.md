@@ -607,6 +607,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   more a minute to 18, and releases of memory that took 20 ms or more from 23 or more to none. The space comes back once
   the card is done with it, and up to four empty heaps are kept ready (`COROQ_OBJECT_HEAPS=0`: each on its own, as
   before).
+- **Launcher and in-game menu:** The help of "RR reflection denoisers" says that it does nothing on glass, on water or
+  with full-resolution reflections, and the help of "RT denoiser tuning" that glass and water hardly change with it.
 
 ### Fixed
 
