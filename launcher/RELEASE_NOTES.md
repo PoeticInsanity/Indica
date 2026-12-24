@@ -17,12 +17,16 @@ and isolated data folders. It replaces the earlier RC.1 candidate (based on Coro
   locked to 5120×1440 32:9 borderless, with the PS5 Pro-class base, DLSS Quality, fixed 2× frame generation and
   Ultra's raw ray-reconstruction and reflection settings (hardware validation on RTX 4090 pending). The Performance and
   RTX 5090 presets are no longer offered; saved settings that named them fall back to the starting preset for the PC.
-- **Control presets:** Indica Classic (default) and Indica Modern set the shared keyboard and mouse layout, prompts style
-  and sprint mode (`holda` for Classic, `tap` for Modern). Choosing one is opt-in and never silently overwrites existing
-  bindings. Coroq 1.5.0's Accelerate key (gas and key ramps), per-context controller buttons for on foot, vehicles, boats
-  and aircraft, and every unrelated setting are preserved and remain editable in Controls. Indica-only reference binds
-  listed in the controls guide are not applied by the engine; set custom ramps or controller buttons yourself in
-  Controls.
+- **Control presets:** Indica Classic (default) and Indica Modern both bind Walk to Left Alt (hold to walk
+  slowly with the move keys) and set Walk speed to 40% (`on_foot.walk_scale = 0.4`), alongside the shared
+  keyboard and mouse layout, prompts style and sprint mode (`holda` for Classic, `tap` for Modern). Presets
+  are opt-in: nothing is written until you pick one, fresh installs keep the stock controls until then, and
+  existing layout files that lack the Walk binding show Custom until you pick Classic or Modern again.
+  Coroq 1.5.0's Accelerate key (gas and key ramps), per-context controller buttons for on foot, vehicles,
+  boats and aircraft, and every unrelated setting and key are preserved and remain editable in Controls.
+  The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0; legacy Indica-only
+  reference binds listed in the controls guide are not applied by the engine. With experimental Native
+  keyboard and mouse enabled, Left Alt is also the 1.5.0 Pressure gauge default; it is off by default.
 - **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica
   name. Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved.
 

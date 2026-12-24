@@ -93,7 +93,9 @@ lists unchanged files with hashes; nothing is filtered by an allowlist. Repair r
 that same list. Add-on, script-hook and mod support code/docs remain in the tree.
 
 Intentional differences from upstream 1.5.0 are limited to: brand/names/links/assets/version (`Indica 0.3.0 RC.2`),
-lockup/theme, preset order/Ultrawide/Ultra, Classic/Modern with the new 1.5.0 fields preserved, fresh Indica AppData
+lockup/theme, preset order/Ultrawide/Ultra, Classic/Modern with Walk on Left Alt at 40% in both (presets are opt-in,
+fresh installs keep stock controls and pre-Walk layouts show Custom until Classic or Modern is re-selected; the legacy
+VODKA-only RightStickMouse bind is absent) and the new 1.5.0 fields preserved, fresh Indica AppData
 with Option A isolation (no Coroq/Kelvaroq/VODKA import or modification), this signed updater redirect/signing,
 Setup auto-detect/in-place update, and source.zip/GPL docs. Any other missing feature, file, license, locale, doc or
 tool is an unintended cut and must fail parity review.

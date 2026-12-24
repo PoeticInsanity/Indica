@@ -29,6 +29,8 @@ internal static class ControlPresetsChecks {
                 Need(!String.IsNullOrWhiteSpace(words),code + ": " + key);
                 Need(!words.ToLowerInvariant().Contains("coroq"),code + ": " + key + " names Coroq");
             }
+            string help = GameMenu.Text(code,"menu.keys.preset.help");
+            Need(help.Contains("Alt") && !help.Contains("RightStickMouse = "),code + ": preset help documents Walk on Alt and never binds RightStickMouse");
         }
         Need(ControlPresets.Selected(null) == 0 && ControlPresets.Selected("") == 0 && ControlPresets.SelectedId(null) == "classic","a new install selects Indica Classic without writing a file");
         int lalt = Vk("LAlt");
