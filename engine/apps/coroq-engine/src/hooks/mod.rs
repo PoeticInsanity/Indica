@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod asset_pass;
+pub(crate) mod asset_requests;
 pub(crate) mod audio_start;
 pub(crate) mod bench_menu;
 pub(crate) mod camera_fov;

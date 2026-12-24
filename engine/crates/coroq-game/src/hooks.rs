@@ -14,7 +14,9 @@ pub use camera::{CameraGuard, CameraVignette};
 pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
 pub use pad_feel::{FieldRead, PadFeel, PadMix};
-pub use pools::{CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
+pub use pools::{
+    AssetPool, AssetRequests, CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools,
+};
 pub use reflections::{ReflectionSites, WorldLight};
 pub use spin_fixes::{JobStep, JobWaits, SpinFixes};
 pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites, WorldHints, widget_name};
@@ -852,6 +854,7 @@ pub struct BuildHooks {
     pub pool_full: Option<PoolFull>,
     pub job_pool: Option<JobPool>,
     pub worker_pools: Option<WorkerPools>,
+    pub asset_requests: Option<AssetRequests>,
     pub model_info: Option<ModelInfo>,
     pub spin_fixes: Option<SpinFixes>,
     pub job_waits: Option<JobWaits>,
@@ -1825,6 +1828,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     pool_full: Some(pools::POOL_FULL),
     job_pool: Some(pools::JOB_POOL),
     worker_pools: Some(pools::WORKER_POOLS),
+    asset_requests: Some(pools::ASSET_REQUESTS),
     model_info: Some(pools::MODEL_INFO),
     spin_fixes: Some(spin_fixes::SPIN_FIXES),
     job_waits: Some(spin_fixes::JOB_WAITS),

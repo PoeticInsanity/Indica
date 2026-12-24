@@ -1,0 +1,496 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+
+use super::super::title_image::{self, aims_at};
+use super::*;
+
+const MAKES_THE_RESERVES: usize = 0x5B1_3A00;
+const MAKES_A_REQUEST: usize = 0x3E4_29C0;
+const FREES_ITS_NODES: usize = 0x558_F490;
+const FIRST_KEY: usize = 0xF9_E200;
+const NEXT_KEY: usize = 0x1_9ED0;
+const ENTRY_OF_AN_ASSET: usize = 0x3E4_2300;
+const SLOT_OF_AN_ENTRY: usize = 0x4DE_E900;
+const TRACKER_OF_A_SLOT: usize = 0xE_9BE0;
+const LOOKUP: usize = 0x50C_EF40;
+const CODE: [(usize, usize); 30] = [
+    (MAKES_THE_RESERVES, 0x204),
+    (0x1D4_B840, 0x90),
+    (0x5DC_1000, 0x7F),
+    (0x5B5_5A90, 0x77),
+    (0x554_0EF0, 0x120),
+    (0x1D6_F320, 0xC3),
+    (0x1D5_B6A0, 0x79),
+    (0x3BD_DCA0, 0x691),
+    (0x3BD_D9B0, 0x39),
+    (LOOKUP, 0x32),
+    (ENTRY_OF_AN_ASSET, 0xB77),
+    (FREES_ITS_NODES, 0xD3),
+    (0x7980, 0x1AB),
+    (SLOT_OF_AN_ENTRY, 0x5C),
+    (FIRST_KEY, 0xB4),
+    (NEXT_KEY, 0x123),
+    (0x55C_6F10, 0x11),
+    (0x4E9_E0F0, 0xA),
+    (0x4E3_AFD0, 0x6D),
+    (0x564_7140, 0x4E),
+    (0x96_3260, 0x14),
+    (0x513_FE10, 0x12D),
+    (TRACKER_OF_A_SLOT, 0xC5),
+    (0x55C_C180, 0x9B),
+    (0x5F4_3780, 0x80),
+    (0x5FC_3CE0, 0x40),
+    (0x615_9E28, 8),
+    (0x617_7FC0, 0x20),
+    (0x615_9588, 8),
+    (0x655_8BC0, 0x28),
+];
+const HEAP_OF: usize = 0x4FC_99C0;
+const HEAP_GIVES: usize = 0x4FA_C3C0;
+const NEW: usize = 0x4F9_7130;
+const ALIGNED: usize = 0x4D9_C140;
+const COPIES: [usize; 2] = [0x5F4_0560, 0x5F4_0570];
+const SETS: usize = 0x5F4_0580;
+const SORTS: usize = 0x1A4_2420;
+const SLOT_OF_A_KEY: usize = 0x3E4_29B0;
+const SAME: usize = 0x3BD_CF50;
+const NOTHING: [usize; 8] =
+    [0x4D9_C130, 0x4FD_9DD0, 0x4FD_9D80, 0x55D_B994, 0x4B40, 0x4D9_DAB0, 0x50E_2130, 0x501_F1A0];
+
+const CONFIGURATION: usize = 0xABB_EEF0;
+const QUEUE_ROOM: usize = 0x98C_C268;
+const LISTED: usize = 0x98C_C228;
+const NEW_ENTRIES: usize = 0x98D_26A8;
+const ASSET_KINDS: usize = 0x98D_4B40;
+const SLOT_KINDS: usize = 0x929_CF20;
+const TRACKERS: usize = 0x92A_7F4C;
+const TRACKED: usize = 0x9C3_E118;
+const STREAMER: usize = 0x9C3_E110;
+const DATA: [usize; 8] =
+    [LISTED, NEW_ENTRIES, ASSET_KINDS, SLOT_KINDS, TRACKERS, TRACKED, CONFIGURATION, 0x6E0_8B2C];
+
+const REQUESTS: usize = 0;
+const ASSETS: usize = 1;
+const NODES: usize = 2;
+const SLOTS: usize = 0x1_8000;
+const SLOTS_OF_A_KIND: usize = 0x8000;
+const TRACKERS_BESIDE: u32 = 0x1000;
+
+thread_local! {
+    static HERE: Cell<Option<&'static Placed>> = const { Cell::new(None) };
+    static FROM_THE_HEAP: Cell<usize> = const { Cell::new(0) };
+    static SLOTS_HERE: Cell<usize> = const { Cell::new(0) };
+    static HELD: RefCell<Vec<Box<[u128]>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn room(bytes: usize) -> usize {
+    let mut block = vec![0u128; bytes.div_ceil(16).max(1)].into_boxed_slice();
+    let at = block.as_mut_ptr() as usize;
+    HELD.with_borrow_mut(|held| held.push(block));
+    at
+}
+
+extern "system" fn sized_here(table: usize, buckets: u32, hash: u32, default: u32) -> u32 {
+    larger(HERE.get().expect("placed"), table, buckets, hash, default)
+}
+
+extern "system" fn heap_of(_: u32, heap: u8) -> usize {
+    usize::from(heap)
+}
+
+extern "system" fn heap_gives(heap: usize, bytes: usize, _: usize) -> usize {
+    assert_eq!(heap, 5);
+    FROM_THE_HEAP.set(FROM_THE_HEAP.get() + bytes);
+    room(bytes)
+}
+
+extern "system" fn new(bytes: usize) -> usize {
+    room(bytes)
+}
+
+extern "system" fn aligned(_: usize, bytes: usize) -> usize {
+    room(bytes)
+}
+
+extern "system" fn copies(to: *mut u8, from: *const u8, bytes: usize) -> *mut u8 {
+    unsafe { std::ptr::copy(from, to, bytes) };
+    to
+}
+
+extern "system" fn sets(to: *mut u8, value: u8, bytes: usize) -> *mut u8 {
+    unsafe { std::ptr::write_bytes(to, value, bytes) };
+    to
+}
+
+extern "system" fn sorts(first: *mut u64, end: *mut u64) {
+    let count = (end as usize - first as usize) / 8;
+    unsafe { std::slice::from_raw_parts_mut(first, count) }.sort_unstable();
+}
+
+extern "system" fn same(key: u64) -> u64 {
+    key
+}
+
+extern "system" fn slot_of_a_key(key: u64) -> usize {
+    let slot = key as usize - 1;
+    if slot < SLOTS { SLOTS_HERE.get() + 8 * slot } else { 0 }
+}
+
+fn read<T: Copy>(at: usize) -> T {
+    unsafe { (at as *const T).read_unaligned() }
+}
+
+fn write<T>(at: usize, value: T) {
+    unsafe { (at as *mut T).write_unaligned(value) };
+}
+
+fn jump(at: usize, to: usize) {
+    let mut code = [0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0];
+    code[2..10].copy_from_slice(&to.to_le_bytes());
+    title_image::write(at, &code);
+}
+
+#[repr(C)]
+struct Keys {
+    first: *const u64,
+    count: u32,
+}
+
+struct Title {
+    base: usize,
+    table: AssetRequests,
+}
+
+fn known() -> AssetRequests {
+    coroq_game::hooks::find_build_hooks(title_image::BUILD).and_then(|h| h.asset_requests).expect("a known build")
+}
+
+fn a_title(asked: [u32; 3], larger: bool) -> Option<Title> {
+    let image = title_image::record(title_image::BUILD)?;
+    let table = known();
+    let page = |rva: usize| rva & !0xFFF..(rva & !0xFFF) + 0x1000;
+    let code = CODE.iter().flat_map(|&(rva, len)| [page(rva), page(rva + len - 1)]);
+    let stood_in = [HEAP_OF, HEAP_GIVES, NEW, ALIGNED, SETS, SORTS, SLOT_OF_A_KEY, SAME];
+    let rows = table.heap.map(|(rva, _)| rva);
+    let others = stood_in.into_iter().chain(COPIES).chain(NOTHING).chain(DATA).chain(rows);
+    let pages: Vec<_> = code.chain(others.map(page)).collect();
+    let base = title_image::with_pages(CONFIGURATION + 0x1000, &pages);
+    for (rva, len) in CODE {
+        title_image::write(base + rva, image.at(rva, len)?);
+    }
+    for (rva, size) in table.heap {
+        write(base + rva, size);
+    }
+    for (at, to) in [
+        (HEAP_OF, heap_of as *const () as usize),
+        (HEAP_GIVES, heap_gives as *const () as usize),
+        (NEW, new as *const () as usize),
+        (ALIGNED, aligned as *const () as usize),
+        (COPIES[0], copies as *const () as usize),
+        (COPIES[1], copies as *const () as usize),
+        (SETS, sets as *const () as usize),
+        (SORTS, sorts as *const () as usize),
+        (SAME, same as *const () as usize),
+        (SLOT_OF_A_KEY, slot_of_a_key as *const () as usize),
+    ] {
+        jump(base + at, to);
+    }
+    for nothing in NOTHING {
+        title_image::write(base + nothing, &[0x31, 0xC0, 0xC3]);
+    }
+    let mut chain = 0usize;
+    for (pool, asked) in table.pools.iter().zip(asked) {
+        let sized = room(0x10);
+        write(sized, pool.hash);
+        write(sized + 4, asked);
+        write(sized + 8, chain);
+        chain = sized;
+    }
+    let (configuration, buckets) = (room(0x18), room(8));
+    write(buckets, chain);
+    write(configuration + 8, buckets);
+    write(configuration + 0x10, 1u32);
+    write(base + CONFIGURATION, configuration);
+    write(base + STREAMER, 1usize);
+    let slots = room(8 * SLOTS);
+    for slot in 0..SLOTS {
+        write(slots + 8 * slot + 4, (slot / SLOTS_OF_A_KIND) as u8);
+    }
+    for kind in 0..SLOTS / SLOTS_OF_A_KIND {
+        let first = slots + 8 * kind * SLOTS_OF_A_KIND;
+        let of_kind = room(8);
+        write(of_kind, first);
+        write(base + SLOT_KINDS + 8 * kind, of_kind);
+        write(base + ASSET_KINDS + 8 * (kind + 1), first);
+    }
+    SLOTS_HERE.set(slots);
+    if larger {
+        HERE.set(Some(Box::leak(Box::new(Placed { lookup: base + table.lookup, pools: table.pools }))));
+        unsafe { place(base, &table, sized_here) }.expect("placed");
+    }
+    FROM_THE_HEAP.set(0);
+    let makes: extern "system" fn() = unsafe { std::mem::transmute(base + MAKES_THE_RESERVES) };
+    makes();
+    Some(Title { base, table })
+}
+
+impl Title {
+    fn header(&self, place: usize) -> usize {
+        read(self.base + self.table.pools[place].global)
+    }
+
+    fn storage(&self, place: usize) -> usize {
+        read(self.header(place))
+    }
+
+    fn fill(&self, place: usize) -> Fill {
+        fill(self.base, &self.table, &self.table.pools[place]).expect("made")
+    }
+
+    fn free(&self, place: usize) -> HashSet<u32> {
+        let (header, bytes) = (self.header(place), self.table.pools[place].bytes as usize);
+        let link = |at: usize| if place == NODES { read::<u32>(at) } else { u32::from(read::<u16>(at)) };
+        let end = if place == NODES { 0xFFFF_FFFE } else { 0xFFFE };
+        let mut free = HashSet::new();
+        let mut next = link(header + 0x20);
+        while next != end {
+            assert!(free.insert(next), "a place twice in the free list");
+            next = link(self.storage(place) + bytes * next as usize);
+        }
+        free
+    }
+
+    fn request(&self, keys: &[u64]) -> usize {
+        let make: extern "system" fn(&Keys, u32, u32, u8) -> usize =
+            unsafe { std::mem::transmute(self.base + MAKES_A_REQUEST) };
+        make(&Keys { first: keys.as_ptr(), count: keys.len() as u32 }, 1, 1, 0)
+    }
+
+    fn keys(&self, request: usize) -> Vec<u64> {
+        let first: extern "system" fn(usize, u32) = unsafe { std::mem::transmute(self.base + FIRST_KEY) };
+        let next: extern "system" fn(usize) = unsafe { std::mem::transmute(self.base + NEXT_KEY) };
+        let mut walk = [0u64; 10];
+        let at = walk.as_mut_ptr() as usize;
+        first(at, read::<u32>(request + 8) & 0x3_FFFF);
+        let mut keys = Vec::new();
+        while read::<u32>(at) != 0 || read::<u8>(at + 0x3D) != 0 {
+            keys.push(read(read::<usize>(at + 0x40)));
+            next(at);
+        }
+        keys
+    }
+
+    fn free_the_nodes(&self, request: usize) {
+        let frees: extern "system" fn(usize) = unsafe { std::mem::transmute(self.base + FREES_ITS_NODES) };
+        frees(request);
+    }
+
+    fn entry(&self, key: u64) -> usize {
+        let entry_of: extern "system" fn(u64, u32) -> usize = unsafe { std::mem::transmute(self.base + ENTRY_OF_AN_ASSET) };
+        entry_of(key, 4)
+    }
+
+    fn tracker(&self, slot: usize) -> u16 {
+        let tracks: extern "system" fn(usize, u32) = unsafe { std::mem::transmute(self.base + TRACKER_OF_A_SLOT) };
+        tracks(slot, 1);
+        read(slot + 6)
+    }
+
+    fn slot(&self, number: u16) -> usize {
+        let slot_of: extern "system" fn(&u16) -> usize = unsafe { std::mem::transmute(self.base + SLOT_OF_AN_ENTRY) };
+        slot_of(&number)
+    }
+}
+
+const ASKED: [u32; 3] = [20_000, 20_000, 90_000];
+
+#[test]
+fn the_sizes_asked_for_reach_the_reserves_and_what_is_made_from_them() {
+    for larger in [false, true] {
+        let Some(title) = a_title(ASKED, larger) else { return };
+        let room: [u32; 3] = std::array::from_fn(|place| title.fill(place).room);
+        assert_eq!(room, if larger { [0xFFF0, 0xEFF0, 0x3_FFF0] } else { ASKED });
+        for place in [REQUESTS, ASSETS, NODES] {
+            assert_eq!(title.fill(place).used, 0);
+            let free = title.free(place);
+            assert_eq!(free.len(), room[place] as usize);
+            assert!(free.iter().all(|&at| at < room[place]));
+        }
+        assert_eq!(read::<u32>(title.base + TRACKERS), TRACKERS_BESIDE + room[ASSETS]);
+        assert_eq!(read::<u32>(title.base + LISTED), room[REQUESTS]);
+        assert_eq!(u32::from(read::<u16>(title.base + QUEUE_ROOM + 0x18)), room[REQUESTS]);
+        let bytes: usize = title.table.pools.iter().zip(room).map(|(pool, room)| pool.bytes as usize * room as usize).sum();
+        let bits: usize = room.iter().map(|room| room.div_ceil(8) as usize).sum();
+        assert_eq!(FROM_THE_HEAP.get(), bytes + bits);
+        for (rva, size) in title.table.heap {
+            assert_eq!(read::<u64>(title.base + rva), if larger { size + MORE_HEAP } else { size });
+        }
+    }
+}
+
+#[test]
+fn the_title_takes_every_place_of_the_larger_reserve_of_requests() {
+    let Some(title) = a_title(ASKED, true) else { return };
+    let room = title.fill(REQUESTS).room;
+    let requests: Vec<usize> = (0..u64::from(room)).map(|key| title.request(&[key + 1])).collect();
+    assert_eq!(title.fill(REQUESTS), Fill { used: room, room });
+    assert_eq!(requests.iter().collect::<HashSet<_>>().len(), room as usize);
+    for (key, &request) in requests.iter().enumerate() {
+        assert_eq!(title.keys(request), [key as u64 + 1]);
+    }
+}
+
+#[test]
+fn the_title_takes_every_node_reads_each_back_and_frees_them_all() {
+    const KEYS: u64 = 20;
+    const NODES_OF_20: u32 = 5;
+    let Some(title) = a_title(ASKED, true) else { return };
+    let room = title.fill(NODES).room;
+    let keys_of = |request: u64| -> Vec<u64> { (0..KEYS).map(|k| 1 + (request * KEYS + (KEYS - 1 - k)) * 7).collect() };
+    let mut made: Vec<(usize, Vec<u64>)> = Vec::new();
+    for request in 0..u64::from(room / NODES_OF_20) {
+        let keys = keys_of(request);
+        made.push((title.request(&keys), keys));
+    }
+    for request in 0..u64::from(room % NODES_OF_20) {
+        let keys = vec![u64::MAX - request];
+        made.push((title.request(&keys), keys));
+    }
+    assert_eq!(title.fill(NODES), Fill { used: room, room });
+    assert!(title.free(NODES).is_empty());
+    for (request, keys) in &mut made {
+        keys.sort_unstable();
+        assert_eq!(title.keys(*request), *keys);
+    }
+    for (request, _) in &made {
+        title.free_the_nodes(*request);
+    }
+    assert_eq!(title.fill(NODES).used, 0);
+    assert_eq!(title.free(NODES).len(), room as usize);
+}
+
+#[test]
+fn the_title_takes_every_entry_and_tracker_and_finds_the_asset_of_each() {
+    let Some(title) = a_title(ASKED, true) else { return };
+    let room = title.fill(ASSETS).room;
+    let storage = title.storage(ASSETS);
+    let entries: Vec<usize> = (0..u64::from(room)).map(|key| title.entry(key + 1)).collect();
+    assert_eq!(title.fill(ASSETS), Fill { used: room, room });
+    assert_eq!(read::<u32>(title.base + TRACKED), room);
+    let mut trackers = HashSet::new();
+    for (asset, &entry) in entries.iter().enumerate() {
+        let slot = SLOTS_HERE.get() + 8 * asset;
+        let number = u16::try_from((entry - storage) / 16 + 1).expect("the number of an entry has 16 bits");
+        assert_eq!(title.slot(number), slot);
+        assert_eq!(title.entry(asset as u64 + 1), entry);
+        assert!(trackers.insert(read::<u16>(slot + 6)), "a tracker twice");
+    }
+    let beside = room as usize..(room + TRACKERS_BESIDE - 1) as usize;
+    assert!(beside.end <= SLOTS);
+    for asset in beside {
+        assert!(trackers.insert(title.tracker(SLOTS_HERE.get() + 8 * asset)), "a tracker twice");
+    }
+    assert!(!trackers.contains(&0));
+    let (mut listed, mut next) = (0, read::<u16>(title.base + NEW_ENTRIES));
+    while next != 0 {
+        listed += 1;
+        next = read(storage + 16 * (usize::from(next) - 1) + 2);
+    }
+    assert_eq!(listed, room);
+}
+
+#[test]
+fn a_reserve_takes_four_times_the_size_asked_below_what_its_numbers_and_its_memory_allow() {
+    let [requests, assets, nodes] = known().pools;
+    assert_eq!(grown(0, &nodes), 0);
+    assert_eq!(grown(1_000, &requests), 4_000);
+    assert_eq!(grown(10_000, &assets), 40_000);
+    assert_eq!(grown(30_000, &nodes), 120_000);
+    assert_eq!(grown(40_000, &requests), 0xFFF0);
+    assert_eq!(grown(40_000, &assets), 0xEFF0);
+    assert_eq!(grown(60_000, &nodes), 60_000 + MORE_BYTES / 0x30);
+    assert_eq!(grown(200_000, &nodes), 0x3_FFF0);
+    assert_eq!(grown(u32::MAX, &nodes), u32::MAX);
+    assert_eq!(grown(0xF100, &assets), 0xF100);
+    let most = known().pools.map(|pool| {
+        (0..=pool.most).step_by(97).map(|asked| u64::from(grown(asked, &pool) - asked)).max().expect("some") * u64::from(pool.bytes)
+    });
+    let bits = known().pools.iter().map(|pool| u64::from(pool.most / 8 + 1)).sum::<u64>();
+    assert!(most.iter().sum::<u64>() + bits <= MORE_HEAP, "{most:?}");
+}
+
+#[test]
+fn a_reserve_is_said_nearly_full_once() {
+    let mut watch = Watch::default();
+    let fill = |used| Fill { used, room: 1_000 };
+    let said: Vec<bool> = [0, 899, 900, 950, 100, 1_000].map(|used| watch.nearly_full(ASSETS, fill(used))).into();
+    assert_eq!(said, [false, false, true, false, false, false]);
+    assert_eq!(watch.most, [0, 1_000, 0]);
+    assert!(watch.nearly_full(NODES, fill(1_000)));
+    assert!(!watch.nearly_full(REQUESTS, Fill { used: 0, room: 0 }));
+}
+
+#[test]
+fn reserves_that_are_not_made_or_are_gone_are_not_read() {
+    let Some(title) = a_title([100, 200, 300], false) else { return };
+    let pool = title.table.pools[NODES];
+    assert_eq!(fill(title.base, &title.table, &pool), Some(Fill { used: 0, room: 300 }));
+    for made in [0usize, 0x10, usize::MAX - 0x20] {
+        write(title.base + pool.global, made);
+        assert_eq!(fill(title.base, &title.table, &pool), None, "{made:#x}");
+    }
+}
+
+#[test]
+fn other_code_at_any_place_leaves_the_title_s_sizes() {
+    let Some(title) = a_title([100, 200, 300], false) else { return };
+    let (base, table) = (title.base, title.table);
+    let mut places = vec![table.lookup];
+    places.extend(table.pools.iter().flat_map(|pool| [pool.named_at + 2, pool.size_call.rva]));
+    places.extend(table.heap.map(|(rva, _)| rva));
+    for rva in places {
+        let was: u8 = read(base + rva);
+        write(base + rva, was ^ 1);
+        assert!(unsafe { place(base, &table, sized_here) }.is_err(), "title+{rva:#x}");
+        write(base + rva, was);
+        for pool in &table.pools {
+            assert_eq!(read::<[u8; 5]>(base + pool.size_call.rva), pool.size_call.bytes);
+        }
+        for (rva, size) in table.heap {
+            assert_eq!(read::<u64>(base + rva), size);
+        }
+    }
+    unsafe { place(base, &table, sized_here) }.expect("placed");
+}
+
+#[test]
+fn the_title_holds_the_code_and_the_sizes_that_were_read() {
+    let table = known();
+    title_image::assert_holds(table.lookup, &table.lookup_entry);
+    for pool in &table.pools {
+        let mut named = vec![0x41, 0xB8];
+        named.extend(pool.hash.to_le_bytes());
+        title_image::assert_holds(pool.named_at, &named);
+        title_image::assert_holds(pool.size_call.rva, &pool.size_call.bytes);
+        assert_eq!(aims_at(pool.size_call.rva, &pool.size_call.bytes, 1, 0), table.lookup);
+    }
+    for (rva, size) in table.heap {
+        title_image::assert_holds(rva, &size.to_le_bytes());
+    }
+    assert_eq!(table.lookup, LOOKUP);
+}
+
+#[test]
+fn the_switches_are_read_as_written() {
+    assert!(on(None));
+    assert!(on(Some("1")));
+    for off in ["0", "off", " OFF ", "false", "no"] {
+        assert!(!on(Some(off)), "{off}");
+    }
+    assert!(!logged(None));
+    assert!(!logged(Some("0")));
+    assert!(logged(Some("1")));
+}

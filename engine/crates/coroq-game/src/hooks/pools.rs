@@ -108,6 +108,64 @@ pub(super) const WORKER_POOLS: WorkerPools = WorkerPools {
     ],
 };
 
+#[derive(Debug, Clone, Copy)]
+pub struct AssetPool {
+    pub holds: &'static str,
+    pub size_call: CallSite,
+    pub named_at: usize,
+    pub hash: u32,
+    pub global: usize,
+    pub bytes: u32,
+    pub most: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AssetRequests {
+    pub lookup: usize,
+    pub lookup_entry: [u8; 6],
+    pub room_at: usize,
+    pub in_use_at: usize,
+    pub pools: [AssetPool; 3],
+    pub heap: [(usize, u64); 2],
+}
+
+pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
+    lookup: 0x50C_EF40,
+    lookup_entry: [0x85, 0xD2, 0x74, 0x2A, 0x41, 0x89],
+    room_at: 0xC,
+    in_use_at: 0x10,
+    pools: [
+        AssetPool {
+            holds: "requests",
+            size_call: CallSite { rva: 0x5B1_3B20, bytes: [0xE8, 0x1B, 0xB4, 0x5B, 0xFF] },
+            named_at: 0x5B1_3B0D,
+            hash: 0x7DBA_9E3A,
+            global: 0x98C_C208,
+            bytes: 0x10,
+            most: 0xFFF0,
+        },
+        AssetPool {
+            holds: "assets asked for",
+            size_call: CallSite { rva: 0x5DC_1020, bytes: [0xE8, 0x1B, 0xDF, 0x30, 0xFF] },
+            named_at: 0x5DC_100D,
+            hash: 0xFD0C_01EF,
+            global: 0x98D_26A0,
+            bytes: 0x10,
+            most: 0xEFF0,
+        },
+        AssetPool {
+            holds: "nodes of the requests",
+            size_call: CallSite { rva: 0x1D4_B890, bytes: [0xE8, 0xAB, 0x36, 0x38, 0x03] },
+            named_at: 0x1D4_B87D,
+            hash: 0x77E9_2DFA,
+            global: 0x98C_C210,
+            bytes: 0x30,
+            most: 0x3_FFF0,
+        },
+    ],
+    heap: [(0x618_62D0, 0x2540_0000), (0x618_6280, 0x1020_0000)],
+};
+
 pub(super) const RECORD_POOLS: RecordPools = RecordPools {
     gpu_slabs_init: GuestFunction {
         rva: 0x5C5_FF00,

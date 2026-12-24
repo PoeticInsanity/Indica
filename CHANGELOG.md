@@ -1221,6 +1221,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   is the jitter, as in NVIDIA's public code, though it changed no picture we compared (`COROQ_FG_JITTER_CLIP=1`: as
   before). Seen on an RTX 5080, at 2x, 3x, 4x and 6x: an RTX 40 runs the same code, but none was tried. Reported by
   Thanatosxps (BenchTests4K), whose test runs on an RTX 5080 led to the cause.
+- **Engine and performance:** With the `5090-dlaa` preset, which shows the world four times as far as the console, the
+  game could stop by itself after a few minutes. Two reserves of fixed size, in which it keeps the parts of the world it
+  has asked for, were full. They are now up to four times larger, and so is the third that goes with them, for at most
+  12 MB of the PC's memory and none of the card's (`COROQ_ASSET_POOL_ROOM=0`: the game's sizes). The log says once when
+  one of them is 90 % full; with `COROQ_ASSET_POOL_LOG=1`, it says every 10 seconds how full they are.
 
 ## [1.4.2] - 2026-12-23
 

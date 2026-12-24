@@ -344,6 +344,7 @@ pub fn run(
     coroq_hle::modules::input::gameinput::driving::install(&hash, image.base());
     crate::hooks::job_pool::install(&hash, image.base());
     crate::hooks::worker_pools::install(&hash, image.base());
+    crate::hooks::asset_requests::install(&hash, image.base());
     crate::hooks::record_pools::install(&hash, image.base());
     crate::hooks::trees::install(&hash, image.base());
     crate::hooks::tree_detail::install(&hash, image.base());
