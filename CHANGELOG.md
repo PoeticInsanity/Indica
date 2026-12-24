@@ -993,6 +993,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the pictures DLSS generates (2x, 3x, 4x). Since 1.2.8 the engine gave it the game's motion vectors divided by the size
   of the picture, as Streamline is told them. Called directly, DLSS reads pixels: the vectors were as good as missing.
   They are now in pixels, and the jitter too (`COROQ_FG_MVEC_NORMALIZE=1`, `COROQ_FG_JITTER_CLIP=1`: as before).
+  Reported and tested by Thanatosxps.
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
