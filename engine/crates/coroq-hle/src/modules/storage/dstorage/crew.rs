@@ -112,6 +112,20 @@ struct Scene {
 
 impl Scene {
     fn begins(limit: DecodeLimit, hold_ends: bool) -> Scene {
+        for _ in 0..50 {
+            let scene = Scene::with_two_reads_running(limit, hold_ends);
+            hire(scene.pool, false, 1);
+            let began = || scene.gate.begun.load(Ordering::Relaxed) > 2;
+            assert!(until(SURELY, || began() || scene.pool.lock().deferred == Some(0)), "the third is held back");
+            if !began() {
+                return scene;
+            }
+            scene.all_end();
+        }
+        panic!("the third always began: its delay was over before a primary worker came");
+    }
+
+    fn with_two_reads_running(limit: DecodeLimit, hold_ends: bool) -> Scene {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let tag = NEXT.fetch_add(1, Ordering::Relaxed);
         let gate = Arc::new(Gate::default());
@@ -124,8 +138,6 @@ impl Scene {
         let asked = send(pool, 1, (0..5).map(|_| read(OPT_ZLIB, tag)));
         let scene = Scene { pool, gate, asked };
         assert!(scene.begin_within(2, SURELY), "two reads begin");
-        hire(pool, false, 1);
-        assert!(until(SURELY, || pool.lock().deferred == Some(0)), "the third is held back");
         scene
     }
 
