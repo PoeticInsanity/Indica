@@ -62,7 +62,7 @@ pub(crate) fn ram_after_loading() -> bool {
 
 pub(crate) fn ram_while_loading() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| read_or("COROQ_RAM_BACK_WHILE_LOADING", "1"))
+    *ON.get_or_init(|| read("COROQ_RAM_BACK_WHILE_LOADING"))
 }
 
 pub(crate) fn page_disk_asked() -> bool {
@@ -88,6 +88,12 @@ pub(crate) fn trim_textures() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_game_stays_in_the_ram_while_it_loads_unless_told_otherwise() {
+        assert_eq!(std::env::var_os("COROQ_RAM_BACK_WHILE_LOADING"), None);
+        assert!(!ram_while_loading());
+    }
 
     #[test]
     fn auto_is_for_a_pc_of_less_than_24_gb_and_what_is_usual_stands_unless_told_otherwise() {
