@@ -1228,7 +1228,7 @@
   "menu.cores.auto": "Auto",
   "menu.cores.no-lpe": "Bez rdzeni LP-E",
   "menu.sw.dlss_nr": "DLSS 5 (eksperymentalne)",
-  "menu.sw.dlss_nr.help": "RTX 40 i 50: renderowanie neuronowe na gotowym obrazie, przed generowaniem klatek. Auto zmniejsza rozmiar roboczy, gdy karta nie nadąża, nigdy poniżej 50%. Potrzebny plik jest dołączony do Indica: niczego nie trzeba pobierać.",
+  "menu.sw.dlss_nr.help": "RTX 40 i 50: renderowanie neuronowe na gotowym obrazie, przed generowaniem klatek. Auto obniża jego rozdzielczość, gdy GPU nie nadąża, nigdy poniżej 50%. Potrzebny plik jest dołączony do Indica: niczego nie trzeba pobierać.",
   "menu.sw.dlss_nr.rtx40": "Nieoficjalne na RTX 40: NVIDIA nie udostępnia tego jeszcze na tych kartach.",
   "menu.sw.dlss_nr.state.active": "Aktywne, rozdzielczość {0}%",
   "menu.sw.dlss_nr.state.lowered": "Aktywne, rozdzielczość {0}% (obniżona z {1}%)",
