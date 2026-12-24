@@ -309,8 +309,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   set aside: the game then waited for the disk to have them back. With the switch, under 24 GB of memory, these copies are
   the first to go when Windows needs room, before anything of the game. `COROQ_READS_LEAVE_FIRST=1` does it on every PC.
 - **Diagnostics:** `COROQ_FG_DIRECT_TRIES=<name>,<name>...:<milliseconds>` changes by turns what DLSS frame generation
-  is told of the motion vectors and the jitter (`plain`, `repair`, `ignored`, `pixels`, `opposite`, `double`, `clip`,
-  `nojitter`, `pixeljitter`, `dilated`, `nocamera`), to compare its pictures in one run. Off by default.
+  is told of the motion vectors and the jitter (`plain`, `repair`, `ignored`, `pixels`, `normal`, `opposite`, `double`,
+  `clip`, `nojitter`, `pixeljitter`, `clipjitter`, `dilated`, `nocamera`), to compare its pictures in one run. Off by
+  default.
+- **Diagnostics:** `COROQ_FG_DIRECT_REPAIR=1` corrects the game's motion vectors before DLSS frame generation reads them
+  on an RTX 40 or 50, as already on an RTX 20 or 30, and says in the log how many were wrong. Off by default: no image
+  of the runs made with it had any.
 - **Diagnostics:** `COROQ_FG_INPUT_SNAPS=<folder>` saves what DLSS frame generation is given (picture, motion vectors,
   depth, camera) beside the picture it makes, two generations in a row each second, 40 at most
   (`COROQ_FG_INPUT_SNAPS_MS`, `COROQ_FG_INPUT_SNAPS_MAX`). Off by default.
@@ -958,6 +962,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Frame Warp and the sharpening of the image also come back by themselves, after the
   same waits, when one of their pictures could not be made. They stayed off until the game was started again
   (`COROQ_REFUSED_AGAIN_MS=0`: as before).
+- **Upscaling and frame generation:** On an RTX 40 or 50, what moves fast and near no longer tears nor leaves a trail in
+  the pictures DLSS generates (2x, 3x, 4x). Since 1.2.8 the engine gave it the game's motion vectors divided by the size
+  of the picture, as Streamline is told them. Called directly, DLSS reads pixels: the vectors were as good as missing.
+  They are now in pixels, and the jitter too (`COROQ_FG_MVEC_NORMALIZE=1`, `COROQ_FG_JITTER_CLIP=1`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
@@ -1109,11 +1117,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Setup:** The Coroq Setup window now fits on a small screen, and on a 1080p screen where Windows scaling is at 175%
   or 200%. It was taller than the screen, so the Install button was half under the taskbar or out of sight. When there
   isn't enough room, the page scrolls.
-- **Upscaling and frame generation:** On an RTX 40 or 50, DLSS frame generation read the game's motion vectors as they
-  are, while an RTX 20 or 30 already gave it corrected ones. It now gets the same everywhere: a vector that is no
-  number, or longer than twice the picture, becomes the one of the camera, and those of a camera turn that the game
-  carried in part only are completed. The log says how many were corrected in each image. `COROQ_FG_DIRECT_REPAIR=0`
-  gives them as before, and `COROQ_TURNS=COROQ_FG_DIRECT_REPAIR:3` compares both in one run.
 - **Upscaling and frame generation:** On an RTX 40 or 50, DLSS frame generation is now told the depth that sets two
   objects apart and the value of a missing motion vector, as NVIDIA's own calls and the route through Streamline always
   do. The engine left them out (`COROQ_FG_HELPER_VALUES=0`: as before).

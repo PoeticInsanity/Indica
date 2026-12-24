@@ -11,50 +11,60 @@ pub(super) enum Try {
     Repair,
     Ignored,
     Pixels,
+    Normal,
     Opposite,
     Double,
     Clip,
     NoJitter,
     PixelJitter,
+    ClipJitter,
     Dilated,
     WithoutCamera,
 }
 
 impl Try {
-    const ALL: [(&'static str, Try); 11] = [
+    const ALL: [(&'static str, Try); 13] = [
         ("plain", Try::Plain),
         ("repair", Try::Repair),
         ("ignored", Try::Ignored),
         ("pixels", Try::Pixels),
+        ("normal", Try::Normal),
         ("opposite", Try::Opposite),
         ("double", Try::Double),
         ("clip", Try::Clip),
         ("nojitter", Try::NoJitter),
         ("pixeljitter", Try::PixelJitter),
+        ("clipjitter", Try::ClipJitter),
         ("dilated", Try::Dilated),
         ("nocamera", Try::WithoutCamera),
     ];
+
+    pub(super) fn named(name: &str) -> Option<Try> {
+        Self::ALL.into_iter().find(|&(known, _)| known == name.trim()).map(|(_, t)| t)
+    }
 
     pub(super) fn name(self) -> &'static str {
         Self::ALL.into_iter().find(|&(_, t)| t == self).map_or("", |(name, _)| name)
     }
 
-    pub(super) fn vectors(self, pixels: [f32; 2], normal: [f32; 2]) -> [f32; 2] {
+    pub(super) fn vectors(self, given: [f32; 2], pixels: [f32; 2], normal: [f32; 2]) -> [f32; 2] {
         match self {
-            Try::Ignored => normal.map(|v| v * 1e-6),
+            Try::Ignored => given.map(|v| v * 1e-6),
             Try::Pixels => pixels,
-            Try::Opposite => normal.map(|v| -v),
-            Try::Double => normal.map(|v| 2.0 * v),
+            Try::Normal => normal,
+            Try::Opposite => given.map(|v| -v),
+            Try::Double => given.map(|v| 2.0 * v),
             Try::Clip => [2.0 * normal[0], -2.0 * normal[1]],
-            _ => normal,
+            _ => given,
         }
     }
 
-    pub(super) fn jitter(self, pixels: [f32; 2], clip: [f32; 2]) -> [f32; 2] {
+    pub(super) fn jitter(self, given: [f32; 2], pixels: [f32; 2], clip: [f32; 2]) -> [f32; 2] {
         match self {
             Try::NoJitter => [0.0; 2],
             Try::PixelJitter => pixels,
-            _ => clip,
+            Try::ClipJitter => clip,
+            _ => given,
         }
     }
 }
@@ -68,8 +78,7 @@ struct Round {
 fn asked(text: &str) -> Option<(Vec<Try>, Duration)> {
     let (names, ms) = text.trim().split_once(':').unwrap_or((text.trim(), "1000"));
     let ms = ms.parse::<u64>().ok().filter(|&ms| ms >= 100)?;
-    let tries: Option<Vec<Try>> =
-        names.split(',').map(|name| Try::ALL.into_iter().find(|&(known, _)| known == name.trim()).map(|(_, t)| t)).collect();
+    let tries: Option<Vec<Try>> = names.split(',').map(Try::named).collect();
     tries.map(|tries| (tries, Duration::from_millis(ms)))
 }
 
@@ -125,23 +134,26 @@ mod tests {
 
     #[test]
     fn a_try_changes_only_what_its_name_says() {
-        let (pixels, normal, clip) = ([1.0, 1.0], [0.5, 0.25], [0.01, -0.02]);
+        let (given, pixels, normal) = ([4.0, 2.0], [1.0, 1.0], [0.5, 0.25]);
+        let (given_jitter, in_pixels, in_clip) = ([0.7, 0.8], [0.3, 0.4], [0.01, -0.02]);
         for (name, of) in Try::ALL {
             let vectors = match name {
-                "ignored" => [0.5e-6, 0.25e-6],
+                "ignored" => [4e-6, 2e-6],
                 "pixels" => pixels,
-                "opposite" => [-0.5, -0.25],
-                "double" => [1.0, 0.5],
+                "normal" => normal,
+                "opposite" => [-4.0, -2.0],
+                "double" => [8.0, 4.0],
                 "clip" => [1.0, -0.5],
-                _ => normal,
+                _ => given,
             };
             let jitter = match name {
                 "nojitter" => [0.0; 2],
-                "pixeljitter" => [0.3, 0.4],
-                _ => clip,
+                "pixeljitter" => in_pixels,
+                "clipjitter" => in_clip,
+                _ => given_jitter,
             };
-            assert_eq!(of.vectors(pixels, normal), vectors, "{name}");
-            assert_eq!(of.jitter([0.3, 0.4], clip), jitter, "{name}");
+            assert_eq!(of.vectors(given, pixels, normal), vectors, "{name}");
+            assert_eq!(of.jitter(given_jitter, in_pixels, in_clip), jitter, "{name}");
         }
     }
 }

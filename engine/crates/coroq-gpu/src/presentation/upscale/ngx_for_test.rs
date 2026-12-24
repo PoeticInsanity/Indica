@@ -28,7 +28,7 @@ const VIEWS: u32 = READ + 2;
 const RING: u32 = 64;
 
 const SHADER: &str = "
-cbuffer Of : register(b0) { uint2 size; uint2 guides; uint reset; uint kind; };
+cbuffer Of : register(b0) { uint2 size; uint2 guides; uint reset; uint kind; float2 to_pixels; };
 Texture2D<float4> colour : register(t0);
 Texture2D<float> depth : register(t1);
 Texture2D<float2> moved : register(t2);
@@ -40,7 +40,7 @@ void main(uint3 at : SV_DispatchThreadID) {
     if (any(at.xy >= size)) return;
     uint2 guide = at.xy * guides / size;
     float4 now = colour[at.xy];
-    int2 from = clamp(int2(at.xy) + int2(round(moved[guide])), 0, int2(size) - 1);
+    int2 from = clamp(int2(at.xy) + int2(round(moved[guide] * to_pixels)), 0, int2(size) - 1);
     float4 past = reset ? now : before[from];
     float far = frac(depth[guide] * 37);
     float4 mixed = float4(lerp(now.rgb, past.rgb, kind ? 0.5 : 0.25) * (0.75 + 0.25 * far), now.a);
@@ -96,6 +96,10 @@ impl Sheet {
         let given = self.word(name) as usize as *mut c_void;
         unsafe { ID3D12Resource::from_raw_borrowed(&given) }.unwrap_or_else(|| panic!("{name} is empty")).clone()
     }
+}
+
+pub(crate) fn told(params: *const Params, name: &str) -> f32 {
+    f32::from_bits(unsafe { Sheet::of(params) }.word(name) as u32)
 }
 
 unsafe fn put(params: *mut Params, name: *const u8, value: u64) {
@@ -180,7 +184,7 @@ impl Made {
         let parameters = [
             D3D12_ROOT_PARAMETER {
                 ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
-                Anonymous: D3D12_ROOT_PARAMETER_0 { Constants: D3D12_ROOT_CONSTANTS { Num32BitValues: 6, ..Default::default() } },
+                Anonymous: D3D12_ROOT_PARAMETER_0 { Constants: D3D12_ROOT_CONSTANTS { Num32BitValues: 8, ..Default::default() } },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
             },
             D3D12_ROOT_PARAMETER {
@@ -248,8 +252,10 @@ impl Made {
         let (before, after) = (&self.before[turn as usize % 2], &self.before[(turn as usize + 1) % 2]);
         let guides = crate::host::desc_of(&depth);
         let reset = sheet.word(&format!("{of}.Reset")) as u32;
+        let [x, y] = ["DLSSG.MvecScaleX", "DLSSG.MvecScaleY"]
+            .map(|name| if self.model { 1f32.to_bits() } else { sheet.word(name) as u32 });
         let constants =
-            [self.size[0], self.size[1], guides.Width as u32, guides.Height, reset, u32::from(!self.model)];
+            [self.size[0], self.size[1], guides.Width as u32, guides.Height, reset, u32::from(!self.model), x, y];
         unsafe {
             let step = self.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
             let first = turn % RING * VIEWS * step;

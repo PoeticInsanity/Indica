@@ -43,11 +43,11 @@ pub(super) fn on() -> bool {
 pub(super) fn direct_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var(DIRECT_SWITCH).ok().is_none_or(|v| v.trim() != "0");
+        let on = std::env::var(DIRECT_SWITCH).is_ok_and(|v| v.trim() == "1");
         tracing::info!(
             target: "coroq_gpu::host",
             on,
-            "DLSS frame generation (NGX): {} ({DIRECT_SWITCH})",
+            "DLSS frame generation (NGX): {} ({DIRECT_SWITCH}: off unless 1)",
             if on {
                 "the motion vectors corrected before it reads them, as through Streamline: one that is no number, or longer \
                  than twice the picture, becomes the camera's own, and those of a camera turn are repaired"

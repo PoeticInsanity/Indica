@@ -42,6 +42,8 @@ mod pacer_timer;
 mod pairs;
 mod planes;
 mod replacement;
+#[cfg(test)]
+mod replayed;
 mod tries;
 mod under_menu;
 
@@ -1097,12 +1099,26 @@ fn normalized_mv_scale(pixels: [f32; 2], extent: [u32; 2]) -> [f32; 2] {
 fn mvec_normalized() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_FG_MVEC_NORMALIZE").ok().is_none_or(|v| v.trim() != "0");
+        let on = std::env::var("COROQ_FG_MVEC_NORMALIZE").is_ok_and(|v| v.trim() == "1");
         tracing::info!(
             target: "coroq_gpu::host",
             on,
-            "DLSS frame generation (NGX): motion vectors {} (COROQ_FG_MVEC_NORMALIZE)",
-            if on { "normalised by their active sub-rect, as through Streamline" } else { "given at the title's pixel scale" }
+            "DLSS frame generation (NGX): motion vectors {} (COROQ_FG_MVEC_NORMALIZE: in pixels unless 1)",
+            if on { "scaled by their active sub-rect, as Streamline is told them" } else { "in pixels, as DLSS itself reads them" }
+        );
+        on
+    })
+}
+
+fn jitter_in_clip_space() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FG_JITTER_CLIP").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "DLSS frame generation (NGX): the jitter {} (COROQ_FG_JITTER_CLIP: in pixels unless 1)",
+            if on { "in clip space" } else { "in pixels, as DLSS itself reads it" }
         );
         on
     })
@@ -2559,18 +2575,14 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     map.set_pointer(c"DLSSG.ClipToLensClip", identity.as_ptr().cast());
     map.set_pointer(c"DLSSG.ClipToPrevClip", e.clip_to_earlier.as_ptr().cast());
     map.set_pointer(c"DLSSG.PrevClipToClip", e.earlier_to_clip.as_ptr().cast());
-    let mut jitter = [2.0 * inputs.jitter[0] / width, -2.0 * inputs.jitter[1] / height];
-    let mut mvec_scale = if mvec_normalized() {
-        normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size)
-    } else {
-        inputs.vectors_scale.map(scale)
-    };
+    let in_clip_space = [2.0 * inputs.jitter[0] / width, -2.0 * inputs.jitter[1] / height];
+    let mut jitter = if jitter_in_clip_space() { in_clip_space } else { inputs.jitter };
+    let pixels = inputs.vectors_scale.map(scale);
+    let normal = normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size);
+    let mut mvec_scale = if mvec_normalized() { normal } else { pixels };
     if let Some(tried) = e.tried {
-        jitter = tried.jitter(inputs.jitter, jitter);
-        mvec_scale = tried.vectors(
-            inputs.vectors_scale.map(scale),
-            normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size),
-        );
+        jitter = tried.jitter(jitter, inputs.jitter, in_clip_space);
+        mvec_scale = tried.vectors(mvec_scale, pixels, normal);
     }
     map.set_f32(c"DLSSG.JitterOffsetX", jitter[0]);
     map.set_f32(c"DLSSG.JitterOffsetY", jitter[1]);
