@@ -22,7 +22,7 @@ internal sealed partial class Shell {
         panel.Children.Add(AboutBanner());
 
         var version = Labeled(panel,T("aboutVersion"),0);
-        ValueRow(version,T("aboutLauncher"),Product.Version);
+        ValueRow(version,T("aboutLauncher"),Product.DisplayVersion);
         ValueRow(version,T("aboutEngine"),EngineLine());
         ComponentRows(panel);
 
@@ -33,8 +33,7 @@ internal sealed partial class Shell {
         SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
         var people = Labeled(panel,T("aboutCommunity"));
-        LinkRow(people,T("fluxerCommunity"),Brand.Fluxer);
-        LinkRow(people,"coroq.app",Brand.Site);
+        LinkRow(people,"Indica releases",Brand.Site);
         SettingLine(people,T("aboutTour"),RowButton(T("aboutTourStart"),delegate { StartTour(0); },"Button","compass"),T("aboutTourHint"));
         SettingLine(people,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));
     }

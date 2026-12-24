@@ -126,7 +126,7 @@ internal sealed partial class Shell {
                     need(b != null,code + ": the " + community + " button");
                     opened.Clear();
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : community == ProductNames.BenchTool ? ProductNames.BenchToolPage : Brand.Fluxer),
+                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : community == ProductNames.BenchTool ? ProductNames.BenchToolPage : Brand.Site),
                         code + ": " + community + " opens " + String.Join(",",opened));
                 }
             }

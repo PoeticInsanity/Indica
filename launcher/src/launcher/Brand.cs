@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 namespace Coroq {
 internal static class Brand {
-    internal const string Site = "https://coroq.app";
-    internal const string Fluxer = "https://fluxer.gg/ofsm2vQL";
+    internal const string Site = "https://github.com/PoeticInsanity/Indica/releases";
 }
 }

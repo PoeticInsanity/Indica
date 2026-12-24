@@ -100,7 +100,7 @@ impl<'a> Server<'a> {
         json!({
             "protocolVersion": self.version,
             "capabilities": {"tools": {"listChanged": false}, "resources": {"subscribe": false, "listChanged": false}, "prompts": {"listChanged": false}, "logging": {}},
-            "serverInfo": {"name": "coroq", "title": "Coroq", "version": env!("CARGO_PKG_VERSION")},
+            "serverInfo": {"name": "indica", "title": "Indica", "version": "0.3.0 RC.2"},
             "instructions": INSTRUCTIONS
         })
     }

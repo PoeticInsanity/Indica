@@ -18,6 +18,17 @@ pub mod problem;
 pub mod shortcuts;
 pub mod store;
 
+/// User-visible product version; internal semver stays [CARGO_PKG_VERSION].
+pub const DISPLAY_VERSION: &str = "0.3.0 RC.2";
+
+/// Turns a semantic prerelease (`0.3.0-rc.2`) into the display form (`0.3.0 RC.2`).
+pub fn display_version(version: &str) -> String {
+    match version.split_once("-rc.") {
+        Some((core, number)) => format!("{core} RC.{number}"),
+        None => version.to_owned(),
+    }
+}
+
 pub use code_only::code_only;
 pub use config::Config;
 pub use policy::{PolicyError, ensure_outside_repo};
@@ -25,4 +36,17 @@ pub use policy::{PolicyError, ensure_outside_repo};
 pub fn prefer_high_reserve() -> bool {
     static HIGH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *HIGH.get_or_init(|| std::env::var_os("COROQ_HIGH_RESERVE").is_none_or(|v| v != "0"))
+}
+
+#[cfg(test)]
+mod display_version_tests {
+    use super::{DISPLAY_VERSION, display_version};
+
+    #[test]
+    fn the_visible_version_is_indica_0_3_0_rc_2() {
+        assert_eq!(DISPLAY_VERSION, "0.3.0 RC.2");
+        assert_eq!(display_version(env!("CARGO_PKG_VERSION")), DISPLAY_VERSION);
+        assert_eq!(display_version("1.2.3-rc.1"), "1.2.3 RC.1");
+        assert_eq!(display_version("1.2.3"), "1.2.3");
+    }
 }

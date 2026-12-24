@@ -40,6 +40,7 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 "#;
 
 pub fn run() {
+    println!("cargo:rerun-if-changed=assets/indica.ico");
     println!("cargo:rerun-if-changed=assets/coroq.ico");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=COROQ_RES_BREAK");
@@ -48,12 +49,17 @@ pub fn run() {
     if !windows || !msvc {
         return;
     }
-    let ico = std::fs::read("assets/coroq.ico").expect("assets/coroq.ico");
+    let icon = if std::path::Path::new("assets/indica.ico").exists() { "assets/indica.ico" } else { "assets/coroq.ico" };
+    let ico = std::fs::read(icon).expect("the engine icon");
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
-    let description = if std::env::var_os("COROQ_RES_BREAK").is_some() { "Engine" } else { "Coroq" };
+    let display = match version.split_once("-rc.") {
+        Some((core, number)) => format!("{core} RC.{number}"),
+        None => version.clone(),
+    };
+    let description = if std::env::var_os("COROQ_RES_BREAK").is_some() { "Engine" } else { "Indica" };
     let folder = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     for bin in ["coroq-engine", "coroq-watch"] {
-        let res = resources(&ico, &version, description, bin);
+        let res = resources(&ico, &display, description, bin);
         let out = folder.join(format!("{bin}.res"));
         std::fs::write(&out, res).expect("writing the resources");
         println!("cargo:rustc-link-arg-bin={bin}={}", out.display());
@@ -118,12 +124,12 @@ fn version_info(version: &str, description: &str, bin: &str) -> Vec<u8> {
     let file_version = format!("{}.{}.{}.0", n[0], n[1], n[2]);
     let original = format!("{bin}.exe");
     let strings: Vec<Vec<u8>> = [
-        ("CompanyName", "Coroq"),
+        ("CompanyName", "Indica contributors"),
         ("FileDescription", description),
         ("FileVersion", file_version.as_str()),
         ("InternalName", bin),
         ("OriginalFilename", original.as_str()),
-        ("ProductName", "Coroq"),
+        ("ProductName", "Indica"),
         ("ProductVersion", version),
     ]
     .iter()
