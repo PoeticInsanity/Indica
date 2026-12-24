@@ -176,6 +176,11 @@ internal static class UpdateFeedChecks {
             {ProductNames.Launcher,Text("main " + version)},
             {ProductNames.Desktop,Text("desktop " + version + new string('d',70000))},
             {"shared.dll",Text("unchanged library")},
+            {"docs/script-hooks.md",Text("script hooks " + version)},
+            {"docs/mods.md",Text("mods " + version)},
+            {"licenses/GPL-3.0.txt",Text("license text fixed")},
+            {"native/shader-replace/demo.dxil",Text("shader " + version)},
+            {"runtime/marker.txt",Text("runtime marker")},
             {"native/tool.dll",Text("tool " + version)} };
         if (newer) files["native/new.dll"] = Text("added in " + version);
         else {

@@ -37,15 +37,22 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it).
 3. **Release tree.** Assemble the complete 1.5.0 Indica release tree and write its `indica-files.json` manifest: every
    release file with its SHA-256, and the manifest listing every file including itself.
-4. **Signed update payload.** Build the full update payload from that release tree:
+4. **Signed update payload.** Build the full update payload from that complete release tree, with a parity report
+   for the A1 parity audit/PGO evaluation:
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0-rc.2 --out indica-payload.zip
+     --version 0.3.0-rc.2 --out indica-payload.zip --parity-out parity-0.3.0-rc.2.json
    ```
 
-   The payload zip contains every file of the release tree, including `indica-files.json`, and nothing from a user's
-   saves, settings, caches or logs. It is not the legacy VODKA payload layout and must never be built from it.
+   The payload zip contains **every** file of the release tree, including `indica-files.json`, and nothing from a
+   user's saves, settings, caches or logs. It is not a stripped or subset package and must never be built from the
+   legacy VODKA payload layout. `build-payload.py` refuses a tree that lacks any required 1.5.0 component/group
+   (launcher binaries, engine/watch, `changelog.json`, `RELEASE_NOTES.md`, `LICENSE.txt`, `NOTICE`,
+   `THIRD_PARTY.md`, docs incl. mods/script-hooks/CLI/MCP, licenses, runtime, D3D12, shader-replace, FSR, XeSS,
+   Streamline, manifest, benchmark and MFG-unlocker groups), private/user-data paths, or a manifest that does not
+   list exactly the tree files with matching SHA-256 values. The optional `--parity-out` manifest lists every
+   path/size/SHA-256 plus the payload and manifest hashes for A1's parity audit.
 5. **Release assets.** Publish the release at user-approved time with these assets:
 
    | Asset | Role |
@@ -75,6 +82,25 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches belong to old 0.1.2/0.2.0 launchers. They must
 not be overwritten with 1.5.0 payloads; the RC2 updater rejects schema-1 feeds.
+
+## Complete-tree payload and parity (no stripped fork)
+
+Indica RC2 is complete Coroq 1.5.0 plus additive Indica changes, never a stripped fork. The signed payload and
+manifest preserve every functional file/component/runtime/shaders/tools/locales/docs/licenses/script-hook + mod
+support/CLI/MCP/save behavior of the Indica 1.5.0 release tree. `indica-files.json`, the signed `indica-payload.zip`,
+`UpdateManifest` staging and `FileRepair` use the same complete file inventory: staging copies every changed file and
+lists unchanged files with hashes; nothing is filtered by an allowlist. Repair restores missing/changed files named by
+that same list. Add-on, script-hook and mod support code/docs remain in the tree.
+
+Intentional differences from upstream 1.5.0 are limited to: brand/names/links/assets/version (`Indica 0.3.0 RC.2`),
+lockup/theme, preset order/Ultrawide/Ultra, Classic/Modern with the new 1.5.0 fields preserved, fresh Indica AppData
+with Option A isolation (no Coroq/Kelvaroq/VODKA import or modification), this signed updater redirect/signing,
+Setup auto-detect/in-place update, and source.zip/GPL docs. Any other missing feature, file, license, locale, doc or
+tool is an unintended cut and must fail parity review.
+
+A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JSON from `build-payload.py` (all
+paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
+publish the payload or feed until the user approves; RC2 publication is a separate gate.
 
 ## Update assets and roles
 

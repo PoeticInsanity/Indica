@@ -41,12 +41,21 @@ feed, the update fails closed and says so.
 
 1. Build the complete 1.5.0 Indica release tree and its `indica-files.json`
    manifest (every release file plus the manifest itself, SHA-256 of each file).
-2. Build the payload:
+2. Build the payload (complete 1.5.0 release tree only; never a subset/stripped tree):
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0-rc.2 --out indica-payload.zip
+     --version 0.3.0-rc.2 --out indica-payload.zip `
+     --parity-out parity-0.3.0-rc.2.json
    ```
+
+   The tool requires every 1.5.0 component/group (launcher, engine/watch, runtime, docs,
+   licenses, D3D12, shader-replace, FSR, XeSS, Streamline, manifest, benchmark,
+   MFG-unlocker), refuses private/user-data paths, and verifies that `indica-files.json`
+   lists exactly every file with matching SHA-256. `--parity-out` writes the complete
+   per-file manifest/hash report for A1's parity audit/PGO evaluation. `indica-payload.zip`
+   is the full release tree (no filtering by updater allowlists); staging and FileRepair
+   preserve the same manifest parity.
 
 3. Upload the release assets to the matching `v<version>` GitHub release.
 4. Build the signed schema-2 feed with the launcher public key checked:

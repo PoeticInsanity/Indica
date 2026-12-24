@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Local tests for the Indica updater release tools (no signing key needed)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PAYLOAD = HERE / "build-payload.py"
+FEED = HERE / "build-feed.py"
+REQUIRED_FILES = [
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+    "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+    "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
+]
+REQUIRED_GROUPS = [
+    "docs/", "licenses/", "runtime/", "native/D3D12/", "native/shader-replace/",
+    "native/fsr/", "native/xess/", "native/streamline/", "native/manifest/",
+    "native/benchmark/", "native/mfg-unlocker/",
+]
+
+
+def write_tree(root: Path) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    for i, name in enumerate(REQUIRED_FILES):
+        files[name] = (f"component {i} {name}\n").encode()
+    for i, prefix in enumerate(REQUIRED_GROUPS):
+        name = prefix + f"sample-{i}.bin"
+        if name not in files:
+            files[name] = (f"group {i} {name}\n").encode()
+    for name, data in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    manifest_names = sorted(files) + ["indica-files.json"]
+    manifest = {
+        "format": 1,
+        "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
+        "files": manifest_names,
+    }
+    (root / "indica-files.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+    files["indica-files.json"] = (root / "indica-files.json").read_bytes()
+    return files
+
+
+def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+class BuildToolsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="indica-tools-test-"))
+        self.tree = self.tmp / "tree"
+        self.tree.mkdir()
+        self.files = write_tree(self.tree)
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def payload(self, version: str = "0.3.0-rc.2", parity: bool = True) -> subprocess.CompletedProcess[str]:
+        cmd = [sys.executable, str(PAYLOAD), "--tree", str(self.tree), "--version", version, "--out", str(self.tmp / "indica-payload.zip")]
+        if parity:
+            cmd += ["--parity-out", str(self.tmp / "parity.json")]
+        return run(cmd)
+
+    def test_complete_payload_and_parity_report(self) -> None:
+        result = self.payload()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        zip_path = self.tmp / "indica-payload.zip"
+        with zipfile.ZipFile(zip_path) as zf:
+            self.assertEqual(sorted(zf.namelist()), sorted(self.files))
+            self.assertIn("docs/script-hooks.md", zf.namelist())
+            self.assertIn("docs/mods.md", zf.namelist())
+            self.assertIn("licenses/sample-1.bin", zf.namelist())
+            self.assertIn("runtime/sample-2.bin", zf.namelist())
+            self.assertIn("native/shader-replace/sample-4.bin", zf.namelist())
+        parity = json.loads((self.tmp / "parity.json").read_text(encoding="utf-8"))
+        self.assertTrue(parity["complete_tree"])
+        self.assertEqual(parity["version"], "0.3.0-rc.2")
+        self.assertEqual(parity["channel"], "rc")
+        self.assertEqual(parity["payload_sha256"], hashlib.sha256(zip_path.read_bytes()).hexdigest())
+        self.assertEqual(parity["payload_size"], zip_path.stat().st_size)
+        self.assertEqual(parity["file_count"], len(self.files))
+        self.assertEqual(sorted(row["path"] for row in parity["files"]), sorted(self.files))
+        self.assertEqual(parity["file_list_sha256"], hashlib.sha256((self.tree / "indica-files.json").read_bytes()).hexdigest())
+        first = parity["payload_sha256"]
+        again = self.payload()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(hashlib.sha256(zip_path.read_bytes()).hexdigest(), first, "payload must be deterministic")
+
+    def test_rejects_subset_tree_and_bad_manifest_and_private_paths(self) -> None:
+        missing = self.tree / "docs" / "script-hooks.md"
+        saved = missing.read_bytes()
+        missing.unlink()
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "missing required doc must fail")
+        missing.write_bytes(saved)
+        group = self.tree / "native" / "D3D12" / "sample-3.bin"
+        saved_group = group.read_bytes()
+        group.unlink()
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "missing required component group must fail")
+        group.write_bytes(saved_group)
+        (self.tree / "cache").mkdir()
+        (self.tree / "cache" / "user.dat").write_bytes(b"private")
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "private user path must fail")
+        shutil.rmtree(self.tree / "cache")
+        manifest = json.loads((self.tree / "indica-files.json").read_text(encoding="utf-8"))
+        manifest["files"] = [n for n in manifest["files"] if n != "docs/overview.md"]
+        (self.tree / "indica-files.json").write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "manifest that omits a tree file must fail")
+
+    def test_version_rules_for_tools(self) -> None:
+        for version in ("0.3.0-beta.1", "0.3.0-test.1", "0.3.0-rc.0", "1.5.0", "v0.3.0-rc.2"):
+            self.assertNotEqual(self.payload(version, parity=False).returncode, 0, version)
+            self.assertNotEqual(self.feed(version).returncode, 0, version)
+        self.assertNotEqual(self.feed("0.3.0").returncode, 0, "stable version on rc feed must be refused")
+        self.assertEqual(self.payload("0.3.0-rc.2", parity=False).returncode, 0)
+
+    def feed(self, version: str) -> subprocess.CompletedProcess[str]:
+        return run([sys.executable, str(FEED), "--channel", "rc", "--version", version, "--build-id", "x",
+                    "--payload", str(self.tmp / "none.zip"), "--notes", "n", "--key", str(self.tmp / "none.key"),
+                    "--signer", str(self.tmp / "none.exe"), "--out", str(self.tmp / "latest.json")])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

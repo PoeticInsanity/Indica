@@ -28,7 +28,19 @@ FIXED_TIME = (2026, 1, 1, 0, 0, 0)
 MAX_FILE = 8 << 30
 MAX_TOTAL = 32 << 30
 MAX_ENTRIES = 20000
-REQUIRED = ("Indica.exe", "coroq-desktop.exe", "indica-files.json")
+REQUIRED_FILES = (
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+    "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+    "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
+)
+REQUIRED_GROUPS = (
+    "docs/", "licenses/", "runtime/", "native/D3D12/", "native/shader-replace/",
+    "native/fsr/", "native/xess/", "native/streamline/", "native/manifest/",
+    "native/benchmark/", "native/mfg-unlocker/",
+)
+PRIVATE_PREFIXES = ("data/", "cache/", "logs/", "backups/", "secrets/", ".git/")
+PRIVATE_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 
 
 def fail(message: str) -> "None":
@@ -59,6 +71,7 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="version such as 0.3.0-rc.2 (no leading v)")
     parser.add_argument("--out", required=True, help="output payload zip, upload as indica-payload.zip")
     parser.add_argument("--file-list", default="indica-files.json", help="manifest file name inside the release tree")
+    parser.add_argument("--parity-out", default="", help="optional parity report JSON for the A1 parity audit (required for release builds)")
     args = parser.parse_args()
 
     version = args.version
@@ -83,6 +96,9 @@ def main() -> int:
         name = path.relative_to(tree).as_posix()
         if not safe_path(name):
             fail(f"unsafe path in release tree: {name}")
+        lower_name = name.lower()
+        if lower_name.startswith(PRIVATE_PREFIXES) or lower_name.endswith(PRIVATE_SUFFIXES):
+            fail(f"private/user-data path refused in release tree: {name}")
         key = name.lower()
         if key in seen:
             fail(f"duplicate release path (case-insensitive): {name}")
@@ -98,13 +114,17 @@ def main() -> int:
     names = {name for name, _ in records}
     if args.file_list not in names:
         fail(f"release tree has no manifest {args.file_list} (build it with the release tooling first)")
-    for required in REQUIRED:
-        if required == args.file_list:
-            continue
+    for required in REQUIRED_FILES:
         if required not in names:
-            fail(f"release tree is missing required file: {required}")
+            fail(f"release tree is incomplete (missing required 1.5.0 component): {required}")
+    lower_names = [name.lower() for name in names]
+    for prefix in REQUIRED_GROUPS:
+        if not any(name.startswith(prefix.lower()) for name in lower_names):
+            fail(f"release tree is incomplete (missing required 1.5.0 component group): {prefix}")
+    manifest_path = tree / args.file_list
+    manifest_bytes = manifest_path.read_bytes()
     try:
-        manifest = json.loads((tree / args.file_list).read_text(encoding="utf-8-sig"))
+        manifest = json.loads(manifest_bytes.decode("utf-8-sig"))
     except Exception as exc:
         fail(f"{args.file_list} is not valid JSON: {exc}")
     listed = manifest.get("files") if isinstance(manifest, dict) else None
@@ -135,7 +155,44 @@ def main() -> int:
             info.external_attr = 0o644 << 16
             zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     raw = out.read_bytes()
-    print(f"wrote {out}: version={version} files={len(records)} bytes={len(raw)} sha256={sha256_bytes(raw)}")
+    payload_sha = sha256_bytes(raw)
+    if args.parity_out:
+        hashes_by_name = {name: sha256_bytes(data) for name, data in records}
+        groups = {"launcher": 0, "native": 0, "runtime": 0, "docs": 0, "licenses": 0, "other": 0}
+        for name, _ in records:
+            lower = name.lower()
+            if lower.startswith("native/"):
+                groups["native"] += 1
+            elif lower.startswith("runtime/"):
+                groups["runtime"] += 1
+            elif lower.startswith("docs/"):
+                groups["docs"] += 1
+            elif lower.startswith("licenses/"):
+                groups["licenses"] += 1
+            elif "/" not in name and lower.endswith((".exe", ".dll", ".json", ".md", ".txt")) or lower in ("notice", "license.txt", "third_party.md"):
+                groups["launcher"] += 1
+            else:
+                groups["other"] += 1
+        parity = {
+            "schema": 1,
+            "product": "indica",
+            "version": version,
+            "channel": "stable" if "-" not in version else "rc",
+            "complete_tree": True,
+            "file_list": args.file_list,
+            "file_list_sha256": sha256_bytes(manifest_bytes),
+            "payload_sha256": payload_sha,
+            "payload_size": len(raw),
+            "file_count": len(records),
+            "total_uncompressed_bytes": total,
+            "groups": groups,
+            "files": [{"path": name, "size": len(data), "sha256": hashes_by_name[name]} for name, data in records],
+        }
+        parity_path = Path(args.parity_out)
+        parity_path.parent.mkdir(parents=True, exist_ok=True)
+        parity_path.write_text(json.dumps(parity, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"parity report {parity_path}: files={len(records)} manifest_sha256={parity['file_list_sha256']}")
+    print(f"wrote {out}: version={version} files={len(records)} bytes={len(raw)} sha256={payload_sha}")
     return 0
 
 
