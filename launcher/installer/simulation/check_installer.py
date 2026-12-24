@@ -63,6 +63,14 @@ def main():
     for visible in ["Coroq.exe", "CoroqSetup.exe", "CoroqSetup", "coroq.app", "gtahub", "fluxer"]:
         need(visible.lower() not in iss.lower(), f"indica.iss still names {visible}")
 
+    for fn in ["PointUninstallToFrontEnd", "CleanEntriesAt", "ProductEntryHere", "EntryAnywhere", "WriteFrontEndEntry", "RemoveOtherEntries"]:
+        need(fn in iss, f"indica.iss is missing the multi-view ARP helper {fn}")
+    for token in ["HKCU32", "HKCU64", "HKLM32", "HKLM64",
+                  "RegWriteStringValue(Root, Key, 'DisplayName', 'Indica {#AppVersion}')",
+                  "RegWriteStringValue(Root, Key, 'DisplayVersion', '{#AppVersion}')",
+                  "RegWriteStringValue(Root, Key, 'InstallLocation', Folder)"]:
+        need(token in iss, f"indica.iss multi-view ARP is missing: {token}")
+
     installer = load("indica_build_installer", INSTALLER / "build_installer.py")
     bundle = load("indica_build_bundle", INSTALLER / "build_bundle.py")
     for module, name in [(installer, "build_installer"), (bundle, "build_bundle")]:

@@ -75,7 +75,7 @@ internal sealed class Installed {
     internal string Uninstaller { get { return WindowsEntry.Uninstaller(Location,Entry); } }
     internal void Forget() {
         if (SetupRegistry.TestMode) { SetupRegistry.RemoveEntries(Location); return; }
-        WindowsEntry.Forget(AllUsers ? Registry.LocalMachine : Registry.CurrentUser,AllUsers ? Registry.CurrentUser : Registry.LocalMachine,Location);
+        WindowsEntry.ForgetAll(Location);
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError = true)] static extern IntPtr OpenProcess(int access,bool inherit,int id);

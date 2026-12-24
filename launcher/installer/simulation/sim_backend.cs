@@ -63,8 +63,19 @@ internal static class Program {
             return read == null ? new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string,Entry>(read,StringComparer.OrdinalIgnoreCase);
         } catch (Exception) { return new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase); }
     }
+    static bool IsProduct(string shown) {
+        return String.Equals(shown,"Indica",StringComparison.OrdinalIgnoreCase) ||
+            (shown ?? "").StartsWith("Indica ",StringComparison.OrdinalIgnoreCase);
+    }
     static bool SameFolder(string a,string b) {
         return String.Equals((a ?? "").TrimEnd('\\'),(b ?? "").TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+    }
+    static bool OurEntry(string key,Entry value,string folder) {
+        if (value == null) return false;
+        if (String.Equals(key,Own,StringComparison.OrdinalIgnoreCase)) return SameFolder(value.InstallLocation,folder);
+        if (!IsProduct(value.DisplayName)) return false;
+        if (SameFolder(value.InstallLocation,folder)) return true;
+        return (value.UninstallString ?? "").IndexOf(folder,StringComparison.OrdinalIgnoreCase) >= 0;
     }
     static void WriteRegistry(string folder,string version,string scope) {
         string dir = Environment.GetEnvironmentVariable("COROQ_SETUP_REGISTRY_DIR");
@@ -74,18 +85,13 @@ internal static class Program {
         foreach (string name in files) {
             string file = Path.Combine(dir,name);
             var entries = Read(file);
-            if (entries.Keys.Any(k => String.Equals(k,Own,StringComparison.OrdinalIgnoreCase) ||
-                    SameFolder(entries[k].InstallLocation,folder) || (entries[k].UninstallString ?? "").IndexOf(folder,StringComparison.OrdinalIgnoreCase) >= 0)) {
-                placement = file;
-                break;
-            }
+            if (entries.Any(pair => OurEntry(pair.Key,pair.Value,folder))) { placement = file; break; }
         }
         if (placement == null) placement = Path.Combine(dir,scope == "machine" ? "machine64.json" : "user64.json");
         foreach (string name in files) {
             string file = Path.Combine(dir,name);
             var entries = Read(file);
-            var dead = entries.Keys.Where(k => String.Equals(k,Own,StringComparison.OrdinalIgnoreCase) || SameFolder(entries[k].InstallLocation,folder) ||
-                (entries[k].UninstallString ?? "").IndexOf(folder,StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var dead = entries.Where(pair => OurEntry(pair.Key,pair.Value,folder)).Select(pair => pair.Key).ToList();
             if (dead.Count == 0 && file != placement) continue;
             foreach (string k in dead) entries.Remove(k);
             if (file == placement) {

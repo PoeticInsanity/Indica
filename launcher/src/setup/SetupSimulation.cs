@@ -162,6 +162,45 @@ internal static class SetupSimulation {
             Need(Installed.Find(false) == null,"no HKCU entry");
             var machineTarget = SetupTarget.Resolve(new List<string>{"/ALLUSERS"},null,fromMachine,null);
             Need(machineTarget.AllUsers && SetupTarget.Same(machineTarget.Folder,machineFolder) && machineTarget.Existing != null,"all-users update in place");
+            Clear(registry);
+            string user64Folder = Path.Combine(profile,"Views","User64","Indica");
+            SeedInstall(user64Folder,"0.3.0 RC.1");
+            WriteEntry(Path.Combine(registry,"user64.json"),WindowsEntry.Own,"Indica","0.3.0 RC.1",user64Folder);
+            var fromUser64 = Installed.Find(false);
+            Need(fromUser64 != null && !fromUser64.AllUsers && fromUser64.Version == "0.3.0 RC.1" && SetupTarget.Same(fromUser64.Location,user64Folder),"HKCU Registry64 view is read");
+            Clear(registry);
+            string machine32Folder = Path.Combine(profile,"Views","All32","Indica");
+            SeedInstall(machine32Folder,"0.3.0 RC.1");
+            WriteEntry(Path.Combine(registry,"machine32.json"),WindowsEntry.Own,"Indica","0.3.0 RC.1",machine32Folder);
+            var fromMachine32 = Installed.Find(true);
+            Need(fromMachine32 != null && fromMachine32.AllUsers && fromMachine32.Version == "0.3.0 RC.1" && SetupTarget.Same(fromMachine32.Location,machine32Folder),"HKLM Registry32 view is read");
+            Need(Installed.Find(false) == null,"machine32 entry is not a user installation");
+
+            // Duplicate ARP entries for one folder in all four hives/views: one target, one cleanup.
+            Clear(registry);
+            string dupFolder = Path.Combine(profile,"Views","Duplicate","Indica");
+            SeedInstall(dupFolder,"0.3.0 RC.1");
+            string otherInstall = Path.Combine(profile,"Views","Other","Indica");
+            SeedInstall(otherInstall,"0.3.0 RC.2");
+            foreach (string file in new[]{"user32.json","user64.json","machine32.json","machine64.json"}) {
+                WriteEntry(Path.Combine(registry,file),WindowsEntry.Own,"Indica","0.3.0 RC.1",dupFolder);
+                WriteEntry(Path.Combine(registry,file),"{33333333-4444-5555-6666-777777777777}_is1","Indica","0.3.0 RC.1",dupFolder);
+                WriteEntry(Path.Combine(registry,file),"{99999999-2222-3333-4444-555555555555}_is1","Other App","1.0.0",dupFolder);
+            }
+            WriteEntry(Path.Combine(registry,"user64.json"),"{44444444-5555-6666-7777-888888888888}_is1","Indica 0.3.0 RC.2","0.3.0 RC.2",otherInstall);
+            var dupUser = Installed.Find(false);
+            var dupMachine = Installed.Find(true);
+            Need(dupUser != null && !dupUser.AllUsers && dupUser.Version == "0.3.0 RC.1" && SetupTarget.Same(dupUser.Location,dupFolder),"duplicate multi-view entries resolve to one user target");
+            Need(dupMachine != null && dupMachine.AllUsers && dupMachine.Version == "0.3.0 RC.1" && SetupTarget.Same(dupMachine.Location,dupFolder),"duplicate multi-view entries resolve to one machine target");
+            var forgetDup = new Installed { Location = dupFolder, Version = "0.3.0 RC.1" };
+            forgetDup.Forget();
+            foreach (string file in new[]{"user32.json","user64.json","machine32.json","machine64.json"}) {
+                var left = Read(Path.Combine(registry,file));
+                Need(!left.Values.Any(v => v != null && WindowsEntry.IsProductName(v.DisplayName) && SetupTarget.Same((v.InstallLocation ?? "").TrimEnd('\\'),dupFolder)),
+                    "all duplicate Indica entries removed from " + file);
+                Need(left.Values.Any(v => v != null && v.DisplayName == "Other App" && SetupTarget.Same(v.InstallLocation,dupFolder)), "foreign entry kept in " + file);
+            }
+            Need(Read(Path.Combine(registry,"user64.json")).Values.Any(v => v != null && SetupTarget.Same(v.InstallLocation,otherInstall) && v.DisplayName == "Indica 0.3.0 RC.2"),"other Indica folder entry kept by Forget");
 
             // 5. Same-version repair and semver/display equivalence.
             Say("reinstall: same version repair keeps the folder");

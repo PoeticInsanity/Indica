@@ -236,6 +236,94 @@ def case_update_rc1(c):
     assert c.leftover_backups() == []
 
 
+def case_update_views(c):
+    for placement in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
+        for stale in c.registry.glob("*.json"):
+            stale.unlink()
+        seed_common(c.profile)
+        folder = c.profile / "Games" / ("Indica " + placement.replace(".json", ""))
+        if folder.exists():
+            shutil.rmtree(folder)
+        seed_install(folder, "0.3.0 RC.1")
+        write_registry(c.registry, placement, {OWN: entry(folder, "Indica", "0.3.0 RC.1")})
+        decoys0, data0 = decoy_tree(c.profile), data_files(c.profile)
+        r = c.silent()
+        assert r.returncode == 0, f"{placement}: update exit {r.returncode} {r.stderr}"
+        assert "INDICA-SIM launcher " + VERSION in (folder / "Indica.exe").read_text(encoding="utf-8"), f"{placement}: not updated in place"
+        assert not (folder / "old-only.bin").exists(), f"{placement}: old-only file was not removed"
+        entries = all_registry_entries(c.registry)
+        assert len(entries) == 1 and entries[0][1] == OWN, f"{placement}: single ARP entry expected: {entries}"
+        value = entries[0][2]
+        assert value["DisplayName"] == f"Indica {VERSION}" and value["DisplayVersion"] == VERSION, f"{placement}: {value}"
+        assert os.path.normcase(value["InstallLocation"]) == os.path.normcase(str(folder)), f"{placement}: {value}"
+        assert entries[0][0] == placement, f"{placement}: view of the existing entry should be kept: {entries[0][0]}"
+        assert not c.default_folder().exists(), f"{placement}: second copy created in default folder"
+        assert decoy_tree(c.profile) == decoys0 and data_files(c.profile) == data0, f"{placement}: data changed"
+        assert c.leftover_backups() == [], f"{placement}: backup folders left"
+
+
+def _write_multiview(c, folder, keep, own_files, foreign_folder):
+    duplicate = "{33333333-4444-5555-6666-777777777777}_is1"
+    foreign = "{99999999-2222-3333-4444-555555555555}_is1"
+    keep_key = "{44444444-5555-6666-7777-888888888888}_is1"
+    for regname in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
+        entries = {
+            foreign: {"DisplayName": "Other App", "DisplayVersion": "1.0.0", "InstallLocation": str(foreign_folder),
+                      "UninstallString": f'"{foreign_folder}\\Other.exe" /uninstall'},
+        }
+        if regname in own_files:
+            entries[OWN] = entry(folder, "Indica", "0.3.0 RC.1")
+            entries[duplicate] = entry(folder, "Indica", "0.3.0 RC.1")
+        write_registry(c.registry, regname, entries)
+    keep_file = "user32.json" if own_files[0].startswith("user") else "machine32.json"
+    reg = read_registry(c.registry, keep_file)
+    reg[keep_key] = entry(keep, "Indica 0.3.0 RC.2", "0.3.0 RC.2")
+    write_registry(c.registry, keep_file, reg)
+    return duplicate, foreign, keep_key, keep_file
+
+
+def _check_multiview(c, folder, keep, own_files, expected_placement):
+    duplicate, foreign, keep_key, keep_file = _write_multiview(c, folder, keep, own_files, folder)
+    decoys0, data0 = decoy_tree(c.profile), data_files(c.profile)
+    r = c.silent()
+    assert r.returncode == 0, f"multiview update exit {r.returncode} {r.stderr}"
+    assert "INDICA-SIM launcher " + VERSION in (folder / "Indica.exe").read_text(encoding="utf-8")
+    assert not (folder / "old-only.bin").exists()
+    entries = all_registry_entries(c.registry)
+    own = [e for e in entries if e[1] == OWN]
+    assert len(own) == 1 and own[0][2]["DisplayName"] == f"Indica {VERSION}" and own[0][2]["DisplayVersion"] == VERSION, f"single own entry expected: {own}"
+    assert own[0][0] == expected_placement, f"single own entry should be in {expected_placement}: {own[0][0]}"
+    assert os.path.normcase(own[0][2]["InstallLocation"]) == os.path.normcase(str(folder)), own[0]
+    for regname in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
+        reg = read_registry(c.registry, regname)
+        assert duplicate not in reg, f"{regname}: duplicate Indica entry of the folder left: {reg}"
+        assert foreign in reg and reg[foreign]["DisplayName"] == "Other App", f"{regname}: foreign ARP entry removed: {reg}"
+        if regname != expected_placement:
+            assert OWN not in reg, f"{regname}: second own entry left: {reg}"
+    assert keep_key in read_registry(c.registry, keep_file), "another Indica folder's entry was removed"
+    assert not c.default_folder().exists(), "second copy created in default folder"
+    assert decoy_tree(c.profile) == decoys0 and data_files(c.profile) == data0, "data changed"
+    assert c.leftover_backups() == [], f"backup folders left: {c.leftover_backups()}"
+
+
+def case_multiview_cleanup(c):
+    seed_common(c.profile)
+    folder = c.profile / "Games" / "Indica Multi User"
+    keep = c.profile / "Games" / "Indica Keep User"
+    seed_install(folder, "0.3.0 RC.1")
+    seed_install(keep, "0.3.0 RC.2")
+    _check_multiview(c, folder, keep, ("user32.json", "user64.json"), "user64.json")
+
+
+def case_multiview_machine_cleanup(c):
+    seed_common(c.profile)
+    folder = c.profile / "Games" / "Indica Multi Machine"
+    keep = c.profile / "Games" / "Indica Keep Machine"
+    seed_install(folder, "0.3.0 RC.1")
+    seed_install(keep, "0.3.0 RC.2")
+    _check_multiview(c, folder, keep, ("machine32.json", "machine64.json"), "machine64.json")
+
+
 def case_same_version_repair(c):
     seed_common(c.profile)
     folder = c.default_folder()
@@ -328,22 +416,46 @@ def case_unknown_folder(c):
 def case_uninstall_retention(c):
     seed_common(c.profile)
     folder = c.default_folder()
+    keep = c.profile / "Games" / "Indica Keep"
     seed_install(folder, VERSION)
+    seed_install(keep, VERSION)
     shutil.copyfile(c.setup, folder / "IndicaSetup.exe")
     shutil.copyfile(c.backend, folder / "unins000.exe")
-    write_registry(c.registry, "user64.json", {OWN: entry(folder, f"Indica {VERSION}", VERSION)})
+    duplicate = "{33333333-4444-5555-6666-777777777777}_is1"
+    foreign = "{99999999-2222-3333-4444-555555555555}_is1"
+    keep_key = "{44444444-5555-6666-7777-888888888888}_is1"
+    for regname in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
+        entries = {
+            foreign: {"DisplayName": "Other App", "DisplayVersion": "1.0.0", "InstallLocation": str(folder),
+                      "UninstallString": f'"{folder}\\Other.exe" /uninstall'},
+        }
+        if regname in ("user32.json", "user64.json"):
+            entries[OWN] = entry(folder, f"Indica {VERSION}", VERSION)
+            entries[duplicate] = entry(folder, f"Indica {VERSION}", VERSION)
+        write_registry(c.registry, regname, entries)
+    machine_keep = read_registry(c.registry, "machine32.json")
+    machine_keep[keep_key] = entry(keep, f"Indica {VERSION}", VERSION)
+    write_registry(c.registry, "machine32.json", machine_keep)
     decoys0, data0 = decoy_tree(c.profile), data_files(c.profile)
     args = [str(folder / "IndicaSetup.exe"), "/S", "/UNINSTALL", "/scope=user", "/TARGET=" + str(folder)]
     r = subprocess.run(args, env=c.env(mode="uninstall"), capture_output=True, text=True, errors="replace", timeout=120)
     assert r.returncode == 0, f"uninstall handoff exit {r.returncode} {r.stderr}"
     deadline = time.time() + 40
-    entries = all_registry_entries(c.registry)
+    def ours():
+        return [e for e in all_registry_entries(c.registry) if e[1] == OWN or e[0] == OWN or
+                (e[2].get("DisplayName", "").startswith("Indica") and os.path.normcase(e[2].get("InstallLocation", "").rstrip("\\")) == os.path.normcase(str(folder).rstrip("\\")))]
+    entries = ours()
     while time.time() < deadline and (entries or (folder / "Indica.exe").exists()):
         time.sleep(0.25)
-        entries = all_registry_entries(c.registry)
+        entries = ours()
     assert entries == [], f"uninstall left ARP entries: {entries}"
     assert not (folder / "Indica.exe").exists() and not (folder / "indica-files.json").exists()
     assert not (folder / "coroq-desktop.exe").exists() and not (folder / "native" / "coroq-engine.exe").exists()
+    for regname in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
+        reg = read_registry(c.registry, regname)
+        assert duplicate not in reg and OWN not in reg, f"{regname}: uninstall left entries: {reg}"
+        assert foreign in reg and reg[foreign]["DisplayName"] == "Other App", f"{regname}: uninstall removed a foreign entry: {reg}"
+    assert keep_key in read_registry(c.registry, "machine32.json"), "uninstall removed another Indica folder's entry"
     # Settings, saves and the Indica cache are kept by an uninstall without remove-data.
     assert data_files(c.profile) == data0, "uninstall changed Indica user data"
     assert decoy_tree(c.profile) == decoys0, "uninstall touched Coroq/Kelvaroq/VODKA data"
@@ -376,6 +488,9 @@ def main():
     cases = [
         ("fresh", case_fresh),
         ("update_rc1", case_update_rc1),
+        ("update_views", case_update_views),
+        ("multiview_cleanup", case_multiview_cleanup),
+        ("multiview_machine_cleanup", case_multiview_machine_cleanup),
         ("same_version_repair", case_same_version_repair),
         ("numeric_version_update", case_numeric_version_update),
         ("failed_update_rollback", case_failed_update_rollback),

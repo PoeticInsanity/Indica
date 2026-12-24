@@ -382,28 +382,103 @@ end;
 var
   PreviousFiles: TArrayOfString;
 
-function EntryHere(Root: Integer; Name: String): Boolean;
-var
-  Shown, Command, Ours: String;
+function NormalizeDir(Path: String): String;
 begin
-  Ours := '"' + ExpandConstant('{app}\IndicaSetup.exe') + '" /uninstall';
-  Result := RegQueryStringValue(Root, EntriesKey + '\' + Name, 'DisplayName', Shown) and
-    ((CompareText(Shown, 'Indica') = 0) or (CompareText(Copy(Shown, 1, 7), 'Indica ') = 0)) and
-    RegQueryStringValue(Root, EntriesKey + '\' + Name, 'UninstallString', Command) and
-    (CompareText(Copy(Command, 1, Length(Ours)), Ours) = 0);
+  Path := Trim(Path);
+  while (Length(Path) > 1) and (Path[Length(Path)] = '\') do
+    Path := Copy(Path, 1, Length(Path) - 1);
+  Result := Lowercase(Path);
+end;
+
+function SameDir(A, B: String): Boolean;
+begin
+  Result := (A <> '') and (B <> '') and (NormalizeDir(A) = NormalizeDir(B));
+end;
+
+function CommandExe(Command: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  Command := Trim(Command);
+  if Command = '' then Exit;
+  if Command[1] = '"' then
+  begin
+    I := Pos('"', Copy(Command, 2, MaxInt));
+    if I > 1 then Result := Copy(Command, 2, I - 1);
+  end else
+  begin
+    I := Pos(' ', Command);
+    if I > 1 then Result := Copy(Command, 1, I - 1) else Result := Command;
+  end;
+end;
+
+function CommandDir(Command: String): String;
+var
+  Exe: String;
+begin
+  Exe := CommandExe(Command);
+  if Exe = '' then Result := '' else Result := ExtractFileDir(Exe);
+end;
+
+function ProductEntryHere(Root: Integer; Name, Folder: String): Boolean;
+var
+  Shown, Command, Where: String;
+begin
+  Result := False;
+  Shown := '';
+  RegQueryStringValue(Root, EntriesKey + '\' + Name, 'DisplayName', Shown);
+  if (CompareText(Shown, 'Indica') <> 0) and (CompareText(Copy(Shown, 1, 7), 'Indica ') <> 0) and
+     (CompareText(Name, OwnEntry) <> 0) then Exit;
+  Where := '';
+  RegQueryStringValue(Root, EntriesKey + '\' + Name, 'InstallLocation', Where);
+  if Where = '' then
+  begin
+    Command := '';
+    RegQueryStringValue(Root, EntriesKey + '\' + Name, 'UninstallString', Command);
+    Where := CommandDir(Command);
+  end;
+  Result := SameDir(Where, Folder);
+end;
+
+function EntryAnywhere(Name: String): Boolean;
+begin
+  Result := RegKeyExists(HKCU32, EntriesKey + '\' + Name) or RegKeyExists(HKCU64, EntriesKey + '\' + Name) or
+            RegKeyExists(HKLM32, EntriesKey + '\' + Name) or RegKeyExists(HKLM64, EntriesKey + '\' + Name);
+end;
+
+function CleanEntriesAt(Root: Integer; Folder: String; KeepRoot: Integer; ProtectOwn: Boolean): Integer;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  Skip: Boolean;
+begin
+  Result := 0;
+  if not RegGetSubkeyNames(Root, EntriesKey, Names) then Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    Skip := False;
+    if not ProductEntryHere(Root, Names[I], Folder) then Skip := True
+    else if (CompareText(Names[I], OwnEntry) = 0) and (ProtectOwn or (Root = KeepRoot)) then Skip := True;
+    if not Skip then
+      if RegDeleteKeyIncludingSubkeys(Root, EntriesKey + '\' + Names[I]) then
+      begin
+        Log('Removed a duplicate uninstall entry of this folder: ' + Names[I]);
+        Result := Result + 1;
+      end else
+        Log('Could not remove a duplicate uninstall entry of this folder: ' + Names[I]);
+  end;
 end;
 
 procedure RemoveOtherEntries;
 var
-  Root, I: Integer;
-  Names: TArrayOfString;
+  Folder: String;
 begin
-  if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
-  if not RegGetSubkeyNames(Root, EntriesKey, Names) then Exit;
-  for I := 0 to GetArrayLength(Names) - 1 do
-    if (CompareText(Names[I], OwnEntry) <> 0) and EntryHere(Root, Names[I]) and
-       RegDeleteKeyIncludingSubkeys(Root, EntriesKey + '\' + Names[I]) then
-      Log('Removed the second uninstall entry of this folder: ' + Names[I]);
+  Folder := ExpandConstant('{app}');
+  CleanEntriesAt(HKCU32, Folder, -1, True);
+  CleanEntriesAt(HKCU64, Folder, -1, True);
+  CleanEntriesAt(HKLM32, Folder, -1, True);
+  CleanEntriesAt(HKLM64, Folder, -1, True);
 end;
 
 function LogField(Text: String; At: Integer): String;
@@ -431,7 +506,7 @@ begin
       begin
         Entry := LogField(String(Text), 65) + '_is1';
         if CompareText(Entry, OwnEntry) = 0 then Result := Base
-        else if not EntryHere(HKCU, Entry) and not EntryHere(HKLM64, Entry) then
+        else if not EntryAnywhere(Entry) then
         begin
           DeleteFile(Base + '.exe');
           DeleteFile(Base + '.msg');
@@ -456,26 +531,56 @@ begin
   else RenameFile(First + '.exe', Own + '.exe');
 end;
 
+procedure WriteFrontEndEntry(Root: Integer; Key, FrontEnd, Folder, Scope: String);
+var
+  Command: String;
+begin
+  Command := '"' + FrontEnd + '" /uninstall /scope=' + Scope + ' /target="' + Folder + '"';
+  RegWriteStringValue(Root, Key, 'UninstallString', Command);
+  RegWriteStringValue(Root, Key, 'QuietUninstallString', Command + ' /S');
+  RegWriteStringValue(Root, Key, 'DisplayIcon', ExpandConstant('{app}\Indica.exe'));
+  RegWriteStringValue(Root, Key, 'DisplayName', 'Indica {#AppVersion}');
+  RegWriteStringValue(Root, Key, 'DisplayVersion', '{#AppVersion}');
+  RegWriteStringValue(Root, Key, 'InstallLocation', Folder);
+end;
+
 procedure PointUninstallToFrontEnd;
 var
-  Root: Integer;
-  Key, FrontEnd, Scope, Command: String;
+  KeepRoot: Integer;
+  Found: Boolean;
+  Key, FrontEnd, Folder, Scope: String;
 begin
   FrontEnd := ExpandConstant('{app}\IndicaSetup.exe');
   if not FileExists(FrontEnd) then Exit;
-  if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
+  Folder := ExpandConstant('{app}');
   Key := EntriesKey + '\' + OwnEntry;
-  if RegValueExists(Root, Key, 'UninstallString') then
+  if IsAdminInstallMode then KeepRoot := HKLM64 else KeepRoot := HKCU64;
+  Found := RegValueExists(KeepRoot, Key, 'UninstallString');
+  if not Found then
   begin
-    if IsAdminInstallMode then Scope := 'machine' else Scope := 'user';
-    Command := '"' + FrontEnd + '" /uninstall /scope=' + Scope + ' /target="' + ExpandConstant('{app}') + '"';
-    RegWriteStringValue(Root, Key, 'UninstallString', Command);
-    RegWriteStringValue(Root, Key, 'QuietUninstallString', Command + ' /S');
-    RegWriteStringValue(Root, Key, 'DisplayIcon', ExpandConstant('{app}\Indica.exe'));
-    Log('Uninstall entry points to ' + FrontEnd);
-    RemoveOtherEntries;
-    KeepOneUninstaller;
+    if IsAdminInstallMode then
+    begin
+      if RegValueExists(HKLM32, Key, 'UninstallString') then begin KeepRoot := HKLM32; Found := True; end
+      else if RegValueExists(HKCU64, Key, 'UninstallString') then begin KeepRoot := HKCU64; Found := True; end
+      else if RegValueExists(HKCU32, Key, 'UninstallString') then begin KeepRoot := HKCU32; Found := True; end;
+    end else begin
+      if RegValueExists(HKCU32, Key, 'UninstallString') then begin KeepRoot := HKCU32; Found := True; end
+      else if RegValueExists(HKLM64, Key, 'UninstallString') then begin KeepRoot := HKLM64; Found := True; end
+      else if RegValueExists(HKLM32, Key, 'UninstallString') then begin KeepRoot := HKLM32; Found := True; end;
+    end;
   end;
+  if Found then
+  begin
+    if (KeepRoot = HKLM64) or (KeepRoot = HKLM32) then Scope := 'machine' else Scope := 'user';
+    WriteFrontEndEntry(KeepRoot, Key, FrontEnd, Folder, Scope);
+    Log('Uninstall entry points to ' + FrontEnd);
+    CleanEntriesAt(HKCU32, Folder, KeepRoot, False);
+    CleanEntriesAt(HKCU64, Folder, KeepRoot, False);
+    CleanEntriesAt(HKLM32, Folder, KeepRoot, False);
+    CleanEntriesAt(HKLM64, Folder, KeepRoot, False);
+  end else
+    Log('No own uninstall entry found to point to ' + FrontEnd);
+  KeepOneUninstaller;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

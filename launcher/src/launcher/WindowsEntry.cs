@@ -185,5 +185,38 @@ internal sealed class WindowsEntry {
             if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
         } catch (Exception e) { if (!Expected(e)) throw; }
     }
+    // Uninstall cleanup across HKCU/HKLM and both Registry64/Registry32 views. HKLM is read-only without
+    // elevation, so a refusal there is logged by the caller and leaves other programs untouched.
+    internal static void ForgetAll(string folder) {
+        folder = (folder ?? "").TrimEnd('\\');
+        if (folder.Length == 0) return;
+        var roots = new List<RegistryKey>();
+        try {
+            foreach (var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine})
+                foreach (var view in new[]{RegistryView.Registry64,RegistryView.Registry32}) {
+                    try { roots.Add(RegistryKey.OpenBaseKey(hive,view)); }
+                    catch (Exception e) { if (!Expected(e)) throw; }
+                }
+            foreach (var scope in roots) {
+                try { foreach (var entry in RawAt(scope,folder)) Remove(scope,entry); }
+                catch (Exception e) { if (!Expected(e)) throw; }
+            }
+            if (!Directory.Exists(folder)) return;
+            var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var scope in roots) {
+                try { foreach (var entry in RawAt(scope,folder)) listed.Add(entry.Name); }
+                catch (Exception e) { if (!Expected(e)) throw; }
+            }
+            foreach (var dead in Uninstallers(folder).Where(u => !Same(u.Value,Own) && !listed.Contains(u.Value))) {
+                foreach (string kind in Kinds) {
+                    string file = dead.Key + kind;
+                    try { if (File.Exists(file)) File.Delete(file); }
+                    catch (Exception e) { if (!Expected(e)) throw; }
+                }
+            }
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        } catch (Exception e) { if (!Expected(e)) throw; }
+        finally { foreach (var scope in roots) scope.Dispose(); }
+    }
 }
 }

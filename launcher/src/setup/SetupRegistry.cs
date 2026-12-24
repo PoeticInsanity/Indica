@@ -134,11 +134,10 @@ internal static class SetupRegistry {
                 var dead = records.Where(pair => {
                     var r = pair.Value;
                     if (r == null) return false;
-                    if (WindowsEntry.FromValues(pair.Key,r.DisplayName,r.DisplayVersion,r.InstallLocation,r.UninstallString) != null) return true;
-                    if (!String.Equals(pair.Key,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase) || !WindowsEntry.IsProductName(r.DisplayName)) return false;
+                    if (!WindowsEntry.IsProductName(r.DisplayName) && !String.Equals(pair.Key,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase)) return false;
                     string where = (r.InstallLocation ?? "").TrimEnd('\\');
                     if (where.Length == 0) where = WindowsEntry.FolderFromCommand(r.UninstallString);
-                    return Same(where,folder);
+                    return where.Length > 0 && Same(where,folder);
                 }).Select(pair => pair.Key).ToList();
                 if (dead.Count == 0) continue;
                 foreach (string name in dead) records.Remove(name);
