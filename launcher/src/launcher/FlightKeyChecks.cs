@@ -169,7 +169,8 @@ internal sealed partial class Shell {
                 var row = shell.RowNow(option);
                 need(row.Label == GameMenu.Tr(code,"menu.pad.bumper_yaw") && row.At == 0 && row.Free,code + ": the bumpers' yaw off at first");
                 var rows = shell.RowsShown("controls");
-                need(rows.IndexOf(option) >= 0 && rows[rows.IndexOf(option) + 1] == MenuMap.PadRows + GameMenu.PadButtons[0],code + ": right before the controller's buttons");
+                need(rows.Contains(option) && rows.Skip(rows.IndexOf(option) + 1).Take(2).SequenceEqual(new[]{"pad.context",MenuMap.PadRows + GameMenu.PadButtons[0]}),
+                    code + ": right before the vehicle and the controller's buttons");
                 need(shell.SearchFor("lb rb").Contains(option),code + ": found by its keywords");
                 if (code != "fr") continue;
                 need(shell.SearchFor("helicoptere lacet").Contains(option),"fr: found by its French keywords");
