@@ -19,6 +19,7 @@ const LIST: &str = "created-pipelines.bin";
 const LIST_HEAD: u64 = 8;
 const MARK: &str = "precompile-complete.txt";
 const JOURNALS: &str = "warm-contexts";
+const WINDOWS_CACHE: &str = "windows-cache-";
 
 const BESIDES: &[&str] = &[
     "COROQ_ANTILAG2",
@@ -143,7 +144,7 @@ fn settled(state: &[String]) -> Vec<String> {
         }
         let file = line.strip_prefix("file ").and_then(|rest| rest.split_once(' '));
         lines.push(match file {
-            Some((_, MARK)) => continue,
+            Some((_, name)) if name == MARK || name.starts_with(WINDOWS_CACHE) => continue,
             Some((stamp, name)) if journals => {
                 format!("file {} {name}", stamp.split_once('-').map_or(stamp, |(length, _)| length))
             }
@@ -173,6 +174,7 @@ pub(super) struct Asked {
     from: Sources,
     around: Around,
     first: Vec<String>,
+    pub(super) least: Option<(u64, PathBuf)>,
 }
 
 impl Asked {
@@ -192,7 +194,7 @@ impl Asked {
 
     fn of(from: Sources, around: Around) -> Option<Asked> {
         let first = state(&from, &around)?;
-        Some(Asked { from, around, first })
+        Some(Asked { from, around, first, least: None })
     }
 
     fn place(&self) -> PathBuf {
@@ -201,6 +203,9 @@ impl Asked {
 
     fn with(&self, answer: &str) -> Option<String> {
         let mut said = state(&self.from, &self.around).filter(|now| settled(now) == settled(&self.first))?;
+        if let Some((bytes, path)) = &self.least {
+            said.push(one_line(format!("least {bytes} {}", path.to_str()?))?);
+        }
         said.extend(answer.lines().map(|line| format!("answer {line}")));
         said.push(END.to_owned());
         said.push(String::new());

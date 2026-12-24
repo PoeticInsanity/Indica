@@ -1244,6 +1244,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   12 MB of the PC's memory and none of the card's (`COROQ_ASSET_POOL_ROOM=0`: the game's sizes). If one is full all the
   same, what the game asks for then is missing until it asks again (`COROQ_ASSET_POOL_FULL=0`: the game stops). The log
   says once when one of them is 90 % full; with `COROQ_ASSET_POOL_LOG=1`, it says every 10 seconds how full they are.
+- **Shaders:** On an NVIDIA card, the shaders are prepared again once Windows has emptied its own shader cache, as its
+  storage settings and Disk Clean-up offer to. The driver keeps in it what it makes of each shader. Coroq still said that
+  they were ready, and the driver made them again during the game, some 1,000 seconds of processor time. Coroq now
+  looks before each start whether the file that its preparation filled is still there. It prepares again twice at most
+  for the same driver and shaders: a tool that empties this cache every day does not have you wait every day
+  (`COROQ_PREP_WINDOWS_CACHE=0`: not looked at, as before).
 - **Memory and streaming:** On a CPU of six cores or fewer, the game could stop for good at the start, before the world.
   While it works out a frame, two compressed reads of its files run at once and the others are held back, for 50
   milliseconds at most. When the two threads kept for busy moments were the last to end theirs, nobody came back to the

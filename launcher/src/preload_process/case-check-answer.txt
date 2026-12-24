@@ -34,6 +34,7 @@ tree ROOT\cache\shared\blobs
 file 5-1700000013000000000 blobs.index
 sub 1700000099000000000 00
 absent ROOT\cache\shared\shaders
+least 5 ROOT\windows\21666b775bbf0a9a\card.dxcache
 answer precompile-check 0
 answer precompile scope essential 0 9509
 end

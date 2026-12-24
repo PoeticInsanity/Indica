@@ -3,6 +3,7 @@
 use super::*;
 use std::fs::OpenOptions;
 use std::os::windows::fs::OpenOptionsExt;
+use std::process::Stdio;
 use std::time::{Duration, Instant, SystemTime};
 
 const GOLDEN: &str = include_str!("../case-check-answer.txt");
@@ -31,6 +32,10 @@ impl Tree {
                     file(&dir.join(at), &"x".repeat(length.parse().unwrap()), time.parse().unwrap());
                 }
                 "text" => file(Path::new(rest.split_once(' ').unwrap().1), SETTINGS, 0),
+                "least" => {
+                    let (least, at) = rest.split_once(' ').unwrap();
+                    file(Path::new(at), &"x".repeat(2 * least.parse::<usize>().unwrap()), 0);
+                }
                 "folder" | "tree" => {
                     dir = PathBuf::from(rest);
                     timed = kind == "tree";
@@ -156,6 +161,28 @@ fn a_file_or_a_folder_that_appears_has_the_shaders_checked_again() {
 }
 
 #[test]
+fn a_shader_cache_windows_emptied_has_the_shaders_checked_again() {
+    let tree = Tree::new("emptied");
+    let cache = tree.at(r"windows\21666b775bbf0a9a\card.dxcache");
+    for held in ["0123456789", "0123456789 and all a game added", "01234"] {
+        file(&cache, held, 8);
+        assert!(tree.stands(), "{held}");
+    }
+    for held in ["", "0123"] {
+        file(&cache, held, 0);
+        assert!(!tree.stands(), "made anew by Windows, with {} bytes", held.len());
+    }
+    std::fs::remove_file(&cache).unwrap();
+    assert!(!tree.stands(), "the file is gone");
+    std::fs::remove_dir_all(tree.at("windows")).unwrap();
+    assert!(!tree.stands(), "the folder is gone");
+    let without: String = tree.kept.lines().filter(|l| !l.starts_with("least ")).map(|l| format!("{l}\n")).collect();
+    assert!(tree.asked().still(&without, || Some(vec![CARD.into()])), "a card with no such file");
+    let odd = tree.kept.replace("least 5 ", "least five ");
+    assert!(!tree.asked().still(&odd, || Some(vec![CARD.into()])));
+}
+
+#[test]
 fn a_time_alone_that_changes_has_the_shaders_checked_again() {
     let tree = Tree::new("time");
     let list = tree.at(r"cache\series-x\pipelines\series-x\created-pipelines.bin");
@@ -253,4 +280,53 @@ fn an_engine_s_own_answer_stands_until_a_file_changes() {
     held.set_modified(was).unwrap();
     drop(held);
     assert!(stands(&ask()));
+}
+
+#[test]
+#[ignore = "prepares with the engine COROQ_TEST_ENGINE itself, with a cache of its own that lists a few shaders, and COROQ_PREP_WINDOWS_CACHE a file that stands for Windows' own"]
+fn an_engine_prepares_again_what_windows_emptied_and_twice_at_most() {
+    let engine = PathBuf::from(std::env::var_os("COROQ_TEST_ENGINE").unwrap());
+    let windows = PathBuf::from(std::env::var_os("COROQ_PREP_WINDOWS_CACHE").unwrap());
+    let ask = |words: &[&str]| {
+        let mut command = Command::new(&engine);
+        command.arg("precompile").args(words).args(["--console", "series-x"]).current_dir(engine.parent().unwrap());
+        command
+    };
+    let kept = || stands(&ask(&["--check"]));
+    let told = |words: &[&str]| {
+        let began = Instant::now();
+        let mut asked = ask(words).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let open = asked.stdin.take();
+        let said = asked.wait_with_output().unwrap();
+        drop(open);
+        assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
+        println!("{words:?}: {} ms", began.elapsed().as_millis());
+        said.stdout
+    };
+    let left = || super::super::needed(&told(&["--check"])).unwrap();
+    let holds = |bytes| {
+        OpenOptions::new().create(true).write(true).truncate(false).open(&windows).unwrap().set_len(bytes).unwrap();
+    };
+    holds(40_960);
+    let all = left();
+    assert!(all > 0);
+    for (time, to_make) in [all, all, all, 0, 0].into_iter().enumerate() {
+        if time > 0 {
+            std::fs::remove_file(&windows).unwrap();
+            assert_eq!(kept(), time > 3, "gone, time {time}");
+            holds(40_960);
+            assert_eq!(kept(), time > 3, "made anew by the engine, time {time}");
+        }
+        assert_eq!(left(), to_make, "time {time}");
+        if to_make > 0 {
+            assert!(!kept(), "asked for and not made, time {time}");
+            holds(200 << 20);
+            told(&[]);
+            assert_eq!(left(), 0, "made, time {time}");
+            holds(300 << 20);
+        }
+        for start in 0..5 {
+            assert!(kept(), "start {start} after time {time}");
+        }
+    }
 }

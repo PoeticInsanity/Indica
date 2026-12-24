@@ -423,6 +423,11 @@ fn precompile(
     }
     d3d12x::use_pipeline_cache(pipelines.clone());
     d3d12x::use_shader_cache(shaders);
+    if worker.is_none()
+        && let Some(said) = offline::look_at_windows_cache()
+    {
+        tracing::info!(target: PRECOMPILE, "precompile: {said}");
+    }
     if split.is_some() {
         let (said, whole) = offline::merge_shards(false);
         tracing::info!(target: PRECOMPILE, whole, "precompile: the shards an earlier run's workers left: {said}");
@@ -452,8 +457,9 @@ fn precompile(
         let answer = shipped::count_lines(total, plan.essential().map(|e| e.total), apart, manifest);
         println!("{answer}");
         if total == 0
-            && let Some(asked) = asked
+            && let Some(mut asked) = asked
         {
+            asked.least = offline::windows_cache_least();
             asked.keep(&answer);
         }
         return Ok(());
@@ -588,6 +594,9 @@ fn precompile(
     }
     if copy.is_none() && !cancelled {
         first_builds::run(&STOP);
+    }
+    if let Some(said) = offline::note_windows_cache() {
+        tracing::info!(target: PRECOMPILE, "precompile: once done, {said}");
     }
     if waiting > 0 {
         tracing::info!(

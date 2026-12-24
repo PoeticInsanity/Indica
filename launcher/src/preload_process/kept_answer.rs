@@ -101,6 +101,7 @@ impl Asked {
                         same(lines.next()?, one)?;
                     }
                 }
+                "least" => holds(rest.split_once(' ')?)?,
                 "answer" => {
                     same(line, NOTHING_LEFT)?;
                     break;
@@ -130,6 +131,10 @@ fn file_stamp(path: &Path) -> Option<String> {
     let meta = path.metadata().ok()?;
     let time = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some(format!("{}-{}", meta.len(), time.as_nanos()))
+}
+
+fn holds((least, path): (&str, &str)) -> Option<()> {
+    (Path::new(path).metadata().ok()?.len() >= least.parse().ok()?).then_some(())
 }
 
 fn digest(bytes: &[u8]) -> u64 {

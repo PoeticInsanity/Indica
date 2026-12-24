@@ -5,6 +5,7 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::OnceLock;
 
+use super::windows_cache;
 use crate::host::vendor_profile::{self, Lever};
 
 const FOLDER_SWITCH: &str = "COROQ_PREP_PER_FOLDER";
@@ -28,7 +29,7 @@ pub(super) fn on() -> bool {
     })
 }
 
-fn mark_of(program: &Path) -> Option<String> {
+pub(super) fn mark_of(program: &Path) -> Option<String> {
     let path = program.to_str()?.trim();
     (!path.is_empty()).then(|| blake3::hash(path.to_lowercase().as_bytes()).to_hex()[..16].to_owned())
 }
@@ -47,11 +48,15 @@ fn moved(prepared: &Path, mark: &str) -> bool {
     }
 }
 
+pub(super) fn per_folder() -> bool {
+    !std::env::var(FOLDER_SWITCH).is_ok_and(|v| v.trim() == "0")
+}
+
 fn other_folder() -> Option<&'static str> {
     static OTHER: OnceLock<Option<String>> = OnceLock::new();
     OTHER
         .get_or_init(|| {
-            if std::env::var(FOLDER_SWITCH).is_ok_and(|v| v.trim() == "0") {
+            if !per_folder() {
                 return None;
             }
             let mark = mark_of(&std::env::current_exe().ok()?)?;
@@ -64,6 +69,7 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
     let kept = on();
     let program = name();
     let folder = if kept { other_folder() } else { None };
+    let emptied = if kept { windows_cache::times() } else { 0 };
     if let (true, Some(program)) = (kept, program) {
         h.update(b"driver cache program ");
         h.update(program.as_bytes());
@@ -75,6 +81,7 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
             h.update(b"driver cache folder ");
             h.update(folder.as_bytes());
         }
+        windows_cache::feed(h, emptied);
     }
     static SAID: OnceLock<()> = OnceLock::new();
     SAID.get_or_init(|| {
@@ -82,12 +89,14 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
             on = kept,
             program = program.unwrap_or("-"),
             other_folder = folder.is_some(),
+            emptied,
             "pipelines: the preparation is kept per engine program, the name the NVIDIA driver keys its own shader \
              cache on: a program of another name is prepared again, and so is another shader key (shader-key \
              --print), at which the launcher empties the driver's cache; every pipeline is loaded from its blob in \
              that program so that the driver fills its cache for it ({}: on on NVIDIA cards, 0 off, 1 on); Windows keeps \
              the driver's work per folder of the program, so the same program in another folder than the first is \
-             prepared again too ({FOLDER_SWITCH}=0: not)",
+             prepared again too ({FOLDER_SWITCH}=0: not), and so is one whose folder Windows emptied since (emptied: how \
+             many times)",
             Lever::PrepPerExe.switch()
         );
     });

@@ -1135,6 +1135,21 @@ fn find() -> Vec<CacheView> {
     views
 }
 
+pub(super) fn mapped_files() -> Vec<String> {
+    let mut files = Vec::new();
+    let mut at = 0usize;
+    while let Some((end, file)) = scan_region(at) {
+        if end <= at {
+            break;
+        }
+        if file && let Some(path) = mapped_path(at) {
+            files.push(path);
+        }
+        at = end;
+    }
+    files
+}
+
 fn view_len(base: usize) -> usize {
     let Some(m) = query(base) else {
         return 0;

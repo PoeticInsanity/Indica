@@ -92,7 +92,7 @@ fn time(at: u64) -> std::time::SystemTime {
 #[test]
 fn the_answer_is_written_as_the_launcher_reads_it() {
     let tree = Tree::new("golden");
-    let asked = tree
+    let mut asked = tree
         .asked(&[
             ("COROQ_PRECOMPILE_SCOPE", "essential"),
             ("COROQ_LAUNCHER_JOURNAL", "1"),
@@ -102,6 +102,7 @@ fn the_answer_is_written_as_the_launcher_reads_it() {
             ("PATH", "elsewhere"),
         ])
         .unwrap();
+    asked.least = Some((5, tree.0.join(r"windows\21666b775bbf0a9a\card.dxcache")));
     let root = tree.0.to_str().unwrap();
     assert_eq!(asked.with(ANSWER).unwrap().replace(root, "ROOT"), GOLDEN.replace('\r', ""));
 }
@@ -126,9 +127,12 @@ fn what_the_check_marks_itself_is_kept_as_it_leaves_it() {
     let asked = tree.asked(&[]).unwrap();
     tree.date(Path::new(JOURNAL), 500);
     tree.write(&format!(r"{CONSOLE}\precompile-complete.txt"), "whole again", 501);
+    tree.write(r"cache\shared\windows-cache-0123-10de-2c02.txt", "a record", 502);
     let kept = asked.with(ANSWER).unwrap();
     assert!(kept.contains("file 4-1700000500000000000 0123.keys\n"));
     assert!(kept.contains("file 11-1700000501000000000 precompile-complete.txt\n"));
+    assert!(kept.contains("file 8-1700000502000000000 windows-cache-0123-10de-2c02.txt\n"));
+    assert!(!kept.contains("\nleast "), "no file of the card in Windows' shader cache");
     std::fs::remove_file(tree.0.join(CONSOLE).join(MARK)).unwrap();
     assert!(!asked.with(ANSWER).unwrap().contains(MARK));
 }

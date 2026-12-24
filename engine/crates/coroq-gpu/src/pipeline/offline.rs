@@ -11,6 +11,7 @@ mod reading;
 mod sources;
 #[cfg(test)]
 mod waiting_tests;
+mod windows_cache;
 mod working_set;
 
 use std::collections::{HashMap, HashSet};
@@ -92,6 +93,18 @@ pub fn drain_driver_work() -> Option<String> {
         drain::words(&drained),
         drain::SWITCH
     ))
+}
+
+pub fn look_at_windows_cache() -> Option<String> {
+    windows_cache::look(false)
+}
+
+pub fn note_windows_cache() -> Option<String> {
+    windows_cache::look(true)
+}
+
+pub fn windows_cache_least() -> Option<(u64, PathBuf)> {
+    windows_cache::least()
 }
 
 pub fn first_builds_ahead(engine: &str) -> Option<Ahead> {
@@ -608,9 +621,10 @@ fn working(cap: usize, limit: usize) -> usize {
 }
 use sources::Token;
 
+static CONTEXT: OnceLock<Option<String>> = OnceLock::new();
+
 pub(super) fn context() -> Option<&'static str> {
-    static ID: OnceLock<Option<String>> = OnceLock::new();
-    ID.get_or_init(|| {
+    CONTEXT.get_or_init(|| {
         let mut h = blake3::Hasher::new();
         h.update(crate::host::adapter_identity()?.as_bytes());
         h.update(blobs::entries()?.file_name()?.as_encoded_bytes());
