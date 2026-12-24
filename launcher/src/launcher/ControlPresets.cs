@@ -2,26 +2,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace Coroq {
 internal sealed class ControlPreset {
-    internal string Id, LabelKey, Dive, SprintMode;
+    internal string Id, LabelKey, Dive, SprintMode, Walk;
     internal bool IsDefault;
 }
 
 /// <summary>The two keyboard-and-mouse layouts offered by the launcher. Only the
-/// shared keyboard/mouse/prompts sections are applied (the six context key
-/// maps, mouse camera/invert, prompts style and sprint mode); Indica-only
-/// actions such as Dive stay reference values. New 1.5.0 settings such as
-/// steering.gas_ramp and per-context [pad.*] sections are never touched.
-/// Values stay off disk until the player picks a preset in the controls page.</summary>
+/// shared keyboard/mouse/prompts/on-foot sections are applied (the six context key
+/// maps, mouse camera/invert, prompts style, sprint mode, the shared Walk key and
+/// its 40% walk speed); legacy Indica-only actions such as Dive stay reference
+/// metadata. New 1.5.0 settings such as steering.gas_ramp and per-context [pad.*]
+/// sections are never touched. Values stay off disk until the player picks a preset
+/// in the controls page.</summary>
 internal static class ControlPresets {
     internal const string ClassicId = "classic", ModernId = "modern";
+    internal const string WalkKey = "LAlt", WalkScale = "0.4";
     internal static readonly ControlPreset Classic = new ControlPreset {
-        Id = ClassicId, LabelKey = "menu.keys.preset.classic", Dive = "Z", SprintMode = "holda", IsDefault = true };
+        Id = ClassicId, LabelKey = "menu.keys.preset.classic", Dive = "Z", SprintMode = "holda", Walk = WalkKey, IsDefault = true };
     internal static readonly ControlPreset Modern = new ControlPreset {
-        Id = ModernId, LabelKey = "menu.keys.preset.modern", Dive = "Ctrl", SprintMode = "tap", IsDefault = false };
+        Id = ModernId, LabelKey = "menu.keys.preset.modern", Dive = "Ctrl", SprintMode = "tap", Walk = WalkKey, IsDefault = false };
     internal static readonly ControlPreset[] All = { Classic, Modern };
     internal static ControlPreset Default { get { return Classic; } }
 
@@ -65,12 +68,17 @@ internal static class ControlPresets {
     }
     internal static string DiveOf(ControlPreset preset) { return preset.Dive; }
     internal static string SprintModeOf(ControlPreset preset) { return preset.SprintMode; }
+    internal static string WalkOf(ControlPreset preset) { return preset.Walk; }
+    internal static string WalkScaleOf(ControlPreset preset) { return WalkScale; }
     internal static ControlPreset Find(int which) { return which >= 0 && which < All.Length ? All[which] : null; }
 
     /// <summary>Returns the overlay text with the preset's shared sections
-    /// applied; it never touches the disk. Indica-only binds (Dive and the other
-    /// legacy actions), steering.gas_ramp/key_ramp and every [pad.*] section
-    /// (on foot, vehicle, boat, aircraft) are kept exactly as they were.</summary>
+    /// applied; it never touches the disk. Both presets write the shared key
+    /// maps, mouse camera/invert, prompts style, sprint mode, the on-foot Walk
+    /// key (Left Alt) and its 40% walk speed. steering.gas_ramp/key_ramp and
+    /// every [pad.*] section (on foot, vehicle, boat, aircraft) stay exactly as
+    /// they were; legacy Dive and other pre-1.5 actions are reference metadata
+    /// only and are never written.</summary>
     internal static string Apply(string before,int which) {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
@@ -91,6 +99,9 @@ internal static class ControlPresets {
         text = GameMenu.WithSectionField(text,"prompts","style","\"auto\"");
         text = GameMenu.WithSectionField(text,"on_foot","sprint_mode","\"" + preset.SprintMode + "\"",
             "# What the sprint key presses while moving: tap (A tapped over and over), holda (A held).");
+        text = GameMenu.WithSectionField(text,"keys","Walk","\"" + preset.Walk + "\"");
+        text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
+            "# Walk speed: how far the left stick is pushed while the Walk key is held (0.1 to 0.95).");
         return text;
     }
 
@@ -113,10 +124,22 @@ internal static class ControlPresets {
         }
         string mode = GameMenu.SectionField(overlay ?? "","on_foot","sprint_mode");
         string effectiveMode = String.IsNullOrWhiteSpace(mode) ? "tap" : mode.Trim().Trim('"').ToLowerInvariant();
-        return effectiveMode == preset.SprintMode;
+        if (effectiveMode != preset.SprintMode) return false;
+        string walk = GameMenu.SectionField(overlay ?? "","keys","Walk");
+        if (walk == null) return false;
+        int[] walkKeys = GameMenu.ReadExtraKeys(overlay ?? "",0,"Walk");
+        if (walkKeys[0] != GameMenu.ParseKey(preset.Walk) || walkKeys[1] != 0) return false;
+        string scale = GameMenu.SectionField(overlay ?? "","on_foot","walk_scale");
+        if (scale != null) {
+            double value;
+            if (!Double.TryParse(scale.Trim(),NumberStyles.Float,CultureInfo.InvariantCulture,out value)
+                || Double.IsNaN(value) || Double.IsInfinity(value) || Math.Abs(value - Double.Parse(WalkScale,CultureInfo.InvariantCulture)) > 0.005) return false;
+        }
+        return true;
     }
     /// <summary>0 Classic, 1 Modern, -1 custom. A missing overlay (a new install) selects
-    /// the default Classic layout without writing any file.</summary>
+    /// the default Classic layout without writing any file. Overlays that lack the
+    /// preset's Walk binding show Custom until Classic or Modern is picked again.</summary>
     internal static int Selected(string overlay) {
         if (Matches(overlay,Classic)) return 0;
         if (Matches(overlay,Modern)) return 1;

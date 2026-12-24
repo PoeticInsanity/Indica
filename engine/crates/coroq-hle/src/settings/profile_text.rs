@@ -1701,4 +1701,20 @@ mod tests {
         assert_eq!(text.matches("large_figure").count(), 1);
         assert!(text.contains("mine = 1") && parse(&text) == p);
     }
+
+    #[test]
+    fn walk_left_alt_and_forty_percent_walk_speed_round_trip() {
+        let text = "[keys]\nWalk = \"LAlt\"\n\n[on_foot]\nwalk_scale = 0.4\n";
+        let p = parse(text);
+        assert_eq!(p.keys.keys(Action::Walk), [0xA4, 0]);
+        assert_eq!(p.on_foot.walk, 40);
+        assert!((p.on_foot.walk_scale() - 0.4).abs() < 1e-6);
+        let written = write(text, &p);
+        assert_eq!(written.matches("Walk = ").count(), 1, "{written}");
+        assert!(written.contains("Walk = \"LAlt, \""), "{written}");
+        assert!(written.contains("walk_scale = 0.4"), "{written}");
+        assert_eq!(parse(&written), p);
+        assert_eq!(parse("[keys]\nWalk = \"\"\n").keys.keys(Action::Walk), [0, 0], "cleared");
+        assert_eq!(Bindings::default().keys(Action::Walk), [0, 0], "stock 1.5.0 leaves Walk unbound");
+    }
 }
