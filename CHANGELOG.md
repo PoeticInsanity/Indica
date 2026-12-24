@@ -424,9 +424,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's threads).
 - **Engine and performance:** On a processor of six cores and twelve threads, the game leaves no thread idle, and the
   threads that record the picture waited for a place among all the others. They now go first, as they already did from
-  sixteen threads on. With the lighting recorded by other threads, the city and the fast road go from 37 to about
-  41 FPS. Measured by turns in one run, on a faster processor held to six cores: a player's may gain more or less
-  (`COROQ_PHASE_BOOST=0`: as before).
+  sixteen threads on. With the lighting recorded by other threads, the city goes from 40 to 43 FPS and the fast road
+  from 36 to 42, with far fewer uneven images there. Measured by turns in one run, on a faster processor held to six
+  cores: a player's may gain more or less (`COROQ_PHASE_BOOST=0`: as before).
 - **Engine and performance:** The two parts of the image that take longest once the lighting is handed over are handed
   over too, to six threads in all, where the processor has twenty-four logical processors or more: on the fast road, the
   image waited for one or the other (`COROQ_LISTS_NOTED_MORE=0`: the lighting alone, `11,69`: these two phases,
