@@ -7,6 +7,8 @@ use std::time::Instant;
 use crate::diag::turns::{Turns, taken};
 use crate::platform::processors::apart;
 
+mod seat;
+
 type Job = Box<dyn FnOnce() + Send>;
 
 pub(crate) struct Workers {
@@ -209,6 +211,7 @@ impl Pool {
                 loop {
                     let job = shared.job_for(index);
                     apart::settle();
+                    seated(index, seat::settle());
                     BEGAN[usize::from(apart::beside_the_title())].fetch_add(1, Relaxed);
                     job();
                 }
@@ -333,12 +336,7 @@ static RAISES: [Raise; RAISABLE] = [const {
 static RAISED: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn demand_priority() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| demand_priority_of(std::env::var("COROQ_STREAM_DEMAND_PRIORITY").ok().as_deref()))
-}
-
-fn demand_priority_of(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
+    seat::raises()
 }
 
 fn register(index: usize) {
@@ -361,19 +359,31 @@ fn register(index: usize) {
     SLOT.set(index);
 }
 
+fn seated(index: usize, seat: Option<i32>) {
+    if let (Some(slot), Some(seat)) = (RAISES.get(index), seat) {
+        slot.base.store(seat, Relaxed);
+    }
+}
+
 pub(crate) fn worker_slot() -> Option<usize> {
     let slot = SLOT.get();
     (slot < RAISABLE).then_some(slot)
 }
 
 pub(crate) fn raise_drainer(slot: usize) {
-    use windows_sys::Win32::System::Threading::{SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
+    if let Some(level) = seat::waited_for() {
+        raise_to(slot, level);
+    }
+}
+
+fn raise_to(slot: usize, level: i32) {
+    use windows_sys::Win32::System::Threading::SetThreadPriority;
     let Some(r) = RAISES.get(slot) else { return };
     let handle = r.handle.load(std::sync::atomic::Ordering::Acquire);
-    if handle == 0 || r.base.load(Relaxed) >= THREAD_PRIORITY_ABOVE_NORMAL || r.raised.swap(true, Relaxed) {
+    if handle == 0 || r.base.load(Relaxed) >= level || r.raised.swap(true, Relaxed) {
         return;
     }
-    if unsafe { SetThreadPriority(handle as windows_sys::Win32::Foundation::HANDLE, THREAD_PRIORITY_ABOVE_NORMAL) } != 0 {
+    if unsafe { SetThreadPriority(handle as windows_sys::Win32::Foundation::HANDLE, level) } != 0 {
         RAISED.fetch_add(1, Relaxed);
     } else {
         r.raised.store(false, Relaxed);
