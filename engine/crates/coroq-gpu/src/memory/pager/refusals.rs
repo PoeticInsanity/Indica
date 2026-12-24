@@ -59,7 +59,8 @@ pub(super) fn line(pool: Pool) {
         pool,
         &by_size,
     );
-    tracing::info!("{said}{}{}{}", super::backoff::said(), super::warm::said(), super::prepare::said());
+    let given = crate::memory::streamed::chunks::given_said();
+    tracing::info!("{said}{}{}{}{given}", super::backoff::said(), super::warm::said(), super::prepare::said());
 }
 
 fn text(

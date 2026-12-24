@@ -377,6 +377,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   priority for the processor, the memory and the disk. So does the hidden start of the game that reads its shaders before
   a first preparation. That start, and a preparation the game waits for, had the priority of any other program
   (`COROQ_PREP_BEHIND=0`: as before).
+- **Memory and streaming:** Once a texture is on the card, the pages it held in the game's memory go back to Windows by a
+  call that costs the game's own thread two to six times less, measured outside the game. The log says every 30 seconds
+  how many times it did so, for how many megabytes and in how many milliseconds (`COROQ_PAGES_RESET=0`: the call of
+  before; `COROQ_TURNS=COROQ_PAGES_RESET:10w` compares both in one run).
 - **Memory and streaming:** On a graphics chip that shares the PC's memory (Radeon 780M, 890M and 8060S, Intel Arc 140V,
   handhelds), the game's graphics heap and the buffers the processor writes are now written once, where the chip reads
   them. They went to one place of that memory, and the chip then copied them to another, about 30 megabytes in each

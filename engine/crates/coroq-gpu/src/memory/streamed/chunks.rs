@@ -149,12 +149,51 @@ fn valid_chunks<'a>(chunks: &'a [(usize, usize)], filtered: &'a mut Vec<(usize, 
     filtered
 }
 
+const RESET: &str = "COROQ_PAGES_RESET";
+static GIVEN: [[AtomicU64; 4]; 2] = [const { [const { AtomicU64::new(0) }; 4] }; 2];
+
+fn given(reset: bool, bytes: u64, spent: u64) {
+    let [times, all, whole, longest] = &GIVEN[usize::from(reset)];
+    times.fetch_add(1, Relaxed);
+    all.fetch_add(bytes, Relaxed);
+    whole.fetch_add(spent, Relaxed);
+    longest.fetch_max(spent, Relaxed);
+}
+
+pub(crate) fn given_said() -> String {
+    let [before, now] = GIVEN.each_ref().map(|of| of.each_ref().map(|n| n.swap(0, Relaxed)));
+    let said = |[times, bytes, whole, longest]: [u64; 4]| {
+        let (whole, longest) = (whole as f64 / 1e6, longest as f64 / 1e3);
+        format!("{times} times, {} MB, {whole:.1} ms in all, {longest:.0} us at most", bytes >> 20)
+    };
+    let before = if before[0] == 0 { String::new() } else { format!("; by the call of before {}", said(before)) };
+    format!("; the pages of loaded textures given back to the system {}{before} ({RESET})", said(now))
+}
+
+fn reset_first() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TURNS: crate::diag::turns::Turns = crate::diag::turns::Turns::of(RESET);
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var(RESET).ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "streamed memory: the pages of a texture the card has loaded {} ({RESET}: on unless 0)",
+            if on { "are told no longer needed, then leave the RAM" } else { "are thrown away in one call, a slower one" }
+        );
+        on
+    });
+    on && TURNS.on()
+}
+
 fn give_up(pages: &[(usize, usize)]) {
-    use windows_sys::Win32::System::Memory::{DiscardVirtualMemory, MEM_RESET, PAGE_NOACCESS, VirtualAlloc};
+    use windows_sys::Win32::System::Memory::{
+        DiscardVirtualMemory, MEM_RESET, PAGE_NOACCESS, VirtualAlloc, VirtualUnlock,
+    };
     if pages.is_empty() {
         return;
     }
     let _zone = coroq_telemetry::zone!("streamed: loaded textures' pages given up");
+    let (began, by_reset) = (std::time::Instant::now(), reset_first());
     let (mut discarded, mut reset, mut refused) = (0u64, 0u64, 0u64);
     let decommit = crate::memory::commit::arena_decommit() || crate::memory::commit::margin::arena_decommits();
     let trim = !decommit
@@ -176,19 +215,20 @@ fn give_up(pages: &[(usize, usize)]) {
     }
     for &(a, b) in pages {
         let len = b - a;
-        let done = unsafe { DiscardVirtualMemory(a as *mut _, len) } == 0;
-        if done {
+        let not_needed = || !unsafe { VirtualAlloc(a as *const _, len, MEM_RESET, PAGE_NOACCESS) }.is_null();
+        if by_reset && not_needed() {
+            unsafe { VirtualUnlock(a as *const _, len) };
+            reset += len as u64;
+        } else if unsafe { DiscardVirtualMemory(a as *mut _, len) } == 0 {
             discarded += len as u64;
-            continue;
-        }
-        let done = !unsafe { VirtualAlloc(a as *const _, len, MEM_RESET, PAGE_NOACCESS) }.is_null();
-        if done {
+        } else if not_needed() {
             reset += len as u64;
         } else {
             refused += len as u64;
         }
     }
     crate::textures::mips::given_up(discarded, reset, refused);
+    given(by_reset, discarded + reset, began.elapsed().as_nanos() as u64);
 }
 
 pub fn filled(windows: Windows, memory: usize, len: usize) {
@@ -283,7 +323,25 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::valid_chunks;
+    use super::{give_up, valid_chunks};
+
+    #[test]
+    fn a_loaded_texture_s_pages_leave_the_ram_and_those_beside_them_stay() {
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree};
+        const PAGE: usize = 4096;
+        let at = unsafe { VirtualAlloc(std::ptr::null(), 8 * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
+        assert_ne!(at, 0);
+        let word = |page: usize| (at + page * PAGE) as *mut u64;
+        (0..8).for_each(|page| unsafe { word(page).write_volatile(page as u64 + 1) });
+        give_up(&[(at + PAGE, at + 4 * PAGE), (at + 6 * PAGE, at + 7 * PAGE)]);
+        let pages: Vec<usize> = (0..8).map(|page| at + page * PAGE).collect();
+        let there = crate::memory::census::in_ram(&pages).expect("the working set");
+        assert_eq!(there, [true, false, false, false, true, true, false, true]);
+        assert_eq!([0, 4, 5, 7].map(|page| unsafe { word(page).read_volatile() }), [1, 5, 6, 8]);
+        (0..8).for_each(|page| unsafe { word(page).write_volatile(9) });
+        assert!((0..8).all(|page| unsafe { word(page).read_volatile() } == 9));
+        assert_ne!(unsafe { VirtualFree(at as *mut _, 0, MEM_RELEASE) }, 0);
+    }
 
     #[test]
     fn valid_maps_are_borrowed_and_mixed_maps_keep_their_order() {
