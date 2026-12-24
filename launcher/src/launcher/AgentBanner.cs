@@ -105,8 +105,10 @@ internal static class AgentBanner {
         internal ConsentDialog(AgentPolicy.Ask ask,int seconds) {
             Answer = "refused";
             words = Words(ask.Language);
-            View = new GlassWindow(Pal.Dark,"Coroq") { Width = 520, SizeToContent = SizeToContent.Height,
+            var window = new GlassWindow(Pal.Dark,"Coroq") { Width = 520, SizeToContent = SizeToContent.Height,
                 Topmost = true, ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            TextSize.Fit(window,null);
+            View = window;
             var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
             var heading = Line(words.T(Title(ask.Kind)),Tokens.Number("type.sectionTitle.size"),Ink,FontWeights.SemiBold);
             heading.LineHeight = Tokens.Number("type.sectionTitle.line"); heading.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
@@ -159,6 +161,8 @@ internal static class AgentBanner {
             stopButton.Click += delegate { stop(); };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,6,6,6) };
             row.Children.Add(text); row.Children.Add(stopButton);
+            double by = TextSize.In(TextSize.Chosen,WindowFit.Room(null));
+            if (by != 1) row.LayoutTransform = TextSize.By(by);
             window = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true, ShowInTaskbar = false, ShowActivated = false,
                 AllowsTransparency = true, SizeToContent = SizeToContent.WidthAndHeight, Background = Brushes.Transparent, FontFamily = Theme.Text,
                 Content = new Border { Background = Panel, BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = Theme.Round("toast"), Child = row } };
@@ -200,6 +204,7 @@ internal static class AgentBanner {
         bool stop = true;
         var window = new GlassWindow(Pal.Dark,"Coroq") { Width = 460, SizeToContent = SizeToContent.Height,
             Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        TextSize.Fit(window,null);
         var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
         body.Children.Add(Line(l.T("agentOpenTitle",step,steps),16,Ink,FontWeights.SemiBold));
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,8,0,0) };

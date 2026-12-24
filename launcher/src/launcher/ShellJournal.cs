@@ -105,6 +105,7 @@ internal sealed partial class Shell {
             var window = new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize) { Width = 1080, Height = 680, MinWidth = 760, MinHeight = 420,
                 ShowActivated = activate, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = Icon };
             window.Resources.MergedDictionaries.Add(Resources);
+            TextSize.Fit(window,this);
             window.Activated += delegate { if (journalDrawn != JournalLook) JournalBuild(); };
             EventHandler closeWithShell = delegate { window.Close(); };
             Closed += closeWithShell;

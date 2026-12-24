@@ -123,7 +123,7 @@ internal sealed partial class Shell {
         if (shot == "library-search") { DemoOthers(4); query = "er"; }
     }
     void FrameDrawn(string shot) {
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         var play = Below<PlaySplit>(stage).FirstOrDefault();
         Action<Button> press = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         switch (shot) {

@@ -79,7 +79,7 @@ internal sealed partial class Shell {
                     }
                 }
                 Action<string,string> at = (key,name) => need(owner.ContainsKey(shell.T(key)) && owner[shell.T(key)] == name,code + ": " + key + " on " + name);
-                foreach (string key in new[]{ "language","theme","reduceTransparency","reduceMotion","onStart","minimizeWhilePlaying","consoleNewGames" }) at(key,"general");
+                foreach (string key in new[]{ "language","theme","textSize","reduceTransparency","reduceMotion","onStart","minimizeWhilePlaying","consoleNewGames" }) at(key,"general");
                 foreach (string key in new[]{ "nvProfileKeep","nvHeap","nvGlobalCache","nvRepairRow","defenderExcl" }) at(key,"pc");
                 foreach (string key in new[]{ "prepLevel","warmMode","preload","shadersEveryGame","diskUse.shaders","diskUse.saves","screenshots","diskUse.logs","diskUnneeded","recent","days","saveCopy" }) at(key,"storage");
                 foreach (string key in new[]{ "updateChoice","updateChannel","whatsNewShow" }) at(key,"updates");

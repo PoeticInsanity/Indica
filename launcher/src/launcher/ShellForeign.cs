@@ -133,7 +133,7 @@ internal sealed partial class Shell {
 
     void ShotScrollTo(FrameworkElement target) {
         if (target == null) return;
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         ScrollViewer scroller = null;
         for (DependencyObject up = target; up != null && scroller == null; up = System.Windows.Media.VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
         if (scroller != null && scroller.Style != S("PageScroll"))

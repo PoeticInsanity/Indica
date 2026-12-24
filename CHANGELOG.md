@@ -321,6 +321,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   free. On a PC of 16 GB that memory is short, and these copies pushed out of it the pages of the game that Windows had
   set aside: the game then waited for the disk to have them back. With the switch, under 24 GB of memory, these copies are
   the first to go when Windows needs room, before anything of the game. `COROQ_READS_LEAVE_FIRST=1` does it on every PC.
+- **Launcher:** Text size, in Settings › General: Small, Medium (115%) or Large (130%). Letters, buttons and pictures
+  grow together, at once, in the launcher and in the windows it opens. In a small window the size is held back to what
+  fits, and the setting says so. Nothing changes until you pick another size.
 - **Diagnostics:** `COROQ_FG_DIRECT_TRIES=<name>,<name>...:<milliseconds>` changes by turns what DLSS frame generation
   is told of the motion vectors and the jitter (`plain`, `repair`, `ignored`, `pixels`, `normal`, `opposite`, `double`,
   `clip`, `nojitter`, `pixeljitter`, `clipjitter`, `dilated`, `nocamera`), to compare its pictures in one run. Off by

@@ -333,6 +333,7 @@ internal sealed class Preferences {
     public int recent { get; set; }
     public int days { get; set; }
     public string theme { get; set; }
+    public string textSize { get; set; }
     public string startPage { get; set; }
     public bool stayOpenWhilePlaying { get; set; }
     public bool solidPanels { get; set; }
@@ -417,7 +418,7 @@ internal sealed class Preferences {
     internal void TakeChannel(string name) { updateChannel = name; channel = name == "stable" ? "stable" : "preview"; }
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
-        theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
+        theme = "system"; textSize = "small"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
         sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
         profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Coroq");
@@ -448,6 +449,7 @@ internal sealed class Preferences {
         if (schema_version != 2 || recent < 1 || recent > 100 || days < 0 || days > 365 ||
             (language != "system" && !Locale.Codes.Contains(language))) throw new Problem("badSettings");
         if (theme == null) theme = "system";
+        textSize = TextSize.Clean(textSize);
         if (startPage == null) startPage = "library";
         if (console == null) console = "series-x";
         channel = channel == "preview" || channel == "beta" ? "preview" : "stable";

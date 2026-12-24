@@ -87,7 +87,7 @@ internal static class WindowFrame {
     static void Menu(Window window) {
         try {
             var dpi = VisualTreeHelper.GetDpi(window);
-            var at = window.PointToScreen(new Point(0,GlassFrame.BarHeight));
+            var at = window.PointToScreen(new Point(0,WindowChrome.GetWindowChrome(window).CaptionHeight));
             SystemCommands.ShowSystemMenu(window,new Point(at.X / dpi.DpiScaleX,at.Y / dpi.DpiScaleY));
         } catch (InvalidOperationException) {}
     }
@@ -399,6 +399,23 @@ public class GlassWindow : Window {
         if (!Glazed) Background = Palette.Solid(Tokens.Color(Tokens.Text("glass." + (dark ? "dark" : "light") + ".opaque")));
         if (new WindowInteropHelper(this).Handle != IntPtr.Zero) Frame();
     }
+    double zoom = 1;
+    internal double Zoom { get { return zoom; } }
+    internal void Enlarge(double to,Size room) {
+        if (to == zoom) return;
+        double by = to / zoom;
+        zoom = to;
+        chrome.CaptionHeight = GlassFrame.BarHeight * zoom;
+        MinWidth *= by; MinHeight *= by;
+        if (!Double.IsNaN(Width)) Width = Math.Min(Width * by,room.Width);
+        if (!Double.IsNaN(Height)) Height = Math.Min(Height * by,room.Height);
+        Scale();
+    }
+    public override void OnApplyTemplate() { base.OnApplyTemplate(); if (zoom != 1) Scale(); }
+    void Scale() {
+        var frame = VisualTreeHelper.GetChildrenCount(this) > 0 ? VisualTreeHelper.GetChild(this,0) as GlassFrame : null;
+        if (frame != null) frame.LayoutTransform = new ScaleTransform(zoom,zoom);
+    }
     internal static Color Edge(Palette pal) {
         var line = pal["EdgeStrong"]; var under = pal["Base"];
         double a = line.A / 255.0;
@@ -413,6 +430,7 @@ public class GlassWindow : Window {
         var body = Content as UIElement;
         Content = null;
         var frame = new GlassFrame { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        if (zoom != 1) frame.LayoutTransform = new ScaleTransform(zoom,zoom);
         frame.Set(Dark,Title,ResizeMode != ResizeMode.NoResize,ResizeMode == ResizeMode.CanResize || ResizeMode == ResizeMode.CanResizeWithGrip,false);
         frame.Body = body;
         TextElement.SetFontFamily(frame,FontFamily); TextElement.SetFontSize(frame,FontSize); TextOptions.SetTextFormattingMode(frame,TextFormattingMode.Ideal);
@@ -443,6 +461,7 @@ internal static class GlassDialog {
         }
     }
     internal static bool? Preferred;
+    internal static Action<GlassWindow,Window> Fitted = null;
 
     internal static bool Show(Window owner,bool dark,Tone tone,Words words) {
         if (Preferred.HasValue) dark = Preferred.Value;
@@ -464,6 +483,7 @@ internal static class GlassDialog {
             if (owner != null && owner.CheckAccess() && owner.IsVisible && owner.WindowState != WindowState.Minimized) {
                 window.Owner = owner; window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
+            if (Fitted != null) Fitted(window,window.Owner);
             window.ShowDialog();
             return window.Answer;
         } catch (Exception e) {

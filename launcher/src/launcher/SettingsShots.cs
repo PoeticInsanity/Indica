@@ -65,7 +65,7 @@ internal sealed partial class Shell {
         settingPicked = FoldPicked + id;
     }
     void SettingDrawn(string which) {
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         switch (which) {
             case "open": case "shadows": case "memory": case "steering": case "keys": ShowFold(settingPicked); break;
             case "presets": OpenPresets((FrameworkElement)pane.Rows[MenuMap.Preset].View.Host,current); break;
@@ -87,11 +87,11 @@ internal sealed partial class Shell {
             case Fsr4Shot + "-version": OpenSettingPage("graphics"); PickSetting(Fsr4Fallback.Field); break;
             case NeuralShot: case "dlss5-missing": case "dlss5-rtx40": case "dlss5-version": PickSetting("dlss_nr"); ScrollToShow(pane.Rows["dlss_nr"].View.Host); break;
         }
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
     }
     void ShowList(ComboBox box) {
         if (box == null) return;
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         var popup = (Popup)box.Template.FindName("PART_Popup",box);
         var list = (FrameworkElement)popup.Child;
         var at = box.TransformToVisual(overlay).Transform(new Point(0,box.ActualHeight + popup.VerticalOffset));
@@ -111,7 +111,7 @@ internal sealed partial class Shell {
     }
     void ScrollToShow(FrameworkElement row) {
         if (row == null) return;
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         ScrollViewer scroller = null;
         for (DependencyObject up = row; up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
         var content = scroller == null ? null : scroller.Content as Visual;

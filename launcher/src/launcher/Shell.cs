@@ -112,6 +112,8 @@ internal sealed partial class Shell : Window {
         Title = "Coroq";
         Width = Math.Min(1280,SystemParameters.WorkArea.Width); Height = Math.Min(800,SystemParameters.WorkArea.Height);
         MinWidth = Math.Min(960,Width); MinHeight = Math.Min(620,Height);
+        TextSize.Choose(prefs.textSize);
+        if (TextSize.Chosen != 1) See(new Size(Width,Height));
         FontFamily = TextFace; FontSize = 14;
         UseLayoutRounding = true; SnapsToDevicePixels = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Ideal);
@@ -143,12 +145,7 @@ internal sealed partial class Shell : Window {
             int vk = e.ChangedButton == MouseButton.Right ? 0x02 : e.ChangedButton == MouseButton.Middle ? 0x04 : e.ChangedButton == MouseButton.XButton1 ? 0x05 : 0x06;
             e.Handled = true; Guard(delegate { BindMousePressed(vk); });
         };
-        SizeChanged += delegate {
-            bool tall = view.Height >= 960, wide = WideView; double max = ContentMax;
-            view = new Size(ActualWidth,ActualHeight);
-            if ((tall != view.Height >= 960 || wide != WideView || max != ContentMax) && !Locked && stage != null) RenderPage(false);
-            else if (pageFit != null) pageFit();
-        };
+        SizeChanged += delegate { Seen(); };
         Closing += (s,e) => {
             Guard(FlushSlide);
             if (StopForClose()) { e.Cancel = true; return; }
@@ -681,6 +678,7 @@ internal sealed partial class Shell : Window {
         Materials.Reduced = prefs.solidPanels; WindowFrame.Reduced = prefs.solidPanels; GlassDialog.Preferred = dark;
         Background = windowGlass ? Brushes.Transparent : P("Window");
         root = new Grid { Background = RailFill, Margin = frameInset }; Content = root;
+        if (zoom != 1) root.LayoutTransform = TextSize.By(zoom);
         Glass.SetDark(root,dark);
         layers.Clear(); focusOwed = null;
         layout = new Grid();

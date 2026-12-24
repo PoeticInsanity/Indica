@@ -22,7 +22,7 @@ internal sealed partial class Shell {
     WindowChrome frameChrome;
     void UseOwnFrame() {
         frameChrome = new WindowChrome {
-            CaptionHeight = TopBarHeight,
+            CaptionHeight = TopBarHeight * zoom,
             ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness,
             GlassFrameThickness = new Thickness(0,0,0,1),
             UseAeroCaptionButtons = false

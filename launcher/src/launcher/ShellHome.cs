@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace Coroq {
@@ -121,6 +122,7 @@ internal sealed partial class Shell {
     }
     static string Whole(string words) { return words.Replace(' ','\u00A0'); }
 
+    const double FactWidest = 226;
     FrameworkElement GameFacts(GameEntry g) {
         var host = new Border();
         string shown = null;
@@ -131,7 +133,9 @@ internal sealed partial class Shell {
             shown = key;
             host.Margin = new Thickness(0,0,0,list.Count == 0 ? 0 : 24);
             if (list.Count == 0) { host.Child = null; return; }
-            var row = (Panel)Facts(list.ToArray());
+            var row = (PaneRow)Facts(list.ToArray());
+            TextElement.SetFontFamily(row,Theme.Text);
+            foreach (UIElement fact in row.Children) { fact.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity)); row.Least = Math.Max(row.Least,Math.Min(FactWidest,Math.Ceiling(fact.DesiredSize.Width))); }
             while (row.Children.Count < 4) row.Children.Add(new Border());
             host.Child = row;
         };

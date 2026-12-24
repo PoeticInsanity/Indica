@@ -249,7 +249,7 @@ internal sealed partial class Shell {
             case "perf-shot": LogicalAll<Button>(perfHost).First(b => b.Style == S("Tile")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
             case "perf-runs-ticked": break;
             case "perf-runs-end": case "perf-run-end": case "perf-compare-end":
-                root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+                root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
                 LogicalAll<ScrollViewer>(perfHost).First().ScrollToEnd(); root.UpdateLayout();
                 break;
         }

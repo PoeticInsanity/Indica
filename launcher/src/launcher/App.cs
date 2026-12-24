@@ -398,6 +398,7 @@ internal static class App {
         if (testProfile != null) Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",testProfile);
         if (Product.TestHeadless) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         GlassWindow.Headless = Product.TestHeadless;
+        GlassDialog.Fitted = TextSize.Fit;
         var locale = new Locale("en");
         bool dump = args.Length > 0 && args[0] == "--dump-logs" && Diagnostics.Enabled;
         string steamPlay = args.Length == 2 && args[0] == "--play" ? args[1] : null;

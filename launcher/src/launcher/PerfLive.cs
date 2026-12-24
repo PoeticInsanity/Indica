@@ -64,7 +64,7 @@ internal sealed class LiveGraph : Chart {
         step = spanMs / across; right = rightMs; left = rightMs - spanMs; first = Math.Floor(left / step) * step;
         int count = (int)Math.Min(across + AheadMs / step + 2,Math.Ceiling((feed.Frames[feed.Frames.Count - 1].End - first) / step));
         values = count < 2 ? new double[0] : feed.Columns(first + count * step,count * step,count,feed.Typical * 2);
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX * TextSize.Over(this);
         var cached = moving.CacheMode as BitmapCache;
         if (cached == null || cached.RenderAtScale != scale) moving.CacheMode = new BitmapCache(scale);
         using (var dc = moving.RenderOpen()) {

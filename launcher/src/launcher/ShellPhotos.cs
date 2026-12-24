@@ -53,9 +53,9 @@ internal sealed partial class Shell {
     void ShowPhoto(PhonePhotos.Photo photo) {
         if (demo) return;
         var image = PhonePhotos.Read(photo,0);
-        var sheet = OpenSheet(Dated(photo.Time),null,Math.Max(480,Math.Min(1120,ActualWidth - 160)));
+        var sheet = OpenSheet(Dated(photo.Time),null,Math.Max(480,Math.Min(1120,view.Width - 160)));
         sheet.Body.Children.Add(Theme.ClipRound(new Border { CornerRadius = Theme.Round("shot"), Margin = new Thickness(0,16,0,0), HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new Image { Source = image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxHeight = Math.Max(240,ActualHeight - 280) } },"shot"));
+            Child = new Image { Source = image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxHeight = Math.Max(240,view.Height - 280) } },"shot"));
         sheet.Foot(Btn(T("close"),sheet.Close,"Ghost"),Btn(T("photoExport"),delegate { sheet.Close(); ExportPhoto(photo); },"Primary"));
     }
     void ExportPhoto(PhonePhotos.Photo photo) {

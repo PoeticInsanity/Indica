@@ -342,7 +342,7 @@ internal sealed partial class Shell {
     internal const string LibraryOneShot = "library-one", ScrolledShot = "details-scrolled";
     void ScrollHalfway(FrameworkElement inside) {
         if (inside == null) return;
-        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout();
         ScrollViewer scroller = null;
         for (DependencyObject up = inside; up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
         if (scroller == null) return;
@@ -392,6 +392,8 @@ internal sealed partial class Shell {
     void CapturePages(string directory,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
+        prefs.textSize = TextSize.Clean(Environment.GetEnvironmentVariable("COROQ_CAPTURE_TEXT"));
+        TextSize.Choose(prefs.textSize);
         var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none",
             "session","session-settings","journal","journal-error","session-console","crash-report","crash-freeze","crash-unsupported","error-toast","driver-toast"};
         shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots).ToArray();
@@ -433,11 +435,12 @@ internal sealed partial class Shell {
             locale = new Locale(lang); prefs.language = lang; dark = night; prefs.theme = night ? "dark" : "light";
             string dest = Path.Combine(directory,lang,look,size.Width + "x" + size.Height + scaled);
             Directory.CreateDirectory(dest);
+            WindowFit.AreaProbe = () => new Rect(size);
             foreach (var shot in shots) {
                 if (shot == "folder-refusal" || shot == "folder-away") {
                     var issue = shot == "folder-away" ? new FolderIssue("data",@"E:\Coroq-data",FolderPath.Away,@"%LOCALAPPDATA%\Coroq\data")
                         : new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache");
-                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = RefusalPanel(issue,locale,night,delegate {}) }.Picture(540) };
+                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),RefusalPanel(issue,locale,night,delegate {})).Picture(540) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
@@ -446,7 +449,7 @@ internal sealed partial class Shell {
                     var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
                     if (inside) { issue.FirstPath = @"%LOCALAPPDATA%\Coroq\data"; issue.SecondPath = @"%LOCALAPPDATA%\Coroq"; }
-                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = ConflictPanel(issue,locale,night,delegate {}) }.Picture(530) };
+                    var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),ConflictPanel(issue,locale,night,delegate {})).Picture(530) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
@@ -501,7 +504,7 @@ internal sealed partial class Shell {
                 padContext = 0; demoContextPads = null;
                 demoPressure = GameMenu.PressureDefault;
                 demoNativeEnabled = GameMenu.NativeKbmDefault;
-                view = scale == 1 ? at : new Size(Math.Floor(at.Width / scale),Math.Floor(at.Height / scale));
+                See(scale == 1 ? at : new Size(Math.Floor(at.Width / scale),Math.Floor(at.Height / scale)));
                 lastCrash = shot == "details" && current != null ? new Crash { Game = current, Code = 1, EngineCode = 4, Cause = "device-removed",
                     Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Duration = TimeSpan.FromMinutes(42) } : null;
                 Action<string,bool> pageShot;
@@ -549,13 +552,13 @@ internal sealed partial class Shell {
                     continue;
                 }
                 UxShot(shot);
-                Render(Path.Combine(into,shot + ".png"),view,scale);
+                Render(Path.Combine(into,shot + ".png"),WindowSize,scale);
                 NoteFaults(shot,into);
                 sessionTimer.Stop(); dropLayer = null;
             }
         }
     }
-    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader","tray-menu","field-menu"};
+    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","import-window","journal-window","loader","tray-menu","field-menu"};
     static readonly int[] LoaderFrames = {0,3,6,9,11,12,13,16,20,23,25,26,28,30,32};
     FrameworkElement LoaderSheet() {
         var sheet = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -584,14 +587,22 @@ internal sealed partial class Shell {
         bitmap.Render(menu); bitmap.Freeze();
         return new Image { Source = bitmap, Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     }
+    static GlassWindow Holding(GlassWindow window,object content) { window.Content = content; return window; }
     void WindowShot(string shot,string file,Size size) {
         FrameworkElement frame;
+        See(size);
         if (shot == "journal-window") {
             journalSession = Demo.Journal(false); jPaused = false; jDetails = false; jQuery = "";
             var content = JournalContent();
             content.Resources.MergedDictionaries.Add(Resources);
-            frame = new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize) { Content = content }.Picture(Math.Min(1080,size.Width - 96),size.Height - 96);
+            var log = Holding(new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize),content);
+            TextSize.Fit(log,null);
+            frame = log.Picture(Math.Min(1080,size.Width / log.Zoom - 96),size.Height / log.Zoom - 96);
             journalList = null; journalSession = null;
+        } else if (shot == "import-window") {
+            var import = new ImportWindow.View(locale,dark);
+            import.Show(1830L << 20,4210L << 20);
+            frame = import.Window.Picture(480);
         } else if (shot == "loader") {
             frame = LoaderSheet();
         } else if (shot == "tray-menu") {
@@ -622,7 +633,9 @@ internal sealed partial class Shell {
                 tone = GlassDialog.Tone.Warning;
                 words = GlassDialog.Words.Of(T("drawingLostBusy"),T("ok"));
             }
-            frame = GlassDialog.Build(dark,tone,words).Picture(500);
+            var dialog = GlassDialog.Build(dark,tone,words);
+            TextSize.Fit(dialog,null);
+            frame = dialog.Picture(500);
         }
         RenderElement(new Border { Background = new Palette(dark).Brush("Base"), Child = frame },file,size);
     }
@@ -641,7 +654,7 @@ internal sealed partial class Shell {
         try {
             var glass = view as GlassWindow;
             FrameworkElement frame;
-            if (glass != null) frame = glass.Picture(view.Width);
+            if (glass != null) frame = glass.Picture(view.Width / glass.Zoom);
             else {
                 var content = (Border)view.Content;
                 view.Content = null;

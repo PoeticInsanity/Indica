@@ -25,7 +25,7 @@ internal sealed partial class Shell {
         names.AddRange(SetupShots);
     }
     partial void StartShot(string shot,bool drawn) {
-        if (drawn) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); }
+        if (drawn) { root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); root.UpdateLayout(); }
         if (ModShots.Contains(shot)) ModShot(shot,drawn);
         if (SavesShots.Contains(shot) || ForeignShots.Contains(shot) || shot == ScreenshotsShot) SaveShot(shot,drawn);
         if (LibraryShots.Contains(shot)) LibraryShot(shot,drawn);

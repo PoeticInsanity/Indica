@@ -33,7 +33,9 @@ internal sealed partial class Shell {
         return dialog.ShowDialog() == true;
     }
     static GlassWindow FolderWindow(bool night) {
-        return new GlassWindow(night,"Coroq") { WindowStartupLocation = WindowStartupLocation.CenterScreen, SizeToContent = SizeToContent.WidthAndHeight };
+        var window = new GlassWindow(night,"Coroq") { WindowStartupLocation = WindowStartupLocation.CenterScreen, SizeToContent = SizeToContent.WidthAndHeight };
+        TextSize.Fit(window,null);
+        return window;
     }
 
     static Border RefusalPanel(FolderIssue issue,Locale words,bool night,Action accept) {

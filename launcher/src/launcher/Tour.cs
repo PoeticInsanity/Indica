@@ -127,7 +127,7 @@ internal sealed partial class Shell {
         else Dispatcher.BeginInvoke(new Action(delegate { PlaceTour(first); }),DispatcherPriority.Loaded);
     }
     void LayRoot() {
-        if (Motion.Still) { root.Measure(view); root.Arrange(new Rect(view)); }
+        if (Motion.Still) { root.Measure(WindowSize); root.Arrange(new Rect(WindowSize)); }
         root.UpdateLayout();
     }
     void PlaceTour(bool first) {

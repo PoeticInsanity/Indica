@@ -90,6 +90,7 @@ internal sealed partial class Shell {
             bool next = ThemeDark();
             if (next != dark) { dark = next; KeepFocus(delegate { Chrome(); Draw(); }); }
         }));
+        TextSizeLine(look);
         bool solid = Materials.SystemOpaque, calm = !demo && WindowsCalm;
         SettingLine(look,T("reduceTransparency"),Switch(T("reduceTransparency"),prefs.solidPanels || solid,!solid,on => {
             prefs.solidPanels = on; if (!demo) Persist(); KeepFocus(delegate { Chrome(); Draw(); });

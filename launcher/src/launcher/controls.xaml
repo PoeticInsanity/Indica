@@ -785,6 +785,7 @@
   </Style>
 
   <Style TargetType="{x:Type ContextMenu}">
+    <Setter Property="LayoutTransform" Value="{DynamicResource TextZoom}"/>
     <Setter Property="FontFamily" Value="{DynamicResource TextFace}"/>
     <Setter Property="FontSize" Value="{{size.body}}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -829,6 +830,7 @@
   </Style>
 
   <Style TargetType="{x:Type ToolTip}">
+    <Setter Property="LayoutTransform" Value="{DynamicResource TextZoom}"/>
     <Setter Property="FontFamily" Value="{DynamicResource TextFace}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="MaxWidth" Value="368"/>
