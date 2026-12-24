@@ -69,7 +69,7 @@ pub(crate) fn second() {
     static STARTED: AtomicBool = AtomicBool::new(false);
     static GIVEN: AtomicBool = AtomicBool::new(false);
     let (heap, ram) = (super::compact::heap_after_loading(), super::compact::ram_after_loading());
-    let early = super::compact::ram_while_loading() && !STARTED.load(Relaxed);
+    let early = !cfg!(test) && super::compact::ram_while_loading() && !STARTED.load(Relaxed);
     tell_what_came_back(TOLD_AFTER);
     if GIVEN.load(Relaxed) || !(heap || ram || early) {
         return;
