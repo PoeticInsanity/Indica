@@ -276,6 +276,13 @@ internal static class LauncherBatchChecks {
         File.WriteAllBytes(Path.Combine(storage,"settings"),jpeg);
         var list = PhonePhotos.List(data);
         need(list.Count == 2 && list.All(f => f.Name.StartsWith("GA41",StringComparison.Ordinal)),"the slots of the storage folder only");
+        string linked = Path.Combine(root,"linked");
+        need(CliPromiseChecks.Junction(linked,data),"a link to the data folder");
+        try {
+            need(PhonePhotos.List(linked).Count == 0,"a true link is followed");
+            FolderPath.CloudProbe = path => true;
+            need(PhonePhotos.List(linked).Count == 2,"the photos of a folder that OneDrive keeps are missing");
+        } finally { FolderPath.CloudProbe = null; Directory.Delete(linked); }
         var photo = list.Single(f => f.Name == "GA411_3");
         var full = PhonePhotos.Read(photo,0);
         need(full.PixelWidth == 64 && full.PixelHeight == 48 && full.IsFrozen,"a picture behind a header and a false marker");

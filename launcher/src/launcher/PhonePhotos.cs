@@ -28,7 +28,7 @@ internal static class PhonePhotos {
     static void CheckFolder(string folder) {
         if (!Mods.FullPath(folder)) throw new InvalidDataException();
         for (var dir = new DirectoryInfo(folder); dir != null; dir = dir.Parent)
-            if ((File.GetAttributes(dir.FullName) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+            if (FolderPath.Linked(dir.FullName,File.GetAttributes(dir.FullName))) throw new InvalidDataException();
     }
 
     static bool Title(string name) { return name != null && name.Length == 8 && name.All(Uri.IsHexDigit); }
@@ -50,7 +50,7 @@ internal static class PhonePhotos {
         int count = 0;
         foreach (var file in new DirectoryInfo(folder).EnumerateFiles("GA*")) {
             if (++count > MaxEntries) throw new InvalidDataException();
-            if (IsSlot(file.Name) && (file.Attributes & FileAttributes.ReparsePoint) == 0)
+            if (IsSlot(file.Name) && !FolderPath.Linked(file.FullName,file.Attributes))
                 files.Add(new Photo { Folder = folder, Name = file.Name, Time = file.LastWriteTimeUtc, Size = file.Length });
         }
         return files;
@@ -77,7 +77,7 @@ internal static class PhonePhotos {
         if (photo == null || !IsSlot(photo.Name)) throw new InvalidDataException();
         CheckFolder(photo.Folder);
         string path = Path.Combine(photo.Folder,photo.Name);
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+        if (FolderPath.Linked(path,File.GetAttributes(path))) throw new InvalidDataException();
         byte[] bytes;
         using (var file = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)) {
             if (file.Length < 4 || file.Length > MaxBytes) throw new InvalidDataException();

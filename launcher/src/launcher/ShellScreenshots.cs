@@ -22,12 +22,13 @@ internal sealed partial class Shell {
     int shotGeneration;
 
     internal sealed class Screenshot { internal string Path; internal DateTime Time; internal long Size; }
+    internal static bool Pictured(string path,FileAttributes listed,long size) { return size >= 64 && !FolderPath.Linked(path,listed); }
     internal static List<Screenshot> Screenshots(string folder) {
         var list = new List<Screenshot>();
         try {
             if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return list;
             foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*.png")) {
-                if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.Length < 64) continue;
+                if (!Pictured(f.FullName,f.Attributes,f.Length)) continue;
                 list.Add(new Screenshot { Path = f.FullName, Time = f.LastWriteTimeUtc, Size = f.Length });
             }
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }

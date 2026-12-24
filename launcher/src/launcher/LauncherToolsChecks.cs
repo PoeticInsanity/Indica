@@ -158,6 +158,10 @@ internal static class LauncherToolsChecks {
         File.WriteAllText(Path.Combine(folder,"notes.txt"),"not a picture");
         var list = Shell.Screenshots(folder);
         Need(list.Count == 3 && list[0].Time > list[1].Time && list[1].Time > list[2].Time,"PNGs only, newest first, empty ones left out");
+        const FileAttributes link = FileAttributes.Archive | FileAttributes.ReparsePoint;
+        Need(Shell.Pictured(list[0].Path,link,list[0].Size) && !Shell.Pictured(list[0].Path,link,8),"a picture that OneDrive took, which Windows lists as a link");
+        FolderPath.CloudProbe = path => false;
+        try { Need(!Shell.Pictured(list[0].Path,link,list[0].Size),"a true link stays out"); } finally { FolderPath.CloudProbe = null; }
         Need(Shell.Screenshots(Path.Combine(root,"missing")).Count == 0,"no folder, no screenshot");
         string home = Path.Combine(root,"home"), kept = Directory.CreateDirectory(Shell.KeptScreenshots(home)).FullName, asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
         Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",folder);

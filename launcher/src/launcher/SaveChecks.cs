@@ -339,6 +339,8 @@ internal static class SaveChecks {
         var prefs = new Preferences { data = here, cache = Path.Combine(place,"cache"), recent = 50 };
         string history = Path.Combine(place,"history");
         try {
+            foreach (string dir in Directory.GetDirectories(desk)) Need(FolderPath.Linked(dir,File.GetAttributes(dir)),"a true link not seen as one: " + Path.GetFileName(dir));
+            Need(!FolderPath.Linked(place,FileAttributes.Directory | FileAttributes.ReparsePoint),"a folder that OneDrive took, listed as a link, is taken for one");
             FolderPath.CloudProbe = path => false;
             Need(ForeignSaves.Candidates(new string[0],new[]{desk}).Count == 0 && Refused(() => SaveFiles.Plan(new[]{ Path.GetDirectoryName(other) },true,Path.Combine(place,"none","data"))) != null && SaveFiles.List(here).Count == 0,"true links are not followed");
             FolderPath.CloudProbe = path => Files.Within(path,desk) || Files.Within(path,here);

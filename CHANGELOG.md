@@ -929,6 +929,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** In a OneDrive folder, deleting a save or clearing the shaders no longer fails with "The directory is not
   empty", and moving a folder no longer leaves part of the old one behind. It happened when a program, even the
   launcher, had the folder open while OneDrive was syncing it.
+- **Launcher:** Screenshots and in-game phone photos no longer go missing from the launcher when a program had their
+  folder open while OneDrive was syncing it. The saves of another program are now found in such a folder too.
 - **Launcher:** Shader preparation now stops before the drive is full. With less than 1 GB left, the launcher names the
   drive and keeps the shaders already prepared. It used to fill the drive, then go on to the end without saving anything
   more (`COROQ_PREP_ROOM=0`: as before).

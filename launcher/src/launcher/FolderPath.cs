@@ -78,7 +78,7 @@ internal static class FolderPath {
         if (CloudProbe != null) return CloudProbe(path);
         using (var h = Inspect(path)) {
             AttributeTag info;
-            return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && CloudItem(info.Attributes,info.Tag);
+            return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && ((info.Attributes & 0x400) == 0 || CloudItem(info.Attributes,info.Tag));
         }
     }
     internal static string Install = Product.Base;
