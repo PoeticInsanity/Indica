@@ -747,6 +747,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ends a game that hangs counted the time asleep as time without an image, and could close the game at once. Time
   during which nothing of the game could run no longer counts, and a game that hangs afterwards is still ended
   (`COROQ_STALL_AWAY=0`: as before).
+- **Game:** When the drive that holds the game stops answering for a moment, an external drive with a loose cable for
+  instance, the game waits for it and goes on where it was. What it reads is asked for again for up to 30 seconds, and
+  its file is opened anew. The game was told at the first refusal that its data could not be read. `COROQ_DISK_WAIT_S`
+  sets the wait in seconds (`=0`: as before).
 - **Launcher:** On a GeForce card, the results of a benchmark name the low latency that waited, as the performance panel
   (F9) does: Coroq without a frame rate limit or while Coroq generates frames, and Intel XeLL while XeSS does. They
   named Reflex every time, and two runs compared side by side did not say that it had changed.

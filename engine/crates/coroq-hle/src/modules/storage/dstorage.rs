@@ -18,6 +18,7 @@ use coroq_gpu::textures::mips::Destination;
 
 mod cached_pages;
 mod inflate_cache;
+mod lost_disk;
 mod read;
 mod record;
 #[cfg(test)]
@@ -104,13 +105,10 @@ fn hresult_from_io(error: &std::io::Error) -> HRESULT {
 
 type FactoryPtr = *const Object;
 
-extern "system" fn open_file(_: FactoryPtr, path: *const u16, iid: *const Guid, out: Out) -> HRESULT {
+fn open_to_read(path: *const u16) -> std::io::Result<std::fs::File> {
     const GENERIC_READ: u32 = 0x8000_0000;
     const FILE_SHARE_READ: u32 = 1;
     const OPEN_EXISTING: u32 = 3;
-    if path.is_null() {
-        return E_INVALIDARG;
-    }
     let handle = crate::modules::storage::files::CreateFileW(
         path,
         GENERIC_READ,
@@ -120,19 +118,33 @@ extern "system" fn open_file(_: FactoryPtr, path: *const u16, iid: *const Guid, 
         0,
         std::ptr::null_mut(),
     );
-    let name = unsafe {
-        let len = (0..).take_while(|&i| *path.add(i) != 0).count();
-        String::from_utf16_lossy(std::slice::from_raw_parts(path, len))
-    };
     if handle as isize == -1 {
-        let error = std::io::Error::last_os_error();
-        tracing::warn!(path = name, %error, "dstorage: opening a file failed");
-        return hresult_from_io(&error);
+        return Err(std::io::Error::last_os_error());
     }
+    Ok(unsafe { std::fs::File::from_raw_handle(handle) })
+}
+
+extern "system" fn open_file(_: FactoryPtr, path: *const u16, iid: *const Guid, out: Out) -> HRESULT {
+    if path.is_null() {
+        return E_INVALIDARG;
+    }
+    let opened = open_to_read(path);
+    let wide = unsafe {
+        let len = (0..).take_while(|&i| *path.add(i) != 0).count();
+        std::slice::from_raw_parts(path, len + 1)
+    };
+    let name = String::from_utf16_lossy(&wide[..wide.len() - 1]);
+    let file = match opened {
+        Ok(file) => file,
+        Err(error) => {
+            tracing::warn!(path = name, %error, "dstorage: opening a file failed");
+            return hresult_from_io(&error);
+        }
+    };
     tracing::debug!(path = name, iid = format_iid(iid), "dstorage: file opened");
-    let file = unsafe { std::fs::File::from_raw_handle(handle) };
     let id = store::FileFingerprint::of(&name, &file);
-    let file = Instance::create(Object::new("dstorage file", &FILE_METHODS), File::new(file, id));
+    let back = lost_disk::Back::at(wide, id.as_ref().map(|id| id.size));
+    let file = Instance::create(Object::new("dstorage file", &FILE_METHODS), File { back, ..File::new(file, id) });
     put(out, file)
 }
 
@@ -267,6 +279,7 @@ struct File {
     file: std::fs::File,
     id: Option<store::FileFingerprint>,
     others: Box<[OnceLock<Option<std::fs::File>>]>,
+    back: lost_disk::Back,
 }
 
 fn on_unless_zero(value: Option<&std::ffi::OsStr>) -> bool {
@@ -313,6 +326,7 @@ impl File {
             id,
             generation,
             others: (0..others).map(|_| OnceLock::new()).collect(),
+            back: lost_disk::Back::default(),
         }
     }
 
@@ -2701,7 +2715,12 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
         return Ok(());
     }
     let entry = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
-    let result = read_exact_at(entry.for_this_thread(), out, request.offset);
+    let result = match entry.back.file() {
+        Some(file) => read_exact_at(file.for_this_thread(), out, request.offset),
+        None => read_exact_at(entry.for_this_thread(), out, request.offset),
+    }
+    .inspect(|()| lost_disk::answered())
+    .or_else(|failed| entry.back.read_again(out, request.offset, failed));
     RUN[8].fetch_add(out.len() as u64, Ordering::Relaxed);
     result.map_err(|(done, hr)| fail(request, hr, format_args!("reading the source after {done} bytes")))
 }
@@ -2718,7 +2737,13 @@ fn read_exact_at(file: &std::fs::File, out: &mut [u8], offset: u64) -> Result<()
     read_exact_with(
         out,
         offset,
-        |buf, at| file.seek_read(buf, at),
+        |buf, at| {
+            #[cfg(test)]
+            if let Some(error) = lost_disk::tests::refusal() {
+                return Err(error);
+            }
+            file.seek_read(buf, at)
+        },
         reclaim_memory,
         |rest, at, code| read_after_give_back(file, rest, at, code),
         std::thread::sleep,
