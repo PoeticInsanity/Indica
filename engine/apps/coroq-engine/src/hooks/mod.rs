@@ -429,8 +429,7 @@ extern "system" fn pager_init(window_size: u64, _pool_size: u64) -> u64 {
     let size = if pre != 0 && pre_size != 0 { pre_size } else { window_size } as usize;
     const MEM_RESERVE: u32 = 0x2000;
     const PAGE_READWRITE: u32 = 4;
-    let arena =
-        coroq_hle::modules::system::xmem::XMemVirtualAlloc(std::ptr::null_mut(), size, MEM_RESERVE, 0x21, PAGE_READWRITE);
+    let arena = coroq_hle::modules::system::xmem::reserve_arena(size);
     if arena.is_null() {
         coroq_hle::memory::pager::not_reserved(size);
         return 0;

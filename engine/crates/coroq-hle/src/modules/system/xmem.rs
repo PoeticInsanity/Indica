@@ -47,6 +47,7 @@ const PAGE_64K_BITS: u32 = PAGE_2M_BIT | PAGE_64K_EXTRA_BIT;
 const WINDOWS_PROTECTION_MASK: u32 = 0x1ff;
 const XMEM_GRAPHICS_FLAGS: u64 = 3;
 const XMEM_LOW_4G_FLAG: u64 = 4;
+const ARENA_FLAGS: u64 = 0x21;
 const MEM_WRITE_WATCH: u32 = 0x20_0000;
 const MEM_COALESCE_PLACEHOLDERS: u32 = 0x1;
 
@@ -59,6 +60,28 @@ fn address_range(flags: u64) -> (usize, usize) {
     (1 << 32, (1 << bits) - 1)
 }
 
+fn large_pages(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+pub fn reserve_arena(size: usize) -> *mut c_void {
+    let large = large_pages(std::env::var("COROQ_LARGE_PAGES").ok().as_deref());
+    let reserve = |large| virtual_alloc(std::ptr::null_mut(), size, MEM_RESERVE, ARENA_FLAGS, PAGE_READWRITE, large);
+    let mut at = if large { reserve(true) } else { std::ptr::null_mut() };
+    let refused = large && at.is_null();
+    if at.is_null() {
+        at = reserve(false);
+    }
+    tracing::info!(
+        large,
+        refused,
+        "streamed memory: the arena is reserved in pages of {} KB (COROQ_LARGE_PAGES=1: 64 KB, as the title asks on the \
+         console; off by default)",
+        if large && !refused { 64 } else { 4 }
+    );
+    at
+}
+
 pub extern "system" fn XMemVirtualAlloc(
     base: *mut c_void,
     size: usize,
@@ -66,6 +89,10 @@ pub extern "system" fn XMemVirtualAlloc(
     flags: u64,
     protect: u32,
 ) -> *mut c_void {
+    virtual_alloc(base, size, kind, flags, protect, false)
+}
+
+fn virtual_alloc(base: *mut c_void, size: usize, kind: u32, flags: u64, protect: u32, large: bool) -> *mut c_void {
     let (asked_kind, asked_protect) = (kind, protect);
     let (lowest, highest) = address_range(flags);
     let mut requirements = MEM_ADDRESS_REQUIREMENTS {
@@ -104,7 +131,7 @@ pub extern "system" fn XMemVirtualAlloc(
     if constrained {
         kind |= MEM_RESERVE;
         if kind & MEM_RESERVE_PLACEHOLDER == 0 {
-            kind |= MEM_WRITE_WATCH;
+            kind |= MEM_WRITE_WATCH | if large { PAGE_64K_BITS } else { 0 };
         }
     }
     let mut place = || unsafe {
@@ -1339,6 +1366,56 @@ pub extern "system" fn XMemTransferMemory(kind: u32, size: usize) -> BOOL {
             })
             .is_ok();
     moved.into()
+}
+
+#[cfg(test)]
+mod arena_tests {
+    use windows_sys::Win32::System::Memory::{GetWriteWatch, MEM_DECOMMIT, ResetWriteWatch};
+    use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
+
+    use super::*;
+
+    const GRAIN: usize = 64 << 10;
+    const SMALL: usize = 4 << 10;
+
+    fn resident(at: usize) -> usize {
+        let mut pages = [PSAPI_WORKING_SET_EX_INFORMATION::default(); GRAIN / SMALL];
+        pages.iter_mut().enumerate().for_each(|(n, page)| page.VirtualAddress = (at + n * SMALL) as *mut c_void);
+        let len = size_of_val(&pages) as u32;
+        assert_ne!(unsafe { K32QueryWorkingSetEx(GetCurrentProcess(), pages.as_mut_ptr().cast(), len) }, 0);
+        pages.iter().filter(|page| unsafe { page.VirtualAttributes.Flags } & 1 != 0).count()
+    }
+
+    fn written(at: usize) -> Vec<usize> {
+        let (mut pages, mut count, mut size) = ([std::ptr::null_mut(); GRAIN / SMALL], GRAIN / SMALL, 0);
+        assert_eq!(unsafe { GetWriteWatch(0, at as *const _, GRAIN, pages.as_mut_ptr(), &mut count, &mut size) }, 0);
+        assert_eq!(size as usize, SMALL);
+        pages[..count].iter().map(|&page| (page as usize - at) / SMALL).collect()
+    }
+
+    #[test]
+    fn an_arena_in_large_pages_is_filled_64_kb_at_a_time_and_watched_4_kb_at_a_time() {
+        assert_eq!([None, Some("0"), Some(" 1 "), Some("on")].map(large_pages), [false, false, true, false]);
+        for large in [false, true] {
+            let base = virtual_alloc(std::ptr::null_mut(), 16 * GRAIN, MEM_RESERVE, ARENA_FLAGS, PAGE_READWRITE, large) as usize;
+            assert_ne!(base, 0, "large {large}");
+            let commit = |at: usize, len: usize| !unsafe { VirtualAlloc(at as *const _, len, MEM_COMMIT, PAGE_READWRITE) }.is_null();
+            let write = |at: usize| unsafe { (at as *mut u8).write_volatile(1) };
+            let at = base + 2 * GRAIN;
+            assert!(commit(at, 2 * GRAIN));
+            write(at + 5);
+            println!("large {large}: {} pages resident once one is written", resident(at));
+            assert!(resident(at) == 1 || large);
+            assert_eq!(resident(at + GRAIN), 0);
+            assert_eq!(unsafe { ResetWriteWatch(at as *const _, GRAIN) }, 0);
+            write(at + 3 * SMALL + 7);
+            assert_eq!(written(at), [3]);
+            assert_ne!(unsafe { VirtualFree((at + 3 * SMALL) as *mut _, SMALL, MEM_DECOMMIT) }, 0);
+            assert!(commit(at + 3 * SMALL, SMALL));
+            assert_eq!(unsafe { [5, 3 * SMALL + 7].map(|n| ((at + n) as *const u8).read_volatile()) }, [1, 0]);
+            assert_ne!(unsafe { VirtualFree(base as *mut _, 0, MEM_RELEASE) }, 0);
+        }
+    }
 }
 
 #[cfg(test)]

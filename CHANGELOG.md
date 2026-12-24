@@ -292,6 +292,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_ASYNC_COMPUTE=1` and `COROQ_QUEUE_WAIT_GPU=1` send them to a compute queue of Direct3D, a second graphics queue
   takes them otherwise. The log says how often a task waited for a context, and how long.
   `COROQ_TURNS=COROQ_ASYNC_LENT:5` compares both in one run.
+- **Memory and streaming:** `COROQ_LARGE_PAGES=1`, off by default and still to be measured in the game: the memory the
+  game streams its world into is taken in pages of 64 KB, as the game asks for on the console, instead of 4 KB. Outside
+  the game Windows fills it four times faster the first time, and a chip that shares the PC's memory reads scattered data
+  there four times faster.
 - **Engine and performance:** `COROQ_READS_LEAVE_FIRST=auto`, off by default and still to be measured. The game reads its
   archives all along the road, several gigabytes a minute, and Windows keeps a copy of what was read in the memory that is
   free. On a PC of 16 GB that memory is short, and these copies pushed out of it the pages of the game that Windows had
