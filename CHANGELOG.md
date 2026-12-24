@@ -1224,8 +1224,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** With the `5090-dlaa` preset, which shows the world four times as far as the console, the
   game could stop by itself after a few minutes. Two reserves of fixed size, in which it keeps the parts of the world it
   has asked for, were full. They are now up to four times larger, and so is the third that goes with them, for at most
-  12 MB of the PC's memory and none of the card's (`COROQ_ASSET_POOL_ROOM=0`: the game's sizes). The log says once when
-  one of them is 90 % full; with `COROQ_ASSET_POOL_LOG=1`, it says every 10 seconds how full they are.
+  12 MB of the PC's memory and none of the card's (`COROQ_ASSET_POOL_ROOM=0`: the game's sizes). If one is full all the
+  same, what the game asks for then is missing until it asks again (`COROQ_ASSET_POOL_FULL=0`: the game stops). The log
+  says once when one of them is 90 % full; with `COROQ_ASSET_POOL_LOG=1`, it says every 10 seconds how full they are.
 
 ## [1.4.2] - 2026-12-23
 

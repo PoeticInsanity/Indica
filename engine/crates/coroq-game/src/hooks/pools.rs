@@ -127,6 +127,8 @@ pub struct AssetRequests {
     pub in_use_at: usize,
     pub pools: [AssetPool; 3],
     pub heap: [(usize, u64); 2],
+    pub request: GuestFunction,
+    pub full: [PatchedLoad; 2],
 }
 
 pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
@@ -164,6 +166,19 @@ pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
         },
     ],
     heap: [(0x618_62D0, 0x2540_0000), (0x618_6280, 0x1020_0000)],
+    request: GuestFunction {
+        rva: 0x3E4_29C0,
+        entry: &[0x41, 0x56, 0x56, 0x57, 0x55, 0x53],
+        rip_relative: &[],
+    },
+    full: [
+        PatchedLoad {
+            rva: 0x3E4_25DA,
+            old: &[0xCC, 0x48, 0xC7, 0x44, 0x24, 0x20, 0x00, 0x00, 0x00, 0x00],
+            new: &[0x31, 0xC0, 0xE9, 0xFF, 0x02, 0x00, 0x00, 0xCC, 0xCC, 0xCC],
+        },
+        PatchedLoad { rva: 0x3E4_2A8D, old: &[0xCC, 0x31, 0xF6], new: &[0xEB, 0xF7, 0xCC] },
+    ],
 };
 
 pub(super) const RECORD_POOLS: RecordPools = RecordPools {

@@ -3,9 +3,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use super::super::title_image::{self, aims_at};
+use super::full::{Keys, Refusals};
 use super::*;
+use coroq_game::hooks::PatchedLoad;
 
 const MAKES_THE_RESERVES: usize = 0x5B1_3A00;
 const MAKES_A_REQUEST: usize = 0x3E4_29C0;
@@ -81,6 +84,7 @@ const TRACKERS_BESIDE: u32 = 0x1000;
 
 thread_local! {
     static HERE: Cell<Option<&'static Placed>> = const { Cell::new(None) };
+    static REFUSING: Cell<Option<&'static Refusals>> = const { Cell::new(None) };
     static FROM_THE_HEAP: Cell<usize> = const { Cell::new(0) };
     static SLOTS_HERE: Cell<usize> = const { Cell::new(0) };
     static HELD: RefCell<Vec<Box<[u128]>>> = const { RefCell::new(Vec::new()) };
@@ -95,6 +99,10 @@ fn room(bytes: usize) -> usize {
 
 extern "system" fn sized_here(table: usize, buckets: u32, hash: u32, default: u32) -> u32 {
     larger(HERE.get().expect("placed"), table, buckets, hash, default)
+}
+
+extern "system" fn request_here(keys: *const Keys, first: u32, second: u32, third: u8) -> usize {
+    REFUSING.get().expect("placed").request(keys, first, second, third)
 }
 
 extern "system" fn heap_of(_: u32, heap: u8) -> usize {
@@ -151,12 +159,6 @@ fn jump(at: usize, to: usize) {
     let mut code = [0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0];
     code[2..10].copy_from_slice(&to.to_le_bytes());
     title_image::write(at, &code);
-}
-
-#[repr(C)]
-struct Keys {
-    first: *const u64,
-    count: u32,
 }
 
 struct Title {
@@ -238,6 +240,13 @@ fn a_title(asked: [u32; 3], larger: bool) -> Option<Title> {
 }
 
 impl Title {
+    fn refuses(&self) -> &'static Refusals {
+        let refusals: &'static Refusals = Box::leak(Box::new(Refusals::of(self.base, &self.table)));
+        REFUSING.set(Some(refusals));
+        unsafe { full::place(self.base, &self.table, request_here, &refusals.original) }.expect("placed");
+        refusals
+    }
+
     fn header(&self, place: usize) -> usize {
         read(self.base + self.table.pools[place].global)
     }
@@ -423,14 +432,123 @@ fn a_reserve_takes_four_times_the_size_asked_below_what_its_numbers_and_its_memo
 }
 
 #[test]
-fn a_reserve_is_said_nearly_full_once() {
+fn a_reserve_is_said_nearly_full_once_and_full_once() {
     let mut watch = Watch::default();
     let fill = |used| Fill { used, room: 1_000 };
-    let said: Vec<bool> = [0, 899, 900, 950, 100, 1_000].map(|used| watch.nearly_full(ASSETS, fill(used))).into();
-    assert_eq!(said, [false, false, true, false, false, false]);
+    let said: Vec<bool> =
+        [0, 899, 900, 950, 100, 999, 1_000, 100, 1_000].map(|used| watch.worth_saying(ASSETS, fill(used))).into();
+    assert_eq!(said, [false, false, true, false, false, false, true, false, false]);
     assert_eq!(watch.most, [0, 1_000, 0]);
-    assert!(watch.nearly_full(NODES, fill(1_000)));
-    assert!(!watch.nearly_full(REQUESTS, Fill { used: 0, room: 0 }));
+    let said: Vec<bool> = [1_000, 1_000].map(|used| watch.worth_saying(NODES, fill(used))).into();
+    assert_eq!(said, [true, false]);
+    assert!(!watch.worth_saying(REQUESTS, Fill { used: 0, room: 0 }));
+}
+
+#[test]
+fn a_full_reserve_refuses_and_what_was_asked_before_stays() {
+    let Some(title) = a_title([6, 4, 8], false) else { return };
+    let refusals = title.refuses();
+    let refused = || refusals.refused.load(Ordering::Relaxed);
+
+    let twenty: Vec<u64> = (1..=20).collect();
+    assert_eq!(title.request(&twenty), 0);
+    assert_eq!((title.fill(NODES).used, title.fill(REQUESTS).used, refused()), (0, 0, 1));
+
+    let mut made = vec![(title.request(&[4, 3, 2, 1]), vec![1, 2, 3, 4])];
+    made.extend((5..10).map(|key| (title.request(&[key]), vec![key])));
+    assert!(made.iter().all(|(request, _)| *request != 0));
+    assert_eq!((title.fill(NODES).used, title.fill(REQUESTS).used, refused()), (6, 6, 1));
+    for _ in 0..3 {
+        assert_eq!(title.request(&[99]), 0);
+    }
+    assert_eq!((title.fill(NODES).used, title.fill(REQUESTS).used, refused()), (6, 6, 4));
+    assert_eq!(title.request(&[]), 0);
+    assert_eq!(refused(), 4);
+    for (request, keys) in &made {
+        assert_eq!(title.keys(*request), *keys);
+    }
+
+    let entries: Vec<usize> = (1..=4).map(|key| title.entry(key)).collect();
+    assert!(entries.iter().all(|&entry| entry != 0));
+    for _ in 0..3 {
+        assert_eq!(title.entry(5), 0);
+    }
+    assert_eq!(title.fill(ASSETS), Fill { used: 4, room: 4 });
+    assert_eq!(read::<u16>(SLOTS_HERE.get() + 8 * 4 + 6), 0);
+    for (key, &entry) in entries.iter().enumerate() {
+        assert_eq!(title.entry(key as u64 + 1), entry);
+    }
+}
+
+#[test]
+fn nodes_given_back_are_asked_for_again() {
+    let Some(title) = a_title([100, 100, 8], false) else { return };
+    let refusals = title.refuses();
+    let first = title.request(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_ne!(first, 0);
+    let taken = title.fill(NODES).used;
+    assert_eq!(title.request(&[1, 2, 3, 4, 5, 6, 7, 8]), 0);
+    assert_eq!((title.fill(NODES).used, refusals.refused.load(Ordering::Relaxed)), (taken, 1));
+    title.free_the_nodes(first);
+    let again = title.request(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(title.keys(again), [1, 2, 3, 4, 5, 6, 7, 8]);
+}
+
+#[test]
+fn requests_made_at_once_never_take_more_nodes_than_are_left() {
+    static HEADER: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
+    static MADE_AT: AtomicUsize = AtomicUsize::new(0);
+    static MOST: AtomicU32 = AtomicU32::new(0);
+    const ROOM: u32 = 100;
+    extern "system" fn takes(keys: *const Keys, _: u32, _: u32, _: u8) -> usize {
+        let count = unsafe { (*keys).count };
+        for _ in 0..count {
+            MOST.fetch_max(HEADER[4].fetch_add(1, Ordering::AcqRel) + 1, Ordering::AcqRel);
+        }
+        std::thread::yield_now();
+        HEADER[4].fetch_sub(count, Ordering::AcqRel);
+        1
+    }
+    let table = known();
+    assert_eq!((table.room_at, table.in_use_at), (4 * 3, 4 * 4));
+    HEADER[3].store(ROOM, Ordering::Release);
+    MADE_AT.store(HEADER.as_ptr() as usize, Ordering::Release);
+    let base = (MADE_AT.as_ptr() as usize).wrapping_sub(table.pools[NODES].global);
+    let refusals = Refusals::of(base, &table);
+    refusals.original.store(takes as *const () as usize, Ordering::Release);
+    let ask = |count| refusals.request(&Keys { first: std::ptr::null(), count }, 1, 1, 0) != 0;
+    std::thread::scope(|threads| {
+        for _ in 0..8 {
+            threads.spawn(|| (0..2_000).for_each(|_| drop(ask(30))));
+        }
+    });
+    let most = MOST.load(Ordering::Acquire);
+    assert!((30..=ROOM).contains(&most), "{most}");
+    assert!(ask(ROOM));
+    assert!(!ask(ROOM + 1));
+}
+
+#[test]
+fn the_title_stops_where_it_was_read_and_the_ways_out_are_its_own() {
+    let table = known();
+    title_image::assert_holds(table.request.rva, table.request.entry);
+    let [assets, requests] = table.full;
+    for trap in [assets, requests] {
+        title_image::assert_holds(trap.rva, trap.old);
+        assert_eq!((trap.old[0], trap.old.len()), (0xCC, trap.new.len()));
+    }
+    let taken_when_empty: [(usize, [u8; 6], PatchedLoad); 2] = [
+        (0x3E4_2553, [0x0F, 0x84, 0x81, 0x00, 0x00, 0x00], assets),
+        (0x3E4_29E7, [0x0F, 0x84, 0xA0, 0x00, 0x00, 0x00], requests),
+    ];
+    for (rva, bytes, trap) in taken_when_empty {
+        title_image::assert_holds(rva, &bytes);
+        assert_eq!(aims_at(rva, &bytes, 2, 0), trap.rva);
+    }
+    let way_out = aims_at(assets.rva + 2, &assets.new[2..7], 1, 0);
+    title_image::assert_holds(way_out, &[0xC5, 0xF8, 0x28, 0x74, 0x24, 0x30]);
+    let way_out = (requests.rva + 2).wrapping_add_signed(requests.new[1] as i8 as isize);
+    title_image::assert_holds(way_out, &[0x31, 0xF6, 0xE9, 0xC9, 0x00, 0x00, 0x00]);
 }
 
 #[test]

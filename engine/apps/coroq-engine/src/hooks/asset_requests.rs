@@ -9,13 +9,14 @@ use coroq_game::hooks::{AssetPool, AssetRequests};
 use super::title_has;
 use super::trees::read_into;
 
+mod full;
 #[cfg(test)]
 mod tests;
 
 const TIMES: u32 = 4;
 const MORE_BYTES: u32 = 8 << 20;
 const MORE_HEAP: u64 = 10 << 20;
-const NEAR_FULL: u32 = 90;
+const SAID_AT: [u32; 2] = [90, 100];
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 const LOOKS_A_LINE: u32 = 10;
 
@@ -112,32 +113,36 @@ fn fill(base: usize, table: &AssetRequests, pool: &AssetPool) -> Option<Fill> {
 
 #[derive(Default)]
 struct Watch {
-    told: [bool; 3],
+    told: [usize; 3],
     most: [u32; 3],
 }
 
 impl Watch {
-    fn nearly_full(&mut self, place: usize, fill: Fill) -> bool {
+    fn worth_saying(&mut self, place: usize, fill: Fill) -> bool {
         self.most[place] = self.most[place].max(fill.used);
-        let first = !self.told[place] && fill.percent() >= NEAR_FULL;
-        self.told[place] |= first;
+        let passed = SAID_AT.iter().filter(|&&percent| fill.percent() >= percent).count();
+        let first = passed > self.told[place];
+        self.told[place] = self.told[place].max(passed);
         first
     }
 }
 
-fn watch(base: usize, table: AssetRequests, lines: bool) {
+fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
+    let then = match refuses {
+        true => "what is asked for once it is full is missing until it is asked again",
+        false => "the title stops when it is full",
+    };
     let mut watch = Watch::default();
     for look in 1u32.. {
         std::thread::sleep(LOOK_EVERY);
         let mut fills = Vec::new();
         for (place, pool) in table.pools.iter().enumerate() {
             let Some(fill) = fill(base, &table, pool) else { continue };
-            if watch.nearly_full(place, fill) {
+            if watch.worth_saying(place, fill) {
                 tracing::warn!(
                     used = fill.used,
                     room = fill.room,
-                    "asset requests: the title's reserve of {} is {} % full, and the title stops when it is full \
-                     (said once)",
+                    "asset requests: the title's reserve of {} is {} % full; {then} (said once at 90 and at 100 %)",
                     pool.holds,
                     fill.percent()
                 );
@@ -165,10 +170,11 @@ pub fn install(blake3_hex: &str, base: usize) {
     } else {
         tracing::info!("asset requests: the title's sizes (COROQ_ASSET_POOL_ROOM=0)");
     }
+    let refuses = on(std::env::var("COROQ_ASSET_POOL_FULL").ok().as_deref()) && full::install(base, &table);
     let lines = logged(std::env::var("COROQ_ASSET_POOL_LOG").ok().as_deref());
     let spawned = std::thread::Builder::new()
         .name("coroq asset requests".into())
-        .spawn(move || watch(base, table, lines));
+        .spawn(move || watch(base, table, refuses, lines));
     if let Err(e) = spawned {
         tracing::warn!("asset requests: how full the reserves are is not watched: {e}");
     }
