@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 pub const RAISED: i32 = 1;
 pub const UNREAD: i32 = i32::MAX;
 pub const RAISE_FROM: usize = 16;
+pub const RAISE_FROM_FAST: usize = 12;
 pub const HEAVY_US: u32 = 1_200;
 pub const PICK_US: u32 = 3_000;
 pub const SHIFT_US: u32 = 100;
@@ -81,12 +82,15 @@ impl Fill {
     }
 }
 
-pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> usize) -> bool {
+pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> [usize; 2]) -> bool {
     match value.map(str::trim) {
         Some("1") => true,
         Some("0") => false,
         Some(v) if v.eq_ignore_ascii_case("all") => true,
-        _ => processors() >= RAISE_FROM,
+        _ => {
+            let [usable, fast] = processors();
+            usable >= RAISE_FROM || fast >= RAISE_FROM_FAST
+        }
     }
 }
 
@@ -645,12 +649,18 @@ mod tests {
 
     #[test]
     fn the_boost_switch_reads_its_scope() {
-        assert!(raise_on(Some(" ALL "), || 4));
+        assert!(raise_on(Some(" ALL "), || [4, 4]));
         assert!(raise_every_part(Some("all")));
         assert!(!raise_every_part(Some("1")));
         assert!(!raise_every_part(None));
-        assert!(!raise_on(Some("0"), || 64));
-        assert!(raise_on(None, || RAISE_FROM));
+        assert!(!raise_on(Some("0"), || [64, 64]));
+    }
+
+    #[test]
+    fn the_image_is_recorded_first_from_six_cores_with_two_threads_each() {
+        let raised = |seen: [usize; 2]| raise_on(None, || seen);
+        assert!([[12, 12], [16, 8], [16, 12], [16, 16], [20, 12], [32, 32]].into_iter().all(raised));
+        assert!(![[4, 4], [6, 6], [8, 8], [12, 4], [14, 6]].into_iter().any(raised));
     }
 
     #[test]

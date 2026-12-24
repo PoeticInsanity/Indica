@@ -17,6 +17,7 @@ static ORIG_SYSDEP_WAKE: AtomicUsize = AtomicUsize::new(0);
 static SYSDEP_FUTEX_READY: AtomicBool = AtomicBool::new(false);
 static TITLE: AtomicUsize = AtomicUsize::new(0);
 const SYSDEP_WAIT_TIMEOUT_MS: u32 = 50;
+const ROOM_FROM: usize = 16;
 
 fn job_futex_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

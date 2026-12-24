@@ -6,9 +6,11 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use coroq_hle::diag::turns::Turns;
+use coroq_hle::platform::processors::fast;
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, SetThreadPriority};
 
+use super::ROOM_FROM;
 use super::policy::SLOT_POOL;
 
 const SWITCH: &str = "COROQ_JOB_PRIORITY";
@@ -22,9 +24,9 @@ thread_local! {
     static WAITS: Cell<u32> = const { Cell::new(0) };
 }
 
-fn seat_of(asked: &str, lists_noted: bool) -> Option<i32> {
+fn seat_of(asked: &str, lists_noted: bool, fast: usize) -> Option<i32> {
     match asked.trim() {
-        "" => lists_noted.then_some(FIRST),
+        "" => (lists_noted && fast >= ROOM_FROM).then_some(FIRST),
         asked => asked.parse().ok().filter(|seat| (-1..=2).contains(seat)),
     }
 }
@@ -34,13 +36,13 @@ fn seat() -> Option<i32> {
     *SEAT.get_or_init(|| {
         let asked = std::env::var(SWITCH).unwrap_or_default();
         let lists_noted = coroq_hle::lists_noted::by_phase();
-        let seat = seat_of(&asked, lists_noted);
+        let seat = seat_of(&asked, lists_noted, fast());
         tracing::info!(
             %asked,
             lists_noted,
             "SysDependency workers: the threads of the game's update run {} ({SWITCH}: -1 to 2; unset, {FIRST:+} while \
-             other threads record the lighting, COROQ_LISTS_NOTED, and otherwise, or with off, as the title's other \
-             threads: COROQ_TITLE_PRIORITY_MAX)",
+             other threads record the lighting, COROQ_LISTS_NOTED, where the fast cores have {ROOM_FROM} logical \
+             processors or more, and otherwise, or with off, as the title's other threads: COROQ_TITLE_PRIORITY_MAX)",
             seat.map_or_else(|| "at the priority they have".to_owned(), |seat| format!("at priority {seat:+}"))
         );
         seat
@@ -108,7 +110,9 @@ pub(super) fn settle(slot: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{GetCurrentThread, GetThreadPriority, LOOK_EVERY, SetThreadPriority, seat_of, settle_on};
+    use super::{
+        GetCurrentThread, GetThreadPriority, LOOK_EVERY, ROOM_FROM, SetThreadPriority, seat_of, settle_on,
+    };
 
     fn now() -> i32 {
         unsafe { GetThreadPriority(GetCurrentThread()) }
@@ -129,14 +133,20 @@ mod tests {
     #[test]
     fn the_seat_is_read_from_the_switch() {
         for lists_noted in [false, true] {
-            assert_eq!(["off", "3", "-2", "2.0"].map(|asked| seat_of(asked, lists_noted)), [None; 4]);
-            assert_eq!([" 2 ", "0", "-1", "1"].map(|asked| seat_of(asked, lists_noted)), [2, 0, -1, 1].map(Some));
+            let seat = |asked| seat_of(asked, lists_noted, 12);
+            assert_eq!(["off", "3", "-2", "2.0"].map(seat), [None; 4]);
+            assert_eq!([" 2 ", "0", "-1", "1"].map(seat), [2, 0, -1, 1].map(Some));
         }
     }
 
     #[test]
     fn the_update_goes_first_by_itself_only_while_other_threads_record_the_lighting() {
-        assert_eq!([false, true].map(|lists_noted| seat_of(" ", lists_noted)), [None, Some(2)]);
+        assert_eq!([false, true].map(|lists_noted| seat_of(" ", lists_noted, ROOM_FROM)), [None, Some(2)]);
+    }
+
+    #[test]
+    fn the_update_keeps_its_place_by_itself_on_six_cores_that_the_game_fills() {
+        assert_eq!([8, 12, 16, 32].map(|fast| seat_of("", true, fast)), [None, None, Some(2), Some(2)]);
     }
 
     #[test]

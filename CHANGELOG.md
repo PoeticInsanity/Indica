@@ -408,13 +408,18 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
-- **Engine and performance:** What the game records for its lighting is only noted by its own thread, and two or three
+- **Engine and performance:** What the game records for its lighting is only noted by its own thread, and two to five
   threads of the engine carry it out, several command lists at once. The picture waited for that one thread, and most of
-  its time was the engine's. It needs eight fast cores with two threads each: smaller processors record as before until it
+  its time was the engine's. It needs six fast cores with two threads each: smaller processors record as before until it
   has been measured on them. On a processor with two L3 domains those threads run on the one the game does not use. The
   log says whether it acts (`COROQ_LISTS_NOTED=0`: as before, `1`: the lighting alone, on every processor, `all`: every
   list of the game; `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out;
   `COROQ_LIST_TRANSLATORS_ON=frame`: beside the game's threads).
+- **Engine and performance:** On a processor of six cores and twelve threads, the game leaves no thread idle, and the
+  threads that record the picture waited for a place among all the others. They now go first, as they already did from
+  sixteen threads on. With the lighting recorded by other threads, the city and the fast road go from 37 to about
+  41 FPS. Measured by turns in one run, on a faster processor held to six cores: a player's may gain more or less
+  (`COROQ_PHASE_BOOST=0`: as before).
 - **Engine and performance:** The two parts of the image that take longest once the lighting is handed over are handed
   over too, to six threads in all, where the processor has twenty-four logical processors or more: on the fast road, the
   image waited for one or the other (`COROQ_LISTS_NOTED_MORE=0`: the lighting alone, `11,69`: these two phases,
@@ -466,12 +471,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** While other threads record the lighting (`COROQ_LISTS_NOTED`), the thirteen threads of the
   game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
   0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains
-  nothing and stays off (`COROQ_JOB_PRIORITY=off`: as before).
+  nothing and stays off. It also stays off with fewer than eight fast cores: with six, these threads took the place of
+  those that record the picture, which came 1 to 2 ms later (`COROQ_JOB_PRIORITY=off`: as before).
 - **Engine and performance:** Also while other threads record the lighting, up to two of the threads of the game's update
   stay up for 50 microseconds when they run out of work, and are asked first when work comes. In the city, seven times
   out of ten a thread is called back within that time, and the update waited while Windows woke it. They rest without
   spinning, so this is on only on processors that can do so: AMD's since the first Ryzen, Intel's since the 12th
-  generation (`COROQ_JOB_DOOR=0`: as before; `<threads>:<microseconds>` sets both numbers).
+  generation, with eight fast cores or more (`COROQ_JOB_DOOR=0`: as before; `<threads>:<microseconds>` sets both
+  numbers).
 - **Picture:** With DLSS Ray Reconstruction, full-resolution reflections are sharper and brighter on polished floors
   where "RT denoiser tuning" is not Off, as in the RTX 5090 presets. The game blurred them a last time before Ray
   Reconstruction cleaned them in its turn, and that setting lowered the bright lights in them. In our tests, the windows

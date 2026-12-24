@@ -34,8 +34,8 @@ const LOOK_AGAIN_MS: u32 = 1;
 const NO_FLAGS: u32 = !0x3F;
 const LIGHTING: u32 = 1;
 const NEXT_LONGEST: [u32; 2] = [11, 69];
-const ROOM_FROM: usize = 16;
-const ROOM_FOR_MORE_FROM: usize = 24;
+const ROOM_FROM: usize = 12;
+const ROOM_FOR_MORE_FROM: [usize; 2] = [16, 24];
 
 #[derive(Debug, PartialEq, Eq)]
 enum Which {
@@ -71,7 +71,8 @@ impl Asked {
     fn of([first, more]: [&str; 2], fast: usize, all: usize) -> Asked {
         let which = Which::asked(first, fast);
         let by_default = [first, more].iter().all(|value| value.trim().is_empty());
-        let more = match by_default && which != Which::None && all >= ROOM_FOR_MORE_FROM {
+        let room = [fast, all].iter().zip(ROOM_FOR_MORE_FROM).all(|(&has, needs)| has >= needs);
+        let more = match by_default && which != Which::None && room {
             true => NEXT_LONGEST.to_vec(),
             false => which.and(more),
         };
@@ -106,8 +107,8 @@ fn asked() -> &'static Asked {
             few = translators::few(),
             "command lists: the title's calls are {} (COROQ_LISTS_NOTED: 0 none noted, 1 those of the lighting, which is phase 1, \
              the default where the fast cores have {ROOM_FROM} logical processors or more, 1,11 those of these phases, all every list; \
-             COROQ_LISTS_NOTED_MORE: those of these phases too, beside the lighting {NEXT_LONGEST:?} by default where there are \
-             {ROOM_FOR_MORE_FROM} logical processors or more in all, 0 none)",
+             COROQ_LISTS_NOTED_MORE: those of these phases too, beside the lighting {NEXT_LONGEST:?} by default where the \
+             fast cores and all of them have {ROOM_FOR_MORE_FROM:?} logical processors or more, 0 none)",
             if on { "noted by the thread that makes them and carried out by others" } else { "carried out by the thread that makes them" }
         );
         asked
@@ -684,9 +685,9 @@ mod tests {
     }
 
     #[test]
-    fn the_lighting_is_noted_by_default_where_the_fast_cores_have_sixteen_processors() {
+    fn the_lighting_is_noted_by_default_where_the_fast_cores_have_twelve_processors() {
         let noted = |fast| Which::asked(" ", fast) == Which::Phases(vec![LIGHTING]);
-        assert_eq!([1, 8, 12, 15, 16, 24, 32].map(noted), [false, false, false, false, true, true, true]);
+        assert_eq!([1, 6, 8, 11, 12, 16, 24, 32].map(noted), [false, false, false, false, true, true, true, true]);
     }
 
     #[test]

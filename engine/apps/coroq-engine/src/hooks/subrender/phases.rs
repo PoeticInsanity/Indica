@@ -23,7 +23,7 @@ use coroq_hle::diag::turns::{self, Turns};
 use own_core::OwnCore;
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
-    Order, PICK_US, Phase, Queued, RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
+    Order, PICK_US, Phase, Queued, RAISE_FROM, RAISE_FROM_FAST, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
 };
 use stand::Stand;
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
@@ -690,19 +690,19 @@ pub(super) fn install(
     let raise = schedule::raise_on(
         boost.as_deref(),
         || {
-            let usable = coroq_hle::platform::processors::usable();
-            processors = Some(usable);
-            usable
+            let seen = [coroq_hle::platform::processors::usable(), coroq_hle::platform::processors::fast()];
+            processors = Some(seen);
+            seen
         },
     );
     let seen = processors.map_or_else(
         || "set by the switch".to_owned(),
-        |n| format!("{n} usable processors"),
+        |[usable, fast]| format!("{usable} usable processors, {fast} of them on the fast cores"),
     );
     tracing::info!(
         "render phases: order {order:?} (COROQ_PHASE_ORDER), critical phases raised above normal: \
-         {raise} ({seen}; COROQ_PHASE_BOOST, on by default from {RAISE_FROM}), split lighting parts \
-         raised: {} (COROQ_PHASE_BOOST=all: every part but C)",
+         {raise} ({seen}; COROQ_PHASE_BOOST, on by default from {RAISE_FROM}, or {RAISE_FROM_FAST} on the fast cores), \
+         split lighting parts raised: {} (COROQ_PHASE_BOOST=all: every part but C)",
         if raise_every_part { "every part but C" } else { "the producers only" }
     );
     let (hash, run_phases) = build;

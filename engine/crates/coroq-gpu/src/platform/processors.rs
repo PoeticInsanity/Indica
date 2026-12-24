@@ -212,7 +212,7 @@ pub(crate) fn fast_of(sets: &[CpuSet], mask: usize, defaults: &[u32]) -> Option<
     Some(ours().filter(|s| s.class == fastest).count())
 }
 
-pub(crate) fn fast() -> usize {
+pub fn fast() -> usize {
     static FAST: OnceLock<usize> = OnceLock::new();
     *FAST.get_or_init(|| {
         let mask = affinity().map_or(0, |(process, _)| process);

@@ -33,10 +33,10 @@ fn number(name: &str) -> Option<usize> {
 }
 
 fn by_processors(usable: usize, many: bool) -> usize {
-    let most = match (many, usable > 16) {
+    let most = match (many, usable) {
         (true, _) => 6,
-        (false, true) => 3,
-        (false, false) => 2,
+        (false, 16..) => 5,
+        (false, _) => 2,
     };
     (usable / 3).clamp(1, most)
 }
@@ -194,8 +194,8 @@ mod tests {
     use super::{apart_of, by_processors};
 
     #[test]
-    fn there_are_two_threads_and_a_third_on_a_large_processor() {
-        assert_eq!([2, 4, 8, 12, 16, 24, 32].map(|usable| by_processors(usable, false)), [1, 1, 2, 2, 2, 3, 3]);
+    fn there_are_two_threads_and_five_from_sixteen_processors() {
+        assert_eq!([2, 4, 8, 12, 16, 24, 32].map(|usable| by_processors(usable, false)), [1, 1, 2, 2, 5, 5, 5]);
         assert_eq!([2, 4, 8, 12, 16, 24, 32].map(|usable| by_processors(usable, true)), [1, 1, 2, 4, 5, 6, 6]);
     }
 
