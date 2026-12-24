@@ -71,9 +71,10 @@ internal sealed class SetupProblem : Exception {
 
 internal sealed class Installed {
     internal string Location, Version, Entry = WindowsEntry.Own;
-    internal bool AllUsers;
+    internal bool AllUsers, Uncertain, Unknown;
     internal string Uninstaller { get { return WindowsEntry.Uninstaller(Location,Entry); } }
     internal void Forget() {
+        if (SetupRegistry.TestMode) { SetupRegistry.RemoveEntries(Location); return; }
         WindowsEntry.Forget(AllUsers ? Registry.LocalMachine : Registry.CurrentUser,AllUsers ? Registry.CurrentUser : Registry.LocalMachine,Location);
     }
 
@@ -165,7 +166,7 @@ internal sealed class Installed {
     }
 
     internal static bool ProfileChecks { get { return Environment.GetEnvironmentVariable("COROQ_SETUP_LEDGER") != "0"; } }
-    internal static string ProfileHome { get { return Path.Combine(SetupPlaces.Roaming,"Indica"); } }
+    internal static string ProfileHome { get { return Path.Combine(SetupPlaces.Roaming,ProductNames.Product); } }
 
     internal static string[] LockFolders() {
         string temp = SetupPlaces.TestMode ? SetupPlaces.Local : Path.GetTempPath();
@@ -181,33 +182,113 @@ internal sealed class Installed {
     internal static Installed Resolve(string scope,string target,string origin,Installed user,Installed machine) {
         if (user != null && machine != null && Environment.GetEnvironmentVariable("COROQ_SETUP_SCOPE") == "0")
             throw new SetupProblem("failInUse");
-        if (scope != null && scope != "machine" && scope != "user") throw new SetupProblem("failInUse");
+        bool? wantAll = scope == null ? (bool?)null : String.Equals(scope,"machine",StringComparison.OrdinalIgnoreCase) ? true :
+            String.Equals(scope,"user",StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
+        if (scope != null && !wantAll.HasValue) throw new SetupProblem("failInUse");
         if ((scope == null) != (target == null) || (origin == null && target == null))
             throw new SetupProblem("failInUse");
         Func<string,string> full = path => Path.GetFullPath(path).TrimEnd('\\');
         var matches = new[]{ user, machine }.Where(item => item != null &&
             (target == null || String.Equals(full(target),full(item.Location),StringComparison.OrdinalIgnoreCase)) &&
             (origin == null || String.Equals(full(origin),full(item.Location),StringComparison.OrdinalIgnoreCase))).ToArray();
-        if (matches.Length != 1 || (scope != null && matches[0].AllUsers != (scope == "machine")))
+        if (matches.Length != 1 || (wantAll.HasValue && matches[0].AllUsers != wantAll.Value))
             throw new SetupProblem("failInUse");
         return matches[0];
     }
 
+    static bool Expected(Exception e) { return e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException; }
+    static bool SameFolder(string a,string b) { return String.Equals((a ?? "").TrimEnd('\\'),(b ?? "").TrimEnd('\\'),StringComparison.OrdinalIgnoreCase); }
+
+    internal static string MarkerVersion(string folder) {
+        try {
+            string path = Path.Combine(folder,ProductNames.Marker + "version");
+            if (!File.Exists(path)) return null;
+            string text = File.ReadAllText(path,Encoding.UTF8).Trim();
+            return text.Length == 0 || text.Length > 64 ? null : text;
+        } catch (Exception e) { if (!Expected(e)) throw; return null; }
+    }
+    internal static bool HasCore(string folder) { return WindowsEntry.HasMarkerFiles(folder); }
+    internal static bool HasMarkers(string folder) {
+        if (!Directory.Exists(folder)) return false;
+        if (HasCore(folder)) return true;
+        try {
+            if (File.Exists(Path.Combine(folder,ProductNames.FileList))) return true;
+            return Directory.EnumerateFiles(folder,ProductNames.Marker + "*").Any();
+        } catch (Exception e) { if (!Expected(e)) throw; return false; }
+    }
+    internal static bool IsEmptyOrMissing(string folder) {
+        try { return !Directory.Exists(folder) || !Directory.EnumerateFileSystemEntries(folder).Any(); }
+        catch (Exception e) { if (!Expected(e)) throw; return false; }
+    }
+
+    static Installed FromEntry(WindowsEntry entry,bool allUsers) {
+        bool core = HasCore(entry.Folder);
+        bool own = String.Equals(entry.Name,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase);
+        string version = String.IsNullOrEmpty(entry.Version) || entry.Version == "?" ? MarkerVersion(entry.Folder) : entry.Version;
+        if (String.IsNullOrEmpty(version)) version = "?";
+        return new Installed {
+            Location = entry.Folder.TrimEnd('\\'), Version = version,
+            Entry = own ? WindowsEntry.Own : entry.Name, AllUsers = allUsers,
+            Uncertain = !core, Unknown = false
+        };
+    }
+
+    // A folder with Indica markers but no ARP entry (candidate that needs confirmation) or an unknown foreign folder.
+    internal static Installed Probe(string folder,bool allUsers) {
+        folder = (folder ?? "").TrimEnd('\\');
+        if (folder.Length == 0 || !Directory.Exists(folder) || IsEmptyOrMissing(folder)) return null;
+        foreach (var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine}) {
+            try {
+                var own = SetupRegistry.Own(hive);
+                if (own != null && SameFolder(own.Folder,folder) && HasCore(folder)) return FromEntry(own,hive == RegistryHive.LocalMachine);
+                foreach (var entry in SetupRegistry.Entries(hive)) {
+                    if (!SameFolder(entry.Folder,folder) || !HasCore(folder)) continue;
+                    return new Installed {
+                        Location = folder, Version = String.IsNullOrEmpty(entry.Version) || entry.Version == "?" ? MarkerVersion(folder) ?? "?" : entry.Version,
+                        Entry = String.Equals(entry.Name,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase) ? WindowsEntry.Own : entry.Name,
+                        AllUsers = hive == RegistryHive.LocalMachine, Uncertain = false, Unknown = false
+                    };
+                }
+            } catch (Exception e) { if (!Expected(e)) throw; }
+        }
+        string marker = MarkerVersion(folder);
+        if (HasMarkers(folder))
+            return new Installed { Location = folder, Version = marker ?? "?", Entry = "", AllUsers = allUsers, Uncertain = true, Unknown = false };
+        return new Installed { Location = folder, Version = "?", Entry = "", AllUsers = allUsers, Uncertain = true, Unknown = true };
+    }
+
+    static int CompareVersions(Installed left,Installed right) {
+        int? order = SetupVersion.Order(left.Version,right.Version);
+        return order ?? 0;
+    }
+
+    // Finds an installation on HKCU/HKLM and both Registry64/Registry32 views. A proper ARP entry with
+    // both install markers wins; an Indica-named entry or folder whose markers are missing comes back
+    // marked Uncertain so Setup asks before touching it.
     internal static Installed Find(bool? allUsers = null) {
+        var confirmed = new List<Installed>();
+        var uncertain = new List<Installed>();
         foreach (var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine}) {
             if (allUsers.HasValue && allUsers.Value != (hive == RegistryHive.LocalMachine)) continue;
+            bool shared = hive == RegistryHive.LocalMachine;
             try {
-                using (var root = RegistryKey.OpenBaseKey(hive,RegistryView.Registry64)) {
-                    using (var key = root.OpenSubKey(WindowsEntry.List + "\\" + WindowsEntry.Own)) {
-                        string location = key == null ? null : key.GetValue("InstallLocation") as string;
-                        if (!String.IsNullOrEmpty(location))
-                            return new Installed { Location = location.TrimEnd('\\'), Version = key.GetValue("DisplayVersion") as string ?? "?", AllUsers = hive == RegistryHive.LocalMachine };
-                    }
-                    var other = WindowsEntry.All(root).FirstOrDefault(e => File.Exists(ProductNames.LauncherIn(e.Folder)));
-                    if (other != null) return new Installed { Location = other.Folder, Version = other.Version, Entry = other.Name, AllUsers = hive == RegistryHive.LocalMachine };
+                var own = SetupRegistry.Own(hive);
+                if (own != null) {
+                    var item = FromEntry(own,shared);
+                    if (!item.Uncertain) confirmed.Add(item); else uncertain.Add(item);
                 }
-            } catch (Exception e) { if (!(e is System.Security.SecurityException || e is UnauthorizedAccessException || e is IOException)) throw; }
+                foreach (var entry in SetupRegistry.Entries(hive)) {
+                    if (String.Equals(entry.Name,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase)) continue;
+                    var item = FromEntry(entry,shared);
+                    if (!item.Uncertain) confirmed.Add(item);
+                }
+            } catch (Exception e) { if (!Expected(e)) throw; }
         }
+        if (confirmed.Count > 0)
+            return confirmed.OrderByDescending(i => String.Equals(i.Entry,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(i => i,Comparer<Installed>.Create(CompareVersions)).ThenBy(i => i.Location,StringComparer.OrdinalIgnoreCase).First();
+        if (uncertain.Count > 0)
+            return uncertain.OrderByDescending(i => String.Equals(i.Entry,WindowsEntry.Own,StringComparison.OrdinalIgnoreCase)).First();
         return null;
     }
 }
@@ -270,7 +351,7 @@ internal sealed class BackendRun {
             " /UNINSTALLRESULT=" + Quote(ResultFile) + " /LOG=" + Quote(LogFile);
     }
     internal static string NewFolder() {
-        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Indica-Setup-" + Guid.NewGuid().ToString("N").Substring(0,10));
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),ProductNames.Product + "-Setup-" + Guid.NewGuid().ToString("N").Substring(0,10));
         Directory.CreateDirectory(folder);
         return folder;
     }
@@ -342,7 +423,7 @@ internal sealed class BackendRun {
 }
 
 internal static class DriverCacheGiveBack {
-    internal static string SettingsFile { get { return System.IO.Path.Combine(SetupPlaces.Roaming,"Indica","settings"); } }
+    internal static string SettingsFile { get { return System.IO.Path.Combine(SetupPlaces.Roaming,ProductNames.Product,"settings"); } }
     internal static string Previous(string settingsFile) {
         try {
             if (!File.Exists(settingsFile)) return null;
@@ -383,7 +464,7 @@ internal static class SetupPlaces {
     internal static void Refusal(string reason) {
         if (!Diagnostics || String.IsNullOrEmpty(Roaming)) return;
         try {
-            var directory = Directory.CreateDirectory(System.IO.Path.Combine(Roaming,"Indica"));
+            var directory = Directory.CreateDirectory(System.IO.Path.Combine(Roaming,ProductNames.Product));
             string file = System.IO.Path.Combine(directory.FullName,"launcher.log");
             if ((directory.Attributes & FileAttributes.ReparsePoint) != 0 ||
                 File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) return;
@@ -413,8 +494,8 @@ internal static class SetupPlaces {
     }
 
     internal static string DefaultFolder(bool allUsers) {
-        return allUsers ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Indica")
-                        : System.IO.Path.Combine(Local,"Programs","Indica");
+        return allUsers ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),ProductNames.Product)
+                        : System.IO.Path.Combine(Local,"Programs",ProductNames.Product);
     }
     internal static string Shown(string path) {
         foreach (var pair in new[]{ new KeyValuePair<string,string>(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"%LOCALAPPDATA%"),
@@ -443,7 +524,7 @@ internal static class SetupPlaces {
     internal static string Shortcut(bool desktop,bool allUsers) {
         var folder = desktop ? (allUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory)
                              : (allUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
-        return System.IO.Path.Combine(Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify),"Indica.lnk");
+        return System.IO.Path.Combine(Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify),ProductNames.Product + ".lnk");
     }
     internal static void RemoveShortcuts(bool desktop,bool startMenu,bool allUsers) {
         foreach (var pair in new[]{ new KeyValuePair<bool,bool>(true,desktop), new KeyValuePair<bool,bool>(false,startMenu) }) {

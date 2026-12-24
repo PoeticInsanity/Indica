@@ -53,7 +53,7 @@ internal sealed class StagedUpdate {
 
     internal void Retire(Installed installed,string version) {
         target.Verify(installed);
-        if (String.IsNullOrEmpty(version) || installed.Version != version) throw new SetupProblem("failTarget");
+        if (String.IsNullOrEmpty(version) || !SetupVersion.Same(installed.Version,version)) throw new SetupProblem("failTarget");
         try { snapshot.Retire(notice); }
         catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw;

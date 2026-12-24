@@ -27,6 +27,7 @@ internal static class SetupApp {
         string language = value("/lang=") ?? SetupText.FromSystem();
         if (String.Equals(language,"zhCN",StringComparison.OrdinalIgnoreCase)) language = "zh-CN";
         try {
+            if (words.Count >= 2 && words[0] == "--self-test") return SetupSimulation.Run(words[1],language);
             if (words.Count >= 2 && words[0] == "--capture") return Capture(words[1]);
             if (words.Count >= 2 && words[0] == "--frames") return Frames(words[1]);
             if (value("/shortcuts=") != null) {
@@ -43,6 +44,9 @@ internal static class SetupApp {
             var target = SetupTarget.Resolve(words,user,machine,() =>
                 SetupWindow.ChooseCopy(language,payload,user,machine));
             if (target == null) return 2;
+            if (target.Existing != null && target.Existing.Uncertain &&
+                !SetupWindow.ConfirmUncertain(null,language,target,payload != null && !String.IsNullOrEmpty(payload.version) ? payload.version : SetupVersion.AssemblyDisplay))
+                return 2;
             var window = new SetupWindow(language,payload,target.Existing,false);
             window.Preset(target.Folder,target.AllUsers);
             new Application().Run(window);
@@ -87,14 +91,19 @@ internal static class SetupApp {
     }
 
     static int SilentInstall(Payload payload,List<string> words,string language,bool workerCopy = false) {
-        if (payload == null) { Console.Error.WriteLine("Coroq Setup: no installer is embedded in this program."); return 1; }
+        if (payload == null) { Console.Error.WriteLine(ProductNames.Product + " Setup: no installer is embedded in this program."); return 1; }
         string folder = BackendRun.NewFolder();
         SetupProfile profile = null;
+        InstallBackup backup = null;
         try {
+            bool confirmed = words.Contains("/confirm",StringComparer.OrdinalIgnoreCase);
             var pass = words.Where(w => !Silent.Contains(w.ToLowerInvariant()) && !w.StartsWith("/payload=",StringComparison.OrdinalIgnoreCase) &&
-                !w.StartsWith("/lang=",StringComparison.OrdinalIgnoreCase)).ToList();
+                !w.StartsWith("/lang=",StringComparison.OrdinalIgnoreCase) && !String.Equals(w,"/confirm",StringComparison.OrdinalIgnoreCase)).ToList();
             pass.Add("/LANG=" + new SetupText(SetupText.Codes.Contains(language) ? language : language == "ptBR" ? "pt-BR" : "en").Backend);
             var choice = SetupTarget.Resolve(words,Installed.Find(false),Installed.Find(true),null);
+            if (choice == null) return 2;
+            if (choice.Existing != null && choice.Existing.Uncertain && !confirmed)
+                throw new SetupProblem("failUncertain",SetupPlaces.Shown(choice.Folder));
             var expected = pass.Where(w => w.StartsWith("/expected=",StringComparison.OrdinalIgnoreCase)).ToArray();
             if (workerCopy && (expected.Length != 1 || expected[0] != choice.Expected)) throw new SetupProblem("failTarget");
             pass.RemoveAll(w => w.StartsWith("/expected=",StringComparison.OrdinalIgnoreCase));
@@ -112,26 +121,38 @@ internal static class SetupApp {
             var start = new ProcessStartInfo(exe,arguments) { UseShellExecute = false };
             choice.Recheck();
             if (profile != null) profile.BeforeCopy();
+            if (choice.Existing != null) backup = InstallBackup.Capture(destination,payload.version);
             using (var p = Process.Start(start)) {
+                if (p == null) throw new SetupProblem("failStart","");
                 p.WaitForExit();
-                if (p.ExitCode == 0) {
-                    var target = Installed.Find(choice.AllUsers);
-                    choice.Verify(target);
-                    try {
-                        if (profile != null) profile.Retire(target,payload.version);
-                        if (profile != null) profile.Dispose();
-                        if (relaunch && !SetupPlaces.TestMode && !SetupPlaces.Elevated) {
-                            Installed.RequireIdleProfile();
-                            Process.Start(new ProcessStartInfo(Path.Combine(target.Location,ProductNames.Launcher)) {
-                                UseShellExecute = false, WorkingDirectory = target.Location
-                            });
-                        }
-                    }
-                    catch (SetupProblem) { throw; }
+                if (p.ExitCode != 0) {
+                    if (backup != null) backup.Rollback();
+                    return p.ExitCode;
                 }
-                return p.ExitCode;
+                Installed target;
+                try {
+                    target = Installed.Find(choice.AllUsers);
+                    choice.Verify(target);
+                } catch {
+                    if (backup != null) backup.Rollback();
+                    throw;
+                }
+                if (backup != null) { backup.Discard(); backup = null; }
+                try {
+                    if (profile != null) profile.Retire(target,payload.version);
+                    if (profile != null) profile.Dispose();
+                    if (relaunch && !SetupPlaces.TestMode && !SetupPlaces.Elevated) {
+                        Installed.RequireIdleProfile();
+                        Process.Start(new ProcessStartInfo(Path.Combine(target.Location,ProductNames.Launcher)) {
+                            UseShellExecute = false, WorkingDirectory = target.Location
+                        });
+                    }
+                }
+                catch (SetupProblem) { throw; }
+                return 0;
             }
         } finally {
+            if (backup != null) backup.Discard();
             if (profile != null) profile.Dispose();
             TryRemove(folder);
         }
@@ -179,7 +200,7 @@ internal static class SetupApp {
                 words.Add("/scope=" + (installed.AllUsers ? "machine" : "user"));
                 words.Add("/target=" + installed.Location);
             }
-            string copy = Path.Combine(Path.GetTempPath(),"IndicaSetup-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".exe");
+            string copy = Path.Combine(Path.GetTempPath(),Path.GetFileNameWithoutExtension(ProductNames.Setup) + "-" + Guid.NewGuid().ToString("N").Substring(0,8) + ".exe");
             File.Copy(self,copy);
             string args = String.Join(" ",words.Select(Pass)) + " /fromcopy /parent=" + Process.GetCurrentProcess().Id;
             using (var worker = Process.Start(new ProcessStartInfo(copy,args) { UseShellExecute = false })) {

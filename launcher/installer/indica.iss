@@ -1,32 +1,33 @@
-﻿; Copyright (C) 2026 the Coroq contributors.
+﻿; Copyright (C) 2026 the Coroq contributors and Indica contributors.
 ; SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef AppVersion
-  #error AppVersion is required (build_installer.py passes it)
+  #error AppVersion is required (build_installer.py passes the display version)
+#endif
+#ifndef AppSemver
+  #define AppSemver AppVersion
+#endif
+#ifndef AppNumericVersion
+  #error AppNumericVersion is required (build_installer.py passes the four-part numeric version)
 #endif
 
 [Setup]
-AppId={{46E91594-F967-4EF9-9C10-9259BCC3294F}
-AppName=Coroq
+AppId={{7E3B2A41-9C5D-4F18-A6E2-3D8B5C1F9A27}
+AppName=Indica
 AppVersion={#AppVersion}
-AppVerName=Coroq {#AppVersion}
-AppPublisher=Coroq contributors
-AppPublisherURL=https://coroq.app
-AppSupportURL=https://coroq.app
-AppUpdatesURL=https://git.gtahub.st/InternalEXE/coroq/releases/latest
-AppCopyright=Copyright (C) 2026 the Coroq contributors
-#define Core Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)
-#if Pos("-test.", AppVersion) > 0
-  #define NumericVersion Core + "." + Copy(AppVersion, Pos("-test.", AppVersion) + 6, 10)
-#else
-  #define NumericVersion Core + ".0"
-#endif
-VersionInfoVersion={#NumericVersion}
-VersionInfoCompany=Coroq contributors
-VersionInfoProductName=Coroq
-VersionInfoDescription=Coroq Setup
-DefaultDirName={autopf}\Coroq
-DefaultGroupName=Coroq
+AppVerName=Indica {#AppVersion}
+AppPublisher=Indica contributors
+AppPublisherURL=https://github.com/PoeticInsanity/Indica/releases
+AppSupportURL=https://github.com/PoeticInsanity/Indica/releases
+AppUpdatesURL=https://github.com/PoeticInsanity/Indica/releases
+AppCopyright=Copyright (C) 2026 the Coroq contributors and Indica contributors
+VersionInfoVersion={#AppNumericVersion}
+VersionInfoCompany=Indica contributors
+VersionInfoProductName=Indica
+VersionInfoDescription=Indica Setup
+DefaultDirName={autopf}\Indica
+DefaultGroupName=Indica
+UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -36,21 +37,21 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19044
 OutputDir={#OutputDir}
-OutputBaseFilename=Coroq-Setup-{#AppVersion}
-SetupIconFile={#RepoDir}\assets\launcher\coroq.ico
-UninstallDisplayIcon={app}\Coroq.exe
-UninstallDisplayName=Coroq
+OutputBaseFilename=Indica-Setup-{#AppSemver}
+SetupIconFile={#RepoDir}\assets\launcher\indica.ico
+UninstallDisplayIcon={app}\Indica.exe
+UninstallDisplayName=Indica {#AppVersion}
 LicenseFile={#SourceDir}\LICENSE.txt
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern dynamic windows11 excludelightcontrols hidebevels
-WizardBackColor=#F3EEE6
-WizardBackColorDynamicDark=#14100D
+WizardBackColor=#F4F0FA
+WizardBackColorDynamicDark=#07040D
 WizardImageFile={#RepoDir}\installer\art\wizard-???.bmp
 WizardImageFileDynamicDark={#RepoDir}\installer\art\wizard-???.bmp
-WizardImageBackColor=#14100D
-WizardImageBackColorDynamicDark=#14100D
+WizardImageBackColor=#07040D
+WizardImageBackColorDynamicDark=#07040D
 WizardSmallImageFile={#RepoDir}\installer\art\wizard-small-*.bmp
 WizardSmallImageFileDynamicDark={#RepoDir}\installer\art\wizard-small-*.bmp
 WizardImageAlphaFormat=defined
@@ -60,7 +61,7 @@ LanguageDetectionMethod=uilanguage
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-SetupMutex=CoroqSetup,Global\CoroqSetup
+SetupMutex=IndicaSetup,Global\IndicaSetup
 #ifdef Sign
 SignTool=coroq
 SignedUninstaller=yes
@@ -92,15 +93,15 @@ ptBR.WelcomeLabel1=Instalar o [name]
 ru.WelcomeLabel1=Установить [name]
 pl.WelcomeLabel1=Zainstaluj [name]
 zhCN.WelcomeLabel1=安装 [name]
-en.WelcomeLabel2=[name/ver] will be installed on this PC.%n%nCoroq contains no game. It runs only a game you own, installed from your own lawful copy.
-fr.WelcomeLabel2=[name/ver] va être installé sur ce PC.%n%nCoroq ne contient aucun jeu. Il ne lance qu’un jeu que vous possédez, installé depuis votre propre copie légale.
-de.WelcomeLabel2=[name/ver] wird auf diesem PC installiert.%n%nCoroq enthält kein Spiel. Es startet nur ein Spiel, das Ihnen gehört, installiert aus Ihrer eigenen rechtmäßigen Kopie.
-es.WelcomeLabel2=[name/ver] se instalará en este PC.%n%nCoroq no contiene ningún juego. Solo ejecuta un juego que tengas, instalado desde tu propia copia legal.
-it.WelcomeLabel2=[name/ver] verrà installato su questo PC.%n%nCoroq non contiene alcun gioco. Avvia solo un gioco che possiedi, installato dalla tua copia legittima.
-ptBR.WelcomeLabel2=O [name/ver] será instalado neste PC.%n%nO Coroq não contém nenhum jogo. Ele só executa um jogo que você possui, instalado a partir da sua própria cópia legal.
-ru.WelcomeLabel2=[name/ver] будет установлен на этот ПК.%n%nCoroq не содержит игр. Он запускает только игру, которой вы владеете, установленную с вашей собственной законной копии.
-pl.WelcomeLabel2=Na tym PC zostanie zainstalowany [name/ver].%n%nCoroq nie zawiera żadnej gry. Uruchamia tylko grę, którą posiadasz, zainstalowaną z Twojej własnej legalnej kopii.
-zhCN.WelcomeLabel2=将在本机安装 [name/ver]。%n%nCoroq 不包含任何游戏。它只运行你拥有的游戏，且须从你自己的合法副本安装。
+en.WelcomeLabel2=[name/ver] will be installed on this PC.%n%nIndica contains no game. It runs only a game you own, installed from your own lawful copy.
+fr.WelcomeLabel2=[name/ver] va être installé sur ce PC.%n%nIndica ne contient aucun jeu. Il ne lance qu’un jeu que vous possédez, installé depuis votre propre copie légale.
+de.WelcomeLabel2=[name/ver] wird auf diesem PC installiert.%n%nIndica enthält kein Spiel. Es startet nur ein Spiel, das Ihnen gehört, installiert aus Ihrer eigenen rechtmäßigen Kopie.
+es.WelcomeLabel2=[name/ver] se instalará en este PC.%n%nIndica no contiene ningún juego. Solo ejecuta un juego que tengas, instalado desde tu propia copia legal.
+it.WelcomeLabel2=[name/ver] verrà installato su questo PC.%n%nIndica non contiene alcun gioco. Avvia solo un gioco che possiedi, installato dalla tua copia legittima.
+ptBR.WelcomeLabel2=O [name/ver] será instalado neste PC.%n%nO Indica não contém nenhum jogo. Ele só executa um jogo que você possui, instalado a partir da sua própria cópia legal.
+ru.WelcomeLabel2=[name/ver] будет установлен на этот ПК.%n%nIndica не содержит игр. Он запускает только игру, которой вы владеете, установленную с вашей собственной законной копии.
+pl.WelcomeLabel2=Na tym PC zostanie zainstalowany [name/ver].%n%nIndica nie zawiera żadnej gry. Uruchamia tylko grę, którą posiadasz, zainstalowaną z Twojej własnej legalnej kopii.
+zhCN.WelcomeLabel2=将在本机安装 [name/ver]。%n%nIndica 不包含任何游戏。它只运行你拥有的游戏，且须从你自己的合法副本安装。
 en.FinishedHeadingLabel=[name] is installed
 fr.FinishedHeadingLabel=[name] est installé
 de.FinishedHeadingLabel=[name] ist installiert
@@ -130,24 +131,24 @@ pl.FinishedLabelNoIcons=Dalej: dodaj folder gry, którą posiadasz.
 zhCN.FinishedLabelNoIcons=下一步：添加你拥有的游戏所在的文件夹。
 
 [CustomMessages]
-en.CloseRunning=Coroq is open (%1). Close it and continue uninstalling?
-fr.CloseRunning=Coroq est ouvert (%1). Le fermer et continuer la désinstallation ?
-de.CloseRunning=Coroq ist geöffnet (%1). Schließen und die Deinstallation fortsetzen?
-es.CloseRunning=Coroq está abierto (%1). ¿Cerrarlo y continuar con la desinstalación?
-it.CloseRunning=Coroq è aperto (%1). Chiuderlo e continuare la disinstallazione?
-ptBR.CloseRunning=O Coroq está aberto (%1). Fechá-lo e continuar a desinstalação?
-ru.CloseRunning=Coroq открыт (%1). Закрыть его и продолжить удаление?
-pl.CloseRunning=Coroq jest otwarty (%1). Zamknąć go i kontynuować odinstalowywanie?
-zhCN.CloseRunning=Coroq 正在运行 (%1)。要关闭并继续卸载吗？
-en.CloseRunningInstall=Coroq is open (%1). Close it and continue the installation?
-fr.CloseRunningInstall=Coroq est ouvert (%1). Le fermer et continuer l’installation ?
-de.CloseRunningInstall=Coroq ist geöffnet (%1). Schließen und die Installation fortsetzen?
-es.CloseRunningInstall=Coroq está abierto (%1). ¿Cerrarlo y continuar con la instalación?
-it.CloseRunningInstall=Coroq è aperto (%1). Chiuderlo e continuare l’installazione?
-ptBR.CloseRunningInstall=O Coroq está aberto (%1). Fechá-lo e continuar a instalação?
-ru.CloseRunningInstall=Coroq открыт (%1). Закрыть его и продолжить установку?
-pl.CloseRunningInstall=Coroq jest otwarty (%1). Zamknąć go i kontynuować instalację?
-zhCN.CloseRunningInstall=Coroq 正在运行 (%1)。要关闭并继续安装吗？
+en.CloseRunning=Indica is open (%1). Close it and continue uninstalling?
+fr.CloseRunning=Indica est ouvert (%1). Le fermer et continuer la désinstallation ?
+de.CloseRunning=Indica ist geöffnet (%1). Schließen und die Deinstallation fortsetzen?
+es.CloseRunning=Indica está abierto (%1). ¿Cerrarlo y continuar con la desinstalación?
+it.CloseRunning=Indica è aperto (%1). Chiuderlo e continuare la disinstallazione?
+ptBR.CloseRunning=O Indica está aberto (%1). Fechá-lo e continuar a desinstalação?
+ru.CloseRunning=Indica открыт (%1). Закрыть его и продолжить удаление?
+pl.CloseRunning=Indica jest otwarty (%1). Zamknąć go i kontynuować odinstalowywanie?
+zhCN.CloseRunning=Indica 正在运行 (%1)。要关闭并继续卸载吗？
+en.CloseRunningInstall=Indica is open (%1). Close it and continue the installation?
+fr.CloseRunningInstall=Indica est ouvert (%1). Le fermer et continuer l’installation ?
+de.CloseRunningInstall=Indica ist geöffnet (%1). Schließen und die Installation fortsetzen?
+es.CloseRunningInstall=Indica está abierto (%1). ¿Cerrarlo y continuar con la instalación?
+it.CloseRunningInstall=Indica è aperto (%1). Chiuderlo e continuare l’installazione?
+ptBR.CloseRunningInstall=O Indica está aberto (%1). Fechá-lo e continuar a instalação?
+ru.CloseRunningInstall=Indica открыт (%1). Закрыть его и продолжить установку?
+pl.CloseRunningInstall=Indica jest otwarty (%1). Zamknąć go i kontynuować instalację?
+zhCN.CloseRunningInstall=Indica 正在运行 (%1)。要关闭并继续安装吗？
 en.LockedFiles=These files could not be removed now; they will be removed at the next restart of Windows:%n%n%1
 fr.LockedFiles=Ces fichiers n’ont pas pu être supprimés tout de suite ; ils le seront au prochain redémarrage de Windows :%n%n%1
 de.LockedFiles=Diese Dateien konnten nicht sofort entfernt werden; sie werden beim nächsten Neustart von Windows entfernt:%n%n%1
@@ -165,20 +166,20 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Coroq"; Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Coroq"; Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Coroq.exe"; Description: "{cm:LaunchProgram,Coroq}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch
+Filename: "{app}\Indica.exe"; Description: "{cm:LaunchProgram,Indica}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Indica.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\.coroq-*"
+Type: filesandordirs; Name: "{app}\.indica-*"
 
 [Code]
 const
   EntriesKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
-  OwnEntry = '{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1';
+  OwnEntry = '{7E3B2A41-9C5D-4F18-A6E2-3D8B5C1F9A27}_is1';
 
 function HasParam(Name: String): Boolean;
 var
@@ -240,10 +241,10 @@ function MoveFileExDelete(ExistingFileName: String; NewFileName: Cardinal; Flags
 var
   UninstallList: TArrayOfString;
 
-function CoroqProgram(Name: String): Boolean;
+function IndicaProgram(Name: String): Boolean;
 begin
   Name := Lowercase(Name);
-  Result := (Name = 'coroq.exe') or (Name = 'coroq-cli.exe') or (Name = 'coroq-desktop.exe') or
+  Result := (Name = 'indica.exe') or (Name = 'coroq-cli.exe') or (Name = 'coroq-desktop.exe') or
             (Name = 'coroq-engine.exe') or (Name = 'coroq-engine-znver5.exe') or (Name = 'coroq-engine-znver4.exe') or
             (Name = 'coroq-watch.exe') or (Name = 'coroq-nvprofile.exe') or
             (Name = 'python.exe') or (Name = 'pythonw.exe');
@@ -263,7 +264,7 @@ begin
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
     Items := Service.ExecQuery('SELECT ProcessId, Name, ExecutablePath FROM Win32_Process WHERE ' +
-      'Name = ''Coroq.exe'' OR Name = ''coroq-desktop.exe'' OR Name = ''coroq-cli.exe'' OR ' +
+      'Name = ''Indica.exe'' OR Name = ''coroq-desktop.exe'' OR Name = ''coroq-cli.exe'' OR ' +
       'Name = ''coroq-engine.exe'' OR Name = ''coroq-engine-znver5.exe'' OR Name = ''coroq-engine-znver4.exe'' OR ' +
       'Name = ''coroq-watch.exe'' OR Name = ''coroq-nvprofile.exe'' OR Name = ''python.exe'' OR Name = ''pythonw.exe''');
     for I := 0 to Items.Count - 1 do
@@ -274,7 +275,7 @@ begin
       Name := Item.Name;
       Id := IntToStr(Integer(Item.ProcessId));
       if Copy(Lowercase(Path), 1, Length(Folder)) <> Folder then Continue;
-      if not CoroqProgram(Name) then Continue;
+      if not IndicaProgram(Name) then Continue;
       SetArrayLength(Ids, Result + 1);
       Ids[Result] := Id;
       Result := Result + 1;
@@ -297,7 +298,7 @@ begin
   Result := '';
   if CancelFlagged then
   begin
-    Log('Cancelled by the Coroq Setup front-end before the copy.');
+    Log('Cancelled by the Indica Setup front-end before the copy.');
     Report('cancelled', 0, 1);
     Result := 'Cancelled.';
     Exit;
@@ -373,7 +374,7 @@ var
   Names: TArrayOfString;
   I: Integer;
 begin
-  ListedFiles(ExpandConstant('{app}\coroq-files.json'), Names);
+  ListedFiles(ExpandConstant('{app}\indica-files.json'), Names);
   for I := 0 to GetArrayLength(Names) - 1 do
     if FileExists(ExpandConstant('{app}\') + Names[I]) then DeleteFile(ExpandConstant('{app}\') + Names[I]);
 end;
@@ -385,8 +386,9 @@ function EntryHere(Root: Integer; Name: String): Boolean;
 var
   Shown, Command, Ours: String;
 begin
-  Ours := '"' + ExpandConstant('{app}\CoroqSetup.exe') + '" /uninstall';
-  Result := RegQueryStringValue(Root, EntriesKey + '\' + Name, 'DisplayName', Shown) and (Shown = 'Coroq') and
+  Ours := '"' + ExpandConstant('{app}\IndicaSetup.exe') + '" /uninstall';
+  Result := RegQueryStringValue(Root, EntriesKey + '\' + Name, 'DisplayName', Shown) and
+    ((CompareText(Shown, 'Indica') = 0) or (CompareText(Copy(Shown, 1, 7), 'Indica ') = 0)) and
     RegQueryStringValue(Root, EntriesKey + '\' + Name, 'UninstallString', Command) and
     (CompareText(Copy(Command, 1, Length(Ours)), Ours) = 0);
 end;
@@ -425,7 +427,7 @@ begin
     repeat
       Base := ExpandConstant('{app}\') + ChangeFileExt(Find.Name, '');
       if LoadStringFromFile(Base + '.dat', Text) and (Pos('Inno Setup Uninstall Log', String(Text)) = 1) and
-         (LogField(String(Text), 193) = 'Coroq') then
+         (LogField(String(Text), 193) = 'Indica') then
       begin
         Entry := LogField(String(Text), 65) + '_is1';
         if CompareText(Entry, OwnEntry) = 0 then Result := Base
@@ -459,7 +461,7 @@ var
   Root: Integer;
   Key, FrontEnd, Scope, Command: String;
 begin
-  FrontEnd := ExpandConstant('{app}\CoroqSetup.exe');
+  FrontEnd := ExpandConstant('{app}\IndicaSetup.exe');
   if not FileExists(FrontEnd) then Exit;
   if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
   Key := EntriesKey + '\' + OwnEntry;
@@ -469,7 +471,7 @@ begin
     Command := '"' + FrontEnd + '" /uninstall /scope=' + Scope + ' /target="' + ExpandConstant('{app}') + '"';
     RegWriteStringValue(Root, Key, 'UninstallString', Command);
     RegWriteStringValue(Root, Key, 'QuietUninstallString', Command + ' /S');
-    RegWriteStringValue(Root, Key, 'DisplayIcon', ExpandConstant('{app}\Coroq.exe'));
+    RegWriteStringValue(Root, Key, 'DisplayIcon', ExpandConstant('{app}\Indica.exe'));
     Log('Uninstall entry points to ' + FrontEnd);
     RemoveOtherEntries;
     KeepOneUninstaller;
@@ -484,12 +486,13 @@ begin
   if CurStep = ssInstall then
   begin
     Report('copy', 0, 1);
-    ListedFiles(ExpandConstant('{app}\coroq-files.json'), PreviousFiles);
+    ListedFiles(ExpandConstant('{app}\indica-files.json'), PreviousFiles);
   end;
   if CurStep = ssPostInstall then
   begin
     Report('finish', 0, 1);
-    ListedFiles(ExpandConstant('{app}\coroq-files.json'), Current);
+    SaveStringToFile(ExpandConstant('{app}\.indica-version'), '{#AppVersion}', False);
+    ListedFiles(ExpandConstant('{app}\indica-files.json'), Current);
     if GetArrayLength(Current) > 0 then
       for I := 0 to GetArrayLength(PreviousFiles) - 1 do
         if not Listed(PreviousFiles[I], Current) and FileExists(ExpandConstant('{app}\') + PreviousFiles[I]) then
@@ -584,9 +587,9 @@ begin
         SetArrayLength(Lines, Script.Count);
         for I := 0 to Script.Count - 1 do
           Lines[I] := Script[I];
-        Path := AddBackslash(App) + 'coroq-cleanup.cmd';
+        Path := AddBackslash(App) + 'indica-cleanup.cmd';
         SaveStringsToUTF8FileWithoutBOM(Path, Lines, False);
-        RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', 'CoroqCleanup',
+        RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', 'IndicaCleanup',
           '"' + ExpandConstant('{cmd}') + '" /c ""' + Path + '""');
       finally
         Script.Free;
@@ -619,10 +622,10 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     Report('uninstall', 0, 1);
-    ListedFiles(ExpandConstant('{app}\coroq-files.json'), UninstallList);
+    ListedFiles(ExpandConstant('{app}\indica-files.json'), UninstallList);
     I := GetArrayLength(UninstallList);
     SetArrayLength(UninstallList, I + 1);
-    UninstallList[I] := 'coroq-files.json';
+    UninstallList[I] := 'indica-files.json';
     RemoveListedFiles;
   end;
   if CurUninstallStep = usPostUninstall then
