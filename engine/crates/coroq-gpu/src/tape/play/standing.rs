@@ -12,7 +12,7 @@ use super::super::record::{
     COPIES, FENCES, FINALS, HANDLES, HEAP, LAYER, LENT, PERSISTENT, PIECES, PLACED, RAYS, SHAPES, STRUCTURES, TEXTURES, VIEWS,
 };
 use super::steps::Do;
-use super::{Player, memory, words};
+use super::{Player, memory, touched, words};
 use crate::device::object::{COMMAND_SIGNATURE, DESCRIPTOR_HEAP, PIPELINE, ROOT_SIGNATURE, This};
 use crate::memory::shadow::recorded as copies;
 use crate::memory::streamed::card_pieces::recorded as pieces;
@@ -51,7 +51,7 @@ impl Player {
 
     pub(super) fn stand(&mut self) -> Result<()> {
         self.made_device()?;
-        memory::written(&self.reader, Kind::Memory, 0, &[], |_| false)?;
+        self.photographed_there()?;
         self.layer()?;
         let start = self.windows.first().map_or(0, |w| w.start);
         self.begun = self.program.begun(start);
@@ -90,6 +90,17 @@ impl Player {
             "frame replay: the memory and the card are as they were"
         );
         Ok(())
+    }
+
+    fn photographed_there(&self) -> Result<()> {
+        if !crate::tape::nothing_sent() {
+            memory::written(&self.reader, Kind::Memory, 0, &[], |_| false)?;
+            return Ok(());
+        }
+        touched::photographed_by(&self.reader);
+        let rows = self.rows(COPIES, 0)?;
+        let copied = rows.as_chunks::<{ copies::ROW }>().0.iter().map(|&[start, end, ..]| (start as usize, (end - start) as usize));
+        touched::present(self.program.seen.iter().map(|seen| (seen.at, seen.bytes.len())).chain(copied))
     }
 
     pub fn pipelines_only(&mut self) -> Result<[usize; 2]> {
@@ -387,6 +398,7 @@ impl Player {
             used_again,
             used_again_kb = used_again_bytes >> 10,
             waits_for_the_card,
+            read_alone = touched::read_alone(),
             "frame replay: a frame begins"
         );
         Ok(())

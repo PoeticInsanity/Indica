@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::{Mutex, Once, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use anyhow::{Result, ensure};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_DESC, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_DEFAULT, ID3D12Device, ID3D12Heap,
 };
@@ -14,6 +15,9 @@ use windows_sys::Win32::System::Memory::{
     VirtualQuery,
 };
 
+use super::super::pack::Reader;
+use super::super::pages::BLOCK;
+use super::photograph::{self, Contents};
 use crate::memory::census;
 
 const GRAIN: usize = 64 << 10;
@@ -23,9 +27,16 @@ const HEADER: usize = 0x3C;
 const DELAYED: usize = 24 + 112 + 13 * 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Of {
+    TheTitle,
+    TheCard,
+    NoOne,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Place {
     end: usize,
-    of_the_card: bool,
+    of: Of,
 }
 
 #[derive(Default)]
@@ -35,6 +46,9 @@ struct Locked {
 }
 
 static PLACES: RwLock<BTreeMap<usize, Place>> = RwLock::new(BTreeMap::new());
+static LAST_READ: Mutex<(usize, Contents)> = Mutex::new((0, Contents::NONE));
+static READ_ALONE: AtomicUsize = AtomicUsize::new(0);
+static THERE: [AtomicUsize; 1 << 14] = [const { AtomicUsize::new(0) }; 1 << 14];
 static LOCKED: Mutex<Locked> = Mutex::new(Locked { names: BTreeMap::new(), starts: BTreeSet::new() });
 static LOCK: AtomicUsize = AtomicUsize::new(0);
 static UNLOCK: AtomicUsize = AtomicUsize::new(0);
@@ -66,9 +80,28 @@ fn places_changed() -> RwLockWriteGuard<'static, BTreeMap<usize, Place>> {
     PLACES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn offered(start: usize, end: usize) {
-    handled();
-    places_changed().insert(start, Place { end, of_the_card: false });
+fn last_read() -> MutexGuard<'static, (usize, Contents)> {
+    LAST_READ.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn photographed_by(reader: &Reader) {
+    let mut last = last_read();
+    photograph::opened(reader);
+    *last = (0, Contents::NONE);
+}
+
+pub(super) fn read_alone() -> usize {
+    READ_ALONE.load(Relaxed)
+}
+
+pub(super) fn offered(start: usize, end: usize) -> bool {
+    let m = region(start);
+    let free = m.State == MEM_RESERVE && m.AllocationProtect == PAGE_READWRITE && m.BaseAddress as usize + m.RegionSize >= end;
+    if free {
+        handled();
+        places_changed().insert(start, Place { end, of: Of::TheTitle });
+    }
+    free
 }
 
 pub(crate) fn offered_and_taken_mb() -> [usize; 2] {
@@ -89,8 +122,29 @@ fn committed(start: usize, end: usize) -> usize {
     all
 }
 
-fn place_of(at: usize) -> Option<(usize, usize)> {
-    places().range(..=at).next_back().map(|(&start, place)| (start, place.end)).filter(|place| at < place.1)
+fn place_of(at: usize) -> Option<(usize, Place)> {
+    places().range(..=at).next_back().map(|(&start, place)| (start, *place)).filter(|(_, place)| at < place.end)
+}
+
+fn places_in(grain: usize) -> Vec<(usize, Place)> {
+    let places = places();
+    let near = places.range(..grain + GRAIN).rev().take_while(|(_, place)| place.end > grain);
+    near.map(|(&start, place)| (start, *place)).collect()
+}
+
+fn grains(at: usize, len: usize) -> impl Iterator<Item = usize> {
+    (at / GRAIN * GRAIN..at + len).step_by(GRAIN).filter(|&grain| there(grain).load(Acquire) != grain)
+}
+
+fn there(grain: usize) -> &'static AtomicUsize {
+    &THERE[grain / GRAIN % THERE.len()]
+}
+
+fn is_there(at: usize, start: usize, end: usize) {
+    let grain = at / GRAIN * GRAIN;
+    if start <= grain && grain + GRAIN <= end {
+        there(grain).store(grain, Release);
+    }
 }
 
 fn region(at: usize) -> MEMORY_BASIC_INFORMATION {
@@ -99,10 +153,60 @@ fn region(at: usize) -> MEMORY_BASIC_INFORMATION {
     m
 }
 
-fn taken(at: usize) -> bool {
-    let Some((start, end)) = place_of(at) else { return false };
+fn part(at: usize, start: usize, end: usize) -> (usize, usize) {
     let grain = at / GRAIN * GRAIN;
-    let (mut from, end, mut there) = (grain.max(start), end.min(grain + GRAIN), false);
+    (grain.max(start), end.min(grain + GRAIN))
+}
+
+fn lacks(at: usize, start: usize, end: usize) -> bool {
+    let (from, to) = part(at, start, end);
+    committed(from, to) < to - from
+}
+
+fn taken(at: usize) -> bool {
+    let Some((start, Place { end, of })) = place_of(at) else { return false };
+    let none = Contents::NONE;
+    if of != Of::TheTitle {
+        return opened(at, start, end, &none);
+    }
+    let block = at / BLOCK * BLOCK;
+    let mut last = last_read();
+    if last.0 != block && lacks(at, start, end) {
+        let Ok(contents) = photograph::of(block) else { return false };
+        READ_ALONE.fetch_add(usize::from(!contents.is_empty()), Relaxed);
+        *last = (block, contents);
+    }
+    let taken = opened(at, start, end, if last.0 == block { &last.1 } else { &none });
+    if taken {
+        is_there(at, start, end);
+    }
+    taken
+}
+
+pub(super) fn present(ranges: impl Iterator<Item = (usize, usize)>) -> Result<()> {
+    let wanted: BTreeSet<usize> = ranges.flat_map(|(at, len)| grains(at, len)).collect();
+    let mut blocks: BTreeMap<usize, Vec<[usize; 3]>> = BTreeMap::new();
+    for grain in wanted {
+        for (start, Place { end, .. }) in places_in(grain).into_iter().filter(|(_, place)| place.of == Of::TheTitle) {
+            if lacks(grain, start, end) {
+                blocks.entry(grain / BLOCK * BLOCK).or_default().push([grain.max(start), start, end]);
+            } else {
+                is_there(grain, start, end);
+            }
+        }
+    }
+    photograph::of_each(&Vec::from_iter(blocks), |wanted, contents| {
+        let _alone = last_read();
+        for &[at, start, end] in wanted {
+            ensure!(opened(at, start, end, contents), "Windows gives no memory at {at:#x}, which the title had");
+            is_there(at, start, end);
+        }
+        Ok(())
+    })
+}
+
+fn opened(at: usize, start: usize, end: usize, contents: &Contents) -> bool {
+    let ((mut from, end), mut there) = (part(at, start, end), false);
     while from < end {
         let m = region(from);
         if m.RegionSize == 0 {
@@ -111,7 +215,7 @@ fn taken(at: usize) -> bool {
         let to = end.min(m.BaseAddress as usize + m.RegionSize);
         let open = match m.State {
             MEM_COMMIT => m.Protect == PAGE_READWRITE,
-            MEM_RESERVE => made(from, to),
+            MEM_RESERVE => made(from, to, contents),
             _ => false,
         };
         there |= open && (from..to).contains(&at);
@@ -120,8 +224,12 @@ fn taken(at: usize) -> bool {
     there
 }
 
-fn made(from: usize, to: usize) -> bool {
-    !unsafe { VirtualAlloc(from as *const _, to - from, MEM_COMMIT, PAGE_READWRITE) }.is_null()
+fn made(from: usize, to: usize, contents: &Contents) -> bool {
+    let made = !unsafe { VirtualAlloc(from as *const _, to - from, MEM_COMMIT, PAGE_READWRITE) }.is_null();
+    if made {
+        contents.put(from, to);
+    }
+    made
 }
 
 fn emptied_at(start: usize, end: usize) -> bool {
@@ -129,14 +237,16 @@ fn emptied_at(start: usize, end: usize) -> bool {
 }
 
 pub(crate) fn emptied() {
-    for (&start, place) in places().iter().filter(|(start, place)| place.of_the_card && place.end - *start >= EMPTIED_FROM) {
+    for (&start, place) in places().iter().filter(|(start, place)| place.of == Of::TheCard && place.end - *start >= EMPTIED_FROM) {
         emptied_at(start, place.end);
     }
 }
 
 pub(crate) fn whole(at: usize, len: usize) {
-    for grain in (at / GRAIN * GRAIN..at + len).step_by(GRAIN) {
-        taken(grain.max(at));
+    for grain in grains(at, len) {
+        for (start, _) in places_in(grain) {
+            taken(grain.max(start));
+        }
     }
 }
 
@@ -171,7 +281,7 @@ fn locked(name: (u32, u32), at: usize) {
     locked.starts.insert(at);
     if plain && whole && alone && emptied_at(at, end) {
         handled();
-        places_changed().insert(at, Place { end, of_the_card: true });
+        places_changed().insert(at, Place { end, of: Of::TheCard });
     }
 }
 
@@ -180,7 +290,7 @@ fn unlocked(name: (u32, u32)) {
     let Some(at) = locked.names.remove(&name) else { return };
     locked.starts.remove(&at);
     if let Some(place) = places_changed().get_mut(&at) {
-        place.of_the_card = false;
+        place.of = Of::NoOne;
     }
 }
 
@@ -333,23 +443,23 @@ mod tests {
 
     #[test]
     fn what_the_card_holds_is_dropped_until_it_gives_it_back() {
-        let [at, title] = [0; 2].map(|at| asked(at, EMPTIED_FROM, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        let [at, title] = [MEM_RESERVE | MEM_COMMIT, MEM_RESERVE].map(|kind| asked(0, EMPTIED_FROM, kind, PAGE_READWRITE));
         locked(name(at), at);
-        offered(title, title + EMPTIED_FROM);
+        assert!(offered(title, title + EMPTIED_FROM));
         let word = |at: usize| unsafe { &mut *((at + 9 * GRAIN) as *mut u64) };
         let taken_now = || [at, title].map(|at| committed(at, at + EMPTIED_FROM));
         [at, title].into_iter().for_each(|at| *word(at) = 5);
-        assert_eq!(taken_now(), [GRAIN, EMPTIED_FROM]);
+        assert_eq!(taken_now(), [GRAIN; 2]);
         emptied();
-        assert_eq!((taken_now(), *word(title)), ([0, EMPTIED_FROM], 5));
-        assert_eq!((*word(at), taken_now()), (0, [GRAIN, EMPTIED_FROM]));
+        assert_eq!((taken_now(), *word(title)), ([0, GRAIN], 5));
+        assert_eq!((*word(at), taken_now()), (0, [GRAIN; 2]));
         *word(at) = 6;
         unlocked(name(at));
         emptied();
-        assert_eq!((*word(at), taken_now()), (6, [GRAIN, EMPTIED_FROM]));
+        assert_eq!((*word(at), taken_now()), (6, [GRAIN; 2]));
         asked(at, EMPTIED_FROM, MEM_COMMIT, PAGE_READWRITE);
         locked(name(at), at);
-        assert_eq!((taken_now(), *word(at)), ([0, EMPTIED_FROM], 0));
+        assert_eq!((taken_now(), *word(at)), ([0, GRAIN], 0));
         [at, title].into_iter().for_each(left);
     }
 
@@ -363,6 +473,51 @@ mod tests {
             unlocked(allocation);
         }
         left(at);
+    }
+
+    #[test]
+    fn what_the_title_had_is_there_as_soon_as_it_is_touched() {
+        use super::super::super::pack::{Kind, Writer};
+        use super::super::super::pages::{PAGE, read};
+        const AT: usize = 0x3a00_0000_0000;
+        let byte = |page: usize| (page % 251) as u8;
+        let run = |pages: &[usize]| {
+            let addresses = pages.iter().map(|page| (AT + page * PAGE) as u64);
+            let words = std::iter::once(pages.len() as u64).chain(addresses).flat_map(u64::to_le_bytes);
+            words.chain(pages.iter().flat_map(|&page| [byte(page); PAGE])).collect::<Vec<u8>>()
+        };
+        let path = std::env::temp_dir().join(format!("coroq-tape-photograph-{}.bin", std::process::id()));
+        let writer = Writer::create(&path).expect("a file");
+        for (block, pages) in [[3, 5, 17], [256, 300, 510]].iter().enumerate() {
+            writer.put(Kind::Memory, (AT + block * BLOCK) as u64, 0, &run(pages));
+        }
+        photographed_by(&Reader::open(&path).expect("a recording"));
+        assert_eq!(asked(AT, 4 * BLOCK, MEM_RESERVE, PAGE_READWRITE), AT);
+        assert!(offered(AT + PAGE, AT + 4 * PAGE) && offered(AT + 5 * PAGE, AT + 3 * BLOCK));
+        let shown = |page: usize| unsafe { ((AT + page * PAGE + 9) as *const u8).read_volatile() };
+        let pages_taken = || committed(AT, AT + 3 * BLOCK) / PAGE;
+        assert_eq!(([3, 2].map(shown), pages_taken()), ([3, 0], 3));
+        assert_eq!(([5, 15].map(shown), pages_taken()), ([5, 0], 3 + 11));
+        assert!(!offered(AT + 5 * PAGE, AT + 6 * PAGE), "a place with something in it was offered");
+        let alone = read_alone();
+        present([(AT + 16 * PAGE, 1), (AT + BLOCK - PAGE, PAGE + 1), (AT + 2 * BLOCK, PAGE)].into_iter()).expect("there");
+        assert_eq!(pages_taken(), 3 + 11 + 4 * 16);
+        assert_eq!(([17, 256, 257, 512].map(shown), read_alone()), ([17, byte(256), 0, 0], alone));
+        std::thread::scope(|threads| {
+            for page in [300, 510] {
+                threads.spawn(move || assert_eq!(shown(page), byte(page)));
+            }
+        });
+        let mut whole_page = [1; PAGE];
+        assert!(!read(AT + 40 * PAGE, &mut whole_page));
+        whole(AT + 40 * PAGE, PAGE);
+        assert!(read(AT + 40 * PAGE, &mut whole_page) && whole_page == [0; PAGE]);
+        assert!(offered(AT + 3 * BLOCK + PAGE, AT + 3 * BLOCK + 2 * PAGE) && offered(AT + 3 * BLOCK + 3 * PAGE, AT + 4 * BLOCK));
+        whole(AT + 3 * BLOCK, GRAIN);
+        assert_eq!(committed(AT + 3 * BLOCK, AT + 4 * BLOCK) / PAGE, 1 + 13);
+        [1, 5, 3 * BLOCK / PAGE + 1, 3 * BLOCK / PAGE + 3].into_iter().for_each(|page| _ = places_changed().remove(&(AT + page * PAGE)));
+        assert_ne!(unsafe { VirtualFree(AT as *mut _, 0, MEM_RELEASE) }, 0);
+        std::fs::remove_file(&path).expect("removed");
     }
 
     #[test]

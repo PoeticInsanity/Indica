@@ -157,7 +157,7 @@ fn read_to(src: *const u8, dst: *mut u8, len: usize, in_place: bool) -> bool {
         crate::memory::safe_copy::not_in_place(0, len);
         crate::memory::safe_copy::step_read(crate::memory::safe_copy::how::TITLE_DST);
     }
-    crate::tape::copied_by_windows([src, dst], len);
+    crate::tape::seen_by_windows([src, dst], len);
     let mut done = 0;
     crate::diag::vm_calls::timed(
         || crate::memory::census_paths::kernel(src, len, || unsafe { ReadProcessMemory(GetCurrentProcess(), src.cast(), dst.cast(), len, &mut done) }),
@@ -178,7 +178,7 @@ unsafe extern "system" {
 
 pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) -> bool {
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    crate::tape::copied_by_windows([src, dst], len);
+    crate::tape::seen_by_windows([src, dst], len);
     let write = |at: usize, n: usize| {
         let from = src.wrapping_add(at - dst as usize);
         let mut done = 0;

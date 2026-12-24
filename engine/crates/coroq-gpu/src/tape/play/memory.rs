@@ -58,6 +58,9 @@ fn reserved((start, end): Range) -> bool {
 
 pub(super) fn committed((start, end): Range) -> bool {
     use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
+    if nothing_sent() {
+        touched::whole(start, end - start);
+    }
     unsafe { !VirtualAlloc(start as *const _, end - start, MEM_COMMIT, PAGE_READWRITE).is_null() }
 }
 
@@ -110,8 +113,8 @@ fn enough(reader: &Reader, ranges: &[Range]) -> Result<()> {
     let textures_mb = if when_touched { 0 } else { raw(&[Kind::Card]) };
     let [title_mb, card_mb] = [title >> 20, textures_mb + raw(&[Kind::Held, Kind::Pieces, Kind::Positions])];
     let calls_mb = 2 * raw(&[Kind::Events]);
-    let recorded_mb = raw(&[Kind::Memory, Kind::Changed]) + card_mb + calls_mb;
-    let needed_mb = LEAST_MB + if when_touched { recorded_mb * 3 / 2 } else { 2 * (title_mb + card_mb) + calls_mb };
+    let recorded_mb = raw(&[Kind::Changed]) + card_mb + calls_mb;
+    let needed_mb = LEAST_MB + if when_touched { 2 * recorded_mb } else { 2 * (title_mb + card_mb) + calls_mb };
     let spare_mb = needed_mb.min(if when_touched { SPARE_UNSENT_MB } else { SPARE_MB });
     let before_mb = room_now().margin_mb;
     let mut asked = 1;
@@ -184,8 +187,7 @@ pub(super) fn kept(reader: &Reader, areas: &[u64]) -> Result<Vec<Range>> {
                 reserved(grained((at, upto - at)));
             }
             if nothing_sent() {
-                given((at, upto.min(at + PAGE)))?;
-                touched::offered(at, upto);
+                ensure!(touched::offered(at, upto), "{}", not_given(at));
             } else {
                 given((at, upto))?;
             }
@@ -195,13 +197,17 @@ pub(super) fn kept(reader: &Reader, areas: &[u64]) -> Result<Vec<Range>> {
     Ok(ranges)
 }
 
+fn not_given(at: usize) -> String {
+    format!("the memory at {at:#x}, which the title had, is not given to this process: start the replay again")
+}
+
 fn given((start, end): Range) -> Result<()> {
     for at in (start..end).step_by(PIECE) {
         let upto = end.min(at + PIECE);
         room_for((upto - at).div_ceil(1 << 20) as u64);
         if !committed((at, upto)) {
             let why = std::io::Error::last_os_error();
-            bail!("the memory at {at:#x}, which the title had, is not given to this process ({why}): start the replay again");
+            bail!("{} ({why})", not_given(at));
         }
     }
     Ok(())
@@ -308,7 +314,7 @@ pub(super) fn put(at: usize, page: &[u8]) {
     }
 }
 
-fn as_read(mut bytes: Vec<u8>) -> Vec<u8> {
+pub(super) fn as_read(mut bytes: Vec<u8>) -> Vec<u8> {
     let count = u64::from_le_bytes(bytes[..8].try_into().unwrap_or_default()) as usize;
     uncarried(&mut bytes[8 + count * 8..]);
     bytes
@@ -346,6 +352,9 @@ pub(super) fn written(reader: &Reader, kind: Kind, frame: u64, but: &[Range], he
     let read = reader.each(&chunks, |_, bytes| {
         let bytes = as_read(bytes);
         let mut found = Written::default();
+        if nothing_sent() {
+            touched::present(pages::pages(&bytes).map(|(at, page)| (at, page.len())))?;
+        }
         for (at, page) in pages::pages(&bytes) {
             found.seen.insert(at);
             let parts = outside(but, at, page.len());

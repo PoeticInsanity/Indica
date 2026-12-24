@@ -88,6 +88,7 @@ pub(crate) fn private_committed(start: usize, len: usize) -> bool {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_PRIVATE, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
     };
+    crate::tape::seen_by_windows([start as *const u8; 2], len);
     let end = start + len;
     let (mut at, mut protect) = (start, None);
     while at < end {

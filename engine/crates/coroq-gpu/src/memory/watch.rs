@@ -443,6 +443,7 @@ pub(crate) fn locks_state() -> (bool, bool, String) {
 
 fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
     let _zone = coroq_telemetry::zone_fine!("guards: guard a range");
+    crate::tape::seen_by_windows([start as *const u8; 2], end - start);
     let known = {
         let g = guards();
         let first = start / BLOCK;

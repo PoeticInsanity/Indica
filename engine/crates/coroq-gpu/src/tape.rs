@@ -209,7 +209,7 @@ pub(crate) fn contents_dropped() {
 }
 
 #[inline]
-pub(crate) fn copied_by_windows(ends: [*const u8; 2], len: usize) {
+pub(crate) fn seen_by_windows(ends: [*const u8; 2], len: usize) {
     if nothing_sent() {
         ends.into_iter().for_each(|at| play::touched::whole(at as usize, len));
     }

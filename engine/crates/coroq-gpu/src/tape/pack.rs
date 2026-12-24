@@ -145,6 +145,10 @@ impl Reader {
         Ok(Reader { path: path.to_owned(), chunks })
     }
 
+    pub(super) fn without_its_chunks(&self) -> Reader {
+        Reader { path: self.path.clone(), chunks: Vec::new() }
+    }
+
     pub(super) fn until(&mut self, last: impl Fn(&Chunk) -> bool) {
         if let Some(at) = self.chunks.iter().position(last) {
             self.chunks.truncate(at + 1);

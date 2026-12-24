@@ -39,6 +39,7 @@ pub(super) fn mark(page: &[u8]) -> u64 {
 pub(super) fn read(at: usize, into: &mut [u8]) -> bool {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    super::seen_by_windows([at as *const u8, into.as_ptr()], into.len());
     let mut done = 0;
     let read = unsafe { ReadProcessMemory(GetCurrentProcess(), at as *const _, into.as_mut_ptr().cast(), into.len(), &mut done) };
     read != 0 && done == into.len()
