@@ -1,0 +1,88 @@
+# Indica signed update feed (1.5.0 launcher)
+
+These local tools prepare the signed update feed and payload for the Indica 1.5.0
+launcher. They never publish anything and never embed a signing key. The private
+Ed25519 seed stays outside the repository (Lead/Reviewer-only); the public key
+embedded in the launcher is:
+
+    df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd
+
+## Channels and branches
+
+| Channel | Versions accepted | Feed branch | Feed URL |
+| --- | --- | --- | --- |
+| `stable` | `X.Y.Z` (no prerelease) | `indica-update-stable` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json` |
+| `rc` | prereleases such as `0.3.0-rc.2` | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
+
+The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches are
+used by old 0.1.2/0.2.0 launchers and must not be overwritten with 1.5.0
+payloads. The RC2 launcher only reads schema-2 feeds from the two branches above.
+A prerelease build defaults to the `rc` channel; a stable build defaults to
+`stable`. An explicit channel choice in Settings > Updates is kept. Legacy
+`beta`/`testers` update-channel preferences normalize to the build default.
+
+## Release assets and roles
+
+Every published release for the 1.5.0 launcher uploads these assets:
+
+| Asset | Role |
+| --- | --- |
+| `IndicaSetup.exe` | installer (manual install and RC1 -> RC2 in-place setup) |
+| `Indica-Setup-<version>.exe` | version-named copy of the installer, when the release process names it |
+| `Indica-<version>-portable.zip` | portable build |
+| `RELEASE-NOTES.md` | release notes |
+| `indica-payload.zip` | **required by the updater**: full signed-feed update payload built from the 1.5.0 Indica release tree, including `indica-files.json` |
+
+The updater never falls back to legacy VODKA names, unnamed assets or upstream
+Coroq assets. If `indica-payload.zip` is missing or does not match the signed
+feed, the update fails closed and says so.
+
+## Steps (local preparation; publication is a separate user-approved gate)
+
+1. Build the complete 1.5.0 Indica release tree and its `indica-files.json`
+   manifest (every release file plus the manifest itself, SHA-256 of each file).
+2. Build the payload:
+
+   ```powershell
+   python tools/indica-update/build-payload.py --tree <release-tree> `
+     --version 0.3.0-rc.2 --out indica-payload.zip
+   ```
+
+3. Upload the release assets to the matching `v<version>` GitHub release.
+4. Build the signed schema-2 feed with the launcher public key checked:
+
+   ```powershell
+   python tools/indica-update/build-feed.py --channel rc --version 0.3.0-rc.2 `
+     --build-id <build-id> --payload indica-payload.zip `
+     --notes-file <notes.md> --key <seed-hex-file> `
+     --signer tools/indica-feed-signer/target/release/indica-feed-signer.exe `
+     --out latest.json
+   ```
+
+5. Commit only `latest.json` on the matching feed branch (`indica-update-rc` or
+   `indica-update-stable`).
+
+## Schema 2
+
+`latest.json` has exactly these fields:
+
+`schema` (2), `channel`, `version`, `build_id`, `published`, `notes`,
+`payload_url`, `payload_sha256`, `payload_size`, `signature`.
+
+The Ed25519 signature covers the complete canonical UTF-8 message:
+
+```
+indica-update-v2\n{schema}\n{channel}\n{version}\n{build_id}\n{published}\n{payload_url}\n{payload_sha256}\n{payload_size}\n{notes}
+```
+
+`payload_url` must be exactly
+`https://github.com/PoeticInsanity/Indica/releases/download/v<version>/indica-payload.zip`.
+The launcher verifies the signature over the canonical bytes before trusting
+the version, channel, SHA-256, size or URL. It then verifies the payload size and
+SHA-256 before staging any file. Feed reads allow no redirects; payload
+downloads allow at most one redirect from that exact GitHub URL to GitHub's
+asset hosts (`release-assets.githubusercontent.com` or
+`objects.githubusercontent.com`).
+
+`build-feed.py --local-test` allows an `http://127.0.0.1:<port>/...` payload URL
+for local loopback tests only; it never changes the production URL rule.
