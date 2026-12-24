@@ -1003,12 +1003,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   With frame generation, that limit can hold each picture when it is about to be shown, generated ones included. The
   engine now keeps the game itself just under it, generated pictures counted, so that the driver has nothing left to
   hold. The log gives what it read there. `COROQ_DRIVER_SETTINGS=0`: not read, as before. Not measured yet.
-- **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures could go
-  missing, and the game's own come too early. Each time the game gave an image, the pictures of the one before that had
-  not been shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, nearly every generated
-  one still waits at that moment, by calculation. They are now shown in their turn, as without Frame Warp, and each still
-  follows the mouse up to its last moment (`COROQ_FRAME_WARP_SERIES=0`: as before). `COROQ_TURNS` can name this switch
-  and `COROQ_FRAME_WARP_WITH_FG`.
+- **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures went missing,
+  and the game's own came too early. Each time the game gave an image, the pictures of the one before that had not been
+  shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, only 53 pictures a second then
+  reached the screen in the city and 48 on the road. They are now shown in their turn, as without Frame Warp: 82 and 78
+  in the same run, evenly spaced. Each still follows the mouse up to its last moment (`COROQ_FRAME_WARP_SERIES=0`: as
+  before). `COROQ_TURNS` can name this switch and `COROQ_FRAME_WARP_WITH_FG`.
 - **Upscaling and frame generation:** Where DLSS Frame Generation goes through Streamline, three faults spread over a
   whole session no longer end it. 1,800 images in a row without a fault clear the count; three faults close together
   still hand over to FSR's (`COROQ_STREAMLINE_FORGIVES=0`: as before).
