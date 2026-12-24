@@ -19,9 +19,9 @@ const TWELVE_GB_CARD: u64 = 11 << 30;
 
 fn asked_for(value: Option<&str>, card: u64) -> bool {
     match value.map(str::trim) {
-        Some("1") => true,
+        Some("0") => false,
         Some("auto") => card >= TWELVE_GB_CARD,
-        _ => false,
+        _ => true,
     }
 }
 
@@ -34,8 +34,8 @@ fn on() -> bool {
         tracing::info!(
             on,
             card_mb = card >> 20,
-            "buffer objects the processor writes on the card: {} (COROQ_OBJECT_HEAPS; 1: on every card with Resizable \
-             BAR, auto: on those of 12 GB or more, unset or 0: off)",
+            "buffer objects the processor writes on the card: {} (COROQ_OBJECT_HEAPS; unset or 1: on every card with \
+             Resizable BAR, auto: on those of 12 GB or more, 0: off)",
             if on { "side by side in shared heaps of 4 MiB" } else { "each committed on its own" }
         );
         on
@@ -240,11 +240,10 @@ mod tests {
     }
 
     #[test]
-    fn they_share_heaps_only_where_it_is_asked_and_by_itself_from_12_gb() {
+    fn they_share_heaps_on_every_card_unless_it_is_turned_off() {
         let gb = 1u64 << 30;
         for (card, large) in [(6 * gb, false), (8 * gb, false), (10 * gb, false), (12_282 << 20, true), (16 * gb, true)] {
-            assert!(!asked_for(None, card) && !asked_for(Some(" 0 "), card));
-            assert!(asked_for(Some("1"), card));
+            assert!(asked_for(None, card) && asked_for(Some("1"), card) && !asked_for(Some(" 0 "), card));
             assert_eq!(asked_for(Some("auto"), card), large, "{} MB", card >> 20);
         }
     }

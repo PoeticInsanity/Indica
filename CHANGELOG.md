@@ -576,6 +576,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   AMD and Intel cards keep the game's: on the Radeon chip of a Ryzen processor Coroq's took 5 to 9% less time over a
   part of the screen, but a fifth more over the whole of it, and it has not been timed on an Arc
   (`COROQ_FOG_REPLACEMENTS=1`: Coroq's there too).
+- **Memory:** On graphics cards with Resizable BAR, the small buffers that the game writes itself share heaps of 4 MB.
+  Windows made each of them separately, about 1 millisecond each: 130 a second on the fast road, and 60 to 250 in the
+  long images after a camera jump. Over the same drive, images 8 ms longer than the ones around them went from 28 or
+  more a minute to 18, and releases of memory that took 20 ms or more from 23 or more to none. The space comes back once
+  the card is done with it, and up to four empty heaps are kept ready (`COROQ_OBJECT_HEAPS=0`: each on its own, as
+  before).
 
 ### Fixed
 
