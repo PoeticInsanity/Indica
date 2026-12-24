@@ -65,7 +65,10 @@ internal sealed partial class SetupWindow : GlassWindow {
         TextOptions.SetTextFormattingMode(root,TextFormattingMode.Display);
         allUsers = installed != null ? installed.AllUsers : false;
         folder = installed != null ? installed.Location : SetupPlaces.DefaultFolder(false);
-        Width = 880; Height = 660; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var size = WindowFit.Within(880,660);
+        Width = size.Width; Height = size.Height; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Loaded += delegate { WindowFit.Keep(this); };
+        DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(delegate { WindowFit.Keep(this); }),DispatcherPriority.Background); };
         FontFamily = SetupType.Text;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))

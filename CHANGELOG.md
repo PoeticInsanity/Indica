@@ -1012,6 +1012,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and Setup:** Coroq now installs, prepares its shaders and starts when Windows' temporary folder can't be
   used: its drive is gone, a RAM disk or an external drive for example, or Coroq can't write to it. Coroq then uses
   Windows' default folder, `AppData\Local\Temp`, and leaves your setting as it is (`COROQ_TEMP_FALLBACK=0`: as before).
+- **Setup:** The Coroq Setup window now fits on a small screen, and on a 1080p screen where Windows scaling is at 175%
+  or 200%. It was taller than the screen, so the Install button was half under the taskbar or out of sight. When there
+  isn't enough room, the page scrolls.
 
 ## [1.4.2] - 2026-12-23
 

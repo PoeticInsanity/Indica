@@ -353,21 +353,7 @@ internal sealed partial class Shell : Window {
     FrameworkElement railGlow;
     void FitToWorkArea() {
         if (WindowState != WindowState.Normal || demo || Product.TestHeadless || keepOffScreen) return;
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return;
-        var area = System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea;
-        var dpi = VisualTreeHelper.GetDpi(this);
-        double left = area.Left / dpi.DpiScaleX, top = area.Top / dpi.DpiScaleY, width = area.Width / dpi.DpiScaleX, height = area.Height / dpi.DpiScaleY;
-        if (width <= 0 || height <= 0) return;
-        if (MinWidth > width) MinWidth = width;
-        if (MinHeight > height) MinHeight = height;
-        if (ActualWidth > width) Width = width;
-        if (ActualHeight > height) Height = height;
-        double w = Math.Min(ActualWidth,width), h = Math.Min(ActualHeight,height);
-        if (Left + w > left + width) Left = left + width - w;
-        if (Top + h > top + height) Top = top + height - h;
-        if (Left < left) Left = left;
-        if (Top < top) Top = top;
+        WindowFit.Keep(this);
     }
     void ThemeChanged(object sender,UserPreferenceChangedEventArgs e) {
         Dispatcher.BeginInvoke(new Action(delegate {
