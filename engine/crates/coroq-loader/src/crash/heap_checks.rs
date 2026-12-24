@@ -30,6 +30,7 @@ const TOLD_A_SITE: u32 = 3;
 const SAID_EVERY: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
 const WALK_EVERY: &str = "COROQ_HEAP_WALK_EVERY";
 const GUARD: &str = "COROQ_HEAP_GUARD";
+const ROOMY: u64 = 24 << 30;
 
 static ON: AtomicBool = AtomicBool::new(false);
 static GUARDED: AtomicBool = AtomicBool::new(false);
@@ -89,7 +90,8 @@ fn peb() -> *mut u8 {
 pub(super) fn begin() {
     let checked = checked_by_windows();
     let asked = std::env::var(GUARD).ok();
-    let guarded = guard_asked(asked.as_deref(), asked_by_the_last_run).is_some_and(guard::begin);
+    let guarded = guard_asked(asked.as_deref(), asked_by_the_last_run)
+        .is_some_and(|why| guard::begin(why, asked.is_some() || total_memory() > ROOMY));
     GUARDED.store(guarded, Relaxed);
     GUARDS_THE_NEXT.store(asked.is_none() && !guarded, Relaxed);
     if checked || guarded {
@@ -103,6 +105,13 @@ fn guard_asked(value: Option<&str>, by_the_last_run: impl FnOnce() -> bool) -> O
         Some(_) => None,
         None => by_the_last_run().then_some("the last one found damaged memory; COROQ_HEAP_GUARD=0: never"),
     }
+}
+
+fn total_memory() -> u64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 { m.ullTotalPhys } else { 0 }
 }
 
 fn asked_by_the_last_run() -> bool {

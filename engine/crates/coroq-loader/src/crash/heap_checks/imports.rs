@@ -29,7 +29,7 @@ struct Call {
 
 struct Bound {
     calls: Vec<Call>,
-    left_alone: [usize; 3],
+    left_alone: [usize; 4],
 }
 
 static BOUND: OnceLock<Bound> = OnceLock::new();
@@ -47,13 +47,16 @@ pub(super) fn system() -> [usize; 3] {
     [module(w!("ntdll.dll")), module(w!("kernel32.dll")), module(w!("kernelbase.dll"))]
 }
 
-pub(super) fn hook(calls: impl Iterator<Item = (Names, usize)>) -> (usize, usize) {
-    let left_alone = system();
+pub(super) fn hook(calls: impl Iterator<Item = (Names, usize)>, ours_too: bool) -> (usize, usize) {
+    let system = system();
     let places = |names: Names| {
-        let all = left_alone.iter().flat_map(|&module| names.map(|name| found_in(module, name)));
+        let all = system.iter().flat_map(|&module| names.map(|name| found_in(module, name)));
         all.flatten().collect()
     };
     let calls = calls.map(|(names, hook)| Call { names, places: places(names), hook }).collect();
+    let [ntdll, kernel32, kernelbase] = system;
+    let ours = if ours_too { 0 } else { module(std::ptr::null()) };
+    let left_alone = [ntdll, kernel32, kernelbase, ours];
     if BOUND.set(Bound { calls, left_alone }).is_err() {
         return (0, 0);
     }

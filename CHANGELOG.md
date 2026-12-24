@@ -291,6 +291,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   driver still takes.
 - **Stops:** The window of such a stop says that the next start watches the memory. Once that game is closed, a notice
   names the library whose memory was damaged, with the report one click away.
+- **Stops:** On a PC with 24 GB of RAM or less, a start that watches the memory by itself leaves the engine's own
+  blocks out, to stay close to the usual speed (`COROQ_HEAP_GUARD=1`: every block).
 - **Diagnostics:** The line of a long image says how many pages of memory Windows brought back meanwhile, from the page
   file or from another file, what the game holds in RAM and what is left on the PC. Once a minute, a line says how many of
   those pages were the game's. On a PC of 16 GB, it tells a stutter that comes from a lack of RAM from all the others.

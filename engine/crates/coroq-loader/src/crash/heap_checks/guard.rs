@@ -88,17 +88,18 @@ fn hooks() -> [usize; 4] {
     [allocate as *const (), reallocate as *const (), free as *const (), size as *const ()].map(|hook| hook as usize)
 }
 
-pub(super) fn begin(why: &str) -> bool {
+pub(super) fn begin(why: &str, ours_too: bool) -> bool {
     let [ntdll, ..] = imports::system();
     for (place, names) in WINDOWS.iter().zip(NAMES) {
         let Some(at) = imports::found_in(ntdll, names[1]) else { return false };
         place.store(at, Relaxed);
     }
     past::begin();
-    let (modules, slots) = imports::hook(NAMES.into_iter().zip(hooks()));
+    let (modules, slots) = imports::hook(NAMES.into_iter().zip(hooks()), ours_too);
     tracing::warn!(
         modules,
         slots,
+        ours_too,
         "heap guard: on in this run ({why}); each block the modules ask of Windows' heaps ends with a mark, looked at \
          as the block is given back, and the last blocks given back are kept a while to see what still writes in them; \
          what is found goes to crashes.log with who asked for the block"
@@ -353,6 +354,11 @@ mod tests {
     use windows_sys::Win32::System::Memory::{HeapAlloc, HeapCreate, HeapFree, HeapReAlloc, HeapSize};
 
     const START: &str = "Coroq: heap guard: a block of 100 bytes at 0x";
+    const PAST_A_LIBRARY_S_BLOCK: [&str; 3] = [
+        " was written past its end, from its byte 101\n",
+        "\n  asked for by ucrtbase.dll+0x",
+        "\n  given back by ucrtbase.dll+0x",
+    ];
 
     fn guarded(more: &[(&str, &OsStr)]) -> Told {
         let told = told_by_this_test(&variables(&[&[(GUARD, "1".as_ref())], more].concat()));
@@ -362,6 +368,16 @@ mod tests {
 
     fn a_child_goes_on(entries: usize, what: &str) {
         goes_on(guarded(&[]), entries, what);
+    }
+
+    fn a_library_writes_past_its_block() {
+        let library = unsafe { LoadLibraryW(windows_sys::core::w!("ucrtbase.dll")) } as usize;
+        let [ask, give_back] = [c"malloc", c"free"].map(|name| imports::found_in(library, name).unwrap());
+        unsafe {
+            let block = std::mem::transmute::<usize, extern "C" fn(usize) -> *mut u8>(ask)(BYTES);
+            block.add(BYTES + 1).write(7);
+            std::mem::transmute::<usize, extern "C" fn(*mut u8)>(give_back)(block);
+        }
     }
 
     fn ends_well() {
@@ -396,10 +412,7 @@ mod tests {
             std::fs::write(folder.join(WATCH_THE_NEXT_RUN), "").unwrap();
         }
         in_a_child(|| {
-            let heap = unsafe { GetProcessHeap() };
-            let block = block(heap);
-            unsafe { block.add(BYTES + 1).write(7) };
-            give_back(heap, block);
+            a_library_writes_past_its_block();
             if super::super::guarded().is_none() {
                 coroq_base::logging::flush();
                 end(WENT_ON);
@@ -407,11 +420,29 @@ mod tests {
         });
         let told = told_by_this_test(&variables(&[]));
         assert!(told.log.contains("heap guard: on in this run (the last one found damaged memory; "), "{}", told.log);
-        goes_on(told, 1, " was written past its end, from its byte 101\n");
+        assert!(told.watches_the_next_run);
+        went_on(told, START, 1, &PAST_A_LIBRARY_S_BLOCK);
         for (name, value) in [(GUARD, "0"), ("BENCHMARK_RUN_DIR", "a measured run")] {
             let told = told_by_this_test(&variables(&[(name, value.as_ref())]));
             assert!(told.watches_the_next_run && !told.log.contains("heap guard:"), "{name}: {}", told.log);
         }
+    }
+
+    #[test]
+    fn the_blocks_of_the_engine_can_be_left_out() {
+        in_a_child(|| {
+            assert!(begin("a test", false));
+            for heap in unsafe { [GetProcessHeap(), HeapCreate(0, 0, 0)] } {
+                let ours = block(heap);
+                unsafe { ours.add(BYTES).write(7) };
+                give_back(heap, ours);
+            }
+            a_library_writes_past_its_block();
+            end(WENT_ON);
+        });
+        let Told { child, crashes, .. } = told_by_this_test(&variables(&[]));
+        assert_eq!((child.code, crashes.matches(START).count()), (Some(WENT_ON as i32), 1), "{crashes}");
+        assert!(PAST_A_LIBRARY_S_BLOCK.iter().all(|part| crashes.contains(part)), "{crashes}");
     }
 
     #[test]
@@ -572,7 +603,7 @@ mod tests {
             started.elapsed().as_nanos() as usize / PAIRS
         };
         let before = [1, 4, 8].map(pair);
-        assert!(begin("a measure"));
+        assert!(begin("a measure", true));
         eprintln!("ns a block, with 1, 4 and 8 threads: {before:?}; with the guard: {:?}", [1, 4, 8].map(pair));
     }
 }
