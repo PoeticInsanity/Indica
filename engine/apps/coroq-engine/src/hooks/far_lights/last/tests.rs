@@ -74,8 +74,3 @@ fn the_title_takes_the_tasks_of_the_graph_before_those_put_last() {
     let place_of = |taken: usize| tasks.iter().position(|task| std::ptr::from_ref(task) as usize == taken);
     assert_eq!([0; 6].map(|_| place_of(unsafe { take(&pool) })), [Some(2), Some(4), Some(0), Some(1), Some(3), None]);
 }
-
-#[test]
-fn the_switch_is_off_unless_turned_on() {
-    assert!(!requested(None) && !requested(Some("0")) && requested(Some("1")) && requested(Some(" ON ")));
-}

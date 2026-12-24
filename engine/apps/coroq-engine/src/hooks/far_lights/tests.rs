@@ -252,11 +252,9 @@ fn the_places_in_the_title_are_the_right_ones() {
 }
 
 #[test]
-fn the_switch_is_on_unless_turned_off() {
-    assert!(requested(None) && requested(Some("1")));
-    for off in ["0", "off", " OFF ", "false", "no"] {
-        assert!(!requested(Some(off)), "{off}");
-    }
+fn the_switch_is_off_unless_asked_for() {
+    assert!(["1", "on", " ON ", "true", "yes"].iter().all(|on| requested(Some(on))));
+    assert!(!requested(None) && ["", "0", "off", "2"].iter().all(|off| !requested(Some(off))));
 }
 
 #[test]

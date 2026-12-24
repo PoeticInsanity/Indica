@@ -8,7 +8,7 @@ use std::sync::atomic::{
 
 use coroq_hle::diag::turns::Turns;
 
-use super::{IMAGE, title_has};
+use super::{IMAGE, requested, title_has};
 
 #[cfg(test)]
 mod tests;
@@ -40,10 +40,6 @@ unsafe extern "win64" fn add_a_piece(group: usize, piece: u32, level: u32, list:
             tracing::info!("far lights: {pieces} pieces put after the other tasks of the update ({SWITCH})");
         }
     }
-}
-
-fn requested(value: Option<&str>) -> bool {
-    matches!(value.map(str::trim).map(str::to_ascii_lowercase).as_deref(), Some("1" | "on" | "true" | "yes"))
 }
 
 unsafe fn place(base: usize) -> Result<(), String> {

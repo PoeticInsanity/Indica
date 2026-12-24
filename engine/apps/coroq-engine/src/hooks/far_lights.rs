@@ -303,7 +303,7 @@ fn tell(pieces: u64, piece: &[Light]) {
 }
 
 fn requested(value: Option<&str>) -> bool {
-    !matches!(value.map(str::trim).map(str::to_ascii_lowercase).as_deref(), Some("0" | "off" | "false" | "no"))
+    matches!(value.map(str::trim).map(str::to_ascii_lowercase).as_deref(), Some("1" | "on" | "true" | "yes"))
 }
 
 fn eight_at_a_time_here() -> bool {
@@ -326,7 +326,7 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
     const AS_BEFORE: &str = "the title makes the lights seen from afar one at a time";
     last::install(blake3_hex, base);
     if !requested(std::env::var(SWITCH).ok().as_deref()) {
-        tracing::info!("far lights: {AS_BEFORE} ({SWITCH}=0)");
+        tracing::info!("far lights: {AS_BEFORE} ({SWITCH}=1: eight at a time)");
         return;
     }
     if !blake3_hex.eq_ignore_ascii_case(IMAGE) || !eight_at_a_time_here() {
@@ -334,7 +334,7 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         return;
     }
     match unsafe { place(base) } {
-        Ok(()) => tracing::info!("far lights: made eight at a time, at title+{EACH:#x} ({SWITCH}=0: one at a time)"),
+        Ok(()) => tracing::info!("far lights: made eight at a time, at title+{EACH:#x} ({SWITCH})"),
         Err(e) => tracing::warn!("far lights: not placed: {e}; {AS_BEFORE}"),
     }
 }
