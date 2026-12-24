@@ -9,6 +9,8 @@ pub(crate) const MARK: &str = "session-running.txt";
 
 static BEFORE: OnceLock<Option<bool>> = OnceLock::new();
 
+static LEFT: OnceLock<String> = OnceLock::new();
+
 pub(crate) fn before() -> bool {
     BEFORE
         .get_or_init(|| {
@@ -18,6 +20,7 @@ pub(crate) fn before() -> bool {
             let found = replace_mark(dir, &line);
             super::exit_origin::record(super::exit_origin::Event::MarkAttempt(when));
             if let Some(was) = &found {
+                let _ = LEFT.set(was.clone());
                 tracing::info!(
                     target: "coroq_gpu::host",
                     "session: the session before ended without its clean exit ({}): a crash, its process ended from outside, \
@@ -28,6 +31,16 @@ pub(crate) fn before() -> bool {
             Some(found.is_some())
         })
         .unwrap_or(false)
+}
+
+pub(crate) fn left() -> Option<&'static str> {
+    before();
+    LEFT.get().map(String::as_str)
+}
+
+pub(crate) fn read(mark: &str) -> Option<(u64, &str)> {
+    let (began, rest) = mark.trim().strip_prefix("unix time ")?.split_once(", ")?;
+    Some((began.parse().ok()?, rest.split_once("coroq ")?.1))
 }
 
 pub(crate) fn replace_mark(dir: &Path, line: &str) -> Option<String> {

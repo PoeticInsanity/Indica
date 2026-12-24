@@ -11,6 +11,7 @@ pub(crate) mod commands;
 pub(crate) mod exposure;
 pub(crate) mod load;
 pub mod overlap;
+pub(crate) mod traces;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Policy {

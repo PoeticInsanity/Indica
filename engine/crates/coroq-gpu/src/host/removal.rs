@@ -260,10 +260,9 @@ fn trouble_before(lost: Option<&str>, unclean: bool) -> (bool, Option<String>) {
 
 pub(crate) fn dred_by_card(vendor: u32) -> bool {
     use super::vendor_profile::Lever;
-    dred_by_profile(
-        vendor,
-        std::env::var(Lever::ArcDred.switch()).ok().as_deref(),
-    )
+    let asked = std::env::var(Lever::ArcDred.switch()).ok().filter(|v| !v.trim().is_empty());
+    let again = || super::arc::traces::again(vendor).then(|| "1".to_owned());
+    dred_by_profile(vendor, asked.or_else(again).as_deref())
 }
 
 fn dred_by_profile(vendor: u32, arc: Option<&str>) -> bool {
@@ -330,6 +329,7 @@ pub(super) fn leave_dred_mark() {
     if let Some(dir) = coroq_base::logging::log_dir() {
         let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         write_dred_mark(dir, &format!("unix time {when}, coroq {}", env!("CARGO_PKG_VERSION")));
+        super::arc::traces::after_a_loss(dir, super::vendor_profile::vendor());
     }
 }
 
