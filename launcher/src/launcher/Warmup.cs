@@ -604,7 +604,7 @@ internal static class Precompile {
     internal static bool CompleteCores { get { return Product.Enabled("COROQ_PREP_COMPLETE_CORES"); } }
     internal static bool FullClockOn { get { return Product.Enabled("COROQ_PREP_FULL_CLOCK"); } }
     internal static bool FullClock(string mode) { return mode != "gentle" && FullClockOn; }
-    internal static bool Behind { get { return Product.Enabled("COROQ_PREP_BEHIND"); } }
+    internal static bool Behind { get { return (Environment.GetEnvironmentVariable("COROQ_PREP_BEHIND") ?? "").Trim() == "1"; } }
     internal const string QuietSwitch = "COROQ_PREP_QUIET";
     internal static string QuietForced {
         get {

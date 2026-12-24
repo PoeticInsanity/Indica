@@ -84,19 +84,23 @@ fn enabled(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+fn asked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| enabled(std::env::var(SWITCH).ok().as_deref()))
+    *ON.get_or_init(|| asked(std::env::var(SWITCH).ok().as_deref()))
 }
 
 pub(crate) fn behind_the_others() -> String {
     if !on() {
-        return format!("at the priorities it was started with ({SWITCH}=0)");
+        return format!("at the priorities it was started with ({SWITCH}=1: behind the PC's other programs)");
     }
     let taken = Place::now().at_most(BEHIND).take();
     format!(
         "behind the PC's other programs, with every process it starts: below-normal priority, low memory and disk \
-         priorities, taken {taken} ({SWITCH}=0: the priorities it was started with)"
+         priorities, taken {taken} ({SWITCH}=1)"
     )
 }
 
@@ -146,9 +150,15 @@ mod tests {
     }
 
     #[test]
-    fn only_0_gives_the_former_priorities_back() {
+    fn only_0_leaves_the_speed_to_windows() {
         assert!(enabled(None) && enabled(Some("1")) && enabled(Some("")));
         assert!(!enabled(Some("0")) && !enabled(Some(" 0 ")));
+    }
+
+    #[test]
+    fn only_1_puts_a_preparation_behind_the_others() {
+        assert!(asked(Some("1")) && asked(Some(" 1 ")));
+        assert!(!asked(None) && !asked(Some("0")) && !asked(Some("")));
     }
 
     #[test]

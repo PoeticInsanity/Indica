@@ -38,20 +38,20 @@ internal static class PrepClock43Checks {
             Throttling(child,out control,out state);
             need((control & 1) != 0 && (state & 1) == 0,"a Normal preparation in the background: power throttling control " + control + " state " + state
                 + ", its speed's policy not explicitly off");
-            need(Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 2 && Disk(child) == 1,
-                "a Normal preparation in the background: below normal, memory and disk priorities low");
+            need(Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 5 && Disk(child) == 2,
+                "a Normal preparation in the background: below normal, memory and disk priorities normal");
             Precompile.Priority(child,true,false);
             Throttling(child,out control,out state);
             need(control == 0 && Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 2,"Discreet: control " + control + ", memory priority low");
             Precompile.Priority(child,false,true);
             Throttling(child,out control,out state);
-            need((control & 1) != 0 && (state & 1) == 0 && Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 2 && Disk(child) == 1,
-                "a player waiting: behind the PC's other programs too");
-            Environment.SetEnvironmentVariable(behind,"0");
+            need((control & 1) != 0 && (state & 1) == 0 && Class(child) == ProcessPriorityClass.Normal && Memory(child) == 5 && Disk(child) == 2,
+                "a player waiting: the normal priorities");
+            Environment.SetEnvironmentVariable(behind,"1");
             Precompile.Priority(child,false,true);
-            need(Class(child) == ProcessPriorityClass.Normal && Memory(child) == 5 && Disk(child) == 2,"COROQ_PREP_BEHIND=0: a player waiting at the normal priorities");
+            need(Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 2 && Disk(child) == 1,"COROQ_PREP_BEHIND=1: a player waiting, behind the PC's other programs");
             Precompile.Priority(child,true,true);
-            need(Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 5 && Disk(child) == 2,"COROQ_PREP_BEHIND=0: a Normal preparation in the background");
+            need(Class(child) == ProcessPriorityClass.BelowNormal && Memory(child) == 2 && Disk(child) == 1,"COROQ_PREP_BEHIND=1: a Normal preparation in the background");
             Environment.SetEnvironmentVariable(behind,null);
             Environment.SetEnvironmentVariable(clock,"0");
             need(!Precompile.FullClock("quiet") && !Precompile.FullClock("fast") && !Precompile.FullClock(null),"COROQ_PREP_FULL_CLOCK=0: the clock");
@@ -70,7 +70,7 @@ internal static class PrepClock43Checks {
             }
         }
         Console.WriteLine("prepClock43: Complete at Normal 22 of 24 threads, Maximum all; Normal and Maximum without power throttling, Discreet as before; "
-            + "every one behind the PC's other programs (COROQ_PREP_BEHIND=0: not a waited one); COROQ_PREP_COMPLETE_CORES=0 and COROQ_PREP_FULL_CLOCK=0 give the 42's; " + Locale.Codes.Length + " languages");
+            + "COROQ_PREP_BEHIND=1 puts every one behind the PC's other programs; COROQ_PREP_COMPLETE_CORES=0 and COROQ_PREP_FULL_CLOCK=0 give the 42's; " + Locale.Codes.Length + " languages");
     }
     static void Throttling(Process child,out uint control,out uint state) {
         var t = new Precompile.PowerThrottling { Version = 1 };
