@@ -169,7 +169,7 @@ fn turns_a_picture(host: &Host, format: DXGI_FORMAT) {
     std::thread::sleep(Duration::from_millis(40));
     let now = input::now_us();
     let stamp = |yaw: f64, time_us: u64| Stamp { view: yaw_view(yaw), input: mouse(time_us, [0; 2]) };
-    let motion = Motion { earlier: stamp(0.0, now - 16_000), current: stamp(0.03, now), omega: [0.0; 2], cut: false };
+    let motion = Motion { earlier: stamp(0.0, now - 16_000), current: stamp(0.03, now), omega: [0.0; 2], cut: false, alike: false };
     std::thread::sleep(Duration::from_millis(8));
     let prepare = Prepare {
         captured: &captured,
@@ -241,7 +241,7 @@ fn turns_a_picture(host: &Host, format: DXGI_FORMAT) {
 
 static STOOD: AtomicU64 = AtomicU64::new(0);
 
-fn shown_around_the_next(host: &Host, next_first: bool) -> Vec<Vec<u32>> {
+fn shown_around_the_next(host: &Host, alike: bool, next_first: bool) -> Vec<Vec<u32>> {
     let format = DXGI_FORMAT_R8G8B8A8_UNORM;
     let mut bench = Bench::new(host);
     let words: Vec<Vec<u32>> = (0..6).map(|n| packed(&drawn(f64::from(n) * 0.7), format)).collect();
@@ -250,7 +250,7 @@ fn shown_around_the_next(host: &Host, next_first: bool) -> Vec<Vec<u32>> {
     let mut context = Context::new(host, SIZE, format, DXGI_FORMAT_R32_FLOAT, false).expect("Frame Warp on this card");
     let start = STOOD.load(Relaxed);
     let at = |frame: u64| Stamp { view: yaw_view(0.01 * frame as f64), input: mouse(start + 25_000 * frame, [2 * frame as i32, 0]) };
-    let motion = |frame: u64| Motion { earlier: at(frame - 1), current: at(frame), omega: [0.0; 2], cut: false };
+    let motion = |frame: u64| Motion { earlier: at(frame - 1), current: at(frame), omega: [0.0; 2], cut: false, alike };
     let list = bench.list.clone();
     let prepare = |context: &mut Context, frame: u64| {
         let of = pictures.get(2 * frame as usize - 2..).expect("the pictures of an image");
@@ -321,11 +321,159 @@ fn the_pictures_of_an_image_are_the_same_once_the_next_is_prepared() {
     let host = crate::host::host().expect("the software card");
     input::set_input_source(|| mouse(STOOD.load(Relaxed), [11, 2]));
     STOOD.store(1_000_000, Relaxed);
-    let [before, after] = [false, true].map(|next_first| shown_around_the_next(host, next_first));
-    assert_eq!(before.len(), 6);
-    for (n, (before, after)) in before.iter().zip(&after).enumerate() {
-        let apart = before.iter().zip(after).filter(|(a, b)| a != b).count();
-        assert_eq!(apart, 0, "picture {n}: {apart} pixels are not the same");
+    for alike in [true, false] {
+        let [before, after] = [false, true].map(|next_first| shown_around_the_next(host, alike, next_first));
+        assert_eq!(before.len(), 6);
+        for (n, (before, after)) in before.iter().zip(&after).enumerate() {
+            let apart = before.iter().zip(after).filter(|(a, b)| a != b).count();
+            assert_eq!(apart, 0, "picture {n}: {apart} pixels are not the same, alike: {alike}");
+        }
+    }
+}
+
+const COUNT: f64 = 0.000_02;
+const DECOR_FROM: f64 = -0.9;
+const DECOR_ACROSS: f64 = 2.6;
+const TURNED_AT: u64 = 2_000_000;
+
+static HAND: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy)]
+struct Turn {
+    alike: bool,
+    every_us: u64,
+    pictures: u64,
+    degrees_a_second: f64,
+    first_shown_us: u64,
+}
+
+fn hand(time_us: u64, taken_us: u64) -> Input {
+    let at = |us: u64| (us.saturating_sub(TURNED_AT) as f64 / 1e6 * f64::from_bits(HAND.load(Relaxed)) / COUNT) as i32;
+    let anchor = MouseAnchor { time_us: taken_us, counts: [at(taken_us), 0], epoch: 1, gain: [COUNT; 2] };
+    Input { time_us, mouse_us: time_us, mouse: [at(time_us), 0], anchor, gameplay: true, ..Input::default() }
+}
+
+fn across(x: usize) -> f64 {
+    ((x as f64 + 0.5) / WIDE as f64 * 2.0 - 1.0) * (16.0 / 9.0) * 30.0_f64.to_radians().tan()
+}
+
+fn of_the_row(y: usize) -> f64 {
+    (y as f64 - HIGH as f64 / 2.0) * 0.000_1
+}
+
+fn decor(yaw: f64) -> Picture {
+    let at = |n: usize| yaw - across(n % WIDE).atan() + of_the_row(n / WIDE);
+    (0..WIDE * HIGH).map(|n| [(at(n) - DECOR_FROM) / DECOR_ACROSS, 0.5, 0.25]).collect()
+}
+
+fn looked_at(picture: &Picture) -> (f64, usize) {
+    let rows = HIGH / 2 - 60..HIGH / 2 + 60;
+    let yaw_at = |x: usize, y: usize| picture[y * WIDE + x][0] * DECOR_ACROSS + DECOR_FROM + across(x).atan() - of_the_row(y);
+    let yaws: Vec<f64> = (0..WIDE).map(|x| rows.clone().map(|y| yaw_at(x, y)).sum::<f64>() / rows.len() as f64).collect();
+    let middle = &yaws[WIDE / 4..WIDE * 3 / 4];
+    let yaw = middle.iter().sum::<f64>() / middle.len() as f64;
+    (yaw.to_degrees(), yaws.iter().filter(|other| (*other - yaw).abs().to_degrees() > 0.2).count())
+}
+
+fn turned_pictures(host: &Host, turn: Turn, images: u64) -> Vec<(f64, usize)> {
+    let format = DXGI_FORMAT_R10G10B10A2_UNORM;
+    HAND.store(turn.degrees_a_second.to_radians().to_bits(), Relaxed);
+    let depth = texture(SIZE, DXGI_FORMAT_R32_FLOAT, false, READ).expect("a depth");
+    let mut context = Context::new(host, SIZE, format, DXGI_FORMAT_R32_FLOAT, false).expect("Frame Warp on this card");
+    let mut omega = [0.0; 2];
+    let recorded = |n: u64| TURNED_AT + 100_000 + n * turn.every_us;
+    let yaw = |n: u64| f64::from(hand(0, recorded(n) - 6_000).anchor.counts[0]) * COUNT;
+    let stamp = |n: u64| Stamp { view: yaw_view(yaw(n)), input: hand(recorded(n), recorded(n) - 6_000) };
+    let mut seen = Vec::new();
+    for n in 1..=images {
+        let mut bench = Bench::new(host);
+        let motion = Motion::new(stamp(n - 1), stamp(n), &mut omega, n == 1).alike(turn.alike);
+        let own = |nth: u64| yaw(n - 1) + (yaw(n) - yaw(n - 1)) * nth as f64 / turn.pictures as f64;
+        let drawn: Vec<ID3D12Resource> = (1..=turn.pictures).map(|nth| bench.picture(&packed(&decor(own(nth)), format), format)).collect();
+        let title = drawn.last().expect("the title's picture");
+        let prepare = Prepare {
+            captured: title,
+            captured_rest: Some(READ),
+            shown: title,
+            depth: &depth,
+            render: SIZE,
+            motion: &motion,
+            inverted: true,
+        };
+        let frame = context.prepare(host, &bench.list, &prepare);
+        let mut read = Vec::new();
+        for nth in 1..=turn.pictures {
+            STOOD.store(recorded(n) + turn.first_shown_us + (nth - 1) * turn.every_us / turn.pictures, Relaxed);
+            let kept = nth == turn.pictures;
+            let record = Record {
+                frame,
+                shown: title,
+                rest: None,
+                generated: (!kept).then(|| &drawn[nth as usize - 1]),
+                depth: &depth,
+                render: SIZE,
+                motion: &motion,
+                fraction: nth as f64 / turn.pictures as f64,
+                inverted: true,
+                stretch: false,
+            };
+            let list = bench.list.clone();
+            let shown = match context.record(host, &list, &record) {
+                Outcome::Warped(done) => done.output,
+                Outcome::Still => title.clone(),
+                Outcome::Missed => panic!("picture {nth} of image {n} is missed"),
+            };
+            let rows = bench.buffer(D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
+            bench.copy((&rows, true), (&shown, false), format);
+            read.push(rows);
+        }
+        bench.done();
+        for rows in read {
+            let words = unsafe {
+                let mut data = std::ptr::null_mut();
+                rows.Map(0, None, Some(&mut data)).expect("mapped");
+                std::slice::from_raw_parts(data.cast::<u32>(), WIDE * HIGH).to_vec()
+            };
+            seen.push(looked_at(&unpacked(&words, format)));
+        }
+    }
+    seen
+}
+
+#[test]
+fn a_turning_camera_moves_the_decor_the_same_way_at_every_picture_shown() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_turning_camera_moves_the_decor_the_same_way_at_every_picture_shown", true);
+    }
+    crate::host::install_warp();
+    let host = crate::host::host().expect("the software card");
+    input::set_input_source(|| hand(STOOD.load(Relaxed), STOOD.load(Relaxed).saturating_sub(9_000)));
+    for (every_us, pictures, degrees_a_second, first_shown_us, was_uneven) in [
+        (33_333, 2, 10.0, 115_000, true),
+        (33_333, 2, 60.0, 60_000, true),
+        (33_333, 4, 120.0, 60_000, true),
+        (16_667, 3, 60.0, 60_000, false),
+    ] {
+        let turn = Turn { alike: true, every_us, pictures, degrees_a_second, first_shown_us };
+        let even = degrees_a_second * every_us as f64 / 1e6 / pictures as f64;
+        let [now, before] = [true, false].map(|alike| {
+            let seen = turned_pictures(host, Turn { alike, ..turn }, 10);
+            let settled = &seen[5 * pictures as usize..];
+            let steps: Vec<f64> = settled.windows(2).map(|two| (two[1].0 - two[0].0) / even).collect();
+            let uncovered: Vec<usize> = settled.iter().map(|one| one.1).collect();
+            println!(
+                "{pictures}x, {degrees_a_second:.0} degrees a second, first shown after {} ms, {}: steps {:.2?}, columns without decor {:?}",
+                first_shown_us / 1000,
+                if alike { "alike" } else { "as before" },
+                &steps[..2 * pictures as usize],
+                &uncovered[..2 * pictures as usize],
+            );
+            (steps, uncovered)
+        });
+        assert!(now.0.iter().all(|step| (0.5..=2.0).contains(step)), "{:.2?}", now.0);
+        assert!(!was_uneven || before.0.iter().any(|step| !(0.5..=2.0).contains(step)), "{:.2?}", before.0);
+        let widest = |of: &[usize]| of.iter().copied().max().unwrap_or(0);
+        assert!(widest(&now.1) <= widest(&before.1) + 2, "{:?}, {:?} before", now.1, before.1);
     }
 }
 

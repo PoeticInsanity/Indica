@@ -1198,8 +1198,22 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and the game's own came too early. Each time the game gave an image, the pictures of the one before that had not been
   shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, only 53 pictures a second then
   reached the screen in the city and 48 on the road. They are now shown in their turn, as without Frame Warp: 82 and 78
-  in the same run, evenly spaced. Each still follows the mouse up to its last moment (`COROQ_FRAME_WARP_SERIES=0`: as
-  before). `COROQ_TURNS` can name this switch and `COROQ_FRAME_WARP_WITH_FG`.
+  in the same run, evenly spaced (`COROQ_FRAME_WARP_SERIES=0`: as before). `COROQ_TURNS` can name this switch and
+  `COROQ_FRAME_WARP_WITH_FG`.
+- **Upscaling and frame generation:** With Frame Warp and generated pictures together, the view moved by leaps as soon
+  as the camera turned, and could go back at every other picture, which flickers. A generated picture was first turned
+  all the way to the camera of the game's next image, and only then toward the mouse or the stick, by a limited angle.
+  At 30 calculated images a second, from 10 to 30 degrees a second on, all the pictures between two images thus showed
+  nearly the same direction. And a picture shown more than 120 ms after its image was no longer turned at all: the
+  generated ones still were, the game's own beside them were not. Every picture is now turned from its own camera and
+  by the same angle, which fades out between 120 and 240 ms. In a steady turn, each picture moves the view on by half
+  to twice an even step, whatever the delay, and the view does not go back when the camera starts or stops
+  (`COROQ_FRAME_WARP_EVEN=0`: as before; `COROQ_TURNS` can name it). Drawn without a graphics card, at 30 calculated
+  images a second: with ×4 and 120 degrees a second, the steps went from 0.05 to 3.3 times an even one, and now from
+  0.98 to 1; with ×2 and 10 degrees a second, shown 115 ms late, the view went back by 4.6 steps at every other
+  picture, and no longer does. The band without scenery at the edge of the screen keeps one width, 1 to 2% of the
+  image; it changed at each picture, up to 5%. By calculation, on a delay of 75 to 95 ms Frame Warp still takes off 60
+  to 80 ms at 10 degrees a second, 11 to 21 at 60 and 5 to 11 at 120. Not seen in game yet.
 - **Upscaling and frame generation:** Where DLSS Frame Generation goes through Streamline, three faults spread over a
   whole session no longer end it. 1,800 images in a row without a fault clear the count; three faults close together
   still hand over to FSR's (`COROQ_STREAMLINE_FORGIVES=0`: as before).

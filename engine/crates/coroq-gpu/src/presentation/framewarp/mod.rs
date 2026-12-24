@@ -12,6 +12,8 @@ pub mod input;
 mod ngx;
 mod pose;
 pub(crate) mod runtime;
+#[cfg(test)]
+mod turning;
 mod warp;
 
 pub(crate) use frame::{
@@ -101,6 +103,22 @@ pub(crate) fn keeps_the_series() -> bool {
             on,
             "frame warp: when the title gives its next image, the pictures of the one before that still wait are {} ({SERIES})",
             if on { "shown in their turn" } else { "let go, the generated ones thrown away" }
+        );
+        on
+    }) && TURNS.on()
+}
+
+const EVEN: &str = "COROQ_FRAME_WARP_EVEN";
+
+pub(crate) fn turns_evenly() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static TURNS: Turns = Turns::of(EVEN);
+    *ON.get_or_init(|| {
+        let on = switch_of(std::env::var(EVEN).ok().as_deref(), true);
+        tracing::info!(
+            on,
+            "frame warp: a generated picture is turned {} ({EVEN})",
+            if on { "from its own camera, as much as the title's" } else { "to the camera of the title's next image first" }
         );
         on
     }) && TURNS.on()

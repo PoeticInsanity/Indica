@@ -321,11 +321,20 @@ impl MouseHistory {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Followed {
+    own: V3,
+    own_seconds: f64,
+    epoch: u64,
+    mouse: [i32; 2],
+}
+
 pub(crate) struct Conditioning {
     budget: f64,
     span: f64,
     even: f64,
     correction: [f64; 2],
+    followed: Option<Followed>,
     last_present_us: u64,
     stepped: bool,
     mouse_history: MouseHistory,
@@ -338,6 +347,7 @@ impl Default for Conditioning {
             span: 0.0,
             even: 1.0,
             correction: [0.0; 2],
+            followed: None,
             last_present_us: 0,
             stepped: false,
             mouse_history: MouseHistory::default(),
@@ -353,12 +363,10 @@ impl Conditioning {
             let target = (0.0167 / motion.frame_seconds()).clamp(0.45, 1.0);
             self.budget += (target - self.budget) * 0.2;
             self.stepped = false;
-            let delta = motion.view_delta();
-            for (old, d) in self.correction.iter_mut().zip(delta) {
-                if *old > 0.0 && d > 0.0 {
-                    *old = (*old - d).max(0.0);
-                } else if *old < 0.0 && d < 0.0 {
-                    *old = (*old - d).min(0.0);
+            if !motion.alike {
+                let delta = motion.view_delta();
+                for (old, d) in self.correction.iter_mut().zip(delta) {
+                    *old = caught_up(*old, d);
                 }
             }
             let a = motion.earlier.input;
@@ -413,23 +421,9 @@ impl Conditioning {
             self.stepped = true;
             self.even = self.timing_gain(late_elapsed);
         }
-        let dt_pres = if self.last_present_us != 0 && present_us > self.last_present_us {
-            ((present_us - self.last_present_us) as f64 / 1e6).clamp(0.0005, 0.100)
-        } else {
-            frame_seconds.clamp(0.0005, 0.100)
-        };
-        if present_us != 0 {
-            self.last_present_us = present_us;
-        }
+        let dt_pres = self.since_the_last(present_us, frame_seconds);
         let goal = radial_limit(lead.map(|axis| axis * self.even), |angle| soft_clamp(angle, limit));
-        let response = if input.first_person {
-            0.006
-        } else if input.vehicle {
-            0.022
-        } else {
-            0.013
-        };
-        let alpha = 1.0 - (-dt_pres / response).exp();
+        let alpha = share_in(dt_pres, response(input));
         for (old, goal) in self.correction.iter_mut().zip(goal) {
             let weight = if *old * goal < 0.0 || goal == 0.0 {
                 alpha.max(0.88)
@@ -441,6 +435,88 @@ impl Conditioning {
         self.correction = radial_limit(self.correction, |angle| angle.min(limit));
         self.correction
     }
+
+    fn since_the_last(&mut self, present_us: u64, frame_seconds: f64) -> f64 {
+        let dt_pres = if self.last_present_us != 0 && present_us > self.last_present_us {
+            ((present_us - self.last_present_us) as f64 / 1e6).clamp(0.0005, 0.100)
+        } else {
+            frame_seconds.clamp(0.0005, 0.100)
+        };
+        if present_us != 0 {
+            self.last_present_us = present_us;
+        }
+        dt_pres
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn follow(&mut self, own: V3, of: Input, now: Input, frame_seconds: f64, age: f64, lead: [f64; 2], limit: f64) -> [f64; 2] {
+        let this = Followed { own, own_seconds: now.time_us as f64 / 1e6 - age, epoch: now.anchor.epoch, mouse: now.mouse };
+        let last = self.followed.replace(this).unwrap_or(this);
+        let turned = turn_between(last.own, own);
+        let pushed: [f64; 2] = std::array::from_fn(|i| {
+            let counts = if last.epoch == this.epoch { this.mouse[i].wrapping_sub(last.mouse[i]) } else { 0 };
+            f64::from(counts) * of.anchor.gain[i]
+        });
+        let nearer = share_in(self.since_the_last(now.time_us, frame_seconds), response(of));
+        let rest = share_in((this.own_seconds - last.own_seconds).clamp(0.0, 0.100), REST_SECONDS);
+        let even = self.timing_gain(age);
+        let lead = lead.map(|axis| axis * even);
+        let fresh = late_fade(age);
+        let goal = radial_limit(lead.map(|axis| axis * fresh), |angle| soft_clamp(angle, limit));
+        for i in 0..2 {
+            let before = self.correction[i];
+            let drift = (before.abs() * rest - (before.signum() * turned[i]).max(0.0)).max(0.0);
+            let mut least = 2.0 * turned[i].min(pushed[i]).min(0.0) - drift;
+            let mut most = 2.0 * turned[i].max(pushed[i]).max(0.0) + drift;
+            if before * turned[i] > 0.0 && lead[i] * before > 0.9 * before * before {
+                least = if before > 0.0 { least.max(0.5 * turned[i]) } else { least };
+                most = if before < 0.0 { most.min(0.5 * turned[i]) } else { most };
+            }
+            let shown = turned[i] + (goal[i] - before) * nearer;
+            let next = before - turned[i] + shown.max(least).min(most);
+            self.correction[i] = if next.is_finite() { next } else { 0.0 };
+        }
+        self.correction
+    }
+}
+
+fn response(input: Input) -> f64 {
+    if input.first_person {
+        0.006
+    } else if input.vehicle {
+        0.022
+    } else {
+        0.013
+    }
+}
+
+fn share_in(passed: f64, response: f64) -> f64 {
+    1.0 - (-passed / response).exp()
+}
+
+fn caught_up(correction: f64, by: f64) -> f64 {
+    if correction > 0.0 && by > 0.0 {
+        (correction - by).max(0.0)
+    } else if correction < 0.0 && by < 0.0 {
+        (correction - by).min(0.0)
+    } else {
+        correction
+    }
+}
+
+const REST_SECONDS: f64 = 0.250;
+const FRESH_SECONDS: f64 = 0.120;
+const STALE_SECONDS: f64 = 0.240;
+
+fn late_fade(age: f64) -> f64 {
+    ((STALE_SECONDS - age) / (STALE_SECONDS - FRESH_SECONDS)).clamp(0.0, 1.0)
+}
+
+fn turn_between(from: V3, to: V3) -> [f64; 2] {
+    [
+        cross(from, to)[2].atan2(from[0] * to[0] + from[1] * to[1]),
+        to[2].clamp(-1.0, 1.0).asin() - from[2].clamp(-1.0, 1.0).asin(),
+    ]
 }
 
 fn slow_fade(speed: f64) -> f64 {
@@ -479,9 +555,14 @@ pub(crate) struct Motion {
     pub(crate) current: Stamp,
     pub(crate) omega: [f64; 2],
     pub(crate) cut: bool,
+    pub(crate) alike: bool,
 }
 
 impl Motion {
+    pub(crate) fn alike(self, alike: bool) -> Self {
+        Self { alike, ..self }
+    }
+
     pub(crate) fn new(earlier: Stamp, current: Stamp, filtered: &mut [f64; 2], reset: bool) -> Self {
         let a = earlier.view;
         let b = current.view;
@@ -516,6 +597,7 @@ impl Motion {
             current,
             omega: *filtered,
             cut,
+            alike: false,
         }
     }
 
@@ -524,11 +606,7 @@ impl Motion {
     }
 
     fn view_delta(&self) -> [f64; 2] {
-        let (f0, f1) = (forward(&self.earlier.view), forward(&self.current.view));
-        [
-            cross(f0, f1)[2].atan2(f0[0] * f1[0] + f0[1] * f1[1]),
-            f1[2].clamp(-1.0, 1.0).asin() - f0[2].clamp(-1.0, 1.0).asin(),
-        ]
+        turn_between(forward(&self.earlier.view), forward(&self.current.view))
     }
 
     pub(crate) fn clip_to_earlier(&self) -> M4 {
@@ -554,10 +632,10 @@ impl Motion {
         let interval = frame_seconds * 1e6;
         let late_us = now.time_us.saturating_sub(b.input.time_us) as f64;
         let late_elapsed = late_us / 1e6;
-        if late_elapsed > 0.120 {
+        let elapsed = (late_us + (1.0 - t) * interval) / 1e6;
+        if !self.alike && late_elapsed > FRESH_SECONDS {
             return out;
         }
-        let elapsed = (late_us + (1.0 - t) * interval) / 1e6;
         let valid_mouse = a.input.anchor.valid(a.input.time_us)
             && b.input.anchor.valid(b.input.time_us)
             && now.anchor.valid(now.time_us)
@@ -567,7 +645,8 @@ impl Motion {
         let mouse_moved_after_b = now.mouse != b.input.anchor.counts || now.mouse_phase != [0.0; 2];
         let mouse_recently_active = now.time_us.saturating_sub(now.mouse_us) <= 25_000;
         let mouse_active = valid_mouse
-            && (mouse_moved_after_b || (b.input.anchor.counts != a.input.anchor.counts && mouse_recently_active));
+            && (mouse_moved_after_b
+                || (b.input.anchor.counts != a.input.anchor.counts && (self.alike || mouse_recently_active)));
         let stale_anchor = b.input.anchor.time_us == a.input.anchor.time_us;
         let (mouse_bridge, mouse_lead): ([f64; 2], [f64; 2]) = if !mouse_active {
             ([0.0; 2], [0.0; 2])
@@ -581,7 +660,12 @@ impl Motion {
                     late_counts += now.mouse_phase[i] * taper;
                 }
                 let late_rad = late_counts * b.input.anchor.gain[i];
-                bridge[i] = (1.0 - t) * view_delta[i];
+                let to_b = if self.alike && !stale_anchor {
+                    f64::from(b.input.anchor.counts[i].wrapping_sub(a.input.anchor.counts[i])) * b.input.anchor.gain[i]
+                } else {
+                    view_delta[i]
+                };
+                bridge[i] = (1.0 - t) * to_b;
                 lead[i] = if stale_anchor {
                     let target_from_a = if late_rad * view_delta[i] > 0.0 && late_rad.abs() < view_delta[i].abs() {
                         view_delta[i]
@@ -599,7 +683,13 @@ impl Motion {
         let (bridge, lead) = if used_mouse {
             let mouse_speed = conditioning.mouse_history.angular_speed(now, b.input.anchor);
             let fade = slow_fade(mouse_speed);
-            (mouse_bridge, mouse_lead.map(|axis| axis * fade))
+            if self.alike {
+                ([0.0; 2], std::array::from_fn(|i| (mouse_bridge[i] + mouse_lead[i]) * fade))
+            } else {
+                (mouse_bridge, mouse_lead.map(|axis| axis * fade))
+            }
+        } else if self.alike {
+            ([0.0; 2], stick_lead(now.stick, b.input.stick, self.omega, elapsed))
         } else {
             let stick = stick_lead(now.stick, b.input.stick, self.omega, late_elapsed);
             if stick != [0.0; 2] {
@@ -609,15 +699,12 @@ impl Motion {
             }
         };
         let limit = conditioning.limit(b.input, b.view.fov);
-        let [lead_yaw, lead_pitch] = conditioning.correct(
-            b.input,
-            now.time_us,
-            frame_seconds,
-            late_elapsed,
-            lead,
-            limit,
-            kept,
-        );
+        let mut source = interpolate(a.view, b.view, t, inverted);
+        let [lead_yaw, lead_pitch] = if self.alike {
+            conditioning.follow(forward(&source), b.input, now, frame_seconds, elapsed, lead, limit)
+        } else {
+            conditioning.correct(b.input, now.time_us, frame_seconds, late_elapsed, lead, limit, kept)
+        };
         let mut yaw = bridge[0] + lead_yaw;
         let mut pitch = bridge[1] + lead_pitch;
         let angle = yaw.hypot(pitch);
@@ -634,7 +721,6 @@ impl Motion {
             pitch *= angle_clamped / angle;
         }
         let parallax = now.first_person && super::parallax_enabled();
-        let mut source = interpolate(a.view, b.view, t, inverted);
         let [r, u, back, pos] = source.to_world.map(xyz);
         let mut target_basis = [r, u, back].map(|v| axis_rotation(v, [0.0, 0.0, 1.0], yaw));
         let pitch_axis = target_basis[0];
@@ -784,7 +870,7 @@ pub(super) mod tests {
     fn motion_at_10ms() -> Motion {
         let earlier = Stamp { view: yaw_view(0.0), input: Input::default() };
         let current = Stamp { input: Input { time_us: 10_000, ..earlier.input }, ..earlier };
-        Motion { earlier, current, omega: [0.0; 2], cut: false }
+        Motion { earlier, current, omega: [0.0; 2], cut: false, alike: false }
     }
 
     #[test]
@@ -934,7 +1020,7 @@ pub(super) mod tests {
         let halfway = interpolate(a, b, 0.5, true);
         let earlier = Stamp { view: a, input: Input::default() };
         let current = Stamp { view: b, input: Input::default() };
-        let motion = Motion { earlier, current, omega: [0.0; 2], cut: false };
+        let motion = Motion { earlier, current, omega: [0.0; 2], cut: false, alike: false };
         let turned = Motion { earlier: Stamp { view: a, ..earlier }, current: Stamp { view: halfway, ..current }, ..motion };
         assert!((turned.view_delta()[0] - 0.01).abs() < 1e-9);
         assert!((motion.view_delta()[0] - 0.02).abs() < 1e-9);

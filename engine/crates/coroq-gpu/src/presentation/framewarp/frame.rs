@@ -435,7 +435,7 @@ pub(crate) fn presenter_begin(view: crate::presentation::framegen::dlssfg::View,
         s.held(Held::Menu);
         return None;
     }
-    let motion = s.motion(Stamp { view, input }, reset);
+    let motion = s.motion(Stamp { view, input }, reset).alike(super::turns_evenly());
     if !motion.current.input.gameplay {
         s.forget();
         super::stand(Standing::Ready);
