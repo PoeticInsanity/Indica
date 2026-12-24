@@ -1,3 +1,59 @@
+# Coroq 1.5.0
+
+Stable channel · 24 December 2026
+
+## New
+
+- GeForce GTX 10 and Radeon RX 5000 cards are now accepted. They have no mesh shaders, which draw most of the game, so Coroq emulates them; ray tracing stays off. Tested on a simulated card only: nobody has played on a real one yet. If you have one, tell us how it runs.
+- Trying a preset no longer costs you your own settings: they stay in the list as "Custom", and picking it brings all of them back, even days later. It works in the launcher and in the in-game menu (F10).
+- New keyboard setting for cars, bikes and boats, "Accelerate key": on "Gradual", the throttle opens over 0.7 seconds while you hold the key, as with a controller trigger. It stays on "Instant" by default, as before.
+- Controller buttons can now be different on foot, in a vehicle, in a boat and in a plane or helicopter. Choose which ones to change in the new "Buttons for" list, in the launcher or the in-game menu (F10). The game switches by itself when you get in or out.
+- New choice in "FSR version", "FSR 4 Light": cleaner edges than FSR 3.1, at a smaller FPS cost than full FSR 4. Radeon RX 6000 and 7000 now offer both; GeForce GTX 16 and newer and Arc offer FSR 4 Light only. If the driver refuses them, the game switches to FSR 3.1 instead of crashing. Not tested in game on these cards yet.
+
+## Changed
+
+- More FPS: 66 instead of 61 in the city and 61 instead of 55 on the highway, where slow frames (25 ms or longer) are at least halved (RTX 5080, 16-core Ryzen 9 9950X3D, 1440p, upscaling off).
+- CPUs with 6 or 8 cores and two threads per core: more FPS when the CPU is the bottleneck. With 6 cores, 44 instead of 41 in the city and 45 instead of 38 on the highway, and fewer stutters; with 8, 55 instead of 52 and 52 instead of 47. Measured on our PC limited to 6, then 8 cores (RTX 5080, 1440p, upscaling off).
+- Frame Warp with frame generation, as in the two RTX 5090 presets: some frames were dropped before reaching the screen, which made motion uneven. They are now shown in turn: 82 FPS instead of 53 in the city and 78 instead of 48 on the highway, generated frames included (measured on an RTX 5080, ×2).
+- Smoother frame generation on GeForce cards: a finished frame could get stuck for 11 to 38 ms before reaching the screen, ten times in about two minutes. It now waits 8 ms at most (measured on an RTX 5080 at 1440p, with DLSS and ×2 frame generation).
+- Lower VRAM usage on cards with 8 to 10 GB: up to 0.4 GB less with the same image, which leaves more room for textures (measured at 1440p with Series X, on a simulated 8 GB card).
+- Lower RAM usage: the game takes up about 2 GB less than in 1.4.2 (measured in the city with upscaling off, on a PC with 64 GB: 10.3 GB instead of 12.2).
+- Small stutters: one of their causes is gone. Coroq now clears out unused textures without making the game wait. When the PC is short of memory, Coroq should also free some without holding up the game.
+- Cards with 6 or 8 GB of VRAM: the shaders used in your last sessions now stay ready. Before, Coroq let them go once VRAM was 60% full, and the game had to wait for them again. When VRAM is nearly full, Coroq is also much faster at finding textures it can free.
+- Faster startup and loading: the game window appears 0.5 to 1.1 seconds sooner on an RTX 5080. A shader the game is waiting for is also compiled before the others now, which should save up to 1.5 seconds of loading on a PC with 32 GB of RAM, and more when RAM is nearly full.
+- Shorter freeze when you switch DLSS, FSR or XeSS modes in game, especially with DLSS.
+- Radeon RX 6000, 7000 and 9000: the shaders for lighting and sun shadows are now much lighter, and one that took 37 to 106 seconds to compile takes 3 to 5. On RX 6000 cards with 8 GB or less, ray tracing also uses less VRAM. We haven't measured the effect on FPS on a real Radeon yet: tell us what you see.
+- Integrated graphics that share the PC's RAM, as in many laptops and handhelds (Radeon 780M and 890M, Intel Arc 140V): Coroq now writes the game's data where the GPU reads it, instead of copying it again for every frame. That means less work for the CPU and RAM, with the same image. Tested on an AMD chip, but nobody has played on one yet.
+- RTX 5090 presets: with DLSS Ray Reconstruction, reflections on polished floors are sharper. In our tests on an RTX 5080 with the same denoiser setting, windows reflected in tiled floors showed 1.2 to 2.5 times as much detail, and 1.2 to 1.6 times on wood. Streets at night, cars and water look the same.
+- Confirmed: DLSS 5 works on a real RTX 4090. It remains experimental on RTX 40 cards, and we have not measured yet how many FPS it costs on them.
+- On PCs with 16 GB of RAM, shader preparation on "Maximum" now uses nearly every CPU thread, so it should finish much sooner. With 3 to 5 GB of free RAM, it used only 2 to 6 threads out of 16.
+- Shader preparation is shorter with ray tracing off, or on cards that can't do it: the 1,000 shaders that only ray tracing needs are now skipped. With AMD's driver, that is 36% less work. If you turn ray tracing on later, they are prepared then.
+- Better advice in the launcher: before your first benchmark, the recommended settings now follow what players measured on cards like yours. The launcher also tells you when your RAM runs in single channel, at half its speed, and what to do about it. It also warns you when a 13th or 14th gen Intel Core needs a BIOS update to keep games from crashing.
+- Importing saves works better: the launcher finds them in more places, OneDrive and removable drives included, offers the ones that are further along in the story, and a damaged save no longer blocks the others. Your own saves are backed up first. Imported saves now keep their own date, so the latest one is really the latest.
+- For everyone: shaders have to be prepared again after this update, at the first launch and only once. The launcher tells you how long it takes. In return, the first loading screen no longer waits for shaders the game never used in our tests: in one of them, that wait took 20 seconds.
+
+## Fixed
+
+- CPUs with 6 cores or fewer: loading could get stuck for good before the world appeared, because some reads from the drive were put on hold and never resumed. This bug, present since version 1.3.0, is fixed.
+- With frame generation on GeForce cards, the game could stay much slower than usual for a whole session. This should no longer happen.
+- GeForce RTX 50 with DLSS frame generation: the scenery no longer warps when you turn the camera fast, and cars and pedestrians no longer leave trails. DLSS now gets the game's motion data at the right scale. Thanks to BenchTests4K for the report and the tests.
+- Frame Warp with frame generation, as in the two RTX 5090 presets: the image no longer flickers or jerks when you turn the camera. The view jumped forward, and sometimes back; it now turns evenly, frame after frame (tested in game on an RTX 5080, ×2 and ×4).
+- RTX 5090 presets, which show the world four times as far as on consoles: the game could crash after a few minutes because two of its internal lists were full. They are now up to four times larger, on every card. If one still fills up, part of the scenery is briefly missing, but the game goes on.
+- At night, headlights no longer draw rings that move with the car on concrete roads.
+- With ray tracing off, as on GeForce GTX, Radeon RX 5000 and Intel Arc cards, shaded streets are no longer almost black in daylight.
+- Cards with at least 12 GB of VRAM and Resizable BAR: fixed one cause of the occasional 40 to 100 ms stutters while driving.
+- Your PC no longer goes to sleep while shaders are being prepared, except on battery. Windows 11 can do so after 5 or 15 minutes without mouse or keyboard input, and the preparation then stopped until you came back. If Windows clears the shader cache of an NVIDIA card, Coroq should now prepare the shaders again at the next launch instead of compiling them while you play.
+- In long sessions, DLSS Ray Reconstruction no longer turns itself off until you restart the game. The game also no longer risks closing when your PC wakes up from sleep. If DLSS, XeSS or frame generation can't start for lack of memory, the game now tries again by itself instead of leaving them off.
+- Radeon RX 7000 and 9000: fixed shaders that could make the graphics card stop responding a few seconds after the city appeared. These crashes should be gone, but nobody has checked on a real card yet: tell us if you still get them.
+- Intel Arc A cards such as the A380 and A750: wire fences, foliage, clothes, car paint, distant hair and many see-through surfaces that were missing now show up. All Arc cards also free unused VRAM sooner. Tested on a simulated card only: if you have one of these cards, tell us whether everything is there.
+- Above 60 FPS, characters no longer turn or change pace too fast. The game's timers, which ran a few percent slow, now keep the right time.
+- Tapping Shift to sprint no longer opens Windows' Sticky Keys window over the game. On PCs set up to type Chinese, Japanese or Korean, the input window no longer opens either when you press a key to play. The screen saver stays away too while you play with a controller.
+
+## Known issues
+
+- Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc, lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame generation on RTX 40. If you have one of these cards, tell us how it runs.
+- This update can be slow to download while many players are getting it at once. From the next one on, updates come from a much faster server.
+
 # Coroq 1.4.2
 
 Stable channel · 23 December 2026
