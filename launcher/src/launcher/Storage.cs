@@ -228,7 +228,19 @@ internal static class Files {
             return BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
         }
     }
-    internal static void RemoveTree(string path) {
+    internal static void RemoveTree(string path,bool patient = true) {
+        const int notEmpty = 0x91;
+        for (int attempt = 0; ; attempt++) {
+            try { RemoveAll(path); return; }
+            catch (Exception e) {
+                bool held = Busy(e) || e is IOException && (e.HResult & 0xFFFF) == notEmpty;
+                bool going = attempt > 0 && (e is UnauthorizedAccessException || e is FileNotFoundException || e is DirectoryNotFoundException);
+                if (!patient || attempt == PublishWaits.Length || !(held || going)) throw;
+            }
+            System.Threading.Thread.Sleep(PublishWaits[attempt]);
+        }
+    }
+    static void RemoveAll(string path) {
         if (!Directory.Exists(path)) return;
         foreach (string unused in Tree(path)) {}
         try { Directory.Delete(path,true); }

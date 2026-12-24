@@ -118,7 +118,7 @@ internal static class Updater {
         if (resumed && fresh.Count == 0) return new List<string>();
         string incoming = Incoming(r.install);
         Files.NoLinks(incoming);
-        Retry(IncomingName,() => Files.RemoveTree(incoming));
+        Retry(IncomingName,() => Files.RemoveTree(incoming,false));
         long bytes = fresh.Sum(f => f.size);
         Room(r.install,bytes);
         foreach (var f in fresh) {
@@ -141,7 +141,7 @@ internal static class Updater {
         r.replaced = fresh.Where(f => File.Exists(Path.Combine(r.install,f))).ToList();
         r.added = fresh.Except(r.replaced).ToList();
         r.removed = r.removed.Where(f => File.Exists(Path.Combine(r.install,f)) && !fresh.Contains(f,Files.Names)).ToList();
-        Retry(Path.GetFileName(r.backup),() => Files.RemoveTree(r.backup));
+        Retry(Path.GetFileName(r.backup),() => Files.RemoveTree(r.backup,false));
         r.state = "applying"; store.Save(r);
         SwapIn(r,store,fresh);
     }

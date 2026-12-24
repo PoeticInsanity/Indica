@@ -309,7 +309,7 @@ internal static class VersionSwitch {
         try {
             string into = KeptVersion.FolderOf(store.Install,r.from);
             Files.NoLinks(into);
-            if (Directory.Exists(into)) Updater.Retry(Path.GetFileName(into),() => Files.RemoveTree(into));
+            if (Directory.Exists(into)) Updater.Retry(Path.GetFileName(into),() => Files.RemoveTree(into,false));
             r.helper = Process.GetCurrentProcess().Id; r.state = "switching"; Save(store,r);
             string main = ProductNames.LauncherIn(store.Install);
             var until = DateTime.UtcNow.AddSeconds(30);
