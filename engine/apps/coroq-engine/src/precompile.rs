@@ -342,6 +342,7 @@ pub(super) fn run(
     }
     let watched = !check && !workers::is_worker();
     if watched {
+        coroq_hle::modules::system::lifecycle::stay_awake_to_prepare();
         coroq_hle::settings::watch_driver_cache(None, true);
     }
     let ran = precompile(cache, check, console, manifest.as_deref());

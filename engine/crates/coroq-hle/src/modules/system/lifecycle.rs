@@ -21,6 +21,7 @@ pub(crate) mod awake;
 mod input_method;
 pub mod shutdown;
 
+pub use awake::stay_awake_to_prepare;
 pub use shutdown::{Quit, exit_clean, quit, restart};
 
 type AppStateRoutine = extern "system" fn(quiesced: u8, context: *mut c_void);

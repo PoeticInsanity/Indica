@@ -7,8 +7,9 @@ use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::Power::{
-    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, EXECUTION_STATE, PowerClearRequest,
-    PowerRequestDisplayRequired, PowerSetRequest, SetThreadExecutionState,
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, EXECUTION_STATE, GetSystemPowerStatus,
+    PowerClearRequest, PowerRequestDisplayRequired, PowerSetRequest, SYSTEM_POWER_STATUS,
+    SetThreadExecutionState,
 };
 
 const SIDE_UNKNOWN: u8 = 0;
@@ -75,6 +76,31 @@ fn keep_awake_enabled() -> bool {
 
 fn execution_state_for(front: bool) -> EXECUTION_STATE {
     if front { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS }
+}
+
+const PREPARATION_SWITCH: &str = "COROQ_PREP_AWAKE";
+
+fn preparation_state(switch: Option<&OsStr>, on_battery: bool) -> Option<EXECUTION_STATE> {
+    (allowed(switch) && !on_battery).then_some(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+}
+
+fn on_battery() -> bool {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0 }
+}
+
+pub fn stay_awake_to_prepare() {
+    let on_battery = on_battery();
+    let Some(state) = preparation_state(std::env::var_os(PREPARATION_SWITCH).as_deref(), on_battery) else {
+        tracing::info!(on_battery, "keep awake: Windows' own timer may put the PC to sleep during this preparation");
+        return;
+    };
+    let done = unsafe { SetThreadExecutionState(state) } != 0;
+    tracing::info!(
+        done,
+        "keep awake: Windows is asked not to put the PC to sleep until this preparation ends, the display may turn \
+         off ({PREPARATION_SWITCH}=0: Windows' own timer)"
+    );
 }
 
 fn set_deferral_held(request: usize, on: bool) -> bool {
@@ -200,6 +226,21 @@ mod tests {
             ASKED.fetch_add(1, Ordering::Relaxed);
         }
         0
+    }
+
+    #[test]
+    fn the_pc_stays_awake_while_shaders_are_prepared() {
+        let awake = ES_CONTINUOUS | ES_SYSTEM_REQUIRED;
+        assert_eq!(preparation_state(None, false), Some(awake));
+        assert_eq!(preparation_state(Some("1".as_ref()), false), Some(awake));
+        assert_eq!(preparation_state(Some("0".as_ref()), false), None);
+        assert_eq!(preparation_state(None, true), None, "a battery is drained by an absent player's preparation");
+        let asked = std::thread::spawn(|| {
+            stay_awake_to_prepare();
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) }
+        });
+        let expected = if on_battery() { ES_CONTINUOUS } else { awake };
+        assert_eq!(asked.join().unwrap(), expected, "what Windows holds for the thread that prepares");
     }
 
     #[test]

@@ -1027,6 +1027,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Setup:** The Coroq Setup window now fits on a small screen, and on a 1080p screen where Windows scaling is at 175%
   or 200%. It was taller than the screen, so the Install button was half under the taskbar or out of sight. When there
   isn't enough room, the page scrolls.
+- **Shaders:** The PC no longer goes to sleep while shaders are being prepared. By default, Windows 11 puts a plugged-in
+  PC to sleep after 5 or 15 minutes without mouse or keyboard input, depending on the PC, even when the processor is
+  busy. The preparation then stopped until you came back. The screen can still turn off, and on battery the PC sleeps as
+  before (`COROQ_PREP_AWAKE=0`: as before when plugged in too).
 
 ## [1.4.2] - 2026-12-23
 
