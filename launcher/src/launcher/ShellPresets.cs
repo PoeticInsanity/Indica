@@ -67,7 +67,7 @@ internal sealed partial class Shell {
         }
         string line = M(p.Line);
         if (latency == null && line.Contains("{1}")) return upscaling;
-        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : !pc.Dxr || then.RayTracingMode == "off")) line = M(p.Plain);
+        if (p.Plain != null && (!pc.Dxr || then.RayTracingMode == "off")) line = M(p.Plain);
         return GameMenu.Format(line,upscaling,latency);
     }
     string UpscalingWords(GraphicsSettings g,PresetPc pc) {
@@ -304,15 +304,12 @@ internal sealed partial class Shell {
             foreach (string where in AllSettingsHomes().ToList()) {
                 if (PresetInUse.Adopt(home,where,PlayerNow,DateTime.UtcNow)) continue;
                 var game = GameOfHome(where);
-                if ((game != null ? game.goal : prefs.goal) != GraphicsPresets.Performance) continue;
+                if ((game != null ? game.goal : prefs.goal) != "performance") continue;
                 var g = GraphicsSettings.Load(where);
                 if (!g.Exists || g.ReadOnly || g.Field(GraphicsPresets.Record) != null) continue;
-                GraphicsPresets.Keep(GraphicsPresets.Find(GraphicsPresets.Performance),g);
-                g.Save(where,"launcher");
             }
         } finally { SharedWritten(); }
         if (prefs.goal == null && prefs.library.All(x => x.goal == null)) return;
-        if (prefs.goal == GraphicsPresets.Performance && prefs.firstPreset == null) prefs.firstPreset = GraphicsPresets.Performance;
         prefs.goal = null;
         foreach (var game in prefs.library) game.goal = null;
         Persist();

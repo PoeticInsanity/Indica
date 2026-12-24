@@ -144,7 +144,7 @@ impl Machine {
 fn first_of(pc: &Machine, cases: bool) -> &'static str {
     let first = &rules()["first"];
     let case = first["cases"].as_array().into_iter().flatten().find(|case| cases && pc.meets(&case["when"]));
-    case.unwrap_or(first)["preset"].as_str().unwrap_or("balanced")
+    case.unwrap_or(first)["preset"].as_str().unwrap_or("quality")
 }
 
 fn first(pc: &Machine) -> &'static str {
@@ -537,17 +537,9 @@ fn line(built: Built, now: &Fields, pc: &Machine) -> String {
     let Some(key) = built.text("line") else { return String::new() };
     let after = overlaid(now, &written(built, now, pc));
     let scaling = described(&after, pc);
-    let off = |path: &str| effective(&after, path, pc) == json!("off");
-    let latency = pc.latency.as_deref().filter(|_| !off("reflex"));
-    let there = match built.id() {
-        "quality" => pc.traces && !off("ray_tracing_mode"),
-        "performance" => !off("frame_generation"),
-        "balanced" => latency.is_some(),
-        _ => true,
-    };
+    let latency = pc.latency.as_deref().filter(|_| effective(&after, "reflex", pc) != json!("off"));
     match built.text("plain") {
-        Some(plain) if !there => tell(plain, &[&scaling]),
-        None if !there => scaling,
+        Some(plain) if !pc.traces || effective(&after, "ray_tracing_mode", pc) == json!("off") => tell(plain, &[&scaling]),
         _ => tell(key, &[&scaling, latency.unwrap_or_default()]),
     }
 }
@@ -891,37 +883,167 @@ mod tests {
     }
 
     #[test]
-    fn a_new_player_is_on_balanced_when_the_launcher_has_written_what_the_card_gets() {
-        let pc = pc(Tier::Rtx40, 16., 1440);
-        let mut now = overlaid(&Fields::new(), &written(built("balanced"), &Fields::new(), &pc));
-        assert_eq!(in_use_of(&now, &pc, &[]), InUse { from: Name::Built("balanced"), changed: 0 });
-        now.insert("dlss_mode".into(), json!("ultra_performance"));
-        assert_eq!(in_use_of(&now, &pc, &[]), InUse { from: Name::Built("balanced"), changed: 1 });
-    }
-
-    #[test]
-    fn each_row_changed_counts_once_and_a_value_put_back_no_more() {
-        let pc = pc(Tier::Rtx40, 16., 1440);
-        let start = picked("quality", &Fields::new(), &pc);
-        let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc, &[]).changed;
-        assert_eq!(changed(json!({ "upscaler": "fsr" })), 1);
-        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "ultra" } })), 2);
-        assert_eq!(changed(json!({ "frame_generation": "4x", "frame_generation_multiplier": 4 })), 1);
-        assert_eq!(changed(json!({ "dlss_mode": "quality" })), 0);
-        assert_eq!(changed(json!({ "frame_rate_cap": 60, "vram_limit_mb": 8192, "audio": { "volume": 50 } })), 0);
-    }
-
-    #[test]
-    fn only_console_and_ps5_pro_touch_the_frame_rate_limit() {
-        for pc in machines() {
-            for one in Built::all().filter(|one| !matches!(one.id(), "console" | "ps5pro")) {
-                let written = written(one, &fields(json!({ "frame_rate_cap": 60 })), &pc);
-                assert!(!written.contains_key("frame_rate_cap") && !written.contains_key("title_settings.frame_rate"), "{}", one.id());
+    fn the_four_built_in_slots_and_labels_are_the_final_lineup() {
+        use crate::settings::lang::Lang;
+        use crate::settings::locale;
+        let got: Vec<(&str, &str)> = Built::all().map(|b| (b.id(), b.text("label").unwrap())).collect();
+        assert_eq!(
+            got,
+            [
+                ("console", "preset.seriesx"),
+                ("balanced", "preset.seriess"),
+                ("quality", "preset.ultra"),
+                ("ps5pro", "preset.ultrawide"),
+            ]
+        );
+        for (id, words) in [
+            ("console", "Series X"),
+            ("balanced", "Series S"),
+            ("quality", "Ultra"),
+            ("ps5pro", "Ultrawide"),
+        ] {
+            let key = Built::all().find(|b| b.id() == id).unwrap().text("label").unwrap();
+            for lang in Lang::ALL {
+                assert_eq!(locale::get(lang, key), Some(words), "{id} in {}", lang.code());
             }
         }
-        let console = written(built("console"), &fields(json!({ "frame_rate_cap": 0 })), &machines()[0]);
-        assert_eq!(console.get("frame_rate_cap"), Some(&json!(30)));
-        assert_eq!(console.get("title_settings.frame_rate"), Some(&Value::Null));
+        for gone in ["performance", "5090-dlaa", "5090-quality"] {
+            assert!(Built::all().all(|built| built.id() != gone), "{gone} is still offered");
+        }
+        assert!(Built::all().all(|b| !matches!(b.id(), "performance" | "5090-dlaa" | "5090-quality")));
+    }
+
+    #[test]
+    fn the_console_presets_select_their_console_and_leave_its_values_to_the_game() {
+        use coroq_gpu::device::console::Console;
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        for (id, word, console) in [("console", "series-x", Console::SeriesX), ("balanced", "series-s", Console::SeriesS)] {
+            let written = written(built(id), &Fields::new(), &pc);
+            assert_eq!(written.get("console_request"), Some(&json!(word)), "{id}");
+            let root = json!({ "console_request": written["console_request"] }).as_object().unwrap().clone();
+            assert_eq!(crate::settings::graphics::console_of(Some(&root)), console, "{id}");
+            assert_eq!(written.get("upscaler"), Some(&json!("off")), "{id}");
+            assert_eq!(written.get("dlss_mode"), Some(&json!("quality")), "{id}");
+            assert_eq!(written.get("frame_generation"), Some(&json!("off")), "{id}");
+            assert_eq!(written.get("frame_rate_cap"), Some(&json!(30)), "{id}");
+            assert_eq!(written.get("texture_detail"), Some(&json!(0)), "{id}");
+            assert_eq!(written.get("draw_distance"), Some(&json!(100)), "{id}");
+            assert_eq!(written.get("crowd_density"), Some(&json!(100)), "{id}");
+            assert_eq!(written.get("traffic_density"), Some(&json!(100)), "{id}");
+            assert_eq!(written.get("ray_tracing_mode"), Some(&json!("dxr")), "{id}");
+            for (key, value) in &written {
+                if key.starts_with("title_settings.") {
+                    assert_eq!(value, &Value::Null, "{id}: {key} stays the console's own value");
+                }
+                assert_ne!(value, &json!("card"), "{id}: {key} still has a card placeholder");
+            }
+        }
+        assert!(built("balanced").0["settings"].get("title_settings").is_none(), "Series S omits title_settings in the contract");
+        assert_eq!(built("console").0["settings"]["title_settings"], json!({ "frame_rate": null }), "Console puts only the title rate back");
+        assert_eq!(crate::settings::graphics::console_of(None), Console::SeriesX);
+        assert_ne!(coroq_game::output::console_output(false), coroq_game::output::console_output(true));
+        assert_eq!(coroq_game::output::console_output(false), [3840, 2160]);
+        assert_eq!(coroq_game::output::console_output(true), [1920, 1080]);
+        let no_dxr = Machine { traces: false, ..pc };
+        let written = written(built("balanced"), &Fields::new(), &no_dxr);
+        assert!(written.get("ray_tracing_mode").is_none_or(Value::is_null), "no DXR: the console preset leaves ray tracing out");
+    }
+
+    #[test]
+    fn ultra_writes_the_approved_profile_exactly_with_full_textures_and_no_automatic_cuts() {
+        let pc = pc(Tier::Rtx40, 8., 1080);
+        let now = fields(json!({
+            "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 80, "frame_generation": "off", "reflex": "off",
+            "ray_tracing_mode": "off", "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
+            "anisotropic_filtering": "auto", "dlss_rr": false, "full_reflections": "off",
+            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low" },
+        }));
+        let after = picked("quality", &now, &pc);
+        for (key, value) in [
+            ("upscaler", json!("dlss")), ("dlss_mode", json!("quality")), ("dlss_rr", json!(true)),
+            ("frame_generation", json!("2x")), ("frame_generation_multiplier", json!(2)),
+            ("frame_rate_cap", json!(30)), ("reflex", json!("boost")),
+            ("ray_tracing_mode", json!("dxr")), ("rr_reflections", json!("raw")), ("rt_tuning", json!("raw")),
+            ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("anisotropic_filtering", json!("16")),
+            ("texture_detail", json!(0)), ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
+            ("display.mode", json!("borderless")), ("display.width", json!(2560)), ("display.height", json!(1440)),
+            ("title_settings.bvh_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.frame_rate", json!("60")), ("title_settings.global_illumination_quality", json!("ultra")),
+            ("title_settings.lighting_quality", json!("ultra")), ("title_settings.local_shadow_quality", json!("high")),
+            ("title_settings.reflection_quality", json!("ultra")), ("title_settings.resolution", json!("2560x1440")),
+            ("title_settings.rt_directional_shadows", json!("high")), ("title_settings.rt_dynamic_shadows", json!("on")),
+            ("title_settings.rt_local_shadows", json!("high")), ("title_settings.rt_lod_light_shadows", json!("on")),
+            ("title_settings.ssro_sample_count", json!("8")), ("title_settings.subsurface_scatter_quality", json!("high")),
+            ("title_settings.texture_streaming_quality", json!("high")), ("title_settings.timecycle_quality", json!("high")),
+            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_quality", json!("ultra")),
+            ("title_settings.volumetrics_raymarch_resolution_unclamped", json!("on")),
+            ("title_settings.ped_max_texture_quality", json!("high")), ("title_settings.ped_prop_max_texture_quality", json!("high")),
+            ("title_settings.vehicle_max_texture_quality", json!("high")),
+        ] {
+            let got = after.get(key).unwrap_or_else(|| panic!("Ultra leaves out {key}"));
+            if let Some(number) = value.as_f64() {
+                assert_eq!(got.as_f64(), Some(number), "Ultra: {key}");
+            } else {
+                assert_eq!(got, &value, "Ultra: {key}");
+            }
+        }
+        assert_eq!(after.get("texture_detail"), Some(&json!(0)), "full textures on 8 GB and 1080p too");
+        assert_eq!(after.get("dlss_mode"), Some(&json!("quality")), "DLSS Quality even at 1080p");
+        assert_eq!(after.get("frame_generator"), None, "frame generator left to its default");
+        assert_eq!(effective(&after, "frame_generation_auto", &pc), json!(false), "fixed 2x frame generation");
+        assert!(after.get("render_scale").is_none(), "render scale back to default");
+        assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built("quality"), changed: 0 });
+    }
+
+    #[test]
+    fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_raw_rays_and_the_3440x1440_placeholder() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let now = fields(json!({ "frame_generation_auto": true, "frame_generation": "dynamic", "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 99 }));
+        let wide = picked("ps5pro", &now, &pc);
+        for (key, value) in [
+            ("upscaler", json!("dlss")), ("dlss_mode", json!("quality")), ("dlss_preset", json!("default")), ("sharpen", json!(0)),
+            ("frame_generation", json!("2x")), ("frame_generation_multiplier", json!(2)), ("frame_generation_auto", json!(false)),
+            ("frame_rate_cap", json!(30)), ("dlss_rr", json!(true)), ("rr_reflections", json!("raw")), ("rt_tuning", json!("raw")),
+            ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("texture_detail", json!(0)),
+            ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
+            ("display.mode", json!("borderless")), ("display.shape", json!("21:9")), ("display.wide_ui", json!("edges")),
+            ("display.width", json!(3440)), ("display.height", json!(1440)),
+            ("title_settings.frame_rate", json!("60")), ("title_settings.resolution", json!("2560x1440")),
+            ("title_settings.global_illumination_quality", json!("high")), ("title_settings.bvh_quality", json!("ultra")),
+            ("title_settings.reflection_quality", json!("high")), ("title_settings.mirror_quality", json!("high")),
+            ("title_settings.shadow_alpha_shadow_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.local_shadow_quality", json!("high")), ("title_settings.shadow_soft_shadows", json!("high")),
+            ("title_settings.directional_screen_space_shadow_quality", json!("2")), ("title_settings.motion_blur_scale", json!("1.5")),
+            ("title_settings.texture_streaming_quality", json!("high")), ("title_settings.ped_max_texture_quality", json!("ultra")),
+            ("title_settings.ped_prop_max_texture_quality", json!("ultra")), ("title_settings.weapon_max_texture_quality", json!("high")),
+            ("title_settings.max_tex_upgrades_per_frame", json!("20")),
+        ] {
+            let got = wide.get(key).unwrap_or_else(|| panic!("Ultrawide leaves out {key}"));
+            if let Some(number) = value.as_f64() {
+                assert_eq!(got.as_f64(), Some(number), "Ultrawide: {key}");
+            } else {
+                assert_eq!(got, &value, "Ultrawide: {key}");
+            }
+        }
+        assert!(wide.get("render_scale").is_none(), "no 99% render scale");
+        assert_eq!(in_use_of(&wide, &pc, &[]), InUse { from: Name::Built("ps5pro"), changed: 0 });
+        let no_dxr = Machine { traces: false, ..pc };
+        let safe = written(built("ps5pro"), &Fields::new(), &no_dxr);
+        assert!(safe.get("ray_tracing_mode").is_none_or(Value::is_null), "on a card without DXR the card placeholder is left out");
+    }
+
+    #[test]
+    fn all_four_presets_cap_at_30_and_the_title_rate_follows_the_slot() {
+        for pc in machines() {
+            for id in ["console", "balanced", "quality", "ps5pro"] {
+                let written = written(built(id), &fields(json!({ "frame_rate_cap": 60, "title_settings": { "frame_rate": "40" } })), &pc);
+                assert_eq!(written.get("frame_rate_cap"), Some(&json!(30)), "{id}");
+                match id {
+                    "console" | "balanced" => assert_eq!(written.get("title_settings.frame_rate"), Some(&Value::Null), "{id}"),
+                    _ => assert_eq!(written.get("title_settings.frame_rate"), Some(&json!("60")), "{id}"),
+                }
+            }
+        }
     }
 
     #[test]
@@ -934,49 +1056,16 @@ mod tests {
     }
 
     #[test]
-    fn quality_never_lowers_what_the_player_had_higher() {
-        let pc = pc(Tier::Rtx40, 8., 1440);
-        let now = fields(json!({
-            "upscaler": "dlss",
-            "dlss_mode": "dlaa",
-            "texture_detail": 0,
-            "draw_distance": 200,
-            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low" },
-        }));
-        let after = picked("quality", &now, &pc);
-        assert_eq!(after.get("dlss_mode"), Some(&json!("dlaa")));
-        assert_eq!(after.get("texture_detail"), Some(&json!(0)));
-        assert_eq!(after.get("draw_distance"), Some(&json!(200)));
-        assert_eq!(after.get("title_settings.directional_shadow_quality"), Some(&json!("ultra")));
-        assert_eq!(after.get("title_settings.reflection_quality"), Some(&json!("high")));
-    }
-
-    #[test]
-    fn quality_gives_a_small_card_the_textures_it_holds_when_none_were_chosen() {
-        let textures = |gib: f64, now: Value| picked("quality", &fields(now), &pc(Tier::Rtx40, gib, 1080)).get("texture_detail").cloned();
-        assert_eq!(textures(8., json!({})), Some(json!(1)));
-        assert_eq!(textures(8., json!({ "texture_detail": 2 })), Some(json!(1)));
-        assert_eq!(textures(6., json!({ "upscaler": "dlss" })), Some(json!(2)));
-        assert_eq!(textures(16., json!({})), Some(json!(0)));
-    }
-
-    #[test]
-    fn every_card_gets_from_a_preset_what_the_layer_decides_for_it() {
-        for card in super::super::cards::that_start() {
-            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
-            for id in ["balanced", "quality", "performance"] {
-                let on = format!("{}, {id}", card.word);
-                let after = picked(id, &Fields::new(), &pc);
-                assert_eq!(after.get("upscaler"), Some(&json!(card.upscaler)), "{on}");
-                assert_eq!(after.get("ray_tracing_mode"), (card.rays && id != "performance").then(|| json!("dxr")).as_ref(), "{on}");
-                let whole = if id == "quality" { 10. } else { 12. };
-                let detail = if card.gib >= whole { 0 } else if card.gib >= 8. { 1 } else { 2 };
-                assert_eq!(after.get("texture_detail"), Some(&json!(detail)), "{on}");
-                let said = if card.rays { "preset.quality.line" } else { "preset.quality.line.plain" };
-                if id == "quality" {
-                    assert_eq!(line(built(id), &Fields::new(), &pc), tell(said, &[&described(&after, &pc), "NVIDIA Reflex"]), "{on}");
-                }
-            }
+    fn every_card_keeps_ultra_and_ultrawide_card_placeholders_resolve_without_turning_ultra_into_a_card_preset() {
+        for pc in machines() {
+            let ultra = picked("quality", &Fields::new(), &pc);
+            assert_eq!(ultra.get("upscaler"), Some(&json!("dlss")));
+            assert_eq!(ultra.get("texture_detail"), Some(&json!(0)));
+            assert_eq!(ultra.get("display.width").and_then(Value::as_u64), Some(2560));
+            let wide = picked("ps5pro", &Fields::new(), &pc);
+            assert_eq!(wide.get("dlss_mode"), Some(&json!("quality")));
+            assert_eq!(wide.get("dlss_rr"), Some(&json!(true)));
+            assert!(wide.values().all(|value| value != &json!("card")));
         }
     }
 
@@ -986,64 +1075,76 @@ mod tests {
         for (mib, gib) in sold {
             assert_eq!(whole_gib(mib), gib, "{mib} MB");
         }
-        let textures = |id: &str, mib: u64| picked(id, &Fields::new(), &pc(Tier::Amd, whole_gib(mib), 1440)).get("texture_detail").cloned();
-        assert_eq!([6052, 8151, 12118].map(|mib| textures("balanced", mib)), [2, 1, 0].map(|detail| Some(json!(detail))));
-        assert_eq!([8151, 10077].map(|mib| textures("quality", mib)), [1, 0].map(|detail| Some(json!(detail))));
     }
 
     #[test]
-    fn a_card_under_seven_gigabytes_starts_with_performance_and_the_others_with_balanced() {
-        let start = |mib: u64, cases: bool| first_of(&pc(Tier::Rtx20, whole_gib(mib), 1080), cases);
-        for mib in [4042, 5955, 6052] {
-            assert_eq!((start(mib, true), start(mib, false)), ("performance", "balanced"), "{mib} MB");
+    fn a_new_game_starts_on_ultra_and_a_removed_record_falls_back_safely() {
+        let here = pc(Tier::Rtx40, 16., 1440);
+        for mib in [4042, 5955, 6052, 7168, 7957, 8151, 12118, 16303] {
+            let at = pc(Tier::Rtx20, whole_gib(mib), 1080);
+            assert_eq!(first_of(&at, true), "quality", "{mib} MB");
+            assert_eq!(first_of(&at, false), "quality", "{mib} MB");
         }
-        for mib in [7168, 7957, 8151, 12118, 16303] {
-            assert_eq!(start(mib, true), "balanced", "{mib} MB");
-        }
-        let small = pc(Tier::Rtx20, 6., 1080);
-        let mut now = picked("performance", &Fields::new(), &small);
+        let mut now = picked("quality", &Fields::new(), &here);
         now.remove(RECORD);
-        assert_eq!(in_use_of(&now, &small, &[]), InUse { from: Name::Built("performance"), changed: 0 });
-        assert_eq!((now.get("dlss_mode"), now.get("texture_detail")), (Some(&json!("performance")), Some(&json!(2))));
-        now.insert("title_settings.reflection_quality".into(), json!("ultra"));
-        assert_eq!(in_use_of(&now, &small, &[]), InUse { from: Name::Built("performance"), changed: 1 });
+        assert_eq!(in_use_of(&now, &here, &[]), InUse { from: Name::Built("quality"), changed: 0 });
+        now.insert("title_settings.reflection_quality".into(), json!("low"));
+        assert_eq!(in_use_of(&now, &here, &[]), InUse { from: Name::Built("quality"), changed: 1 });
+
+        let stale = fields(json!({
+            "preset": { "id": "performance", "settings": { "dlss_mode": "performance" } },
+            "upscaler": "off", "frame_generation": "off", "texture_detail": 2, "draw_distance": 80,
+        }));
+        assert!(recorded(&stale).is_none(), "a removed performance record is not a built-in preset");
+        let state = in_use_of(&stale, &here, &[]);
+        assert_eq!(state.from, Name::Built("quality"), "falls back to the first preset");
+        assert!(state.changed > 0);
+        let repicked = picked("quality", &stale, &here);
+        assert_eq!(repicked.get("upscaler"), Some(&json!("dlss")));
+        assert_eq!(in_use_of(&repicked, &here, &[]), InUse { from: Name::Built("quality"), changed: 0 });
+        let mut no_record = stale.clone();
+        no_record.remove(RECORD);
+        let state = in_use_of(&no_record, &here, &[]);
+        assert_eq!(state.from, Name::Built("quality"), "without a record too");
     }
 
     #[test]
-    fn performance_generates_images_only_where_the_card_offers_it() {
-        let [rtx, _, _, amd, small] = machines();
-        let generates = |pc: &Machine| picked("performance", &Fields::new(), pc).get("frame_generation").cloned();
-        assert_eq!(generates(&rtx), Some(json!("2x")));
-        assert_eq!(generates(&amd), Some(json!("off")));
-        assert_eq!(generates(&small), Some(json!("off")));
-        assert_eq!(picked("performance", &Fields::new(), &rtx).get("frame_generation_auto"), Some(&json!(true)));
-    }
-
-    #[test]
-    fn performance_puts_reflections_back_to_half_resolution_and_the_others_leave_the_choice() {
+    fn the_four_preset_lines_name_their_console_or_upscaling_distinctly() {
         let pc = pc(Tier::Rtx40, 16., 1440);
-        let now = fields(json!({ "full_reflections": "on" }));
-        assert_eq!(picked("performance", &now, &pc).get("full_reflections"), None);
-        for id in ["balanced", "quality"] {
-            assert_eq!(picked(id, &now, &pc).get("full_reflections"), Some(&json!("on")), "{id}");
-        }
-        let mut after = picked("performance", &now, &pc);
-        assert_eq!(in_use_of(&after, &pc, &[]).changed, 0);
-        after.insert("full_reflections".into(), json!("on"));
-        assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built("performance"), changed: 1 });
+        let now = Fields::new();
+        let series_x = line(built("console"), &now, &pc);
+        let series_s = line(built("balanced"), &now, &pc);
+        let ultra = line(built("quality"), &now, &pc);
+        let ultrawide = line(built("ps5pro"), &now, &pc);
+        assert_eq!(series_x, tr("preset.seriesx.line"));
+        assert_eq!(series_s, tr("preset.seriess.line"));
+        assert_ne!(series_x, series_s);
+        assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
+        assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("21:9") && ultrawide.contains("×2"), "{ultrawide}");
+        assert_ne!(ultra, ultrawide);
+        assert_ne!(series_x, ultra);
     }
 
     #[test]
     fn a_preset_left_takes_back_what_is_still_its_own() {
         let pc = pc(Tier::Rtx40, 16., 1440);
-        let mut now = picked("performance", &Fields::new(), &pc);
-        assert_eq!(now.get("title_settings.reflection_quality"), Some(&json!("low")));
+        let mut now = fields(json!({ "title_settings": { "gamma": "20" } }));
+        now = picked("ps5pro", &now, &pc);
+        assert_eq!(now.get("title_settings.reflection_quality"), Some(&json!("high")));
+        assert_eq!(now.get("display.shape"), Some(&json!("21:9")));
+        assert_eq!(now.get("dlss_rr"), Some(&json!(true)));
         now.insert("title_settings.water_quality".into(), json!("ultra"));
         let balanced = picked("balanced", &now, &pc);
         assert_eq!(balanced.get("title_settings.reflection_quality"), None);
-        assert_eq!(balanced.get("title_settings.water_quality"), Some(&json!("ultra")));
+        assert_eq!(balanced.get("title_settings.water_quality"), None, "Series S resets the player's other preset rows to the game's own values");
+        assert_eq!(balanced.get("title_settings.gamma"), Some(&json!("20")), "brightness is not a preset row and stays");
         assert_eq!(balanced.get("frame_generation"), Some(&json!("off")));
-        assert_eq!(balanced.get("draw_distance"), Some(&json!(100)));
+        assert_eq!(balanced.get("upscaler"), Some(&json!("off")));
+        assert_eq!(balanced.get("console_request"), Some(&json!("series-s")));
+        assert_eq!(balanced.get("display.shape"), None);
+        assert_eq!(balanced.get("display.wide_ui"), None);
+        assert_eq!(balanced.get("display.width"), None);
+        assert_eq!(balanced.get("dlss_rr"), None);
         let own = Own { name: "Mine".into(), settings: fields(json!({ "upscaler": "off" })) };
         let left = overlaid(&now, &written_own(&own));
         assert_eq!((left.get("title_settings.water_quality"), left.get("draw_distance")), (None, None));
@@ -1053,17 +1154,16 @@ mod tests {
     #[test]
     fn a_preset_left_puts_the_latency_and_the_upscaler_back_to_their_defaults_and_not_to_off() {
         let pc = pc(Tier::Rtx40, 16., 1440);
-        let balanced = picked("balanced", &fields(json!({ "reflex": "off" })), &pc);
-        assert_eq!(balanced.get("reflex"), Some(&json!("on")));
-        for id in ["quality", "performance"] {
-            let after = picked(id, &balanced, &pc);
-            assert_eq!(after.get("reflex"), Some(&json!("on")), "{id}");
-            assert_eq!(in_use_of(&after, &pc, &[]).changed, 0, "{id}");
-            let boosted = picked(id, &overlaid(&balanced, &fields(json!({ "reflex": "boost" }))), &pc);
-            assert_eq!(boosted.get("reflex"), Some(&json!("boost")), "{id}");
-        }
+        let ultra = picked("quality", &fields(json!({ "reflex": "off" })), &pc);
+        assert_eq!(ultra.get("reflex"), Some(&json!("boost")));
+        assert_eq!(ultra.get("upscaler"), Some(&json!("dlss")));
+        let from_ultra = picked("balanced", &ultra, &pc);
+        assert_eq!(from_ultra.get("upscaler"), Some(&json!("off")));
+        assert_eq!(from_ultra.get("reflex"), Some(&json!("on")), "Ultra's Reflex goes back to its default, on, not to off");
+        let series_s = picked("balanced", &fields(json!({ "reflex": "off" })), &pc);
+        assert_eq!(series_s.get("reflex"), Some(&json!("off")), "Series S leaves the player's latency setting alone");
         for settings in [json!({ "dlss_mode": "balanced" }), json!({ "dlss_mode": "balanced", "upscaler": null, "reflex": null })] {
-            let after = overlaid(&balanced, &written_own(&Own { name: "Mine".into(), settings: fields(settings) }));
+            let after = overlaid(&ultra, &written_own(&Own { name: "Mine".into(), settings: fields(settings) }));
             assert_eq!((after.get("upscaler"), after.get("reflex")), (Some(&json!("auto")), Some(&json!("on"))));
         }
     }
@@ -1081,7 +1181,7 @@ mod tests {
         assert_eq!((after.get("vram_limit_mb"), after.get("draw_distance")), (Some(&json!(8192)), None));
         after.insert("frame_rate_cap".into(), json!(120));
         assert_eq!(in_use_of(&after, &pc, &mine), InUse { from: Name::Own("Mine".into()), changed: 1 });
-        assert_eq!(in_use_of(&after, &pc, &[]).from, Name::Built("balanced"));
+        assert_eq!(in_use_of(&after, &pc, &[]).from, Name::Built("quality"));
         after.remove(RECORD);
         after.remove("frame_rate_cap");
         assert_eq!(in_use_of(&after, &pc, &mine), InUse { from: Name::Own("Mine".into()), changed: 0 });
@@ -1098,10 +1198,10 @@ mod tests {
     }
 
     #[test]
-    fn quality_takes_its_own_mode_when_nothing_was_upscaled() {
+    fn ultra_overrides_a_different_mode_and_keeps_its_own() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let mode = |upscaler: &str| picked("quality", &fields(json!({ "upscaler": upscaler, "dlss_mode": "dlaa" })), &pc).get("dlss_mode").cloned();
-        assert_eq!((mode("off"), mode("dlss")), (Some(json!("quality")), Some(json!("dlaa"))));
+        assert_eq!((mode("off"), mode("dlss")), (Some(json!("quality")), Some(json!("quality"))));
     }
 
     #[test]

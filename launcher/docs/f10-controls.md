@@ -21,6 +21,19 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 > [!NOTE]
 > On a PlayStation controller, **View + Menu** shows as Create + Options.
 
+## Keyboard and mouse presets
+
+The launcher's controls page offers two keyboard-and-mouse presets; neither changes the physical gamepad layout.
+
+| Preset | Selection | Keys | Indica-only reference binds |
+| --- | --- | --- | --- |
+| **Indica Classic** | Default for new installs and the launcher's control selection | RDR2-inspired shared keys: `A = Shift, Enter`, `Y = F`, `DpadRight = E, Right`, `LT = Mouse2`, `RT = Mouse1`, aircraft pitch on Numpad8/Numpad5 and roll on Numpad4/Numpad6; `SprintMode = holda` (hold Shift/Enter to sprint) | `Dive = Z`, `Headlights = H`, `QuickThrow = T`, `SwitchShoulder = X`, `VehicleAim = Mouse2`, `Horn = G`, `Handbrake = Space`, `AircraftGear = G`, `Focus = CapsLock, Mouse4`, `RightStickMouse = Alt` |
+| **Indica Modern** | Non-default selectable; existing current bindings map here | The previous layout unchanged, with `SprintMode = tap` | `Dive = Ctrl` and the same other current binds |
+
+Choosing a preset is opt-in: only after you pick one does the launcher write the shared key, mouse-camera, prompts-style and sprint-mode settings. It never silently overwrites an existing `overlay.toml`, `bindings.ini` or other settings. Neither preset binds any function key or overlay hotkey (F4, F5-F8, F9, F10, F12, Insert), and no physical controller mapping is written.
+
+**Shared-subset limitation:** the engine applies only the shared keyboard/mouse layout (`keys*`, `mouse.vehicle_camera`, `prompts.style`, `on_foot.sprint_mode`). Indica-only actions (`Dive`, `Headlights`, `QuickThrow`, `SwitchShoulder`, `VehicleAim`, `Horn`, `Handbrake`, `AircraftGear`, `Focus`, `RightStickMouse`) and Indica-only numeric options are kept in the preset reference layout and are not applied by the engine; selecting a preset does not claim those binds take effect. `Indica Classic` and `Indica Modern` differ only in `on_foot.sprint_mode` in the shared sections.
+
 ## Keyboard keys
 
 Every row takes two keys. Select it, then press the new key; mouse buttons work too. ← → pick the first or the second one, Delete clears it. If another row already uses the key, press it again to move it here, or Tab to swap the two.

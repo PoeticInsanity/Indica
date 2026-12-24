@@ -387,7 +387,7 @@ mod tests {
         for report in [&stderr, &file] {
             let lower = report.to_ascii_lowercase();
             assert_eq!(
-                lower.matches("coroq: unhandled exception 0xc0000374 at ").count(),
+                lower.matches("indica: unhandled exception 0xc0000374 at ").count(),
                 1,
                 "{report}"
             );
@@ -417,7 +417,7 @@ mod tests {
         for report in [&stderr, &file] {
             let lower = report.to_ascii_lowercase();
             assert_eq!(
-                lower.matches("coroq: unhandled exception 0xc0000374 at ").count(),
+                lower.matches("indica: unhandled exception 0xc0000374 at ").count(),
                 1,
                 "{report}"
             );

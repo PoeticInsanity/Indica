@@ -123,8 +123,8 @@ internal sealed partial class Shell {
             {"the budget of the card",(s,g) => { s.prefs.cardBudget = 6144; s.Persist(); }},
             {"a setting of the game",(s,g) => { var x = s.GraphicsFor(g); x.DrawDistance = 90; s.SaveFor(g,x); }},
             {"the sound",(s,g) => { var x = s.GraphicsFor(g); x.SetAudio("volume",50); s.SaveFor(g,x); }},
-            {"a preset",(s,g) => { var x = s.GraphicsFor(g); GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Quality),x,s.PcFor(x)); s.SaveFor(g,x); }},
-            {"the preset it would be given",(s,g) => { var x = s.GraphicsFor(g); GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Performance),x,s.PcFor(x)); s.SaveFor(g,x); }},
+            {"a preset",(s,g) => { var x = s.GraphicsFor(g); GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Console),x,s.PcFor(x)); s.SaveFor(g,x); }},
+            {"another preset",(s,g) => { var x = s.GraphicsFor(g); GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Balanced),x,s.PcFor(x)); s.SaveFor(g,x); }},
             {"a setting, in the game",(s,g) => { var x = GraphicsSettings.Load(s.TitleFolder(g)); x.Upscaler = "fsr"; x.Save(s.TitleFolder(g),"overlay"); }},
             {"a setting of every game",(s,g) => { var x = GraphicsSettings.Load(s.home); x.TextureDetail = 1; x.Save(s.home,"launcher"); }},
         };

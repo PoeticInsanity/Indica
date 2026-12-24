@@ -40,7 +40,7 @@ pub(crate) fn leaf_point(x: f32, y: f32, angle: f32) -> [f32; 2] {
     let ly = y - 14.0;
     let rx = x * cos - ly * sin;
     let ry = x * sin + ly * cos;
-    [64.0 + 0.86 * rx, 104.0 + 0.86 * ry]
+    [64.0 + 0.86 * rx, 103.9 + 0.86 * ry]
 }
 
 /// A closed polygon for each leaflet, in the shared 128-unit square.
@@ -77,7 +77,7 @@ pub(crate) fn stem_points(steps: usize) -> Vec<[f32; 2]> {
             let u = 1.0 - t;
             let x = 3.0 * u * u * t * c1.0 + 3.0 * u * t * t * c2.0 + t * t * t * end.0;
             let y = 3.0 * u * u * t * c1.1 + 3.0 * u * t * t * c2.1 + t * t * t * end.1;
-            [64.0 + 0.86 * x, 104.0 + 0.86 * y]
+            [64.0 + 0.86 * x, 103.9 + 0.86 * y]
         })
         .collect()
 }

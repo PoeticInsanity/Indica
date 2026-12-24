@@ -34,8 +34,8 @@ Third-party components shipped in this package, each under its own licence; thei
 | windows-sys, in VIrage's `virage.dll` | MIT | `licenses/VIrage-windows-sys-MIT.txt` |
 | ScriptHook VI natives database, the native addresses in VIrage's `virage.dll` | CC BY 4.0 | `licenses/ScriptHookVI-Natives-CC-BY-4.0.txt` |
 | Archivo 2.001 fonts, Expanded ExtraBold, SemiExpanded Bold and the Indica wordmark face (Overlay ItalicBlack instance; in the launcher and Indica Setup), by the Archivo Project Authors | OFL-1.1 | `licenses/OFL-1.1-archivo.txt` |
-| IBM Plex Sans 3.006 and IBM Plex Mono 2.005 fonts, Regular, Medium and SemiBold (in the launcher and Coroq Setup), by IBM Corp., Reserved Font Name "Plex" | OFL-1.1 | `licenses/OFL-1.1-ibm-plex.txt` |
-| Lucide icons (in the launcher and Coroq Setup) | ISC | `licenses/ISC-lucide.txt` |
+| IBM Plex Sans 3.006 and IBM Plex Mono 2.005 fonts, Regular, Medium and SemiBold (in the launcher and Indica Setup), by IBM Corp., Reserved Font Name "Plex" | OFL-1.1 | `licenses/OFL-1.1-ibm-plex.txt` |
+| Lucide icons (in the launcher and Indica Setup) | ISC | `licenses/ISC-lucide.txt` |
 | Brand outlines of Windows (Simple Icons 12.4.0), NVIDIA, AMD and Intel (Simple Icons 16.39.0), in the launcher | CC0-1.0 for the outlines; the trademarks remain their owners' | `licenses/CC0-1.0-simple-icons.txt` |
 | Tux (Simple Icons 16.40.0 outline), in the launcher: by Larry Ewing (lewing@isc.tamu.edu), made with The GIMP | outline CC0-1.0; "Permission to use and/or modify this image is granted provided you acknowledge me lewing@isc.tamu.edu and The GIMP if someone asks." | `licenses/CC0-1.0-simple-icons.txt` |
 | MFG Unlocker 1.7.3, unofficial (`native/mfg-unlocker`) | MIT | `licenses/MFG-Unlocker-MIT.txt`, `licenses/MFG-Unlocker-NOTICE.md` |

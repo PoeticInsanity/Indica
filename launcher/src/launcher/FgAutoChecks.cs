@@ -37,15 +37,13 @@ internal static class FgAutoChecks {
             foreach (var preset in GraphicsPresets.BuiltIn) {
                 var picked = GraphicsSettings.Defaults(); picked.Recommend(t);
                 GraphicsPresets.Write(preset,picked,new PresetPc { Tuned = t, Hardware = h, Lines = 1440 });
-                bool faster = preset.Id == GraphicsPresets.Performance && h.gpus[0].vram > 8 * G;
-                rule("A3",FgAuto.On(picked) == faster && (!faster || picked.FrameGeneration == "2x"),
-                    "Performance alone turns it on, with the x2 it adds above 8 GB (" + preset.Id + ", " + card + ")");
+                rule("A3",!FgAuto.On(picked),"no built-in preset turns the automatic frame generation mode on (" + preset.Id + ", " + card + ")");
             }
         }
         var bare = pc("NVIDIA GeForce RTX 3060",0x10de,12,32);
         var made = GraphicsSettings.Defaults();
-        GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Performance),made,new PresetPc { Tuned = Tuning.For(bare,false), Hardware = bare, Lines = 1440 });
-        rule("A3",!FgAuto.On(made) && made.FrameGeneration == "off","Performance on a card that generates nothing leaves both off");
+        GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Quality),made,new PresetPc { Tuned = Tuning.For(bare,false), Hardware = bare, Lines = 1440 });
+        rule("A3",!FgAuto.On(made) && made.FrameGeneration == "2x","Ultra keeps fixed 2x frame generation without the automatic mode");
 
         var rtx = Tuning.For(pc("NVIDIA GeForce RTX 4070",0x10de,12,32),true);
         var file = GraphicsSettings.Defaults();
@@ -75,8 +73,8 @@ internal static class FgAutoChecks {
         }
 
         if (failed.Count > 0) throw new InvalidOperationException("fgAuto: " + failed.Count + " failed: " + String.Join(" | ",failed));
-        Console.WriteLine("fgAuto: off without the key, true written, live; COROQ_FG_AUTO locks it and decides; no key at the first start or in the recommended block; of the built-in"
-            + " presets Performance alone turns it on, with its x2, above 8 GB; Optimize never lists it and keeps the player's choice; the contract's key; F10's words in "
+        Console.WriteLine("fgAuto: off without the key, true written, live; COROQ_FG_AUTO locks it and decides; no key at the first start or in the recommended block; no built-in"
+            + " preset turns the automatic mode on, Ultra keeps fixed 2x without it; Optimize never lists it and keeps the player's choice; the contract's key; F10's words in "
             + Locale.Codes.Length + " languages");
     }
 }

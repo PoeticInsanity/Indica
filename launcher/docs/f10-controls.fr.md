@@ -21,6 +21,19 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 > [!NOTE]
 > Sur une manette PlayStation, **Affichage + Menu** s'affiche Créer + Options.
 
+## Préréglages clavier et souris
+
+La page Commandes du lanceur propose deux préréglages clavier et souris ; aucun ne change la disposition de la manette physique.
+
+| Préréglage | Sélection | Touches | Affectations de référence propres à Indica |
+| --- | --- | --- | --- |
+| **Indica Classic** | Par défaut pour les nouvelles installations et la sélection de contrôle du lanceur | Touches partagées inspirées de RDR2 : `A = Shift, Enter`, `Y = F`, `DpadRight = E, Right`, `LT = Mouse2`, `RT = Mouse1`, tangage avion sur Numpad8/Numpad5 et roulis sur Numpad4/Numpad6 ; `SprintMode = holda` (maintenir Shift/Enter pour sprinter) | `Dive = Z`, `Headlights = H`, `QuickThrow = T`, `SwitchShoulder = X`, `VehicleAim = Mouse2`, `Horn = G`, `Handbrake = Space`, `AircraftGear = G`, `Focus = CapsLock, Mouse4`, `RightStickMouse = Alt` |
+| **Indica Modern** | Non sélectionné par défaut ; les touches actuelles existantes correspondent ici | La disposition précédente inchangée, avec `SprintMode = tap` | `Dive = Ctrl` et les mêmes autres touches actuelles |
+
+Choisir un préréglage est volontaire : le lanceur n'écrit les réglages partagés de touches, caméra souris, style d'invites et mode de sprint qu'après votre choix. Il n'écrase jamais silencieusement un `overlay.toml`, un `bindings.ini` ou d'autres réglages existants. Aucun préréglage ne lie de touche de fonction ou de raccourci de panneau (F4, F5-F8, F9, F10, F12, Insert), et aucune correspondance de manette physique n'est écrite.
+
+**Limite du sous-ensemble partagé :** le moteur n'applique que la disposition clavier/souris partagée (`keys*`, `mouse.vehicle_camera`, `prompts.style`, `on_foot.sprint_mode`). Les actions propres à Indica (`Dive`, `Headlights`, `QuickThrow`, `SwitchShoulder`, `VehicleAim`, `Horn`, `Handbrake`, `AircraftGear`, `Focus`, `RightStickMouse`) et les options numériques propres à Indica restent dans la disposition de référence et ne sont pas appliquées par le moteur ; choisir un préréglage ne prétend pas que ces affectations prennent effet. `Indica Classic` et `Indica Modern` ne diffèrent que par `on_foot.sprint_mode` dans les sections partagées.
+
 ## Touches du clavier
 
 Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; les boutons de la souris marchent aussi. ← → choisissent la première ou la seconde, Suppr la vide. Si une autre ligne utilise déjà la touche, appuyez encore pour la déplacer ici, ou sur Tab pour échanger les deux.

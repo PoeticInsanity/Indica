@@ -29,8 +29,10 @@ internal sealed partial class Shell {
                 return g.RayTracingMode;
             });
         };
-        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,GraphicsPresets.Performance,"ps5pro"};
+        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,"ps5pro"};
+        string[] cardPresets = {GraphicsPresets.Console,GraphicsPresets.Balanced,"ps5pro"};
         Func<Dictionary<string,string>,string,bool> every = (modes,mode) => presets.All(modes.ContainsKey) && modes.Values.All(m => m == mode);
+        Func<Dictionary<string,string>,string[],string,bool> each = (modes,ids,mode) => ids.All(modes.ContainsKey) && ids.All(key => modes[key] == mode);
         Func<Dictionary<string,string>,string> list = modes => String.Join(", ",modes.Select(m => m.Key + " " + m.Value));
 
         foreach (var h in new[]{ b580, a770 }) {
@@ -41,14 +43,17 @@ internal sealed partial class Shell {
                     name + ": ray tracing off by default (" + (t == null ? "no table" : t.RayTracing ? "on" : "off") + ")");
                 var g = GraphicsSettings.Defaults(); g.Recommend(t);
                 need(g.RayTracingMode == "off" && GraphicsSettings.RecommendedBlock(t).Get("ray_tracing_mode") as string == "off",name + ": the first start and the recommended block off");
-                need(every(picked(t,h),"off"),name + ": off with every built-in preset, Performance and PS5 Pro too (" + list(picked(t,h)) + ")");
+                var modes = picked(t,h);
+                need(each(modes,cardPresets,"off"),name + ": the card-based presets stay off (" + list(modes) + ")");
+                need(modes.ContainsKey(GraphicsPresets.Quality) && modes[GraphicsPresets.Quality] == "dxr",
+                    name + ": Ultra keeps its approved explicit DXR and the launcher's Arc reset handles it at the next start (" + list(modes) + ")");
             }
         }
         foreach (var h in new[]{ rtx, rx }) {
             var t = Tuning.For(h,true);
             var g = GraphicsSettings.Defaults(); g.Recommend(t);
             need(t != null && !t.ArcRtOff && t.RayTracing && g.RayTracingMode == "dxr" && !ArcRt.OffByDefault(h.Preferred),h.Preferred.name + ": ray tracing on by default as before");
-            need(every(picked(t,h),"dxr"),h.Preferred.name + ": DXR with every built-in preset, PS5 Pro too (" + list(picked(t,h)) + ")");
+            need(every(picked(t,h),"dxr"),h.Preferred.name + ": DXR with every built-in preset (" + list(picked(t,h)) + ")");
         }
         var without = Tuning.For(noDxr,true);
         need(without != null && !without.ArcRtOff && !without.RayTracing,"RX 5700 XT without DXR 1.1: off as before");

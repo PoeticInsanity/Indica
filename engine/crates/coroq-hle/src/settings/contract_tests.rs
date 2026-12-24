@@ -5,7 +5,7 @@ use super::graphics_live::{Key, RETIRED, key as kind};
 use super::lang::Lang;
 use super::locale;
 use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const TEXT: &str = include_str!("graphics_contract.json");
@@ -250,9 +250,120 @@ fn presets_write_values_the_settings_take() {
             let settings = &preset["settings"];
             assert!(settings.get(key).or_else(|| settings["title_settings"].get(key)).is_some(), "{id} does not set {key}");
         }
-        assert!(["console", "ps5pro"].contains(&id) || preset["settings"].get("frame_rate_cap").is_none(), "{id} limits the frame rate");
+        assert_eq!(preset["settings"].get("frame_rate_cap"), Some(&json!(30)), "{id} caps the frame rate at 30");
     }
-    assert!(seen.starts_with(&["console", "balanced", "quality", "performance"]));
+    assert_eq!(seen, ["console", "balanced", "quality", "ps5pro"]);
+}
+
+#[test]
+fn the_final_lineup_has_four_visible_labels() {
+    let contract = contract();
+    let list = contract["presets"]["list"].as_array().unwrap();
+    let ids: Vec<&str> = list.iter().map(|p| p["preset"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["console", "balanced", "quality", "ps5pro"]);
+    let expected = [("console", "preset.seriesx", "Series X"), ("balanced", "preset.seriess", "Series S"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide")];
+    for preset in list {
+        let id = preset["preset"].as_str().unwrap();
+        let (_, key, words) = expected.iter().find(|(one, _, _)| *one == id).copied().unwrap();
+        assert_eq!(preset["label"].as_str(), Some(key), "{id}");
+        for lang in Lang::ALL {
+            assert_eq!(locale::get(lang, key), Some(words), "{id} in {}", lang.code());
+            for part in ["line", "help"] {
+                let text = locale::text(lang, preset[part].as_str().unwrap());
+                assert!(!text.trim().is_empty(), "{id} {part} in {}", lang.code());
+                assert!(!text.to_ascii_lowercase().contains("coroq"), "{id} {part} in {} names Coroq", lang.code());
+            }
+        }
+    }
+    for gone in ["performance", "5090-dlaa", "5090-quality"] {
+        assert!(!list.iter().any(|p| p["preset"] == gone), "{gone} is still offered");
+    }
+    let first = &contract["presets"]["first"];
+    assert_eq!(first["preset"], "quality");
+    assert_eq!(first["note"], "preset.ultra.note");
+    assert_eq!(first["cases"].as_array().map(Vec::len), Some(0));
+}
+
+#[test]
+fn the_series_presets_request_their_own_console_and_leave_its_values_to_the_game() {
+    let contract = contract();
+    let list = &contract["presets"]["list"];
+    let of = |id: &str| list.as_array().unwrap().iter().find(|p| p["preset"] == id).unwrap();
+    for (id, console) in [("console", "series-x"), ("balanced", "series-s")] {
+        let preset = of(id);
+        let settings = preset["settings"].as_object().unwrap();
+        assert_eq!(settings.get("console_request"), Some(&json!(console)), "{id}");
+        for (key, value) in [("upscaler", json!("off")), ("dlss_mode", json!("quality")), ("sharpen", json!(0)), ("frame_generation", json!("off")), ("frame_rate_cap", json!(30)), ("ray_tracing_mode", json!("card")), ("texture_detail", json!(0)), ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100))] {
+            assert_eq!(settings.get(key), Some(&value), "{id}: {key}");
+        }
+        assert_eq!(preset["rest"], "default", "{id}: every other preset row goes back to the game's own console value");
+        if id == "balanced" {
+            assert!(!settings.contains_key("title_settings"), "Series S omits title_settings so the engine's own Series S console profile applies at runtime");
+            assert_eq!(settings.len(), 11, "{id}: only the console picture and no PC-balanced tuning");
+        } else {
+            assert_eq!(settings.get("title_settings"), Some(&json!({"frame_rate": null})), "{id}: only the title frame rate is put back to the game's own value");
+            assert_eq!(settings.len(), 12, "{id}: only the console picture and no PC-balanced tuning");
+        }
+    }
+    assert_eq!(of("console")["settings"]["console_request"], "series-x");
+    assert_eq!(of("balanced")["settings"]["console_request"], "series-s");
+    assert_ne!(of("console")["settings"], of("balanced")["settings"]);
+}
+
+#[test]
+fn ultra_equals_the_approved_1440p_profile_field_by_field() {
+    let contract = contract();
+    let preset = contract["presets"]["list"].as_array().unwrap().iter().find(|p| p["preset"] == "quality").unwrap();
+    let expected: Value = serde_json::from_str(
+        r#"{
+            "upscaler": "dlss", "dlss_mode": "quality", "dlss_rr": true,
+            "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generator": null,
+            "frame_rate_cap": 30, "reflex": "boost", "ray_tracing_mode": "dxr",
+            "rr_reflections": "raw", "rt_tuning": "raw", "rr_raw_shadows": "both", "full_reflections": "on",
+            "anisotropic_filtering": "16", "texture_detail": 0,
+            "draw_distance": 100, "crowd_density": 100, "traffic_density": 100,
+            "display": {"mode": "borderless", "width": 2560, "height": 1440},
+            "title_settings": {
+                "bvh_quality": "high", "directional_shadow_quality": "high", "frame_rate": "60",
+                "global_illumination_quality": "ultra", "lighting_quality": "ultra", "local_shadow_quality": "high",
+                "reflection_quality": "ultra", "resolution": "2560x1440",
+                "rt_directional_shadows": "high", "rt_dynamic_shadows": "on", "rt_local_shadows": "high", "rt_lod_light_shadows": "on",
+                "ssro_sample_count": "8", "subsurface_scatter_quality": "high", "texture_streaming_quality": "high",
+                "timecycle_quality": "high", "volumetrics_lighting_quality": "ultra", "volumetrics_quality": "ultra",
+                "volumetrics_raymarch_resolution_unclamped": "on", "ped_max_texture_quality": "high",
+                "ped_prop_max_texture_quality": "high", "vehicle_max_texture_quality": "high"
+            }
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(preset["settings"], expected);
+    assert_eq!(preset["rest"], "default");
+    assert!(preset.get("cases").is_none() && preset.get("raises").is_none() && preset.get("from").is_none());
+}
+
+#[test]
+fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_and_raw_rays() {
+    let contract = contract();
+    let preset = contract["presets"]["list"].as_array().unwrap().iter().find(|p| p["preset"] == "ps5pro").unwrap();
+    let settings = preset["settings"].as_object().unwrap();
+    for (key, value) in [
+        ("upscaler", json!("dlss")), ("dlss_mode", json!("quality")), ("frame_generation", json!("2x")),
+        ("frame_generation_multiplier", json!(2)), ("frame_generation_auto", json!(false)), ("frame_rate_cap", json!(30)),
+        ("dlss_rr", json!(true)), ("rr_reflections", json!("raw")), ("rt_tuning", json!("raw")),
+        ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("texture_detail", json!(0)),
+        ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
+        ("display", json!({"mode": "borderless", "shape": "21:9", "wide_ui": "edges", "width": 3440, "height": 1440})),
+    ] {
+        assert_eq!(settings.get(key), Some(&value), "{key}");
+    }
+    assert!(settings.get("render_scale").is_none(), "no 99% render-scale assumption");
+    assert_eq!(preset["console"], "series-x");
+    assert_eq!(preset["switch"], "COROQ_PRESET_PS5PRO");
+    let title = settings["title_settings"].as_object().unwrap();
+    for (key, value) in [("frame_rate", json!("60")), ("resolution", json!("2560x1440")), ("global_illumination_quality", json!("high")), ("bvh_quality", json!("ultra")), ("reflection_quality", json!("high")), ("mirror_quality", json!("high")), ("motion_blur_scale", json!("1.5")), ("max_tex_upgrades_per_frame", json!("20"))] {
+        assert_eq!(title.get(key), Some(&value), "{key}");
+    }
+    assert_eq!(preset["rest"], "default");
 }
 
 #[test]

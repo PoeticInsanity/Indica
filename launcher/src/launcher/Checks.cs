@@ -4961,6 +4961,9 @@ internal static class Checks {
                 GraphicsPresetsChecks.Run(root);
                 Shell.GraphicsPresetsWindowChecks(home);
                 break;
+            case "controlPresets":
+                ControlPresetsChecks.Run(root);
+                break;
             case "menuMap":
                 MenuMapChecks.Run();
                 Shell.MenuMapWindowChecks(home);

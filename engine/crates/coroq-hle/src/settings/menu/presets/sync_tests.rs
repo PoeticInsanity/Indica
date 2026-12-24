@@ -87,7 +87,7 @@ fn mine() -> Vec<Own> {
     ]
 }
 
-fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
+fn walks(at: usize, _pc: &Pc) -> Vec<(Value, Vec<Value>)> {
     let pick = |id: &str| json!({ "pick": id });
     let put = |settings: Value| json!({ "put": settings });
     let revert = || json!({ "revert": true });
@@ -109,7 +109,7 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
     });
     let mut all = vec![
         (raised, vec![still(), pick("quality"), pick("console")]),
-        (older, vec![still(), pick("quality"), put(json!({ "texture_detail": 2 })), pick("performance")]),
+        (older, vec![still(), pick("quality"), put(json!({ "texture_detail": 2 })), pick("balanced")]),
         (from_another_pc, vec![still(), pick("quality"), pick("balanced")]),
     ];
     if at < 3 {
@@ -124,7 +124,7 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
                 put(world.clone()),
                 revert(),
                 put(world),
-                pick("performance"),
+                pick("ps5pro"),
                 put(json!({ "dlss_mode": "custom", "render_scale": 75 })),
                 put(json!({ "render_scale": 60 })),
                 put(json!({ "dlss_mode": "performance" })),
@@ -140,9 +140,6 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
                 pick("balanced"),
             ],
         ));
-    }
-    if pc.name.ends_with("5090") {
-        all.push((json!({}), vec![pick("5090-dlaa"), put(json!({ "dlss_rr": false })), pick("5090-quality"), pick("balanced")]));
     }
     all
 }

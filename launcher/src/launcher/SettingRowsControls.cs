@@ -16,6 +16,16 @@ internal sealed partial class Shell {
         }
     }
     void KeyRowMakers(Dictionary<string,Func<RowsNow,SettingRow>> all) {
+        all["keys.preset"] = n => {
+            int which = ControlPresets.Selected(OverlayText());
+            return PanelKeyed(n,"keys.preset","menu.keys.preset").Locked(KeysHeld).Segments(new[]{M("menu.keys.preset.classic"),M("menu.keys.preset.modern")},which,i => {
+                if (demo) demoMouse = ControlPresets.Apply(OverlayText(),i);
+                else {
+                    try { OverlayKey.Change(SettingsHome,before => ControlPresets.Apply(before,i)); } finally { KeyWritten(); }
+                }
+                bindAction = -1; bindNote = null; RefreshSection();
+            },0).Else(M("menu.keys.preset.custom"));
+        };
         all["keys.layout"] = n => {
             int layout = GameMenu.LayoutOf(PadKeys());
             return PanelKeyed(n,"keys.layout","menu.keys.layout").Locked(KeysHeld).Segments(new[]{M("menu.keys.layout.classic"),M("menu.keys.layout.action")},layout,i => {

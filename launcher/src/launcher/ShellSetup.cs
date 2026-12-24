@@ -296,7 +296,7 @@ internal sealed partial class Shell {
     }
     string AdvisedConsole() {
         var t = Tuned;
-        return t != null ? t.Console : FirstPreset == GraphicsPresets.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
+        return t != null ? t.Console : FirstPreset == GraphicsPresets.Balanced || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
     }
     bool CardKnown { get { return hardware != null && hardware.Preferred != null; } }
     void AdviseConsole() {

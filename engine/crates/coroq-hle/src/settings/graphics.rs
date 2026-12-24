@@ -11,17 +11,22 @@ use serde_json::{Map, Value};
 use super::graphics_live::{Key, RETIRED, Tally};
 use super::{Opt, Pick, State, editor, lang, parse};
 
+pub(super) fn console_of(fields: Option<&Map<String, Value>>) -> coroq_gpu::device::console::Console {
+    use coroq_gpu::device::console::Console;
+    match fields.and_then(|f| f.get("console_request")).and_then(Value::as_str) {
+        Some("series-s") => Console::SeriesS,
+        _ => Console::SeriesX,
+    }
+}
+
 pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>) {
-    use coroq_gpu::device::console::{self, Console};
+    use coroq_gpu::device::console::{self};
     super::lang::publish();
     let by_hand = command_line.is_some() && std::env::var_os("COROQ_LAUNCHER").is_none();
     super::editor::CONSOLE_FIXED.store(by_hand, std::sync::atomic::Ordering::Relaxed);
     let console = command_line.unwrap_or_else(|| {
         let fields = read_fields();
-        match fields.as_ref().and_then(|f| f.get("console_request")).and_then(Value::as_str) {
-            Some("series-s") => Console::SeriesS,
-            _ => Console::SeriesX,
-        }
+        console_of(fields.as_ref())
     });
     console::set(console);
 }
