@@ -521,7 +521,7 @@ internal sealed partial class Shell {
         if (data) SetupFolder(fold,false);
     }
     void SetupFolder(Panel list,bool cache) {
-        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"D:\Coroq\cache" : @"D:\Coroq\data") : Product.Shown(cache ? prefs.cache : prefs.data);
+        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"D:\Indica\cache" : @"D:\Indica\data") : Product.Shown(cache ? prefs.cache : prefs.data);
         var move = Small(Btn(T("move"),delegate { MoveStorage(cache); },"Button"));
         AutomationProperties.SetName(move,label + ", " + T("move"));
         Entry(list,label,move,cache ? path + "\n" + T("setupCacheHint") : path);

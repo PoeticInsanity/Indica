@@ -50,7 +50,7 @@ internal sealed partial class Shell {
         if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
         if (which.StartsWith(NeuralShot,StringComparison.Ordinal)) {
             DemoCard(which == "dlss5-rtx40" ? "NVIDIA GeForce RTX 4080" : "NVIDIA GeForce RTX 5080",0x10de,16);
-            demoGraphics.SetSwitch("dlss_nr",which == "dlss5-rtx40" ? "off" : "on"); EngineFolderProbe = @"D:\Coroq\native";
+            demoGraphics.SetSwitch("dlss_nr",which == "dlss5-rtx40" ? "off" : "on"); EngineFolderProbe = @"D:\Indica\native";
             NvidiaFiles.Imposed[NvidiaFiles.NeuralRendering] = which == NeuralShot ? NvidiaFiles.State.Verified : which == "dlss5-missing" ? NvidiaFiles.State.Missing : NvidiaFiles.State.OtherVersion;
         }
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }

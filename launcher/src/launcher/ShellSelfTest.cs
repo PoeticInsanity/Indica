@@ -75,8 +75,8 @@ internal sealed partial class Shell {
                     Action lay = delegate { for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); } };
                     lay();
                     var stopped = new Crash { Game = p.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
-                        Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "coroq 0.1.0 f962b38e",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
+                        Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "Indica 0.1.0 f962b38e",
+                        ReportPath = @"%APPDATA%\Indica\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
                     if (kind == "stop") shell.ShowReport(stopped);
                     else if (kind == "problem") shell.ShowReport(null,true);
                     else shell.ReportStop(stopped);

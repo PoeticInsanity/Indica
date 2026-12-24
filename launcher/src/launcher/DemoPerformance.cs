@@ -68,7 +68,7 @@ internal sealed partial class Shell {
 
     List<BenchRecord> demoRuns;
     static DateTime DemoAt(int daysAgo,int hour,int minute) { return Demo.Clock.Date.AddDays(-daysAgo).AddHours(hour).AddMinutes(minute); }
-    static string DemoFolder(DateTime at) { return @"%APPDATA%\Coroq\benchmarks\" + at.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture); }
+    static string DemoFolder(DateTime at) { return @"%APPDATA%\Indica\benchmarks\" + at.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture); }
     static BenchRecord DemoRun(DateTime at,string version,double fps,double? displayed,string mode = "quality",bool warm = false,string folder = null) {
         var d = DemoResult(fps,displayed,warm);
         var o = d.Overall;

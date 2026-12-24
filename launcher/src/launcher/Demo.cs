@@ -83,7 +83,7 @@ internal static partial class Demo {
             Game("Glass Meridian",-1,0,"never",0,"series-x"),
         };
         p.mods = new List<string> { "loose-files.dll", "free-camera.dll" };
-        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Coroq\hooks\frame-counter.dll" };
+        p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Indica\hooks\frame-counter.dll" };
     }
     internal const string RouteMost = "4x";
     internal static string RouteCapabilities(string tier,string state,string reasonId) {
@@ -117,7 +117,7 @@ internal static partial class Demo {
         return Files.Json.Serialize(caps);
     }
     internal static List<ModFile> ModFiles() {
-        return new[]{"free-camera.dll","loose-files.dll","photo-filters.dll"}.Select(n => new ModFile { Name = n, Path = @"%LOCALAPPDATA%\Coroq\mods\" + n, Legacy = false }).ToList();
+        return new[]{"free-camera.dll","loose-files.dll","photo-filters.dll"}.Select(n => new ModFile { Name = n, Path = @"%LOCALAPPDATA%\Indica\mods\" + n, Legacy = false }).ToList();
     }
 
     static readonly Dictionary<string,Art> painted = new Dictionary<string,Art>();
@@ -438,17 +438,17 @@ internal sealed partial class Shell {
             WindowFit.AreaProbe = () => new Rect(size);
             foreach (var shot in shots) {
                 if (shot == "folder-refusal" || shot == "folder-away") {
-                    var issue = shot == "folder-away" ? new FolderIssue("data",@"E:\Indica-data",FolderPath.Away,@"%LOCALAPPDATA%\Coroq\data")
-                        : new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache");
+                    var issue = shot == "folder-away" ? new FolderIssue("data",@"E:\Indica-data",FolderPath.Away,@"%LOCALAPPDATA%\Indica\data")
+                        : new FolderIssue("cache",@"D:\Indica\cache","folderLink",@"%LOCALAPPDATA%\Indica\cache");
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),RefusalPanel(issue,locale,night,delegate {})).Picture(540) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
                 if (shot == "folder-conflict" || shot == "folder-inside") {
                     bool inside = shot == "folder-inside";
-                    var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
+                    var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"D:\Indica\data", cache = @"D:\Indica\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
-                    if (inside) { issue.FirstPath = @"%LOCALAPPDATA%\Coroq\data"; issue.SecondPath = @"%LOCALAPPDATA%\Coroq"; }
+                    if (inside) { issue.FirstPath = @"%LOCALAPPDATA%\Indica\data"; issue.SecondPath = @"%LOCALAPPDATA%\Indica"; }
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = Holding(FolderWindow(night),ConflictPanel(issue,locale,night,delegate {})).Picture(530) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
@@ -518,30 +518,30 @@ internal sealed partial class Shell {
                 if (shot == "crash-report" || shot == "crash-antilag") {
                     var lost = new Crash { Game = prefs.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
                         Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "Indica 0.1.0 f962b38e",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
+                        ReportPath = @"%APPDATA%\Indica\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
                     if (shot == "crash-antilag") lost.NoteAntiLag(new JournalSession { AntiLagActive = true });
                     else lost.Hints.Add("nvidia-capture");
                     ShowReport(lost);
                 }
                 if (shot == "crash-freeze") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 3, Cause = "crash",
                     Summary = "The game crashed: an access violation in the game's code. Third-party modules in the game: shvi_core.dll, benchmark_flyover.asi and nvspcap64.dll.",
-                    Engine = "Indica 0.3.1", ReportPath = @"%APPDATA%\Coroq\crash-20261209-085701.txt", Duration = TimeSpan.FromMinutes(16).Add(TimeSpan.FromSeconds(20)),
+                    Engine = "Indica 0.3.1", ReportPath = @"%APPDATA%\Indica\crash-20261209-085701.txt", Duration = TimeSpan.FromMinutes(16).Add(TimeSpan.FromSeconds(20)),
                     Detail = "", Frozen = true, BenchTeleport = true });
                 if (shot == "crash-report-mfg") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 3, Cause = "crash",
                     Summary = "access violation in a frame generation call", Engine = "Indica 0.3.0",
-                    ReportPath = @"%APPDATA%\Coroq\crash-20261207-101500.txt", Duration = TimeSpan.FromSeconds(48), Detail = "", MfgFallback = "before_world" });
+                    ReportPath = @"%APPDATA%\Indica\crash-20261207-101500.txt", Duration = TimeSpan.FromSeconds(48), Detail = "", MfgFallback = "before_world" });
                 if (shot == "crash-unsupported") ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 2, Cause = "unsupported",
                     Summary = "Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on: install the latest Windows updates.", Engine = "Indica 0.3.0",
-                    ReportPath = @"%APPDATA%\Coroq\crash-20261206-160500.txt", Duration = TimeSpan.FromSeconds(2), Detail = "" });
+                    ReportPath = @"%APPDATA%\Indica\crash-20261206-160500.txt", Duration = TimeSpan.FromSeconds(2), Detail = "" });
                 if (shot == "crash-start-diagnosis") {
                     ShowReport(new Crash { Game = prefs.library[0], Code = 1, EngineCode = 1, Engine = "Indica 0.3.1",
                         Summary = "the shader cache could not be written: there is not enough space on the disk (os error 112)",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
+                        ReportPath = @"%APPDATA%\Indica\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
                     if (reportDiagnose != null) reportDiagnose.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 }
                 if (shot == "driver-toast" && prefs.library.Count > 1)
                     ReportOutdated(new List<GameEntry>{ prefs.library[1] },true,new List<GameEntry>{ prefs.library[0] });
-                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Coroq\cache","Access is denied")),"error");
+                if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Indica\cache","Access is denied")),"error");
                 if (shot.StartsWith("journal")) {
                     journalSession = Demo.Journal(shot == "journal-error"); jPaused = false; jDetails = false; jQuery = "";
                     var content = JournalContent();
@@ -620,11 +620,11 @@ internal sealed partial class Shell {
             GlassDialog.Words words;
             var tone = GlassDialog.Tone.Error;
             if (shot == "dialog-crash")
-                words = GlassDialog.Words.Of(T("launcherCrashed") + "\n\n" + T("launcherCrashReport",@"%APPDATA%\Coroq\crash-20261220-101500.txt"),T("featureYes"),T("featureNo"));
+                words = GlassDialog.Words.Of(T("launcherCrashed") + "\n\n" + T("launcherCrashReport",@"%APPDATA%\Indica\crash-20261220-101500.txt"),T("featureYes"),T("featureNo"));
             else if (shot == "dialog-error") words = GlassDialog.Words.Of(locale.Error(new Problem("engineMissing")),T("ok"));
             else if (shot == "dialog-question") {
                 tone = GlassDialog.Tone.Question;
-                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"D:\Coroq\cache"),T("featureYes"),T("featureNo"));
+                words = GlassDialog.Words.Of(T("folderConflictConfirm",@"D:\Indica\cache"),T("featureYes"),T("featureNo"));
                 words.SafeDefault = true;
             } else if (shot == "dialog-info") {
                 tone = GlassDialog.Tone.Info;
