@@ -924,6 +924,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   that takes 6 milliseconds was ready after about 57 half the time, and after 0.2 to 1.5 seconds at worst. They now run at
   the usual priority, and the piece is ready in 12 milliseconds at most in the same trial (`COROQ_HEAP_AHEAD_PACE=0`: as
   before).
+- **Memory:** The same goes for the copies of the game's buffers that Coroq makes ahead of the draws. In a trial with
+  twelve busy logical processors, 1,434 of 9,000 copies were not there when the draw needed them, so it made them itself;
+  29 are missing now. The draw waited 16 milliseconds or more 10 times, and now once (`COROQ_BUFFER_AHEAD_PACE=0`: as
+  before).
 - **Memory and streaming:** The engine kept a small buffer for each place where the game ever asked for the size of a
   ray tracing structure, for the whole session. Past 256 of them, those asked more than 600 images ago are let go
   (`COROQ_RT_SIZES_LET_GO=0`: all are kept).

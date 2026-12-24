@@ -249,11 +249,7 @@ pub(crate) fn passed(slots: usize) {
 }
 
 fn worker() {
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    }
+    crate::platform::ahead_pace::keep("buffer view copies", "COROQ_BUFFER_AHEAD_PACE");
     let mut frame = 0u64;
     let (mut frame_bytes, mut frame_count) = (0u64, 0u64);
     let mut batch: VecDeque<(u64, u64)> = VecDeque::with_capacity(WORKER_BATCH);
