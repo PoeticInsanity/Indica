@@ -25,6 +25,7 @@ use schedule::{
     Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
     Order, PICK_US, Phase, Queued, RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
 };
+use stand::Stand;
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_IMAGE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE,
@@ -63,7 +64,7 @@ struct Bound {
     lighting_first: bool,
     seat: Option<i32>,
     own_core: OwnCore,
-    place: usize,
+    stand: Stand,
     placed: Instant,
 }
 
@@ -214,7 +215,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     let running = phase.and_then(|p| split::begin(p.at));
     let part = running.as_ref().map(split::Running::part);
     let lighting = phase.is_some_and(|p| p.function.wrapping_sub(b.base) == b.lighting);
-    stand::settle(b.place, lighting || part.is_some_and(split::Part::lights));
+    b.stand.settle(lighting || part.is_some_and(split::Part::lights));
     let critical = match running.as_ref() {
         Some(running) => running.raised(b.raise_every_part),
         None => phase.is_some_and(|p| b.critical(&p)),
@@ -565,9 +566,7 @@ fn log_if_due(b: &Bound) {
     );
     compute_use::log(&DURATION_KEYS);
     lent::log();
-    if b.place != 0 {
-        stand::log();
-    }
+    b.stand.log();
     b.own_core.log();
 }
 
@@ -786,7 +785,7 @@ pub(super) fn install(
         lighting_first,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
         own_core: OwnCore::asked(),
-        place: stand::asked(),
+        stand: Stand::asked(),
         placed: Instant::now(),
     };
     if BOUND.set(bound).is_err() {
@@ -942,7 +941,7 @@ mod tests {
                 lighting_first: true,
                 seat: None,
                 own_core: OwnCore::Never,
-                place: 0,
+                stand: Stand::BESIDE,
                 placed: Instant::now(),
             }
         }

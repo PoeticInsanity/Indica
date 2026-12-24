@@ -343,6 +343,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   queues them before a few small tasks that everything else waits for: the largest task of its update starts half a
   millisecond after it could. `COROQ_FAR_LIGHTS_LAST=1`, off by default, puts these pieces after the other tasks. It can
   take turns in a measured run (`COROQ_TURNS`).
+- **Engine and performance:** `COROQ_RECORDER_PLACE=auto`, off by default and still being measured, for CPUs with two
+  L3 domains: the threads that record the frame go to the domain the game does not use only while the game's update is
+  the last one done, as on the road at night, and come back when the rendering is (`other`: at all times). The log says
+  which of the two is late.
 
 ### Changed
 
