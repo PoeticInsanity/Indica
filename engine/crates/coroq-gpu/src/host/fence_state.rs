@@ -48,6 +48,8 @@ static MET: AtomicU32 = AtomicU32::new(0);
 
 const DRED_WAIT: Duration = Duration::from_millis(2500);
 
+pub(super) const LINE_WAIT: Duration = Duration::from_millis(250);
+
 static WRITTEN: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -197,7 +199,7 @@ fn notify() {
     RELAY_MOVED.notify_all();
 }
 
-fn line_within(most: Duration) -> Option<MutexGuard<'static, Line>> {
+pub(super) fn line_within(most: Duration) -> Option<MutexGuard<'static, Line>> {
     let until = Instant::now() + most;
     loop {
         match LINE.try_lock() {
@@ -263,7 +265,7 @@ pub(super) fn stop(what: &str) -> ! {
     report(host, format_args!("host GPU device removed, found at a fence read ({what})"), removed_reason(&host.device))
 }
 
-pub(super) fn reporting(reason: &windows::core::Error) -> Turn {
+fn reporting(reason: &windows::core::Error) -> Turn {
     if !lost() {
         lost_at(reason.code().0 as u32, reason.message().trim());
     }
@@ -271,6 +273,16 @@ pub(super) fn reporting(reason: &windows::core::Error) -> Turn {
 }
 
 pub(super) fn report(host: &Host, what: std::fmt::Arguments, reason: Option<windows::core::Error>) -> ! {
+    report_with(host, what, reason, &[], super::mesh_trail::Scope::Flights(&[]))
+}
+
+pub(super) fn report_with(
+    host: &Host,
+    what: std::fmt::Arguments,
+    reason: Option<windows::core::Error>,
+    in_hand: &[&HostList],
+    scope: super::mesh_trail::Scope<'_>,
+) -> ! {
     let turn = match &reason {
         Some(e) => reporting(e),
         None => turn(DRED_WAIT),
@@ -278,9 +290,9 @@ pub(super) fn report(host: &Host, what: std::fmt::Arguments, reason: Option<wind
     let items = if turn.note.is_some() {
         Vec::new()
     } else {
-        match LINE.try_lock() {
-            Ok(mut line) => std::mem::take(&mut line.line),
-            Err(_) => {
+        match line_within(LINE_WAIT) {
+            Some(mut line) => std::mem::take(&mut line.line),
+            None => {
                 tracing::error!(target: "coroq_gpu::host", "device removal: flights unavailable");
                 Vec::new()
             }
@@ -293,20 +305,19 @@ pub(super) fn report(host: &Host, what: std::fmt::Arguments, reason: Option<wind
             _ => None,
         })
         .collect();
-    let runs: Vec<&HostList> = flights
-        .iter()
-        .flat_map(|f| f.order.iter().map(|&i| f.lists[i].host()))
-        .collect();
+    let flying = flights.iter().flat_map(|f| f.order.iter().map(|&i| f.lists[i].host()));
+    let runs: Vec<&HostList> = in_hand.iter().copied().chain(flying).collect();
     if !flights.is_empty() {
         say_flights(&flights, "in the line at the loss", 3, true);
     }
     let text = format!(
         "{what}; {} submissions in flight of {} lists; threads of ours stopped at it: {}",
         flights.len(),
-        runs.len(),
+        runs.len() - in_hand.len(),
         MET.load(Ordering::Relaxed)
     );
-    finish_with(Some(host), text, reason, Some(turn), &runs, super::mesh_trail::Scope::Flights(&flights))
+    let scope = super::mesh_trail::Scope::Then(&scope, in_hand.len(), &flights);
+    finish_with(Some(host), text, reason, Some(turn), &runs, scope)
 }
 
 impl Host {

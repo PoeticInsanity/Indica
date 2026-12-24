@@ -1238,6 +1238,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   is the jitter, as in NVIDIA's public code, though it changed no picture we compared (`COROQ_FG_JITTER_CLIP=1`: as
   before). Seen on an RTX 5080, at 2x, 3x, 4x and 6x: an RTX 40 runs the same code, but none was tried. Reported by
   Thanatosxps (BenchTests4K), whose test runs on an RTX 5080 led to the cause.
+- **Diagnostics:** When the card stops, the first thread to find it writes the report. Where that was not the one that
+  waits for the card's work, but the watch that sees the image stand still for instance, the report named none of the
+  lists on the card, and the trace of the next session gave "no marker" for each draw. Every thread now reads the work
+  in flight, and waits up to a quarter of a second for it where another thread is using it: the report names the
+  programs of each list from the first stop on, and the draw the card was at in the session after it.
 - **Engine and performance:** With the `5090-dlaa` preset, which shows the world four times as far as the console, the
   game could stop by itself after a few minutes. Two reserves of fixed size, in which it keeps the parts of the world it
   has asked for, were full. They are now up to four times larger, and so is the third that goes with them, for at most

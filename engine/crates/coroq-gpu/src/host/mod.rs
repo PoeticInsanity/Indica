@@ -361,8 +361,10 @@ fn finish_failure(
     runs: &[&HostList],
     scope: mesh_trail::Scope<'_>,
 ) -> ! {
-    let turn = host.and(reason.as_ref()).map(fence_state::reporting);
-    finish_with(host, text, reason, turn, runs, scope)
+    match (host, reason) {
+        (Some(host), Some(reason)) => fence_state::report_with(host, format_args!("{text}"), Some(reason), runs, scope),
+        (host, reason) => finish_with(host, text, reason, None, runs, scope),
+    }
 }
 
 fn finish_with(

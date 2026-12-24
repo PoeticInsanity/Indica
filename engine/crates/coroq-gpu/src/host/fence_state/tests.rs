@@ -46,11 +46,19 @@ fn until(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-fn a_list_is_sent(host: &Host) {
+fn a_list_open() -> This {
     let iid = &PAGEABLE_IIDS[1];
     let (mut allocator, mut opened) = (NOTHING, NOTHING);
     assert_eq!(list::create_allocator(NOTHING, 0, iid, &mut allocator), 0);
     assert_eq!(list::create_list(NOTHING, 0, 0, allocator, NOTHING, iid, &mut opened), 0);
+    opened
+}
+
+fn a_list_is_sent(host: &Host) {
+    sent(host, a_list_open());
+}
+
+fn sent(host: &Host, opened: This) {
     let close = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> i32>((*opened).table().add(9).read()) };
     assert_eq!(close(opened), 0);
     let (lists, order) = list::detach(&[opened]);
@@ -134,4 +142,61 @@ fn a_loss_declared_for_a_test_ends_the_run_and_leaves_the_card_alone() {
     let sent = host.signalled.each_ref().map(|s| s.load(Ordering::Acquire));
     let reached = host.fences.each_ref().map(|f| unsafe { f.GetCompletedValue() });
     assert_eq!(sent, reached, "nothing of the title's is left on the card");
+}
+
+fn copies_named(text: &str) -> Vec<(usize, usize)> {
+    let named = |command: &str| {
+        let (at, note) = command.split_once(" (op 7): copy ")?;
+        let copy = note.split(|c: char| !c.is_ascii_digit()).next()?;
+        Some((at.parse().ok()?, copy.parse().ok()?))
+    };
+    text.split("; command ").skip(1).filter_map(named).collect()
+}
+
+#[test]
+fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
+    if !is_the_child() {
+        let name = "a_loss_the_stall_watch_finds_names_the_work_the_card_was_at";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    const BYTES: u64 = 64 << 20;
+    const COPIES: usize = 200;
+    const SAID: &str = "no frame begun, as the stall watch says it";
+    unsafe { std::env::set_var("COROQ_D3D12_DRED", "1") };
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends);
+    let host = crate::host::host().expect("the software card");
+    let pool = crate::memory::host_pools::Pool::Diagnostics;
+    let [from, to] = std::array::from_fn(|_| host.uav_buffer(pool, BYTES).expect("a buffer"));
+    let opened = a_list_open();
+    list::with_state(opened, |l, _| {
+        for n in 0..COPIES {
+            l.note_mesh(|| format!("copy {n}"), None);
+            l.list.copy_buffer(&to, 0, &from, 0, BYTES);
+        }
+    });
+    sent(host, opened);
+    std::thread::sleep(Duration::from_millis(100));
+    let (taken, held) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _line = super::super::flights::line();
+        taken.send(()).expect("told");
+        std::thread::sleep(Duration::from_millis(60));
+    });
+    held.recv().expect("another thread has the flights");
+    std::thread::spawn(|| {
+        assert!(claim_report(), "the stall watch is the first to report");
+        assert!(crate::host::remove_device_for_test());
+        crate::host::fail(format_args!("{SAID}"));
+    });
+    until("the run ends", || ends() > 0);
+    let ends = ENDS.lock().unwrap_or_else(|e| e.into_inner());
+    let text = &ends[0].text;
+    println!("{text}");
+    assert!(text.contains(&format!("{SAID}; 1 submissions in flight of 1 lists")), "{text}");
+    let stopped = text.split("a list stopped at command ").nth(1).and_then(|t| t.split(' ').next()).expect("where it stopped");
+    let stopped: usize = stopped.parse().expect("a command");
+    let copies = copies_named(text);
+    assert!(copies.iter().any(|&(at, _)| (stopped..stopped + 2).contains(&at)), "stopped at {stopped}: {copies:?}");
+    assert!(copies.windows(2).all(|c| c[1].0 - c[0].0 == 2 * (c[1].1 - c[0].1)), "{copies:?}");
 }

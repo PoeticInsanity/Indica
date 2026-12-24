@@ -804,7 +804,8 @@ fn describe_pipelines(pipelines: Option<&std::collections::BTreeSet<String>>) ->
 }
 
 pub(super) fn line_snapshot(noted: usize) -> Option<Vec<FlightReport>> {
-    try_snapshot(&LINE, |line| flight_snapshot(&flights_of(line), noted))
+    let line = super::fence_state::line_within(super::fence_state::LINE_WAIT)?;
+    Some(flight_snapshot(&flights_of(&line), noted))
 }
 
 fn flight_snapshot(flights: &[&Flight], noted: usize) -> Vec<FlightReport> {

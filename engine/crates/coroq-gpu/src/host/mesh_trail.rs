@@ -113,6 +113,7 @@ impl Mesh {
 pub(super) enum Scope<'a> {
     Flights(&'a [&'a Flight]),
     Direct(u64),
+    Then(&'a Scope<'a>, usize, &'a [&'a Flight]),
 }
 
 fn location<'a>(
@@ -141,6 +142,8 @@ impl Scope<'_> {
                     .iter()
                     .map(|f| (f.number, f.queue, f.fence, f.order.as_slice())),
             ),
+            Self::Then(first, lists, _) if host < *lists => first.location(host),
+            Self::Then(_, lists, flights) => Scope::Flights(flights).location(host - lists),
         }
     }
 }
