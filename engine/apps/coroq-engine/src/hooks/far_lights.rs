@@ -13,6 +13,7 @@ use coroq_hle::diag::turns::Turns;
 
 use super::title_has;
 
+mod last;
 #[cfg(test)]
 mod tests;
 
@@ -323,6 +324,7 @@ unsafe fn place(base: usize) -> Result<(), String> {
 
 pub(crate) fn install(blake3_hex: &str, base: usize) {
     const AS_BEFORE: &str = "the title makes the lights seen from afar one at a time";
+    last::install(blake3_hex, base);
     if !requested(std::env::var(SWITCH).ok().as_deref()) {
         tracing::info!("far lights: {AS_BEFORE} ({SWITCH}=0)");
         return;

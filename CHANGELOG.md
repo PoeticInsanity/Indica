@@ -316,6 +316,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   content with less. Where the game asks for less, we copy them for the card, several thousand times an image. With the
   switch, twelve more places of the game ask for 256 bytes. Twice a minute the log now says how many were copied an
   image and where in the game's memory they lay.
+- **Engine and performance:** At night the game cuts the lights of the city seen from afar into twenty-two pieces and
+  queues them before a few small tasks that everything else waits for: the largest task of its update starts half a
+  millisecond after it could. `COROQ_FAR_LIGHTS_LAST=1`, off by default, puts these pieces after the other tasks. It can
+  take turns in a measured run (`COROQ_TURNS`).
 
 ### Changed
 
