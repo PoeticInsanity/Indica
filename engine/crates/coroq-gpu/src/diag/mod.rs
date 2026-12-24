@@ -22,6 +22,7 @@ pub(crate) mod long_session;
 pub mod session;
 #[cfg(feature = "diagnostics")]
 pub(crate) mod heap_constants;
+pub(crate) mod generation_snaps;
 pub mod hitch;
 pub(crate) mod hitch_window;
 pub(crate) mod hudless_snaps;

@@ -3015,8 +3015,11 @@ pub(crate) fn present(
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let mut pair = None;
     let of = feature.as_ref().map(|feature| &feature.of);
-    let plain = warp_ready.is_none() && !(hudless.is_some() && crate::diag::hudless_snaps::due());
-    let before = p.earlier.filter(|_| !reset && matches!(of, Some(Of::Ngx(_))) && motion_repair::direct());
+    let told = matches!(of, Some(Of::Ngx(_))) && crate::diag::generation_snaps::due();
+    let mut given_and_made = None;
+    let plain = warp_ready.is_none() && !told && !(hudless.is_some() && crate::diag::hudless_snaps::due());
+    let earlier = p.earlier;
+    let before = earlier.filter(|_| !reset && matches!(of, Some(Of::Ngx(_))) && motion_repair::direct());
     let late = answer.and_then(|answer| p.late_queue(host, answer, plain && matches!(of, Some(Of::Ngx(_)))));
     if (late.is_none() || !over.is_empty())
         && let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some())
@@ -3140,6 +3143,33 @@ pub(crate) fn present(
                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                 PICTURE_REST,
             )]);
+            if told && failure.is_none() {
+                let camera = |v: View| format!("{:?};{:?}", v.to_clip, v.to_world).replace(' ', "");
+                let facts = format!(
+                    "each={each} reset={} corrected={} render={}x{} scale={},{} jitter={},{} now={} before={}",
+                    u32::from(reset),
+                    u32::from(before.is_some()),
+                    inputs.render[0],
+                    inputs.render[1],
+                    inputs.vectors_scale[0],
+                    inputs.vectors_scale[1],
+                    inputs.jitter[0],
+                    inputs.jitter[1],
+                    camera(view),
+                    earlier.map_or_else(|| "none".to_owned(), camera),
+                );
+                given_and_made = crate::diag::generation_snaps::record(
+                    &host.device,
+                    list,
+                    &[
+                        ("picture", &pictures.kept, PICTURE_REST),
+                        ("generated", &pictures.generated[0], PICTURE_REST),
+                        ("vectors", &inputs.copies.vectors, INPUT_REST),
+                        ("depth", &inputs.copies.depth, INPUT_REST),
+                    ],
+                    facts,
+                );
+            }
             if let Some(h) = &hudless
                 && crate::diag::hudless_snaps::due()
             {
@@ -3163,6 +3193,13 @@ pub(crate) fn present(
         pictures.left(for_compute.is_some());
         if let Some((queue, context, frame, prepared)) = for_compute {
             failure = p.run_on_compute(host, queue, |list| context.generate_from(list, &frame, prepared)).err();
+        }
+    }
+    if let Some(taken) = given_and_made {
+        if ran {
+            crate::diag::generation_snaps::sent(host, taken);
+        } else {
+            crate::diag::generation_snaps::not_sent(taken);
         }
     }
     if let Some(pair) = pair {

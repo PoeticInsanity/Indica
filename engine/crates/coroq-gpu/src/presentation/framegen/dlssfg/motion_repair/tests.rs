@@ -203,6 +203,41 @@ fn bench() -> Bench {
 }
 
 #[test]
+fn what_the_model_is_given_is_written_as_it_is() {
+    let name = "what_the_model_is_given_is_written_as_it_is";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let mut bench = bench();
+    let formats = [DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM];
+    let words = [3u32, 5, 7].map(|k| (0..WIDE * HIGH).map(|n| (n as u32).wrapping_mul(k)).collect::<Vec<_>>());
+    let textures = formats.map(|format| made(format));
+    for ((texture, format), words) in textures.iter().zip(formats).zip(&words) {
+        bench.written(texture, format, words);
+    }
+    let [vectors, depth, picture] = &textures;
+    let given = [("vectors", vectors, INPUT_REST), ("depth", depth, INPUT_REST), ("picture", picture, INPUT_REST)];
+    let device = bench.host.device.clone();
+    let mut taken = None;
+    bench.run(|list| taken = crate::diag::generation_snaps::record(&device, list, &given, "each=1".into()));
+    let folder = std::env::temp_dir().join(format!("coroq-generation-snaps-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let line = crate::diag::generation_snaps::save(&taken.expect("taken"), 1, &folder);
+    let mut said = line.split(' ');
+    let name = said.next().expect("a name").to_owned();
+    let read = |part: &str| std::fs::read(folder.join(format!("{name}-{part}")));
+    let bytes = |words: &[u32]| words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+    let found = [read("vectors.raw"), read("depth.raw"), read("picture.png")];
+    std::fs::remove_dir_all(&folder).expect("the folder gone");
+    let [got_vectors, got_depth, png] = found.map(|f| f.expect("a file"));
+    assert_eq!(got_vectors, bytes(&words[0]));
+    assert_eq!(got_depth, bytes(&words[1]));
+    assert_eq!(&png[1..4], b"PNG");
+    let facts: Vec<&str> = said.skip(1).collect();
+    assert_eq!(facts, ["vectors=256x144,34,1024", "depth=256x144,41,1024", "picture=256x144,28,1024", "each=1"]);
+}
+
+#[test]
 fn vectors_of_no_use_become_the_cameras_and_the_others_stay() {
     let name = "vectors_of_no_use_become_the_cameras_and_the_others_stay";
     if !is_the_child() {
