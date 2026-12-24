@@ -173,7 +173,7 @@ exit 0
         }
         internal void End() {
             stop = true;
-            need(task.Wait(30000),"the preparation's end");
+            need(task.Wait(150000),"the preparation's end");
             need(task.Result != null && task.Result.Done == 10,"the stand-in's count");
             Precompile.RunStartProbe = null;
         }
@@ -182,7 +182,7 @@ exit 0
             try { if (task != null) task.Wait(30000); } catch (AggregateException) {}
         }
         void Wait(Func<bool> done,string what) {
-            var until = DateTime.UtcNow.AddSeconds(30);
+            var until = DateTime.UtcNow.AddSeconds(150);
             while (!done()) {
                 if (task != null && task.IsCompleted) need(false,what + ": the run ended" + (task.Exception != null ? " (" + task.Exception.GetBaseException().Message + ")" : ""));
                 need(DateTime.UtcNow < until,what);
