@@ -19,11 +19,11 @@ internal static class UpdateStoreChecks {
         string staged = Directory.CreateDirectory(Path.Combine(root,Tag,"staged")).FullName;
         File.WriteAllText(Path.Combine(staged,"sample.txt"),store.Install);
         foreach (string name in ProductNames.Required) File.WriteAllText(Path.Combine(staged,name),name);
-        File.WriteAllText(Path.Combine(root,Tag,KeptVersion.StagedName),Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = "testers", version = After,
+        File.WriteAllText(Path.Combine(root,Tag,KeptVersion.StagedName),Files.Json.Serialize(new UpdateManifest { format = 1, product = UpdateManifest.Product, channel = "rc", version = After,
             files = ProductNames.Required.Concat(new[]{"sample.txt"}).Select(name => new UpdateFile { path = name, size = new FileInfo(Path.Combine(staged,name)).Length,
                 sha256 = Updater.HashFile(Path.Combine(staged,name)) }).ToList() }));
         return new UpdateRecord { tag = Tag, from = Before, install = store.Install, staged = staged,
-            backup = Path.Combine(store.Install,".coroq-backup-" + Before), state = "staged" };
+            backup = UpdateStore.Backup(store.Install,Before), state = "staged" };
     }
 
     static void Refused(UpdateStore store) {

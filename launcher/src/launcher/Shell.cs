@@ -852,9 +852,7 @@ internal sealed partial class Shell : Window {
         AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
     void UpdateStatus() { foreach (var line in railLines) RailSay(line); }
-    internal static string ChannelOf(string version) {
-        return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
-    }
+    internal static string ChannelOf(string version) { return IndicaUpdate.DefaultChannel(version); }
     void Go(string next,GameEntry game = null) {
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
@@ -1441,8 +1439,9 @@ internal sealed partial class Shell : Window {
         if (r == null) return;
         bool undone = r.state == "rolledback";
         if (!undone && (r.state != "staged" || r.reason == null)) return;
-        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),UpdateNext(T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),r.reason),"error",null,true);
-        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
+        string shown = IndicaUpdate.Display(r.tag.Substring(1)), current = IndicaUpdate.Display(Product.Version);
+        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),UpdateNext(T("updateNotInstalled",shown,UpdateReason(r.reason),current),r.reason),"error",null,true);
+        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",shown,UpdateReason(r.reason),current),"error",null,true);
         if (undone) r.state = "reported"; else r.reason = null;
         try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }

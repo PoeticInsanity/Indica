@@ -25,8 +25,10 @@ internal static class GuidesLocal46Checks {
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => new { f, value = (string)f.GetRawConstantValue() })
             .Where(x => x.value != null && x.value.IndexOf("://",StringComparison.Ordinal) >= 0 && !x.value.StartsWith("http://schemas.",StringComparison.Ordinal))
             .Select(x => x.f.DeclaringType.Name + "." + x.f.Name).OrderBy(n => n,StringComparer.Ordinal).ToList();
-        Need(addresses.SequenceEqual(new[]{ "Brand.Site", "ProductNames.BenchToolPage", "ProductNames.Latest", "ProductNames.Mirror", "ProductNames.Repository", "UpdateSource.Default" }),"the program's web addresses: " + String.Join(", ",addresses));
-        Need(UpdateSource.Default.StartsWith("https://",StringComparison.Ordinal) && ProductNames.Mirror.StartsWith("https://github.com/",StringComparison.Ordinal),"the update source and its copy over HTTPS");
+        Need(addresses.SequenceEqual(new[]{ "Brand.Site", "IndicaUpdate.ReleasesUrl", "IndicaUpdate.Repository", "ProductNames.BenchToolPage", "ProductNames.Latest", "ProductNames.Repository" }),"the program's web addresses: " + String.Join(", ",addresses));
+        Need(ProductNames.Repository == "https://github.com/PoeticInsanity/Indica" && ProductNames.Latest == ProductNames.Repository + "/releases" &&
+            IndicaUpdate.FeedUrl("stable") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json" &&
+            IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json","the update feed is the Indica repository over HTTPS");
         Console.WriteLine("guidesLocal46: every guide button a file of the package (" + topics.Count + " topics, French for fr and English for "
             + (InterfaceLanguages.Bundled.Length - 1) + " other languages), the mods guide and the release notes their own files; "
             + "the program's only web addresses coroq.app's, Fluxer's and the benchmark tool's, for About, and the repository's and its copy's on GitHub, for the updates and the latest release");

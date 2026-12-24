@@ -1,4 +1,4 @@
-// Copyright (C) 2026 the Coroq contributors.
+﻿// Copyright (C) 2026 the Indica contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
@@ -12,11 +12,28 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace Coroq {
 internal static class UpdateFeedChecks {
     const string Suite = "updateFeed";
+    internal const string Current = "0.3.0-rc.1", Rc2 = "0.3.0-rc.2", Stable = "0.3.0";
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException(Suite + ": " + what); }
+    internal static readonly byte[] TestSeed = Encoding.UTF8.GetBytes("indica-update-self-test-key-0001");
+    internal static readonly string TestPublicKeyHex = Hex(Ed25519.PublicKey(TestSeed));
+
+    internal static string Hex(byte[] bytes) { return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant(); }
+    internal static string Sha(byte[] bytes) {
+        using (var sha = System.Security.Cryptography.SHA256.Create()) return Hex(sha.ComputeHash(bytes));
+    }
+    internal static byte[] Text(string s) { return Encoding.UTF8.GetBytes(s); }
+    internal static string Newer(string current,int step = 1) {
+        ReleaseNumber n = ReleaseNumber.Parse(current);
+        if (n == null) return current;
+        if (n.Pre != null) return n.Core.ToString(3) + "-" + n.Pre + "." + (n.PreNumber + step).ToString(CultureInfo.InvariantCulture);
+        return n.Core.Major.ToString(CultureInfo.InvariantCulture) + "." + n.Core.Minor.ToString(CultureInfo.InvariantCulture) + "." +
+            (n.Core.Build + step).ToString(CultureInfo.InvariantCulture);
+    }
 
     internal sealed class Request {
         internal string Path, Query, Range, IfNoneMatch, Agent;
@@ -28,14 +45,11 @@ internal static class UpdateFeedChecks {
         internal string Type = "application/json", Location, ETag, RetryAfter;
         internal bool Ranges, Chunked;
         internal int Cut = -1, Pace;
-        internal static Answer Missing() {
-            return new Answer { Status = 404, Body = Encoding.UTF8.GetBytes("{\"message\":\"The target couldn't be found.\",\"url\":\"\",\"errors\":[]}") };
-        }
+        internal static Answer Missing() { return new Answer { Status = 404, Body = Encoding.UTF8.GetBytes("{\"message\":\"Not Found\"}") }; }
         internal static Answer Json(string text) { return new Answer { Body = Encoding.UTF8.GetBytes(text) }; }
         internal static Answer Bytes(byte[] bytes) { return new Answer { Body = bytes, Type = "application/octet-stream", Ranges = true }; }
         internal static Answer Moved(string to) { return new Answer { Status = 302, Location = to, Body = new byte[0], Type = "text/plain" }; }
     }
-
     internal sealed class Server : IDisposable {
         readonly HttpListener listener;
         readonly Func<Request,Answer> route;
@@ -111,37 +125,36 @@ internal static class UpdateFeedChecks {
 
     internal sealed class Saved : IDisposable {
         readonly string root = Updater.RootForTests;
-        readonly Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.Ordinal);
+        readonly bool testRun = UpdateSource.TestRun;
+        readonly string testKey = UpdateSource.TestKeyPublicHex;
         readonly Func<UpdateStore,string,bool> helper = UpdateFeed.HelperProbe;
-        readonly TimeSpan[] rests = UpdateHttp.Rests;
+        readonly Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.Ordinal);
+        static readonly string[] Names = { UpdateSource.Variable, UpdateFeed.Switch, "COROQ_UPDATE_ISOLATION", KeptVersion.Switch, "COROQ_UPDATE_MIRROR", "COROQ_UPDATE_ATTACHED" };
         internal Saved() {
-            UpdateHttp.Rests = new TimeSpan[0];
-            foreach (string n in new[]{ UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateSource.AttachedVariable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
-                variables[n] = Environment.GetEnvironmentVariable(n);
+            foreach (string n in Names) variables[n] = Environment.GetEnvironmentVariable(n);
+            UpdateSource.TestRun = true;
+            UpdateSource.TestKeyPublicHex = TestPublicKeyHex;
         }
         public void Dispose() {
-            Updater.RootForTests = root; UpdateFeed.HelperProbe = helper; UpdateHttp.Rests = rests;
+            Updater.RootForTests = root; UpdateSource.TestRun = testRun; UpdateSource.TestKeyPublicHex = testKey; UpdateFeed.HelperProbe = helper;
             foreach (var pair in variables) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
         }
     }
 
     internal sealed class Published {
-        internal string Version, Tag;
-        internal bool Pre;
+        internal string Version, Tag, Channel, Notes;
         internal Dictionary<string,byte[]> Files;
-        internal readonly Dictionary<string,byte[]> Beside = new Dictionary<string,byte[]>(StringComparer.Ordinal);
         internal byte[] Zip;
-        internal string Sums;
-        internal string PackageName { get { return UpdateFeed.PackageName(Version); } }
-        internal string Folder { get { return "/InternalEXE/coroq/raw/branch/" + UpdateSource.Branch + "/" + Tag + "/"; } }
-    }
-    internal static string Sha(byte[] bytes) {
-        using (var sha = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+        internal string PackageName { get { return IndicaUpdate.PayloadAsset; } }
+        internal long PayloadSize { get { return Zip == null ? 0 : Zip.Length; } }
+        internal string Sha256 { get { return Zip == null ? null : Sha(Zip); } }
+        internal string PayloadPath { get { return "/files/" + Version + "/" + IndicaUpdate.PayloadAsset; } }
+        internal string FeedPath(string channel = null) { return "/feed/" + (channel ?? Channel) + "/latest.json"; }
     }
     internal static byte[] ZipOf(Dictionary<string,byte[]> files) {
         using (var memory = new MemoryStream()) {
             using (var zip = new ZipArchive(memory,ZipArchiveMode.Create,true))
-                foreach (var pair in files) {
+                foreach (var pair in files.OrderBy(f => f.Key,StringComparer.Ordinal)) {
                     var entry = zip.CreateEntry(pair.Key,CompressionLevel.Optimal);
                     using (var s = entry.Open()) s.Write(pair.Value,0,pair.Value.Length);
                 }
@@ -149,717 +162,599 @@ internal static class UpdateFeedChecks {
         }
     }
     internal static Published Make(Published r) {
+        if (r.Zip != null) return r;
+        if (r.Files == null) r.Files = new Dictionary<string,byte[]>(StringComparer.Ordinal);
+        if (!r.Files.ContainsKey(UpdateManifest.FileList)) Listed(r.Files,false);
         if (r.Tag == null) r.Tag = "v" + r.Version;
+        if (r.Channel == null) r.Channel = IndicaUpdate.DefaultChannel(r.Version);
+        if (r.Notes == null) r.Notes = "Indica " + r.Version + " notes";
         r.Zip = ZipOf(r.Files);
-        if (r.Sums == null) r.Sums = Sha(Encoding.UTF8.GetBytes("setup " + r.Version)) + "  CoroqSetup-" + r.Version + ".exe\n" + Sha(r.Zip) + "  " + r.PackageName + "\n";
         return r;
     }
-    internal static Published Add(Published r,string name,byte[] body,string sha = null) {
-        r.Beside[name] = body;
-        r.Sums += (sha ?? Sha(body)) + "  " + name + "\n";
-        return r;
-    }
-    internal static Dictionary<string,byte[]> Since(Dictionary<string,byte[]> files,Dictionary<string,byte[]> old) {
-        return files.Where(f => f.Key == UpdateManifest.FileList || !old.ContainsKey(f.Key) || !old[f.Key].SequenceEqual(f.Value)).ToDictionary(f => f.Key,f => f.Value,StringComparer.Ordinal);
-    }
-    internal static Published Small(Published r,string from,Dictionary<string,byte[]> old) {
-        return Add(Add(r,UpdateFeed.SmallName(r.Version,from),ZipOf(Since(r.Files,old))),UpdateManifest.FileList,r.Files[UpdateManifest.FileList]);
-    }
-    internal static string ReleaseJson(Server server,Published r,bool elsewhere = false) {
-        string repo = server.Prefix + "InternalEXE/coroq/";
-        var assets = new List<object>();
-        if (elsewhere) {
-            string other = "http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/";
-            assets.Add(new Dictionary<string,object> { {"id",1}, {"name",UpdateFeed.SumsName}, {"size",40}, {"browser_download_url",server.Prefix + "attachments/sums"}, {"type","attachment"} });
-            assets.Add(new Dictionary<string,object> { {"id",2}, {"name",r.PackageName}, {"size",r.Zip.Length}, {"browser_download_url",other + "elsewhere/" + r.PackageName}, {"type","external"} });
-            assets.Add(new Dictionary<string,object> { {"id",3}, {"name","coroq-update.json"}, {"size",10}, {"browser_download_url",repo + "releases/download/" + r.Tag + "/coroq-update.json"}, {"type","attachment"} });
-        } else {
-            foreach (string name in new[]{ UpdateFeed.SumsName,r.PackageName })
-                assets.Add(new Dictionary<string,object> { {"id",assets.Count + 1}, {"name",name}, {"size",0},
-                    {"browser_download_url",repo + "raw/branch/" + UpdateSource.Branch + "/" + r.Tag + "/" + name}, {"type","external"} });
-        }
-        string body = elsewhere ? "Download " + server.Prefix + "attachments/" + r.PackageName + " and check " + server.Prefix + "attachments/sums" : "Coroq " + r.Version;
-        return Files.Json.Serialize(new Dictionary<string,object> { {"id",7}, {"tag_name",r.Tag}, {"name","Coroq " + r.Version}, {"body",body}, {"draft",false},
-            {"prerelease",r.Pre}, {"assets",assets} });
-    }
-    internal static Answer Serve(Request asked,IEnumerable<Published> releases,Func<Published,string,Answer> own = null) {
-        foreach (var r in releases) {
-            Answer mine = own == null ? null : own(r,asked.Path);
-            if (mine != null) return mine;
-            if (asked.Path == r.Folder + UpdateFeed.SumsName) return new Answer { Body = Encoding.UTF8.GetBytes(r.Sums), Type = "text/plain" };
-            if (asked.Path == r.Folder + r.PackageName) return Answer.Bytes(r.Zip);
-            foreach (var file in r.Beside) if (asked.Path == r.Folder + file.Key) return Answer.Bytes(file.Value);
-        }
-        return null;
-    }
-
-    sealed class Fixture {
-        internal string Root, Install, Updates;
-        internal UpdateStore Store;
-        internal UpdateSource Source;
-        internal string Current = Product.Version;
-        internal Dictionary<string,byte[]> Old;
-    }
-    static Dictionary<string,byte[]> Tree(string version,bool newer) {
+    internal static Dictionary<string,byte[]> Tree(string version,bool newer) {
         var files = new Dictionary<string,byte[]>(StringComparer.Ordinal) {
-            {"Coroq.exe",Encoding.UTF8.GetBytes("main " + version)},
-            {"coroq-desktop.exe",Encoding.UTF8.GetBytes("desktop " + version + new string('d',70000))},
-            {"same.dll",Encoding.UTF8.GetBytes("unchanged library")} };
-        if (newer) files["native/new.dll"] = Encoding.UTF8.GetBytes("added in " + version);
+            {ProductNames.Launcher,Text("main " + version)},
+            {ProductNames.Desktop,Text("desktop " + version + new string('d',70000))},
+            {"shared.dll",Text("unchanged library")},
+            {"native/tool.dll",Text("tool " + version)} };
+        if (newer) files["native/new.dll"] = Text("added in " + version);
         else {
-            files["old-only.txt"] = Encoding.UTF8.GetBytes("left by " + version);
-            files[ProductNames.Setup] = Encoding.UTF8.GetBytes("setup " + version);
+            files["old-only.txt"] = Text("left by " + version);
+            files[ProductNames.Setup] = Text("setup " + version);
         }
-        return Listed(files,newer);
-    }
-    internal static Dictionary<string,byte[]> Launchers(string version) {
-        return new Dictionary<string,byte[]>(StringComparer.Ordinal) { {"Coroq.exe",Encoding.UTF8.GetBytes("main " + version)}, {"coroq-desktop.exe",Encoding.UTF8.GetBytes("desktop " + version)} };
+        return Listed(files,true);
     }
     internal static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files,bool hashes) {
         var names = files.Keys.Where(k => k != UpdateManifest.FileList).OrderBy(k => k,StringComparer.Ordinal).ToList();
         string sums = !hashes ? "" : "\"sha256\":{" + String.Join(",",names.Select(n => "\"" + n + "\":\"" + Sha(files[n]) + "\"")) + "},";
-        files[UpdateManifest.FileList] = Encoding.UTF8.GetBytes("{\"format\":1," + sums + "\"files\":[" + String.Join(",",names.Concat(new[]{UpdateManifest.FileList}).Select(n => "\"" + n + "\"")) + "]}");
+        var all = names.Concat(new[]{ UpdateManifest.FileList }).OrderBy(k => k,StringComparer.Ordinal).ToList();
+        files[UpdateManifest.FileList] = Encoding.UTF8.GetBytes("{\"format\":1," + sums + "\"files\":[" + String.Join(",",all.Select(n => "\"" + n + "\"")) + "]}");
         return files;
     }
-    static Fixture Prepare(string root,string name,Server server) {
-        var f = new Fixture { Root = Path.Combine(root,name) };
-        f.Install = Directory.CreateDirectory(Path.Combine(f.Root,"install")).FullName;
-        f.Updates = Path.Combine(f.Root,"updates");
-        Updater.RootForTests = f.Updates;
-        f.Store = new UpdateStore(f.Updates,f.Install);
-        f.Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true);
-        f.Old = Tree(f.Current,false);
-        foreach (var pair in f.Old) {
-            string file = Path.Combine(f.Install,UpdateManifest.Local(pair.Key));
-            Directory.CreateDirectory(Path.GetDirectoryName(file));
-            File.WriteAllBytes(file,pair.Value);
+
+    static void JsonString(StringBuilder sb,string value) {
+        sb.Append('"');
+        foreach (char c in value ?? "") {
+            switch (c) {
+                case '"': sb.Append("\\\""); break;
+                case '\\': sb.Append("\\\\"); break;
+                case '\b': sb.Append("\\b"); break;
+                case '\f': sb.Append("\\f"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4",CultureInfo.InvariantCulture));
+                    else sb.Append(c);
+                    break;
+            }
         }
+        sb.Append('"');
+    }
+    internal static string Canonical(IDictionary<string,string> fields) {
+        return "indica-update-v2\n" + fields["schema"] + "\n" + fields["channel"] + "\n" + fields["version"] + "\n" + fields["build_id"] + "\n" +
+            fields["published"] + "\n" + fields["payload_url"] + "\n" + fields["payload_sha256"] + "\n" + fields["payload_size"] + "\n" + fields["notes"];
+    }
+    internal static string SignFields(IDictionary<string,string> fields,byte[] seed = null) {
+        var all = new Dictionary<string,string>(fields,StringComparer.Ordinal);
+        all["signature"] = Hex(Ed25519.Sign(seed ?? TestSeed,Encoding.UTF8.GetBytes(Canonical(all))));
+        var sb = new StringBuilder();
+        sb.Append("{");
+        bool first = true;
+        foreach (string key in new[]{ "schema","channel","version","build_id","published","notes","payload_url","payload_sha256","payload_size","signature" }) {
+            if (!first) sb.Append(",");
+            first = false;
+            sb.Append("\"").Append(key).Append("\":");
+            bool integer = key == "schema" || key == "payload_size";
+            if (integer) sb.Append(all[key]); else JsonString(sb,all[key]);
+        }
+        sb.Append("}");
+        return sb.ToString();
+    }
+    internal static Dictionary<string,string> Fields(string prefix,Published release,string channel = null,string version = null,string payloadUrl = null,
+        string notes = null,string buildId = null,string published = null,string payloadSha = null,long? payloadSize = null,string schema = null) {
+        var f = new Dictionary<string,string>(StringComparer.Ordinal);
+        f["schema"] = schema ?? IndicaUpdate.FeedSchema.ToString(CultureInfo.InvariantCulture);
+        f["channel"] = channel ?? release.Channel;
+        f["version"] = version ?? release.Version;
+        f["build_id"] = buildId ?? "000000000000-20261224100000";
+        f["published"] = published ?? "2026-12-24T10:00:00Z";
+        f["notes"] = notes ?? release.Notes ?? "Indica notes";
+        f["payload_url"] = payloadUrl ?? (prefix + "files/" + (version ?? release.Version) + "/" + IndicaUpdate.PayloadAsset);
+        f["payload_sha256"] = payloadSha ?? release.Sha256;
+        f["payload_size"] = (payloadSize ?? release.PayloadSize).ToString(CultureInfo.InvariantCulture);
         return f;
     }
-    static FeedResult Check(Fixture f,string channel = "stable",bool manual = false,long most = UpdateFeed.MostPackage) {
-        return UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = channel, Manual = manual, Most = most });
+    internal static string FeedJson(string prefix,Published release,string channel = null,string version = null,string payloadUrl = null,
+        string notes = null,string buildId = null,string published = null,string payloadSha = null,long? payloadSize = null,string schema = null,
+        byte[] seed = null,Action<Dictionary<string,string>> tweak = null) {
+        var f = Fields(prefix,release,channel,version,payloadUrl,notes,buildId,published,payloadSha,payloadSize,schema);
+        if (tweak != null) tweak(f);
+        return SignFields(f,seed);
     }
-    internal static string Newer(string current,int step = 1) {
-        var n = ReleaseNumber.Parse(current);
-        return (n.Core.Major + step).ToString(CultureInfo.InvariantCulture) + ".0.0";
+    internal static string FeedJson(Server server,Published release,string channel = null,string version = null,string payloadUrl = null,
+        string notes = null,string buildId = null,string published = null,string payloadSha = null,long? payloadSize = null,string schema = null,
+        byte[] seed = null,Action<Dictionary<string,string>> tweak = null) {
+        return FeedJson(server.Prefix,release,channel,version,payloadUrl,notes,buildId,published,payloadSha,payloadSize,schema,seed,tweak);
     }
-    static string Said(FeedResult r) { return r == null ? "no result" : r.Outcome + " " + (r.Version ?? "-") + ": " + r.Line; }
-    static bool Zips(Server server) { return server.Seen.Any(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)); }
 
-    internal static void Run(string root) {
-        using (new Saved()) {
-            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-            Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,null);
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
-            Sources();
-            Channels();
-            Checksums();
-            string current = Product.Version, newer = Newer(current), older = "0.1.0";
-            var releases = new List<Published>();
-            Func<Published,string,Answer> own = null;
-            Answer latest = null;
-            using (var server = new Server(asked => {
-                if (asked.Path == "/api/v1/repos/InternalEXE/coroq/releases/latest") return latest;
-                return Serve(asked,releases,own);
-            })) {
-                serverOf = server;
-                var f = Prepare(root,"feed-a",server);
-                f.Current = current;
-
-                latest = Answer.Missing();
-                var r = Check(f);
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Error == null && r.Line.Contains("HTTP 404") && server.Seen.Count == 1,
-                    "a 404 (the private repository) taken as no update reachable, quietly: " + Said(r));
-                Need(server.Seen.All(s => !s.Private && s.Agent == "Coroq/" + Product.Version && s.Path.StartsWith("/api/v1/repos/InternalEXE/coroq/releases/latest",StringComparison.Ordinal)),
-                    "the check: one GET of releases/latest, no credential or cookie, Coroq's name only as its agent");
-
-                var old = Make(new Published { Version = older, Files = Tree(older,true) });
-                releases.Clear(); releases.Add(old);
-                latest = Answer.Json(ReleaseJson(server,old));
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"an older release ignored without downloading anything: " + Said(r) + " (" + server.Seen.Count + " requests)");
-                var same = Make(new Published { Version = current, Files = Tree(current,true) });
-                releases.Clear(); releases.Add(same);
-                latest = Answer.Json(ReleaseJson(server,same));
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"the installed version itself ignored: " + Said(r));
-
-                foreach (string tag in new[]{ "v" + newer + "-rc1", "V" + newer, newer, "v" + newer + "+build.1", "v" + newer + "-Beta.1", "v" + newer + ".0", "release-" + newer,
-                    "v0" + newer, "v" + newer + "\n", "v" + newer + "-beta." }) {
-                    var odd = Make(new Published { Version = newer, Tag = tag, Files = Tree(newer,true) });
-                    releases.Clear(); releases.Add(odd);
-                    latest = Answer.Json(ReleaseJson(server,odd));
-                    server.Forget();
-                    r = Check(f);
-                    Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1 && f.Store.Load() == null,"a tag outside vX.Y.Z(-word.N) ignored (" + tag.Trim() + "): " + Said(r));
+    internal sealed class Bench : IDisposable {
+        internal readonly string Root, Install, Updates;
+        internal readonly UpdateStore Store;
+        internal readonly Published Release;
+        internal readonly Dictionary<string,string> Vars = new Dictionary<string,string>();
+        internal Bench(string root,Published release,bool installOld = true) {
+            Root = root; Install = Directory.CreateDirectory(Path.Combine(root,"install")).FullName; Updates = Path.Combine(root,"updates");
+            Store = new UpdateStore(Updates,Install);
+            Release = Make(release);
+            if (installOld) {
+                foreach (var pair in Tree(Current,false)) {
+                    string file = Path.Combine(Install,UpdateManifest.Local(pair.Key));
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.WriteAllBytes(file,pair.Value);
                 }
-
-                Func<Request,Answer> conditional = asked => asked.IfNoneMatch == "\"feed-1\"" ? new Answer { Status = 304, Body = new byte[0] } :
-                    new Answer { Body = Encoding.UTF8.GetBytes(ReleaseJson(server,old)), ETag = "\"feed-1\"" };
-                using (var second = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? conditional(asked) : null)) {
-                    var g = Prepare(root,"feed-etag",second);
-                    second.Forget();
-                    var first = UpdateFeed.Check(new UpdateFeed.Options { Source = g.Source, Store = g.Store, Current = current, Channel = "stable" });
-                    var again = UpdateFeed.Check(new UpdateFeed.Options { Source = g.Source, Store = g.Store, Current = current, Channel = "stable" });
-                    Need(first.Outcome == UpdateFeed.Current && again.Outcome == UpdateFeed.Current && second.Seen.Count == 2 && second.Seen[0].IfNoneMatch == null &&
-                        second.Seen[1].IfNoneMatch == "\"feed-1\"" && again.Line.Contains("not modified"),"a known ETag sent back, 304 taken as up to date: " + Said(again));
-                }
-
-                var good = Make(new Published { Version = newer, Files = Tree(newer,true) });
-                releases.Clear(); releases.Add(good);
-                latest = Answer.Json(ReleaseJson(server,good));
-                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? Answer.Missing() : null;
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Absent && r.Error == null && f.Store.Load() == null && !Zips(server),
-                    "a release whose " + UpdateFeed.SumsName + " is not on the downloads branch: nothing downloaded, quietly: " + Said(r));
-
-                var unlisted = Make(new Published { Version = newer, Files = Tree(newer,true), Sums = Sha(new byte[]{1}) + "  CoroqSetup-" + newer + ".exe\n" });
-                releases.Clear(); releases.Add(unlisted);
-                own = null;
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error is Problem && r.Error.Message == "updateUntrusted" && f.Store.Load() == null && !Zips(server),
-                    "no " + UpdateFeed.SumsName + " entry for the package: refused before any download: " + Said(r));
-                foreach (string sums in new[]{ good.Sums + good.Sums.Split('\n')[1] + "\n", "not a checksum line\n" + good.Sums, good.Sums.Replace("  ","\t") }) {
-                    var odd = Make(new Published { Version = newer, Files = Tree(newer,true), Sums = sums });
-                    releases.Clear(); releases.Add(odd);
-                    server.Forget();
-                    r = Check(f);
-                    Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a " + UpdateFeed.SumsName + " given twice or with a malformed line refused: " + Said(r));
-                }
-
-                var forged = Make(new Published { Version = newer, Files = Tree(newer,true) });
-                forged.Sums = forged.Sums.Replace(Sha(forged.Zip),Sha(forged.Zip.Concat(new byte[]{0}).ToArray()));
-                releases.Clear(); releases.Add(forged);
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Load() == null && Zips(server) &&
-                    !File.Exists(Path.Combine(f.Store.Folder(forged.Tag),"download",forged.PackageName)),"a package whose SHA-256 differs from " + UpdateFeed.SumsName + ": refused and deleted: " + Said(r));
-                Settled(f,server,"updateUntrusted");
-
-                var bad = new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal);
-                bad["extra.dll"] = Encoding.UTF8.GetBytes("not in the list");
-                var extra = Make(new Published { Version = newer, Files = bad });
-                releases.Clear(); releases.Add(extra);
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package holding a file its " + UpdateManifest.FileList + " does not list: refused: " + Said(r));
-                Need(!Directory.Exists(Path.Combine(f.Store.Folder(extra.Tag),"staged")) && !File.Exists(Path.Combine(f.Store.Folder(extra.Tag),"download",extra.PackageName)),"what a refused package leaves on the disk");
-                Settled(f,server,"updatePackage");
-                var missing = Tree(newer,true);
-                missing.Remove("same.dll");
-                var lacking = Make(new Published { Version = newer, Files = missing });
-                releases.Clear(); releases.Add(lacking);
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package lacking a file its list names: refused: " + Said(r));
-                foreach (string path in new[]{ "../escape.dll", "native/../../escape.dll", "C:/escape.dll", ".coroq-backup-1/x.dll", "native/nul.txt" }) {
-                    var unsafeFiles = Listed(new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal) { { path,Encoding.UTF8.GetBytes("x") } },true);
-                    var escaping = Make(new Published { Version = newer, Files = unsafeFiles });
-                    releases.Clear(); releases.Add(escaping);
-                    r = Check(f);
-                    Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null && !File.Exists(Path.Combine(f.Root,"escape.dll")) &&
-                        !File.Exists(Path.Combine(f.Store.Root,"escape.dll")),"a package with the path " + path + " refused: " + Said(r));
-                }
-
-                releases.Clear(); releases.Add(good);
-                own = (rel,path) => path == rel.Folder + rel.PackageName ? Answer.Moved("http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + rel.Folder + rel.PackageName) : null;
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Line.Contains("place") && f.Store.Load() == null,"a redirect to another host refused: " + Said(r));
-                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? Answer.Moved("http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + rel.Folder + UpdateFeed.SumsName) : null;
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a redirect of " + UpdateFeed.SumsName + " to another host refused: " + Said(r));
-
-                Attached(Prepare(root,"feed-page",server),server,good,x => own = x);
-                Tight(Prepare(root,"feed-room",server),server,good);
-                Spoiled(Prepare(root,"feed-part",server),server,good);
-                var next = Make(new Published { Version = Newer(current,2), Files = Tree(Newer(current,2),true) });
-                Left(Prepare(root,"feed-left",server),server,good,() => { releases.Add(next); latest = Answer.Json(ReleaseJson(server,next)); });
-                releases.Remove(next); latest = Answer.Json(ReleaseJson(server,good));
-                var heavy = new Dictionary<string,byte[]>(good.Files,StringComparer.Ordinal) { { "native/heavy.bin",new byte[400000] } };
-                new Random(1).NextBytes(heavy["native/heavy.bin"]);
-                var large = Make(new Published { Version = newer, Files = Listed(heavy,true) });
-                releases.Clear(); releases.Add(large);
-                Held(root,server,large);
-                releases.Clear(); releases.Add(good);
-                Updater.RootForTests = f.Updates;
-                string part = Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName + ".part");
-                r = Check(f,most: good.Zip.Length - 1);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && r.Line.Contains("size") && !File.Exists(part) && f.Store.Load() == null,
-                    "a package over the size limit refused (length announced): " + Said(r));
-                own = (rel,path) => path == rel.Folder + rel.PackageName ? new Answer { Body = rel.Zip, Type = "application/zip", Chunked = true } : null;
-                r = Check(f,most: good.Zip.Length - 1);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && !File.Exists(part) && f.Store.Load() == null,
-                    "a package over the size limit refused (sent in chunks): " + Said(r));
-                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? new Answer { Body = new byte[UpdateFeed.SumsLimit + 1], Type = "text/plain", Chunked = true } : null;
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),UpdateFeed.SumsName + " over 64 KiB refused: " + Said(r));
-                latest = new Answer { Body = new byte[UpdateFeed.ApiLimit + 1], Chunked = true };
-                own = null;
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Line.Contains("size"),"a release answer over 1 MiB refused quietly: " + Said(r));
-
-                latest = Answer.Json(ReleaseJson(server,good,true));
-                string media = "/InternalEXE/coroq/media/branch/" + UpdateSource.Branch + "/" + good.Tag + "/" + good.PackageName;
-                own = (rel,path) => path == rel.Folder + rel.PackageName ? Answer.Moved(media) : path == media ? Answer.Bytes(rel.Zip) : null;
-                Directory.CreateDirectory(Path.GetDirectoryName(part));
-                File.WriteAllBytes(part,good.Zip.Take(good.Zip.Length / 2).ToArray());
-                server.Forget();
-                r = Check(f);
-                var record = f.Store.Load();
-                Need(r.Outcome == UpdateFeed.Staged && r.Fresh && r.Version == newer && record != null && record.state == "staged" && f.Store.Ready(good.Tag) != null,
-                    "a newer release downloaded, checked against " + UpdateFeed.SumsName + " and staged: " + Said(r));
-                Need(server.Seen.Any(s => s.Range == "bytes=" + (good.Zip.Length / 2).ToString(CultureInfo.InvariantCulture) + "-"),
-                    "the half-downloaded package resumed with a range request");
-                Need(server.Seen.Any(s => s.Path == media),"a redirect on the forge itself followed");
-                var paths = server.Seen.Select(s => s.Path).Distinct().OrderBy(x => x,StringComparer.Ordinal).ToList();
-                var fixedPaths = new[]{ "/api/v1/repos/InternalEXE/coroq/releases/latest", good.Folder + UpdateFeed.SumsName, good.Folder + good.PackageName, media }
-                    .OrderBy(x => x,StringComparer.Ordinal).ToList();
-                Need(paths.SequenceEqual(fixedPaths),"a release whose assets and text point elsewhere: only the fixed downloads paths read (" + String.Join(", ",paths) + ")");
-                string staged = record.staged;
-                Need(File.ReadAllBytes(Path.Combine(staged,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) &&
-                    File.ReadAllBytes(Path.Combine(staged,"native","new.dll")).SequenceEqual(good.Files["native/new.dll"]) &&
-                    !File.Exists(Path.Combine(staged,"same.dll")) && record.removed.SequenceEqual(new[]{ "old-only.txt" }),
-                    "staged: the changed and added files, not the unchanged one; the file the release drops listed for removal, Coroq Setup never");
-                string list = Path.Combine(f.Store.Folder(good.Tag),KeptVersion.StagedName);
-                var made = KeptVersion.Channel(list,newer) == null ? null : UpdateManifest.Open(File.ReadAllText(list),newer);
-                Need(made != null && made.channel == "stable" && made.files.Count == good.Files.Count &&
-                    made.files.All(x => good.Files.ContainsKey(x.path) && x.sha256 == Sha(good.Files[x.path]) && x.size == good.Files[x.path].Length) &&
-                    !File.Exists(Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName)),
-                    "the file list made from the package kept beside the staged files, the package removed once staged");
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Staged && !r.Fresh && !Zips(server) && !server.Seen.Any(s => s.Path.EndsWith(UpdateFeed.SumsName,StringComparison.Ordinal)),
-                    "checked again: already staged, nothing downloaded twice: " + Said(r));
-
-                string outcome = Updater.Run(f.Store,good.Tag,0,folder => { Updater.Confirm(f.Store,newer); return Wait(); },TimeSpan.FromSeconds(30));
-                Need(outcome == "confirmed","the staged update applied by the existing path and confirmed: " + outcome);
-                Need(File.ReadAllBytes(Path.Combine(f.Install,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) && File.Exists(Path.Combine(f.Install,"native","new.dll")) &&
-                    !File.Exists(Path.Combine(f.Install,"old-only.txt")) && File.Exists(Path.Combine(f.Install,ProductNames.Setup)) && File.ReadAllBytes(Path.Combine(f.Install,"same.dll")).SequenceEqual(good.Files["same.dll"]),
-                    "the installation holds the new release's files after the restart");
-                Need(Encoding.UTF8.GetString(good.Files[UpdateManifest.FileList]).Contains("\"sha256\"") && Updater.Shipped(f.Install).Count == good.Files.Count - 1,
-                    "a list that gives the SHA-256 of its files: every name read, by the launcher that installs it and by the one it installs");
-
-                f.Current = newer;
-                releases.Clear(); releases.Add(old);
-                latest = Answer.Json(ReleaseJson(server,old));
-                server.Forget();
-                r = Check(f,manual: true);
-                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"once updated, the older release never offered back: " + Said(r));
-
-                Environment.SetEnvironmentVariable(UpdateFeed.Switch,"0");
-                server.Forget();
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Off && server.Seen.Count == 0,"COROQ_LAUNCHER_UPDATES=0: no request at all");
-                Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-
-                var h = Prepare(root,"feed-channels",server);
-                var stable = Make(new Published { Version = older, Files = Tree(older,true) });
-                var testers = Make(new Published { Version = newer + "-test.1", Files = Tree(newer + "-test.1",true), Pre = true });
-                releases.Clear(); releases.Add(stable); releases.Add(testers);
-                latest = Answer.Json(ReleaseJson(server,stable));
-                string listed = "[" + ReleaseJson(server,testers) + "," + ReleaseJson(server,stable) + "]";
-                using (var lister = new Server(asked => asked.Path == "/api/v1/repos/InternalEXE/coroq/releases" ? Answer.Json(listed) : null)) {
-                    var forList = UpdateSource.Parse(lister.Prefix + "InternalEXE/coroq",true);
-                    var beta = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "beta" });
-                    Need(beta.Outcome == UpdateFeed.Current && lister.Seen.Count == 1 && lister.Seen[0].Query.Contains("limit="),
-                        "the beta channel reads the release list and leaves -test pre-releases: " + Said(beta));
-                    var test = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "testers" });
-                    Need(test.Version == newer + "-test.1" && test.Outcome == UpdateFeed.Absent && lister.Seen.Last().Path == testers.Folder + UpdateFeed.SumsName,
-                        "the testers channel takes the -test pre-release and looks for it on its own forge's downloads branch: " + Said(test));
-                }
-                var stableOnly = Check(h,"stable");
-                Need(stableOnly.Outcome == UpdateFeed.Current,"the stable channel reads releases/latest only: " + Said(stableOnly));
-            }
-            Reasons(root);
-            Waits(root);
-            Slow(root);
-            Choices(root);
-            UpdateSmallChecks.Run(Path.Combine(root,"small"));
-            UpdateMirrorChecks.Run(Path.Combine(root,"copy"));
-        }
-        Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
-            "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
-            "a check stopped by a game picked up again after it, a server that asks to wait left alone until the time it gives, a download that was cut going on in the same check as long as it moves");
-        Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
-            " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
-            "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, or from its page when the branch does not hold it, checked, " +
-            "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE, a reason for each unreachable source, " +
-            "a download that waits for the player, stopped and resumed, an undone version and one the player left never downloaded by themselves");
-    }
-    static void Reasons(string root) {
-        var expected = new Dictionary<int,string> { {401,UpdateFeed.Login}, {403,UpdateFeed.Login}, {404,UpdateFeed.Hidden}, {418,UpdateFeed.Answer}, {429,UpdateFeed.Crowded}, {500,UpdateFeed.Server}, {502,UpdateFeed.Server}, {503,UpdateFeed.Crowded} };
-        foreach (var pair in expected)
-            using (var server = new Server(asked => new Answer { Status = pair.Key, Body = new byte[0] })) {
-                var r = Check(Prepare(root,"feed-reason-" + pair.Key.ToString(CultureInfo.InvariantCulture),server));
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == pair.Value && r.Error == null && server.Seen.Count == 1,"HTTP " + pair.Key + " taken as " + pair.Value + ": " + r.Cause + ", " + Said(r));
-            }
-        using (var server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Moved("/user/login?redirect_to=%2f") : Answer.Json("<html></html>"))) {
-            var r = Check(Prepare(root,"feed-reason-login",server));
-            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Login && server.Seen.Count == 1,"a redirect to the sign-in page not followed: " + r.Cause + ", " + Said(r));
-        }
-        using (var server = new Server(asked => Answer.Json("<html><body>maintenance</body></html>"))) {
-            var r = Check(Prepare(root,"feed-reason-answer",server));
-            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Answer,"an answer that is no release list: " + r.Cause + ", " + Said(r));
-        }
-        Fixture closed;
-        using (var server = new Server(asked => null)) closed = Prepare(root,"feed-reason-offline",server);
-        var none = Check(closed);
-        Need(none.Outcome == UpdateFeed.Unreachable && none.Cause == UpdateFeed.Offline,"a source that does not answer: " + none.Cause + ", " + Said(none));
-        Need(UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"TrustFailure")) == UpdateFeed.Insecure && UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"SecureChannelFailure")) == UpdateFeed.Insecure &&
-            UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"NameResolutionFailure")) == UpdateFeed.Offline && UpdateFeed.CauseOf(new UpdateHttp.Failure("timeout",0,"Timeout")) == UpdateFeed.Slow &&
-            UpdateFeed.CauseOf(new UpdateHttp.Failure("status",407,"HTTP 407")) == UpdateFeed.Offline && UpdateFeed.CauseOf(new UpdateHttp.Failure("short",200,"1 of 2 bytes")) == UpdateFeed.Offline,
-            "a refused certificate, an unknown name, a proxy, a slow answer and a cut one");
-        foreach (string code in Locale.Codes) {
-            var words = new Locale(code,code).Strings;
-            Need(UpdateFeed.Causes.All(c => words.ContainsKey("updateWhy." + c)) && Preferences.UpdateChannels.All(c => words.ContainsKey("updateChannel." + c) && words.ContainsKey("updateChannelHint." + c)),
-                code + ": a sentence for each reason and each channel");
-        }
-    }
-    static void Waits(string root) {
-        const string at = "Wed, 23 Dec 2026 19:29:00 GMT", later = "Wed, 23 Dec 2026 19:31:00 GMT";
-        double most = UpdateHttp.LongestPause.TotalSeconds;
-        Need(UpdateHttp.PauseOf("120",null).TotalSeconds == 120 && UpdateHttp.PauseOf(later,at).TotalSeconds == 120 && UpdateHttp.PauseOf(at,later).TotalSeconds == 0 && UpdateHttp.PauseOf(at,null).TotalSeconds >= 0 &&
-            UpdateHttp.PauseOf("9999999999",at).TotalSeconds == most && UpdateHttp.PauseOf("Fri, 31 Dec 9999 23:59:59 GMT",at).TotalSeconds == most,"the time a server asks for, in seconds or as a date");
-        foreach (string odd in new[]{ null,"","0","-5","1.5","12/24","soon","NaN","99999999999999999999" }) Need(UpdateHttp.PauseOf(odd,at) == TimeSpan.Zero,"taken as a time to wait: " + odd);
-
-        foreach (int status in new[]{ 429,503 }) {
-            string after = status == 429 ? "300" : DateTime.UtcNow.AddMinutes(5).ToString("r",CultureInfo.InvariantCulture), what = "HTTP " + status + " for five minutes";
-            using (var server = new Server(asked => new Answer { Status = status, RetryAfter = after, Body = new byte[0] })) {
-                var f = Prepare(root,"feed-wait-" + status.ToString(CultureInfo.InvariantCulture),server);
-                var began = DateTime.UtcNow;
-                var r = Check(f);
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Error == null && server.Seen.Count == 1 && Math.Abs((r.Until - began).TotalSeconds - 300) < 30,what + ": " + r.Cause + " until " + r.Until + ", " + Said(r));
-                foreach (bool manual in new[]{ false,true }) {
-                    var again = Check(f,manual: manual);
-                    Need(again.Outcome == UpdateFeed.Unreachable && again.Cause == UpdateFeed.Crowded && again.Until == r.Until && server.Seen.Count == 1,what + ", asked before: " + server.Seen.Count + ", " + Said(again));
-                }
+                File.WriteAllText(Path.Combine(Install,"user.toml"),"mine");
             }
         }
-        string wait = null;
-        using (var server = new Server(asked => new Answer { Status = 429, RetryAfter = wait, Body = new byte[0] })) {
-            var f = Prepare(root,"feed-wait-over",server);
-            var r = Check(f);
-            Need(r.Until == default(DateTime) && Check(f).Cause == UpdateFeed.Crowded && server.Seen.Count == 2,"a busy server that gives no time: asked at each check (" + server.Seen.Count + ", until " + r.Until + "), " + Said(r));
-            wait = "2";
-            r = Check(f);
-            Check(f);
-            Need(server.Seen.Count == 3,"a server that asks for two seconds: asked before");
-            while (DateTime.UtcNow < r.Until) Thread.Sleep(100);
-            Check(f);
-            Need(server.Seen.Count == 4,"a server that asked for two seconds: not asked after them");
+        internal UpdateSource Source(Server server,string channel = "rc") {
+            return UpdateSource.Parse(server.Prefix + "feed/" + channel + "/latest.json",true);
         }
-        string newer = Newer(Product.Version), busy = null;
-        var release = Make(new Published { Version = newer, Files = Tree(newer,true) });
-        foreach (string name in new[]{ Changelog.CacheName,UpdateFeed.SumsName,release.PackageName }) {
-            Server server = null;
-            using (server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(ReleaseJson(server,release)) :
-                asked.Path == release.Folder + name && busy != null ? new Answer { Status = 429, RetryAfter = busy, Body = new byte[0] } : Serve(asked,new[]{ release }))) {
-                var f = Prepare(root,"feed-wait-at-" + name,server);
-                Func<FeedResult> check = () => UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Home = f.Root });
-                busy = "2";
-                var r = check();
-                int asked = server.Seen.Count;
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Version == newer && r.Error == null && server.Seen.Last().Path == release.Folder + name && f.Store.Load() == null,"a server that asks to wait at " + name + ": " + Said(r));
-                check();
-                Need(server.Seen.Count == asked,"a server that asked to wait at " + name + ", asked before the time it gave");
-                busy = null;
-                while (DateTime.UtcNow < r.Until) Thread.Sleep(100);
-                r = check();
-                Need(r.Outcome == UpdateFeed.Staged && r.Version == newer,"a server that asked to wait at " + name + ", after the time it gave: " + Said(r));
-            }
+        internal FeedResult Check(Server server,string channel = "rc",string current = Current,bool manual = true,long most = UpdateFeed.MostPackage,
+            Func<bool> stop = null,Action<string,long,long> progress = null) {
+            return UpdateFeed.Check(new UpdateFeed.Options { Source = Source(server,channel), Store = Store, Current = current, Channel = channel, Manual = manual,
+                Most = most, Stop = stop, Progress = progress, Home = null });
         }
+        public void Dispose() {}
     }
-    static void Slow(string root) {
-        var body = new byte[5 << 20];
-        new Random(9).NextBytes(body);
-        string file = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"feed-slow")).FullName,"slow.zip"), part = file + ".part";
-        int asked = 0;
-        Func<int,Answer> turn = null, cut = bytes => { var a = Answer.Bytes(body); a.Cut = bytes; return a; }, refused = status => new Answer { Status = status, Body = new byte[0] };
-        using (var server = new Server(a => turn(asked++))) {
-            var places = new[]{ new UpdatePlace { Of = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Url = new Uri(server.Prefix + "slow.zip") } };
-            Func<Func<bool>,string> take = stop => {
-                asked = 0; server.Forget();
-                try { UpdateHttp.Download(places,file,UpdateFeed.MostPackage,new UpdateHttp.Trip(),null,stop); return "all"; }
-                catch (UpdateHttp.Failure e) { return e.Kind == "network" || e.Kind == "short" ? "cut" : e.Kind == "status" ? e.Message : e.Kind; }
-            };
-            Action<string,int,string> need = (what,requests,end) => {
-                long had = File.Exists(part) ? new FileInfo(part).Length : 0;
-                string got = take(null);
-                var from = server.Seen.Select(r => r.Range == null ? 0 : Int64.Parse(r.Range.Substring(6).TrimEnd('-'),CultureInfo.InvariantCulture)).ToList();
-                Need(got == end && asked == requests && from[0] == had && from.Zip(from.Skip(1),(x,y) => x < y || (x == y && x > 0)).All(x => x),what + ": " + got + ", " + asked + " requests, from " + String.Join(", ",from) + " with " + had);
-                if (end != "all") { Need(!File.Exists(file) && new FileInfo(part).Length >= from.Last(),what + ": what was here is gone"); return; }
-                Need(File.ReadAllBytes(file).SequenceEqual(body) && !File.Exists(part),what + ": not the file of the server");
-                File.Delete(file);
-            };
-            UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray();
-            turn = n => cut(n < 4 ? 1200000 : -1);
-            need("a download cut every 1.2 MB",5,"all");
-            turn = n => n == 0 ? cut(3000000) : n == 1 ? refused(502) : cut(n == 2 ? 0 : -1);
-            need("a download cut, then two requests that give nothing",4,"all");
-            turn = n => cut(200000);
-            need("a download cut every 200 KB",4,"cut");
-            turn = n => refused(502);
-            need("a download that gives nothing",1,"HTTP 502");
-            turn = n => n == 0 ? cut(1200000) : refused(502);
-            need("a download cut, then nothing any more",4,"HTTP 502");
-            foreach (int status in new[]{ 429,503,404 }) {
-                turn = n => n == 0 ? cut(100000) : refused(status);
-                need("a download cut, then HTTP " + status,2,"HTTP " + status);
-            }
-            UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMinutes(1),3).ToArray();
-            turn = n => cut(100000);
-            var watch = Stopwatch.StartNew();
-            string stopped = take(() => watch.Elapsed.TotalSeconds > 2);
-            Need(stopped == "stopped" && asked == 1 && watch.Elapsed.TotalSeconds < 20,"stopped between two requests: " + stopped + ", " + asked + " requests, " + watch.Elapsed);
-            UpdateHttp.Rests = new TimeSpan[0];
-            turn = n => cut(-1);
-            need("a download gone on with later",1,"all");
-        }
+    static Answer Routes(Server server,Published release,Func<Request,Answer> extra = null) {
+        return null;
     }
-    static void Choices(string root) {
-        string current = Product.Version, newer = Newer(current);
-        var noise = new byte[400000];
-        new Random(7).NextBytes(noise);
-        var tree = Tree(newer,true);
-        tree["native/large.dll"] = noise;
-        var release = Make(new Published { Version = newer, Files = Listed(tree,true) });
+    static Func<Request,Answer> Router(Server[] holder,Published release,string channel = null,Func<Request,Answer> extra = null) {
+        return asked => {
+            if (extra != null) { var answer = extra(asked); if (answer != null) return answer; }
+            if (asked.Path == release.FeedPath(channel)) return Answer.Json(FeedJson(holder[0],release,channel));
+            if (asked.Path == release.PayloadPath) return Answer.Bytes(release.Zip);
+            return null;
+        };
+    }
+    static Server NewServer(Func<Server,Request,Answer> route) {
         Server server = null;
-        using (server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(ReleaseJson(server,release)) : Serve(asked,new[]{release}))) {
-            var f = Prepare(root,"feed-choices",server);
-            string part = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName + ".part");
-            int moved = 0;
-            Func<bool,bool,FeedResult> check = (fetch,stop) => { moved = 0; server.Forget(); return UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = current, Channel = "stable",
-                Manual = true, Fetch = (version,aside) => fetch, Progress = (version,got,size) => moved++, Stop = () => stop && moved > 0 }); };
-            var r = check(false,false);
-            Need(r.Outcome == UpdateFeed.Available && r.Version == newer && r.Cause == null && r.Have == 0 && !Zips(server) && f.Store.Load() == null && !File.Exists(part),"a release the player has not asked for: named, not downloaded: " + Said(r));
-            r = check(true,true);
-            long have = r.Have;
-            Need(r.Outcome == UpdateFeed.Stopped && r.Error == null && have > 0 && have < release.Zip.Length && File.Exists(part) && new FileInfo(part).Length == have,"a download stopped by the player: what arrived stays: " + have + ", " + Said(r));
-            r = check(false,false);
-            Need(r.Outcome == UpdateFeed.Available && r.Have == have && !Zips(server),"the part already there named: " + r.Have + ", " + Said(r));
-            r = check(true,false);
-            Need(r.Outcome == UpdateFeed.Staged && f.Store.Ready(release.Tag) != null && server.Seen.Any(s => s.Range == "bytes=" + have.ToString(CultureInfo.InvariantCulture) + "-"),"asked again: resumed where it stopped: " + Said(r));
-            r = check(false,false);
-            Need(r.Outcome == UpdateFeed.Staged && !Zips(server),"a downloaded version is offered whatever the choice: " + Said(r));
-
-            var record = f.Store.Load();
-            record.state = "rolledback"; f.Store.Save(record);
-            server.Forget();
-            r = Check(f);
-            Need(r.Outcome == UpdateFeed.Available && r.Cause == UpdateFeed.Undone && !Zips(server),"a version undone after its start waits for the player: " + r.Cause + ", " + Said(r));
-        }
-        var prefs = new Preferences();
-        Need(prefs.updateChannel == null && prefs.updateDownload && UpdateFeed.ChannelFor("1.2.8",prefs) == "stable" && UpdateFeed.ChannelFor("1.3.0-test.2",prefs) == "testers","no channel chosen: the installed version's own");
-        foreach (string name in Preferences.UpdateChannels) {
-            prefs.TakeChannel(name);
-            Need(UpdateFeed.ChannelFor("1.2.8",prefs) == name && UpdateFeed.ChannelFor("1.3.0-test.2",prefs) == name && Preferences.PreviewChannel(prefs.channel) == (name != "stable") &&
-                Preferences.Channels.Contains(prefs.channel),"the channel chosen in Settings: " + name);
-        }
+        server = new Server(asked => route(server,asked));
+        return server;
     }
-    static void Settled(Fixture f,Server server,string problem) {
-        for (int i = 0; i < 2; i++) {
-            server.Forget();
-            var r = Check(f);
-            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == problem && !Zips(server),"a refused package downloaded again by an automatic check: " + Said(r));
-        }
-        server.Forget();
-        var asked = Check(f,manual: true);
-        Need(asked.Outcome == UpdateFeed.Refused && asked.Error.Message == problem && Zips(server),"a refused package not downloaded again from Check now: " + Said(asked));
+    internal static Server Serve(Published release,string channel = null,Func<Request,Answer> extra = null) {
+        var holder = new Server[1];
+        holder[0] = new Server(Router(holder,release,channel,extra));
+        return holder[0];
     }
-    static void Tight(Fixture f,Server server,Published release) {
-        var free = Updater.FreeSpace;
-        try {
-            string zip = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName);
-            foreach (long mb in new[]{ 0L,511L }) {
-                Updater.FreeSpace = folder => mb << 20;
-                var r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error is Problem && r.Error.Message == "updateNoRoom" && Equals(((Problem)r.Error).Args[2],mb) && f.Store.Load() == null &&
-                    !File.Exists(zip) && !File.Exists(zip + ".part"),"a package downloaded with " + mb + " MB free: " + Said(r));
-            }
-            int asked = 0;
-            Updater.FreeSpace = folder => asked++ == 0 ? FormerFolders.Free(folder) : 1L << 20;
-            var late = Check(f);
-            Need(late.Outcome == UpdateFeed.Refused && late.Error.Message == "updateNoRoom" && f.Store.Load() == null && File.Exists(zip) && !Directory.Exists(Path.Combine(f.Store.Folder(release.Tag),"staged")),
-                "no room for the package's files: " + Said(late));
-            Updater.FreeSpace = FormerFolders.Free;
-            server.Forget();
-            var after = Check(f);
-            Need(after.Outcome == UpdateFeed.Staged && !Zips(server),"the package already here not used once there is room: " + Said(after));
-        } finally { Updater.FreeSpace = free; }
-        foreach (string code in Locale.Codes) {
-            string text = new Locale(code).Error(new Problem("updateNoRoom","C:",700,100));
-            Need(text.Contains("C:") && text.Contains("700") && text.Contains("100") && !text.Contains("{"),code + ": what a full disk says: " + text);
-        }
-    }
-    static void Spoiled(Fixture f,Server server,Published release) {
-        string part = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName + ".part");
-        Directory.CreateDirectory(Path.GetDirectoryName(part));
-        File.WriteAllBytes(part,new byte[release.Zip.Length / 2]);
-        server.Forget();
-        var r = Check(f);
-        var asked = server.Seen.Where(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)).Select(s => s.Range).ToList();
-        Need(r.Outcome == UpdateFeed.Staged && asked.Count == 2 && asked[0] != null && asked[1] == null,"a spoiled half-download not started over in the same check: " + Said(r));
-    }
-    static void Left(Fixture f,Server server,Published release,Action publish) {
-        KeptVersion.Leave(f.Store,release.Version,f.Current);
-        server.Forget();
-        var r = Check(f);
-        Need(r.Outcome == UpdateFeed.Available && r.Cause == UpdateFeed.Left && r.Error == null && r.Version == release.Version && !Zips(server) && f.Store.Load() == null,
-            "the version the player went back from, from an automatic check: " + r.Cause + ", " + Said(r));
-        bool told = false;
-        r = UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Fetch = (version,aside) => { told = aside; return !aside; } });
-        Need(r.Outcome == UpdateFeed.Available && told && !Zips(server),"the window told that the version was left: " + Said(r));
-        r = Check(f,manual: true);
-        Need(r.Outcome == UpdateFeed.Staged && r.Version == release.Version,"the version the player went back from, from Check now: " + Said(r));
-        publish();
-        r = Check(f);
-        Need(r.Outcome == UpdateFeed.Staged && r.Version != release.Version,"a release after the one the player went back from: " + Said(r));
-    }
-    static void Held(string root,Server server,Published release) {
-        foreach (bool downloading in new[]{ true,false }) {
-            string at = downloading ? "the download" : "the unpacking";
-            var f = Prepare(root,"feed-held-" + (downloading ? "download" : "stage"),server);
-            string zip = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName);
-            long got = 0;
-            var r = UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Progress = (version,had,size) => got = had,
-                Stop = () => downloading ? got > 0 : File.Exists(zip) });
-            var half = new FileInfo(zip + ".part");
-            Need(r.Outcome == UpdateFeed.Stopped && r.Error == null && f.Store.Load() == null && (downloading ? half.Exists && half.Length > 0 && r.Have == half.Length : File.Exists(zip)) && (r.Have == release.Zip.Length) != downloading,
-                "a game started during " + at + ": " + Said(r));
-            server.Forget();
-            r = Check(f);
-            Need(r.Outcome == UpdateFeed.Staged && (downloading ? server.Seen.Any(s => s.Range == "bytes=" + half.Length.ToString(CultureInfo.InvariantCulture) + "-") : !Zips(server)),
-                "the check after the game goes on from where " + at + " stopped: " + Said(r));
-        }
-    }
-    static void Attached(Fixture f,Server server,Published good,Action<Func<Published,string,Answer>> route) {
-        Updater.RootForTests = f.Updates;
-        string branch = good.Folder + good.PackageName, page = "/InternalEXE/coroq/releases/download/" + good.Tag + "/" + good.PackageName, kept = "/attachments/0f1e2d3c";
-        route((rel,path) => path == branch ? Answer.Missing() : null);
-        server.Forget();
-        var r = Check(f,manual: true);
-        Need(r.Outcome == UpdateFeed.Absent && f.Store.Ready(good.Tag) == null && server.Seen.Count(s => s.Path == page) == 1,"an archive neither on the downloads branch nor on the release's page: " + Said(r));
-        byte[] served = good.Zip.Concat(new byte[]{0}).ToArray();
-        route((rel,path) => path == branch ? Answer.Missing() : path == page ? Answer.Moved(kept) : path == kept ? Answer.Bytes(served) : null);
-        r = Check(f,manual: true);
-        Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Ready(good.Tag) == null,"an archive of the release's page with another SHA-256 than the branch gives: refused: " + Said(r));
-        served = good.Zip;
-        server.Forget();
-        r = Check(f,manual: true);
-        Need(r.Outcome == UpdateFeed.Staged && f.Store.Ready(good.Tag) != null,"an archive kept on the release's page, checked against " + UpdateFeed.SumsName + " of the branch: " + Said(r));
-        var paths = server.Seen.Select(s => s.Path).Distinct().OrderBy(x => x,StringComparer.Ordinal).ToList();
-        Need(paths.SequenceEqual(new[]{ "/api/v1/repos/InternalEXE/coroq/releases/latest", good.Folder + UpdateFeed.SumsName, branch, page, kept }.OrderBy(x => x,StringComparer.Ordinal)),
-            "the branch first, then the release's page, at paths made from the tag alone (" + String.Join(", ",paths) + ")");
-        route(null);
-    }
-    static Server serverOf;
     internal static Process Wait() {
         return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/c ping -n 2 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true });
     }
 
+    // RFC 8032 section 7.1 test vector 1, strict verification and signing self-check.
+    static void Ed25519Vector() {
+        byte[] seed = IndicaUpdate.HexBytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+        byte[] pub = IndicaUpdate.HexBytes("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        byte[] sig = IndicaUpdate.HexBytes("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
+        Need(Ed25519.PublicKey(seed).SequenceEqual(pub),"RFC8032 public key");
+        byte[] made = Ed25519.Sign(seed,new byte[0]);
+        Need(made.SequenceEqual(sig),"RFC8032 signature");
+        Need(Ed25519.Verify(pub,new byte[0],sig),"RFC8032 verify");
+        Need(!Ed25519.Verify(pub,new byte[]{1},sig),"RFC8032 message tamper");
+        byte[] bad = (byte[])sig.Clone(); bad[0] ^= 1;
+        Need(!Ed25519.Verify(pub,new byte[0],bad),"RFC8032 signature tamper");
+        byte[] high = (byte[])sig.Clone();
+        for (int i = 32; i < 64; i++) high[i] = 0xff;
+        Need(!Ed25519.Verify(pub,new byte[0],high),"non-canonical S refused");
+        byte[] identity = new byte[32]; identity[0] = 1;
+        Need(!Ed25519.Verify(identity,new byte[0],sig),"small-order public key refused");
+        byte[] zero = new byte[64];
+        Need(!Ed25519.Verify(pub,new byte[0],zero),"identity signature refused");
+        byte[] bigY = new byte[32]; for (int i = 0; i < 32; i++) bigY[i] = 0xff;
+        Need(!Ed25519.Verify(bigY,new byte[0],sig),"non-canonical public key y refused");
+        byte[] smallR = new byte[64]; smallR[0] = 1;
+        Need(!Ed25519.Verify(pub,new byte[0],smallR),"small-order R refused");
+        byte[] lS = new byte[64]; Array.Copy(sig,0,lS,0,32);
+        byte[] lBytes = { 0xed,0xd3,0xf5,0x5c,0x1a,0x63,0x12,0x58,0xd6,0x9c,0xf7,0xa2,0xde,0xf9,0xde,0x14,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x10 };
+        Array.Copy(lBytes,0,lS,32,32);
+        Need(!Ed25519.Verify(pub,new byte[0],lS),"non-canonical S == L refused");
+        Console.WriteLine("updateFeed: RFC8032 Ed25519 test vector, strict constant-time verification checks");
+    }
+
     static void Sources() {
-        var d = UpdateSource.Parse(UpdateSource.Default,false);
-        Need(d != null && d.Root.AbsoluteUri == "https://git.gtahub.st/" && d.Owner == "InternalEXE" && d.Repo == "coroq" && !d.Overridden &&
-            d.Releases(true).AbsoluteUri == "https://git.gtahub.st/api/v1/repos/InternalEXE/coroq/releases/latest" &&
-            d.Releases(false).AbsoluteUri == "https://git.gtahub.st/api/v1/repos/InternalEXE/coroq/releases?draft=false&limit=20","the default source");
-        Need(d.Download("v9.9.9",UpdateFeed.PackageName("9.9.9")).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip" &&
-            d.Download("v9.9.9-test.2",UpdateFeed.SumsName).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9-test.2/SHA256SUMS.txt",
-            "the downloads: built from the tag on the downloads branch");
-        Need(d.Packages("v9.9.9",UpdateFeed.PackageName("9.9.9")).Select(x => x.Url.AbsoluteUri).SequenceEqual(new[]{ "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip",
-            "https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/Coroq-9.9.9-update.zip" }),"the archive: the downloads branch, then the release of the same tag");
-        foreach (var odd in new[]{ new[]{"9.9.9","SHA256SUMS.txt"}, new[]{"v9.9.9/../x","SHA256SUMS.txt"}, new[]{"v9.9.9","../SHA256SUMS.txt"}, new[]{"v9.9.9","a/b.zip"} }) {
-            bool refused;
-            try { d.Download(odd[0],odd[1]); refused = false; } catch (ArgumentException) { refused = true; }
-            Need(refused,"a download outside the release folder refused: " + odd[0] + " " + odd[1]);
+        Need(IndicaUpdate.PublicKeyHex == "df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd","embedded public key");
+        Need(IndicaUpdate.FeedUrl("stable") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json" &&
+            IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json" &&
+            IndicaUpdate.PayloadUrl("0.3.0-rc.2") == "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip","exact Indica feed and payload URLs");
+        foreach (string good in new[]{ IndicaUpdate.FeedUrl("stable"), IndicaUpdate.FeedUrl("rc"), "http://127.0.0.1:8123/feed/rc/latest.json" })
+            Need(UpdateSource.Parse(good,true) != null,"source accepted: " + good);
+        foreach (string bad in new[]{ "https://git.gtahub.st/InternalEXE/coroq", "https://github.com/EternalEXE/coroq", "https://github.com/PoeticInsanity/Indica",
+            "https://raw.githubusercontent.com/PoeticInsanity/Indica/feed-stable/latest.json", "https://raw.githubusercontent.com/PoeticInsanity/Indica/feed-experimental/latest.json",
+            "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/other.json", "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json?x=1",
+            "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json#x", "https://user@raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json",
+            "http://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json", "http://localhost:8123/feed/rc/latest.json",
+            "http://127.0.0.1:8123/feed/rc/latest.json?x=1", "http://127.0.0.1:8123/feed/rc/latest.json#x", "https://forge.example/team/Indica", "" })
+            Need(UpdateSource.Parse(bad,true) == null,"source refused: " + bad);
+        var prod = UpdateSource.Parse(IndicaUpdate.FeedUrl("rc"),true);
+        Need(prod != null && prod.AcceptsChannel("rc") && !prod.AcceptsChannel("stable") && prod.FeedUri("rc").AbsoluteUri == IndicaUpdate.FeedUrl("rc") && prod.FeedUri("stable") == null,"production override channel locked");
+        var loop = UpdateSource.Parse("http://127.0.0.1:8123/feed/rc/latest.json",true);
+        Need(loop != null && loop.Loopback && loop.AcceptsChannel("rc") && loop.AcceptsChannel("stable"),"loopback source observed");
+        string expected = IndicaUpdate.PayloadUrl("0.3.0-rc.2");
+        Need(prod.AcceptsPayloadUrl(new Uri(expected),"0.3.0-rc.2"),"production payload URL accepted");
+        foreach (string bad in new[]{ "https://git.gtahub.st/InternalEXE/coroq/releases/download/v0.3.0-rc.2/indica-payload.zip",
+            "https://github.com/EternalEXE/coroq/releases/download/v0.3.0-rc.2/indica-payload.zip", "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.3/indica-payload.zip",
+            "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/other.zip", expected + "?x=1", expected + "#x",
+            expected.Replace("https://","http://"), expected.Replace("github.com","user@github.com"), "https://github.com:444/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip" })
+            Need(!prod.AcceptsPayloadUrl(new Uri(bad),"0.3.0-rc.2"),"production payload URL refused: " + bad);
+        var payload = new Uri(IndicaUpdate.PayloadUrl("0.3.0-rc.2"));
+        Need(prod.AcceptsPayloadHop(payload,0,new SignedFeed { Version = "0.3.0-rc.2" }),"production payload hop 0");
+        foreach (string asset in new[]{ "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?x=1", "https://objects.githubusercontent.com/abc?y=2" }) {
+            var feed = new SignedFeed { Version = "0.3.0-rc.2" };
+            Need(prod.AcceptsPayloadHop(new Uri(asset),1,feed),"GitHub asset CDN redirect accepted: " + asset);
+            Need(!prod.AcceptsPayloadHop(new Uri(asset),2,feed),"second GitHub redirect refused: " + asset);
         }
-        foreach (string bad in new[]{ "http://git.gtahub.st/InternalEXE/coroq", "https://user:secret@git.gtahub.st/InternalEXE/coroq", "https://git.gtahub.st/InternalEXE",
-            "https://git.gtahub.st/InternalEXE/coroq/extra", "https://git.gtahub.st/InternalEXE/coroq?x=1", "https://git.gtahub.st/InternalEXE/coroq#top", "ftp://host/a/b",
-            "https://git.gtahub.st/../coroq", "not a url", "" })
-            Need(UpdateSource.Parse(bad,true) == null,"a source refused: " + bad);
-        Need(UpdateSource.Parse("http://127.0.0.1:8123/a/b",true) != null && UpdateSource.Parse("http://localhost:8123/a/b/",true) != null &&
-            UpdateSource.Parse("https://forge.example/team/coroq",true) != null,"loopback over HTTP for tests, HTTPS elsewhere");
-        Need(d.SameOrigin(new Uri("https://git.gtahub.st/InternalEXE/coroq/media/branch/downloads/v9.9.9/x.zip")) && !d.SameOrigin(new Uri("https://cdn.example/InternalEXE/coroq/raw/x.zip")) &&
-            !d.SameOrigin(new Uri("http://git.gtahub.st/InternalEXE/coroq/raw/x.zip")) && !d.SameOrigin(new Uri("https://git.gtahub.st:8443/InternalEXE/coroq/raw/x.zip")),
-            "redirects: the forge itself only, over HTTPS");
+        var f2 = new SignedFeed { Version = "0.3.0-rc.2" };
+        foreach (string bad in new[]{ "https://release-assets.githubusercontent.com.evil/1", "https://evil-release-assets.githubusercontent.com/1", "http://release-assets.githubusercontent.com/1",
+            "https://release-assets.githubusercontent.com:444/1", "https://user@release-assets.githubusercontent.com/1", "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip" })
+            Need(!prod.AcceptsPayloadHop(new Uri(bad),1,f2),"payload redirect refused: " + bad);
+        Need(loop.AcceptsPayloadUrl(new Uri("http://127.0.0.1:8123/files/x/indica-payload.zip"),"0.3.0-rc.2"),"loopback payload accepted");
+        Need(!loop.AcceptsPayloadUrl(new Uri("http://127.0.0.1:8124/files/x/indica-payload.zip"),"0.3.0-rc.2") &&
+            !loop.AcceptsPayloadUrl(new Uri("http://127.0.0.1:8123/files/x/indica-payload.zip?x=1"),"0.3.0-rc.2") &&
+            !loop.AcceptsPayloadUrl(new Uri("https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip"),"0.3.0-rc.2"),"loopback payload must stay on the test origin");
         string saved = Environment.GetEnvironmentVariable(UpdateSource.Variable);
         try {
+            UpdateSource.TestRun = true;
             Environment.SetEnvironmentVariable(UpdateSource.Variable,null);
-            Need(UpdateSource.ForTests && UpdateSource.Current == null,"during a self-test the default source is never used");
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,"https://forge.example/team/coroq");
-            Need(UpdateSource.Current == null,"during a self-test only a loopback COROQ_UPDATE_SOURCE is used");
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:8123/team/coroq");
+            Need(UpdateSource.Current == null,"self-tests never use the production default source");
+            var prodSource = UpdateSource.Production();
+            Need(prodSource != null && !prodSource.Loopback && prodSource.FeedUri("rc").AbsoluteUri == IndicaUpdate.FeedUrl("rc") &&
+                prodSource.FeedUri("stable").AbsoluteUri == IndicaUpdate.FeedUrl("stable") && !prodSource.Overridden,"production default source is the Indica rc/stable feeds");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,"https://git.gtahub.st/InternalEXE/coroq");
+            Need(UpdateSource.Current == null,"an invalid override turns updates off instead of falling back");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:8123/feed/rc/latest.json");
             var o = UpdateSource.Current;
-            Need(o != null && o.Overridden && o.Owner == "team" && o.Text == "http://127.0.0.1:8123/team/coroq","COROQ_UPDATE_SOURCE read");
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,"https://user@forge.example/team/coroq");
-            Need(UpdateSource.Current == null,"a malformed COROQ_UPDATE_SOURCE turns the check off instead of falling back");
-        } finally { Environment.SetEnvironmentVariable(UpdateSource.Variable,saved); }
+            Need(o != null && o.Loopback && o.Overridden && o.FeedUri("rc").AbsoluteUri == "http://127.0.0.1:8123/feed/rc/latest.json","loopback override read in self-test");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,IndicaUpdate.FeedUrl("stable"));
+            Need(UpdateSource.Current == null,"production HTTPS override not used in self-test");
+            var fixedSource = UpdateSource.Parse(IndicaUpdate.FeedUrl("stable"),true);
+            Need(fixedSource != null && fixedSource.AcceptsChannel("stable") && !fixedSource.AcceptsChannel("rc"),"allowlisted Indica feed override accepted for matching channel only");
+        } finally {
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,saved);
+        }
+        Need(IndicaUpdate.Display("0.3.0-rc.2") == "0.3.0 RC.2" && IndicaUpdate.Display("0.3.0") == "0.3.0","display version");
+        Need(IndicaUpdate.DefaultChannel("0.3.0-rc.2") == "rc" && IndicaUpdate.DefaultChannel("0.3.0") == "stable","default channel by version");
+        Need(IndicaUpdate.Accepts("rc","0.3.0-rc.2") && !IndicaUpdate.Accepts("stable","0.3.0-rc.2") && IndicaUpdate.Accepts("stable","0.3.0") && !IndicaUpdate.Accepts("rc","0.3.0"),"channel/version pairing");
+        string guardChannel; ReleaseNumber guardNumber;
+        Need(!IndicaUpdate.Accepts("stable","1.5.0") && !IndicaUpdate.Accepts("rc","1.5.0-rc.1") && !IndicaUpdate.ChannelOf("1.5.0",out guardChannel,out guardNumber),"major 0 guard rejects upstream 1.x versions");
+        Need(UpdateFeed.ChannelFor("0.3.0-rc.2",new Preferences()) == "rc" && UpdateFeed.ChannelFor("0.3.0",new Preferences()) == "stable" &&
+            UpdateFeed.ChannelFor("0.3.0",new Preferences { updateChannel = "rc" }) == "rc" && UpdateFeed.ChannelFor("0.3.0-rc.2",new Preferences { updateChannel = "stable" }) == "stable","channel selection and explicit setting");
+        var legacy = new Preferences { updateChannel = "beta" }; legacy.Validate(Path.Combine(Product.Roaming,"prefs-home"));
+        Need(legacy.updateChannel == null,"legacy beta update pref maps to default");
+        var legacy2 = new Preferences { updateChannel = "testers" }; legacy2.Validate(Path.Combine(Product.Roaming,"prefs-home2"));
+        Need(legacy2.updateChannel == null,"legacy testers update pref maps to default");
+        Need(UpdateFeed.Accepts("stable","stable") && UpdateFeed.Accepts("rc","rc") && !UpdateFeed.Accepts("stable","rc") && !UpdateFeed.Accepts("rc","stable"),"never cross-channel");
+        Need(ReleaseNumber.Parse("0.3.0-rc.2") > ReleaseNumber.Parse("0.3.0-rc.1") && ReleaseNumber.Parse("0.3.0") > ReleaseNumber.Parse("0.3.0-rc.2") &&
+            ReleaseNumber.Parse("0.3.0-rc.1") > ReleaseNumber.Parse("0.2.0"),"semantic ordering rc.2 > rc.1 and stable > rc");
     }
-    static void Channels() {
-        Need(UpdateFeed.ChannelFor("1.2.8",false) == "stable" && UpdateFeed.ChannelFor("1.2.8",true) == "beta" && UpdateFeed.ChannelFor("1.3.0-beta.1",false) == "beta" &&
-            UpdateFeed.ChannelFor("1.3.0-test.2",false) == "testers","the channel of a version");
-        Need(UpdateFeed.Accepts("stable","stable") && !UpdateFeed.Accepts("stable","beta") && !UpdateFeed.Accepts("stable","testers") &&
-            UpdateFeed.Accepts("beta","stable") && UpdateFeed.Accepts("beta","beta") && !UpdateFeed.Accepts("beta","testers") &&
-            UpdateFeed.Accepts("testers","stable") && UpdateFeed.Accepts("testers","beta") && UpdateFeed.Accepts("testers","testers") && !UpdateFeed.Accepts("testers",null),"what each channel takes");
-        Func<string,bool,string> of = (tag,pre) => new FeedRelease { Tag = tag, Pre = pre }.Channel;
-        Need(of("v1.3.0",false) == "stable" && of("v1.3.0",true) == "beta" && of("v1.3.0-test.4",true) == "testers" && of("v1.3.0-test.4",false) == null &&
-            of("1.3.0",false) == null && of("v01.3.0",false) == null && of("v1.3.0-rc1",true) == null && of("v1.3.0-Test.4",true) == null && of("v1.3.0+x",false) == null,
-            "Forgejo's prerelease flag and a tag of the shape vX.Y.Z(-word.N) give the channel");
+
+    static void StrictFeed() {
+        var release = Make(new Published { Version = Rc2, Files = Tree(Rc2,true) });
+        var source = UpdateSource.Parse("http://127.0.0.1:8123/feed/rc/latest.json",true);
+        SignedFeed feed; Problem problem; string why;
+        State("valid",FeedJson("http://127.0.0.1:8123/",release,"rc"),true,source,"rc",out feed,out problem,out why);
+        Need(feed != null && feed.Version == Rc2 && feed.Channel == "rc" && feed.PayloadSize == release.Zip.Length && feed.PayloadSha256 == release.Sha256,"parsed signed feed");
+        Action<string,string> bad = (what,text) => State(what,text,false,source,"rc",out feed,out problem,out why);
+        string valid = FeedJson("http://127.0.0.1:8123/",release,"rc");
+        bad("duplicate field",valid.Replace("\"channel\":\"rc\"","\"channel\":\"rc\",\"channel\":\"rc\""));
+        bad("unknown field",valid.Replace("\"version\":", "\"extra\":1,\"version\":"));
+        bad("missing field",Regex.Replace(valid,",\"published\":\"[^\"]*\"",""));
+        bad("trailing data",valid + " x");
+        bad("trailing object",valid + "{}");
+        bad("BOM","\uFEFF" + valid);
+        bad("non-UTF8",Encoding.UTF8.GetString(new byte[]{ 0xff, 0xfe }));
+        bad("unpaired surrogate",valid.Replace("\"notes\":\"Indica 0.3.0-rc.2 notes\"","\"notes\":\"\\ud800\""));
+        bad("schema as string",valid.Replace("\"schema\":2","\"schema\":\"2\""));
+        bad("float size",valid.Replace("\"payload_size\":" + release.Zip.Length.ToString(CultureInfo.InvariantCulture),"\"payload_size\":" + release.Zip.Length.ToString(CultureInfo.InvariantCulture) + ".0"));
+        bad("string size",valid.Replace("\"payload_size\":" + release.Zip.Length.ToString(CultureInfo.InvariantCulture),"\"payload_size\":\"" + release.Zip.Length.ToString(CultureInfo.InvariantCulture) + "\""));
+        bad("bad signature",valid.Replace("\"signature\":\"","\"signature\":\"00").Substring(0,valid.Length - 1));
+        var otherSeed = Encoding.UTF8.GetBytes("indica-update-other-test-key-002");
+        bad("wrong key",FeedJson("http://127.0.0.1:8123/",release,"rc",seed:otherSeed));
+        bad("uppercase signature",valid.Replace(FeedJson("http://127.0.0.1:8123/",release,"rc").Split(new[]{ "\"signature\":\"" },StringSplitOptions.None)[1].TrimEnd('}'),FeedJson("http://127.0.0.1:8123/",release,"rc").Split(new[]{ "\"signature\":\"" },StringSplitOptions.None)[1].TrimEnd('}').ToUpperInvariant()));
+        // Every signed field must be covered by the signature.
+        foreach (var pair in new Dictionary<string,string> {
+            { "schema","1" }, { "channel","stable" }, { "version","0.3.0-rc.3" }, { "build_id","other" }, { "published","2026-12-24T10:00:01Z" },
+            { "notes",release.Notes + "!" }, { "payload_url","http://127.0.0.1:8123/other/indica-payload.zip" }, { "payload_sha256",new string('0',64) }, { "payload_size",(release.Zip.Length + 1).ToString(CultureInfo.InvariantCulture) } }) {
+            string signed = FeedJson("http://127.0.0.1:8123/",release,"rc");
+            var fields = Fields("http://127.0.0.1:8123/",release,"rc");
+            string original = fields[pair.Key];
+            string tampered = signed.Replace("\"" + pair.Key + "\":" + (pair.Key == "schema" || pair.Key == "payload_size" ? original : "\"" + original + "\""),
+                "\"" + pair.Key + "\":" + (pair.Key == "schema" || pair.Key == "payload_size" ? pair.Value : "\"" + pair.Value + "\""));
+            Need(tampered != signed,"tamper changed " + pair.Key);
+            State("tampered " + pair.Key,tampered,false,source,"rc",out feed,out problem,out why);
+            Need(why != null && why.Contains("signature"),"tampering " + pair.Key + " is refused as a signature failure (" + why + ")");
+        }
+        // Semantically invalid feeds signed with the test key are refused after verification.
+        State("wrong feed channel",FeedJson("http://127.0.0.1:8123/",release,"stable"),false,source,"rc",out feed,out problem,out why);
+        State("unsupported schema",FeedJson("http://127.0.0.1:8123/",release,"rc",schema:"1"),false,source,"rc",out feed,out problem,out why);
+        State("upstream 1.5.0",FeedJson("http://127.0.0.1:8123/",release,"stable",version:"1.5.0",tweak:f => f["payload_url"] = "http://127.0.0.1:8123/files/1.5.0/indica-payload.zip"),false,source,"stable",out feed,out problem,out why);
+        State("upstream github payload",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadUrl:"https://github.com/EternalEXE/coroq/releases/download/v0.3.0-rc.2/indica-payload.zip"),false,source,"rc",out feed,out problem,out why);
+        State("wrong repo payload",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadUrl:"http://127.0.0.1:8124/files/x/" + IndicaUpdate.PayloadAsset),false,source,"rc",out feed,out problem,out why);
+        State("query payload",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadUrl:"http://127.0.0.1:8123/files/x/" + IndicaUpdate.PayloadAsset + "?x=1"),false,source,"rc",out feed,out problem,out why);
+        State("zero size",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadSize:0L),false,source,"rc",out feed,out problem,out why);
+        State("huge size",FeedJson("http://127.0.0.1:8123/",release,"rc",payloadSize:IndicaUpdate.MaxPayloadBytes + 1),false,source,"rc",out feed,out problem,out why);
     }
-    static void Checksums() {
-        string a = new string('a',64), b = new string('B',64);
-        string both = a + "  Coroq-9.9.9-update.zip\n" + b + " *CoroqSetup-9.9.9.exe\r\n";
-        Need(Sums.Find(Encoding.UTF8.GetBytes(both),"Coroq-9.9.9-update.zip") == a && Sums.Find(Encoding.UTF8.GetBytes(both),"CoroqSetup-9.9.9.exe") == b.ToLowerInvariant(),
-            "the GNU format, text and binary marks, LF and CRLF");
-        foreach (string text in new[]{ "", b + "  other.zip\n", a + "  Coroq-9.9.9-update.zip\n" + b + "  Coroq-9.9.9-update.zip\n", a + " Coroq-9.9.9-update.zip\n",
-            a.Substring(1) + "  Coroq-9.9.9-update.zip\n", a + "  ./Coroq-9.9.9-update.zip\n", "# sums\n" + a + "  Coroq-9.9.9-update.zip\n", a + "  coroq-9.9.9-update.zip\n" })
-            Need(Sums.Find(Encoding.UTF8.GetBytes(text),"Coroq-9.9.9-update.zip") == null,"a checksum file without one exact line for the package refused: " + text.Replace("\n"," | "));
+    static void State(string what,string text,bool ok,UpdateSource source,string channel,out SignedFeed feed,out Problem problem,out string why) {
+        feed = null; problem = null; why = null;
+        bool got = IndicaUpdate.Read(Encoding.UTF8.GetBytes(text),source,channel,out feed,out problem,out why);
+        Need(got == ok,what + " expected " + ok + " got " + got + (why == null ? "" : " (" + why + ")"));
+        if (!got) Need(problem != null && problem.Message == "updateUntrusted",what + " problem");
+    }
+
+    static void GoodStaging(string root) {
+        var bench = new Bench(Path.Combine(root,"good"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+        using (var server = Serve(bench.Release)) {
+            long lastGot = 0;
+            var r = bench.Check(server,"rc",Current,true,UpdateFeed.MostPackage,null,(v,got,size) => { lastGot = got; });
+            Need(r.Outcome == UpdateFeed.Staged && r.Fresh && r.Version == Rc2 && r.Error == null,"a signed newer rc feed staged: " + r.Outcome + " " + r.Line);
+            Need(r.Line.Contains("Indica 0.3.0 RC.2") && lastGot == bench.Release.Zip.Length,"Indica display version and progress: " + r.Line + " got " + lastGot);
+            var seen = server.Seen;
+            Need(seen.Count == 2 && seen[0].Path == bench.Release.FeedPath("rc") && seen[1].Path == bench.Release.PayloadPath,"only the Indica feed and payload asked: " + String.Join(", ",seen.Select(s => s.Path)));
+            Need(seen.All(s => !s.Private && s.Agent == "Indica/" + Product.Version),"no credential/cookie and Indica user agent only: " + String.Join(", ",seen.Select(s => s.Agent)));
+            var record = bench.Store.Load();
+            Need(record != null && record.state == "staged" && record.tag == "v" + Rc2 && record.from == Current,"staged record");
+            string manifestPath = Path.Combine(bench.Store.Folder("v" + Rc2),KeptVersion.StagedName);
+            var manifest = UpdateManifest.Open(File.ReadAllText(manifestPath),Rc2);
+            Need(manifest.product == "indica" && manifest.channel == "rc" && manifest.version == Rc2 && manifest.files.Count == bench.Release.Files.Count,"staged Indica manifest: " + manifest.product + "/" + manifest.channel);
+            Need(bench.Release.Files.All(p => manifest.files.Any(f => f.path == p.Key && f.size == p.Value.Length && f.sha256 == Sha(p.Value))),"manifest hashes match payload");
+            Need(record.removed.SequenceEqual(new[]{ "old-only.txt" }),"removed old file, Setup preserved: " + String.Join(", ",record.removed));
+            string stagedManifest = Path.Combine(record.staged,UpdateManifest.Local(UpdateManifest.FileList));
+            Need(File.Exists(stagedManifest) && File.Exists(Path.Combine(record.staged,UpdateManifest.Local(ProductNames.Launcher))),"staged files present");
+            Need(!File.Exists(Path.Combine(record.staged,UpdateManifest.Local("shared.dll"))) && !File.Exists(Path.Combine(record.staged,UpdateManifest.Local(ProductNames.Setup))),"unchanged and Setup not staged");
+            server.Forget();
+            var again = bench.Check(server,"rc",Current,false);
+            Need(again.Outcome == UpdateFeed.Staged && !again.Fresh && server.Seen.Count == 1 && server.Seen[0].Path == bench.Release.FeedPath("rc"),"already staged: only the feed asked again");
+            string outcome = Updater.Run(bench.Store,"v" + Rc2,0,folder => { Updater.Confirm(bench.Store,Rc2); return Wait(); },TimeSpan.FromSeconds(30));
+            Need(outcome == "confirmed","existing transaction confirms: " + outcome);
+            foreach (var pair in bench.Release.Files) {
+                string file = Path.Combine(bench.Install,UpdateManifest.Local(pair.Key));
+                Need(File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(pair.Value),"applied file " + pair.Key);
+            }
+            Need(!File.Exists(Path.Combine(bench.Install,"old-only.txt")) && File.Exists(Path.Combine(bench.Install,ProductNames.Setup)) && File.ReadAllText(Path.Combine(bench.Install,"user.toml")) == "mine","applied transaction keeps Setup and user files, removes retired managed file");
+            // Once applied, the same feed offers nothing newer.
+            var afters = bench.Check(server,"rc",Rc2,true);
+            Need(afters.Outcome == UpdateFeed.Current,"same version then current: " + afters.Outcome);
+        }
+    }
+
+    static void ChannelsAndOrdering(string root) {
+        using (new Saved()) {
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            var stableRelease = Make(new Published { Version = "0.3.1", Files = Tree("0.3.1",true) });
+            var stableBench = new Bench(Path.Combine(root,"stable"),stableRelease);
+            using (var server = Serve(stableBench.Release,"stable")) {
+                var r = stableBench.Check(server,"stable","0.3.0",true);
+                Need(r.Outcome == UpdateFeed.Staged && r.Version == "0.3.1","stable channel stages a stable 0.x release: " + r.Outcome + " " + r.Line);
+            }
+            var rc = Make(new Published { Version = "0.3.0-rc.1", Files = Tree("0.3.0-rc.1",true) });
+            var bench = new Bench(Path.Combine(root,"order"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+            using (var server = Serve(bench.Release,"rc")) {
+                var same = bench.Check(server,"rc",Rc2,true);
+                Need(same.Outcome == UpdateFeed.Current && server.Seen.Count == 1 && same.Error == null,"same version is current: " + same.Line);
+            }
+            using (var server = Serve(rc,"rc")) {
+                var old = bench.Check(server,"rc","0.3.0-rc.2",true);
+                Need(old.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"an older rc is not offered as downgrade: " + old.Line);
+            }
+            var stableOnWrong = Make(new Published { Version = "0.3.0", Files = Tree("0.3.0",true) });
+            using (var server = Serve(stableOnWrong,"rc")) {
+                server.Forget();
+                var r = bench.Check(server,"rc","0.3.0-rc.1",true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted" && server.Seen.Count == 1,"stable version on rc feed refused before download: " + r.Line);
+            }
+            var rcOnStable = Make(new Published { Version = "0.3.0-rc.2", Files = Tree("0.3.0-rc.2",true) });
+            using (var server = Serve(rcOnStable,"stable")) {
+                var r = bench.Check(server,"stable","0.3.0",true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && server.Seen.Count == 1,"prerelease on stable feed refused before download: " + r.Line);
+            }
+            UpdateFeedChecks.Server wrongChannel = null;
+            using (wrongChannel = new Server(asked => asked.Path == bench.Release.FeedPath("rc") ? Answer.Json(FeedJson(wrongChannel,bench.Release,"stable")) : null)) {
+                var r = bench.Check(wrongChannel,"rc","0.3.0-rc.1",true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Line.Contains("channel"),"feed channel mismatch refused: " + r.Line);
+            }
+            var upstream = Make(new Published { Version = "1.5.0", Files = Tree("1.5.0",true) });
+            using (var server = Serve(upstream,"stable")) {
+                server.Forget();
+                var r = bench.Check(server,"stable","0.3.0",true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted" && server.Seen.Count == 1 && !server.Seen.Any(s => s.Path.Contains(".zip")),"upstream 1.5.0 feed refused: " + r.Line);
+            }
+            var stableAfterRc = Make(new Published { Version = "0.3.0", Files = Tree("0.3.0",true) });
+            using (var server = Serve(stableAfterRc,"stable")) {
+                var r = bench.Check(server,"stable","0.3.0-rc.2",true);
+                Need(r.Outcome == UpdateFeed.Staged && r.Version == "0.3.0","stable version is newer than rc.2 when the stable channel is chosen: " + r.Outcome + " " + r.Line);
+            }
+            var oldStable = new Bench(Path.Combine(root,"upstream"),stableRelease,false);
+            using (var server = Serve(stableRelease,"stable")) {
+                var r = oldStable.Check(server,"stable","1.5.0",true);
+                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"an upstream 1.5.0 current version is never downgraded to 0.3.x: " + r.Line);
+            }
+        }
+    }
+
+    static void Statuses(string root) {
+        using (new Saved()) {
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            var bench = new Bench(Path.Combine(root,"status"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+            var release = bench.Release;
+            Func<Func<Request,Answer>,FeedResult> check = extra => {
+                using (var server = Serve(release,"rc",extra)) {
+                    var got = bench.Check(server,"rc",Current,true);
+                    if (got.Outcome == UpdateFeed.Refused) Need(bench.Store.Load() == null,"refused update wrote a journal");
+                    return got;
+                }
+            };
+            var r = check(a => a.Path == release.FeedPath("rc") ? Answer.Missing() : null);
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Hidden && r.Error == null && r.Line.Contains("404"),"feed 404 unavailable/hidden: " + r.Outcome + " " + r.Line);
+            r = check(a => a.Path == release.FeedPath("rc") ? new Answer { Status = 500, Body = new byte[0] } : null);
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Server,"feed 500 server: " + r.Outcome + " " + r.Cause);
+            r = check(a => a.Path == release.FeedPath("rc") ? new Answer { Status = 429, Body = new byte[0], RetryAfter = "7" } : null);
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Until > DateTime.UtcNow.AddSeconds(3),"feed 429 paused: " + r.Outcome + " " + r.Cause + " " + r.Until);
+            r = check(a => a.Path == release.FeedPath("rc") ? new Answer { Status = 401, Body = new byte[0] } : null);
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Login,"feed 401 login: " + r.Outcome + " " + r.Cause);
+            r = check(a => a.Path == release.FeedPath("rc") ? new Answer { Status = 304, Body = new byte[0] } : null);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted","feed 304 never accepted unverified: " + r.Outcome + " " + r.Line);
+            bool redirected = false;
+            using (var redirectServer = NewServer((srv,a) => {
+                if (a.Path == release.FeedPath("rc")) return Answer.Moved(srv.Prefix + "redirected");
+                if (a.Path == "/redirected") { redirected = true; return Answer.Json(FeedJson(srv,release,"rc")); }
+                return null;
+            })) {
+                r = bench.Check(redirectServer,"rc",Current,true);
+            }
+            Need(r.Outcome == UpdateFeed.Refused && r.Error != null && !redirected,"feed redirect refused without following: " + r.Line);
+            r = check(a => a.Path == release.FeedPath("rc") ? new Answer { Body = new byte[IndicaUpdate.MaxFeedBytes + 1], Chunked = true } : null);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error != null,"oversize feed refused: " + r.Line);
+            r = check(a => a.Path == release.FeedPath("rc") ? Answer.Bytes(new byte[]{ 0xff, 0xfe }) : null);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted","non-UTF8 feed refused: " + r.Line);
+            // Non-200 / payload failures.
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : null)) {
+                var missing = bench.Check(server,"rc",Current,true);
+                Need(missing.Outcome == UpdateFeed.Absent && missing.Line.Contains("without its payload"),"payload 404 absent: " + missing.Outcome + " " + missing.Line);
+                Need(bench.Store.Load() == null,"absent payload left no journal");
+            }
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : asked.Path == release.PayloadPath ? new Answer { Status = 500, Body = new byte[0] } : null)) {
+                var bad = bench.Check(server,"rc",Current,true);
+                Need(bad.Outcome == UpdateFeed.Unreachable && bad.Cause == UpdateFeed.Server,"payload 500 unreachable: " + bad.Outcome + " " + bad.Cause + " " + bad.Line);
+                Need(bench.Store.Load() == null,"payload 500 left no journal");
+            }
+        }
+    }
+
+    static void PayloadChecks(string root) {
+        using (new Saved()) {
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            var bench = new Bench(Path.Combine(root,"payload"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+            var release = bench.Release;
+            // SHA mismatch, same length.
+            byte[] corrupt = (byte[])release.Zip.Clone(); corrupt[corrupt.Length - 1] ^= 1;
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : asked.Path == release.PayloadPath ? Answer.Bytes(corrupt) : null)) {
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted" && r.Line.Contains("SHA-256"),"payload SHA mismatch refused: " + r.Line);
+                Need(bench.Store.Load() == null && !Directory.Exists(Path.Combine(bench.Store.Folder("v" + Rc2),"staged")),"SHA mismatch left no staging");
+            }
+            // Wrong Content-Length.
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : asked.Path == release.PayloadPath ? Answer.Bytes(release.Zip.Take(release.Zip.Length - 10).ToArray()) : null)) {
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updateUntrusted","payload size mismatch refused: " + r.Line);
+            }
+            // Chunked oversize.
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : asked.Path == release.PayloadPath ? new Answer { Chunked = true, Body = release.Zip.Concat(new byte[]{ 0 }).ToArray(), Type = "application/octet-stream" } : null)) {
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null,"chunked payload over signed size refused: " + r.Line);
+            }
+            // Beyond launcher limit.
+            using (var server = Serve(release)) {
+                var r = bench.Check(server,"rc",Current,true,release.Zip.Length - 1);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && server.Seen.Count == 1,"payload over limit refused before download: " + r.Line);
+            }
+            // Payload redirect to another host refused; no second connection.
+            using (var server = NewServer((srv,asked) => asked.Path == release.FeedPath("rc") ? Answer.Json(FeedJson(srv,release,"rc")) : asked.Path == release.PayloadPath ? Answer.Moved("http://127.0.0.1:9/elsewhere.zip") : null)) {
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Line.Contains("redirect"),"payload redirect to another origin refused: " + r.Line);
+            }
+            // Same-origin loopback redirect followed.
+            using (var server = NewServer((srv,asked) => {
+                if (asked.Path == release.FeedPath("rc")) return Answer.Json(FeedJson(srv,release,"rc"));
+                if (asked.Path == release.PayloadPath) return Answer.Moved(srv.Prefix + "moved/" + IndicaUpdate.PayloadAsset);
+                if (asked.Path == "/moved/" + IndicaUpdate.PayloadAsset) return Answer.Bytes(release.Zip);
+                return null;
+            })) {
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Staged && r.Fresh,"one same-origin test redirect followed: " + r.Outcome + " " + r.Line);
+                Need(server.Seen.Count == 3,"feed + redirect + payload only: " + server.Seen.Count);
+            }
+            // Missing manifest, unlisted entry, escaping path.
+            var missingManifest = Tree(Rc2,true); missingManifest.Remove(UpdateManifest.FileList);
+            BadPackage(Path.Combine(root,"bad-nomanifest"),release,missingManifest,"missing manifest");
+            var unlisted = Tree(Rc2,true); unlisted["extra.dll"] = Text("not listed");
+            BadPackage(Path.Combine(root,"bad-extra"),release,unlisted,"extra file");
+            var escape = Tree(Rc2,true); escape["../escape.dll"] = Text("escape");
+            BadPackage(Path.Combine(root,"bad-escape"),release,escape,"escaping path");
+            // Stopped download: nothing staged; next check starts again.
+            var stopped = new Bench(Path.Combine(root,"stopped"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+            using (var server = Serve(stopped.Release)) {
+                int stoppedCount = 0;
+                var r = stopped.Check(server,"rc",Current,true,UpdateFeed.MostPackage,() => ++stoppedCount > 1);
+                Need(r.Outcome == UpdateFeed.Stopped && stopped.Store.Load() == null,"stopped download leaves nothing staged: " + r.Outcome + " " + r.Line);
+                server.Forget();
+                var next = stopped.Check(server,"rc",Current,true);
+                Need(next.Outcome == UpdateFeed.Staged && server.Seen.Count == 2,"next check restarts the download: " + next.Line);
+            }
+        }
+    }
+    static void BadPackage(string root,Published template,Dictionary<string,byte[]> files,string what) {
+        var release = new Published { Version = template.Version, Tag = "v" + template.Version, Channel = template.Channel ?? IndicaUpdate.DefaultChannel(template.Version), Notes = "notes", Files = files, Zip = ZipOf(files) };
+        var bench = new Bench(root,release,false);
+        foreach (var pair in Tree(Current,false)) {
+            string file = Path.Combine(bench.Install,UpdateManifest.Local(pair.Key));
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllBytes(file,pair.Value);
+        }
+        using (var server = Serve(release)) {
+            var r = bench.Check(server,"rc",Current,true);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error != null && r.Error.Message == "updatePackage","unsafe package refused (" + what + "): " + r.Line);
+            Need(bench.Store.Load() == null && !Directory.Exists(Path.Combine(bench.Store.Folder("v" + Rc2),"staged")),"unsafe package left nothing (" + what + ")");
+        }
+    }
+
+    static void OffAndState(string root) {
+        using (new Saved()) {
+            var bench = new Bench(Path.Combine(root,"off"),new Published { Version = Rc2, Files = Tree(Rc2,true) });
+            using (var server = Serve(bench.Release)) {
+                Environment.SetEnvironmentVariable(UpdateFeed.Switch,"0");
+                var r = bench.Check(server,"rc",Current,true);
+                Need(r.Outcome == UpdateFeed.Off && server.Seen.Count == 0,"COROQ_LAUNCHER_UPDATES=0 makes no request: " + r.Outcome);
+                Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+                server.Forget();
+                string source = Environment.GetEnvironmentVariable(UpdateSource.Variable);
+                try {
+                    Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/rc/latest.json");
+                    var current = UpdateSource.Current;
+                    Need(current != null && current.Loopback,"loopback override active");
+                } finally { Environment.SetEnvironmentVariable(UpdateSource.Variable,source); }
+                // A relative/invalid source turns off rather than contacting upstream.
+                var off = UpdateFeed.Check(new UpdateFeed.Options { Source = null, Store = bench.Store, Current = Current, Channel = "rc", Manual = true });
+                Need(off.Outcome == UpdateFeed.Off,"no source is off");
+                var badChannel = UpdateFeed.Check(new UpdateFeed.Options { Source = bench.Source(server,"rc"), Store = bench.Store, Current = Current, Channel = "beta", Manual = true });
+                Need(badChannel.Outcome == UpdateFeed.Refused && badChannel.Error != null && server.Seen.Count == 0,"unknown channel refused with no request");
+            }
+        }
+    }
+
+    static void LocaleStrings() {
+        foreach (string code in Locale.Codes) {
+            var locale = new Locale(code);
+            foreach (string key in new[]{ "updateAvailable","updateUpToDate","updateReadyTitle","updateDownloading","updatePreparing","updateAnnounced","updateUnreachable","updateKeeps","updatePackage","updateUntrusted","updateFolderUnwritable","updateClosed","updateClosedSetup","updateClosedMove","updateNotInstalled","updateRolledBack","updatedTitle","repairUnlisted","repairAbsent","repairRefused" }) {
+                string text = locale.T(key,"0.3.0 RC.2","0.3.0 RC.1","x");
+                Need(!String.IsNullOrEmpty(text) && !text.Contains("{") && text.IndexOf("Coroq",StringComparison.OrdinalIgnoreCase) < 0,code + "." + key + " still mentions Coroq or has a bad format: " + text);
+            }
+            var untrusted = locale.Error(new Problem("updateUntrusted"));
+            Need(untrusted.IndexOf("Indica",StringComparison.OrdinalIgnoreCase) >= 0 || untrusted.IndexOf("authentic",StringComparison.OrdinalIgnoreCase) >= 0 || code != "en",code + " untrusted error is not Indica-specific: " + untrusted);
+        }
+    }
+
+    internal static void Run(string root) {
+        using (new Saved()) {
+            Ed25519Vector();
+            Sources();
+            StrictFeed();
+            GoodStaging(root);
+            ChannelsAndOrdering(root);
+            Statuses(root);
+            PayloadChecks(root);
+            OffAndState(root);
+            LocaleStrings();
+        }
+        Console.WriteLine("updateFeed: RFC8032 Ed25519 + strict schema-2 signed feed, exact Indica host/path allowlist, stable/rc channels, rc.2 > rc.1, upstream 1.x refused, loopback signed feed staged and applied by the 1.5.0 transaction, all negative cases fail closed");
     }
 
     internal static void Tool(string root) {
-        string dir = Environment.GetEnvironmentVariable("COROQ_TEST_UPDATE_TOOL_DIR");
-        if (String.IsNullOrEmpty(dir)) { Console.WriteLine("updateFeedTool: no make-update.sh output given (COROQ_TEST_UPDATE_TOOL_DIR); nothing to check"); return; }
+        string dir = Environment.GetEnvironmentVariable("INDICA_SIGNED_FEED_FIXTURE");
+        if (String.IsNullOrEmpty(dir)) { Console.WriteLine("indicaProductionFixture: no production-key signed fixture folder given (INDICA_SIGNED_FEED_FIXTURE); skipped"); return; }
+        string channel = File.ReadAllText(Path.Combine(dir,"channel.txt")).Trim();
+        byte[] body = File.ReadAllBytes(Path.Combine(dir,"latest.json"));
         using (new Saved()) {
-            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-            string package = Directory.GetFiles(dir,"Coroq-*-update.zip").Single(), name = Path.GetFileName(package);
-            string version = name.Substring("Coroq-".Length,name.Length - "Coroq-".Length - "-update.zip".Length);
-            byte[] zip = File.ReadAllBytes(package), sums = File.ReadAllBytes(Path.Combine(dir,UpdateFeed.SumsName));
-            Need(Sums.Find(sums,name) == Sha(zip),"make-update.sh's " + UpdateFeed.SumsName + " gives the package's SHA-256");
-            string install = Path.Combine(dir,"install"), from = File.ReadAllText(Path.Combine(dir,"from.txt")).Trim();
-            var tool = new Published { Version = version, Tag = "v" + version, Pre = ReleaseNumber.Parse(version).Pre != null, Zip = zip, Sums = Encoding.UTF8.GetString(sums) };
-            string small = UpdateFeed.SmallName(version,from);
-            foreach (string file in Directory.GetFiles(dir).Where(x => Path.GetFileName(x) == UpdateManifest.FileList || Regex.IsMatch(Path.GetFileName(x),@"\ACoroq-.+-from-.+\.zip\z"))) {
-                tool.Beside[Path.GetFileName(file)] = File.ReadAllBytes(file);
-                Need(Sums.Find(sums,Path.GetFileName(file)) == Sha(tool.Beside[Path.GetFileName(file)]),"make-update.sh's " + UpdateFeed.SumsName + " gives the SHA-256 of " + Path.GetFileName(file));
-            }
-            bool light = tool.Beside.ContainsKey(small);
-            using (var server = new Server(asked => {
-                if (asked.Path.StartsWith("/api/v1/repos/InternalEXE/coroq/releases",StringComparison.Ordinal))
-                    return Answer.Json(tool.Pre ? "[" + ReleaseJson(serverOf,tool) + "]" : ReleaseJson(serverOf,tool));
-                return Serve(asked,new[]{ tool });
-            })) {
-                serverOf = server;
-                string updates = Path.Combine(root,"tool-updates");
-                Updater.RootForTests = updates;
-                var store = new UpdateStore(updates,install);
-                var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = store, Current = from,
-                    Channel = tool.Pre ? "testers" : "stable" });
-                Need(r.Outcome == UpdateFeed.Staged && r.Version == version,"make-update.sh's files staged by the launcher: " + Said(r));
-                Need(server.Seen.Any(s => s.Path == tool.Folder + small) == light && server.Seen.Any(s => s.Path == tool.Folder + name) != light && r.Whole == null,"the small archive from " + from + ", " + (light ? "there" : "not there") + ": " + Said(r));
-                string outcome = Updater.Run(store,"v" + version,0,folder => { Updater.Confirm(store,version); return Wait(); },TimeSpan.FromSeconds(30));
-                Need(outcome == "confirmed","make-update.sh's update applied: " + outcome);
-                int count = 0;
-                using (var archive = new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read))
-                    foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith("/",StringComparison.Ordinal))) {
-                        byte[] bytes;
-                        using (var input = entry.Open()) using (var memory = new MemoryStream()) { input.CopyTo(memory); bytes = memory.ToArray(); }
-                        Need(Updater.HashFile(Path.Combine(install,UpdateManifest.Local(entry.FullName))) == Sha(bytes),"installed as packaged: " + entry.FullName);
-                        count++;
-                    }
-                Console.WriteLine("updateFeedTool: " + version + " (" + count + " files, package " + zip.Length + " bytes" + (light ? ", " + small + " " + tool.Beside[small].Length + " bytes" : "") + ") from make-update.sh checked, staged over " + from + " and applied");
+            UpdateSource.TestKeyPublicHex = null;
+            SignedFeed feed; Problem problem; string why;
+            bool ok = IndicaUpdate.Read(body,UpdateSource.Production(),channel,out feed,out problem,out why);
+            Need(ok && feed != null && feed.Channel == channel,"production-key signed fixture accepted by the embedded public key: " + (why ?? "ok") + " version=" + (feed == null ? "-" : feed.Version));
+            Console.WriteLine("indicaProductionFixture: production-key signed feed verified with embedded public key: channel=" + feed.Channel + " version=" + feed.Version + " size=" + feed.PayloadSize);
+            if (File.Exists(Path.Combine(dir,"current.txt"))) {
+                string current = File.ReadAllText(Path.Combine(dir,"current.txt")).Trim();
+                ReleaseNumber now = ReleaseNumber.Parse(current);
+                Need(now != null && feed.Number > now,"production fixture offers a newer semantic version than current (" + current + " -> " + feed.Version + ")");
             }
         }
     }
@@ -870,268 +765,41 @@ internal sealed partial class Shell {
         const string suite = "updateFeedShell";
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException(suite + ": " + what); };
         UiContext();
-        Motion.Still = true;
-        using (new UpdateFeedChecks.Saved()) {
-            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
-            string newer = UpdateFeedChecks.Newer(Product.Version);
-            var release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Files = new Dictionary<string,byte[]> { {"Coroq.exe",Encoding.UTF8.GetBytes("x")} } });
-            UpdateFeedChecks.Server server = null;
-            using (server = new UpdateFeedChecks.Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : null)) {
-                Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
-                Updater.RootForTests = Path.Combine(root,"shell-updates");
-                var store = UpdateStore.Current;
-                store.Begin(release.Tag);
-                string staged = Directory.CreateDirectory(Path.Combine(store.Folder(release.Tag),"staged")).FullName;
-                store.Publish(new UpdateRecord { tag = release.Tag, from = Product.Version, install = store.Install, staged = staged,
-                    backup = Path.Combine(store.Install,".coroq-backup-" + Product.Version), state = "staged" });
-                need(store.Ready(release.Tag) != null,"a staged update for the window");
-
-                string home = Directory.CreateDirectory(Path.Combine(root,"shell-home")).FullName;
-                var shell = ShellIn(home,new Preferences { onboarded = true, language = "en", updateChecks = false });
-                shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Pump(() => false,600);
-                need(shell.feedTimer != null && shell.feedTimer.Interval == TimeSpan.FromMinutes(10) && shell.feedTimer.IsEnabled,"a check every 10 minutes while the launcher runs, tray included");
-                need(shell.feedChecks == 0 && server.Seen.Count == 0,"automatic checks off: no request at start");
-                need(shell.feedReady == newer && LogicalTexts(shell.toastHost).Contains(shell.T("updateReadyTitle",newer)),"the update staged earlier offered at start, checks off or not");
-                shell.OnActivated(EventArgs.Empty);
-                Pump(() => false,300);
-                need(shell.feedChecks == 0 && server.Seen.Count == 0,"automatic checks off: none when the window comes back");
-
-                shell.page = "settings"; shell.section = "updates"; shell.current = null;
-                shell.RenderPage(false); Pump(() => false,200);
-                Func<string,System.Windows.Controls.RadioButton> choice = key => Logical(shell.stage).OfType<System.Windows.Controls.RadioButton>().FirstOrDefault(c => (c.Content as string) == shell.T(key));
-                Func<System.Windows.Controls.ComboBox> versions = () => Logical(shell.stage).OfType<System.Windows.Controls.ComboBox>().FirstOrDefault(c => NameOf(c) == shell.T("updateChoice"));
-                need(versions() != null && versions().SelectedIndex == 2 && choice("updateChannel.stable") != null && choice("updateChannel.stable").IsChecked == true,
-                    "New versions on Do not check and the Stable channel, as saved");
-                var restart = Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T("updateRestart"));
-                need(restart != null,"Restart now on the Updates page");
-
-                string asked = null;
-                UpdateFeed.HelperProbe = (s,tag) => { asked = tag; return true; };
-                shell.playing = true;
-                need(!shell.FeedRestart() && asked == null && LogicalTexts(shell.toastHost).Contains(shell.T("updateBusy")),"during a game the update waits: nothing applied");
-                shell.playing = false;
-                shell.beside = true;
-                need(!shell.FeedRestart() && asked == null,"a copy that outlasts the game: the update waits, the window would not close");
-                shell.beside = false;
-                need(shell.FeedRestart() && asked == release.Tag,"the game closed: the existing helper applies the staged update (" + (asked ?? "none") + ")");
-
-                shell.feedReady = null;
-                var shown = shell.feedToast;
-                shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "staged", Fresh = true, When = DateTime.UtcNow },false);
-                need(shell.feedToast == shown && LogicalTexts(shell.stage).Contains(shell.T("updateReadyTitle",newer)),"a release staged while the Updates page is open: the page says it, no prompt over it");
-                shell.page = "library"; shell.RenderPage(false);
-                shell.feedReady = null;
-                shell.playing = true;
-                shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "staged", Fresh = true, When = DateTime.UtcNow },false);
-                need(shell.feedToast == shown && shell.feedReady == newer,"a release staged during a game: no prompt while it runs");
-                shell.playing = false;
-                Pump(() => shell.feedToast != shown && shell.feedToast != null && shell.feedToast.Parent != null,9000);
-                need(shell.feedToast != shown && shell.feedToast != null && shell.feedToast.Parent != null,"a release staged during a game: the restart offered once it closes");
-
-                shell.page = "settings"; shell.section = "updates"; shell.RenderPage(false); Pump(() => false,200);
-                versions().SelectedIndex = 0;
-                Pump(() => shell.feedChecks == 1 && !shell.feedRunning,60000);
-                Func<int> releasesAsked = () => server.Seen.Count(s => s.Path.EndsWith("/releases/latest",StringComparison.Ordinal));
-                Func<int> notesAsked = () => server.Seen.Count(s => s.Path == release.Folder + Changelog.CacheName);
-                need(server.Seen.Count == releasesAsked() + notesAsked(),"only the release and its notes asked (" + String.Join(" | ",server.Seen.Select(s => s.Path)) + ")");
-                need(shell.prefs.updateChecks && shell.feedChecks == 1 && releasesAsked() == 1 && notesAsked() == 1 && shell.feedResult.Outcome == UpdateFeed.Staged,
-                    "turned on: one check at once (" + (shell.feedResult == null ? "none" : shell.feedResult.Line) + ")");
-                need(shell.prefs.updateDownload && shell.UpdateWaiting == newer && NameOf(shell.navigation["news"]) == shell.T("news") + ", " + newer,"the version that waits, beside What's new (" + NameOf(shell.navigation["news"]) + ")");
-                shell.OnActivated(EventArgs.Empty);
-                Pump(() => false,300);
-                need(shell.feedChecks == 1,"back to the window within a minute: no second check");
-                shell.feedLast = DateTime.UtcNow.AddMinutes(-2);
-                shell.playing = true;
-                shell.OnActivated(EventArgs.Empty);
-                Pump(() => false,300);
-                need(shell.feedChecks == 1 && !shell.feedRunning,"during a game: no automatic check");
-                shell.playing = false;
-                shell.OnActivated(EventArgs.Empty);
-                Pump(() => shell.feedChecks == 2 && !shell.feedRunning,60000);
-                need(shell.feedChecks == 2 && releasesAsked() == 2 && notesAsked() == 2 && server.Seen.Count == 4,"back to the window after a minute: checked again");
-                foreach (var pair in new Dictionary<string,string> { {"room:C:|700|100","Free some space, then restart Coroq to install the update."}, {@"locked:native\coroq-engine.exe","Close that program, then restart Coroq to install the update."} }) {
-                    var kept = UpdateStore.Current.Load(); kept.reason = pair.Key; UpdateStore.Current.Save(kept);
-                    shell.toastHost.Children.Clear();
-                    shell.UpdateOnStart();
-                    need(LogicalTexts(shell.toastHost).Any(t => t.EndsWith(" " + pair.Value,StringComparison.Ordinal)) && UpdateStore.Current.Load().reason == null,"an update that was not installed says what to do: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+        bool still = Motion.Still; Motion.Still = true;
+        try {
+            using (new UpdateFeedChecks.Saved()) {
+                Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+                Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+                string updates = Path.Combine(root,"shell-updates"), home = Directory.CreateDirectory(Path.Combine(root,"shell-home")).FullName;
+                Updater.RootForTests = updates;
+                var bench = new UpdateFeedChecks.Bench(Path.Combine(root,"shell-install"),new UpdateFeedChecks.Published { Version = UpdateFeedChecks.Rc2, Files = UpdateFeedChecks.Tree(UpdateFeedChecks.Rc2,true) });
+                using (var server = UpdateFeedChecks.Serve(bench.Release,"rc")) {
+                    Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/rc/latest.json");
+                    var shell = ShellIn(home,new Preferences { onboarded = true, language = "en", updateChecks = true, updateDownload = true });
+                    shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Pump(() => shell.feedResult != null && !shell.feedRunning,30000);
+                    need(shell.feedResult != null && shell.feedResult.Outcome == UpdateFeed.Staged && shell.feedReady == UpdateFeedChecks.Rc2,
+                        "a signed rc update staged at start (" + (shell.feedResult == null ? "none" : shell.feedResult.Outcome + ": " + shell.feedResult.Line) + ")");
+                    need(shell.UpdateWaiting == "0.3.0 RC.2","the update waiting shows the Indica display version: " + shell.UpdateWaiting);
+                    string title = shell.T("updateReadyTitle","0.3.0 RC.2");
+                    need(LogicalTexts(shell.toastHost).Any(t => t.Contains(title)),"the ready toast names Indica 0.3.0 RC.2: " + title + " / " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                    need(server.Seen.All(s => s.Agent == "Indica/" + Product.Version),"the shell check uses the Indica user agent: " + String.Join(", ",server.Seen.Select(s => s.Agent)));
+                    need(UpdateFeed.ChannelFor(Product.Version,shell.prefs) == IndicaUpdate.DefaultChannel(Product.Version),"the default channel follows the build version");
+                    string asked = null;
+                    UpdateFeed.HelperProbe = (s,tag) => { asked = tag; return true; };
+                    shell.playing = true;
+                    need(!shell.FeedRestart() && asked == null,"during a game the update waits");
+                    shell.playing = false;
+                    need(shell.FeedRestart() && asked == "v" + UpdateFeedChecks.Rc2,"after the game the helper gets the staged tag (" + (asked ?? "none") + ")");
+                    shell.page = "settings"; shell.section = "updates"; shell.current = null;
+                    shell.RenderPage(false); Pump(() => false,200);
+                    Func<string,RadioButton> choice = key => Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(c => (c.Content as string) == shell.T(key));
+                    need(choice("updateChannel.stable") != null && choice("updateChannel.rc") != null && choice("updateChannel.rc").IsChecked == true,"Updates page offers Stable and RC channels, with RC selected for the RC build");
+                    shell.Close();
                 }
-                var undone = UpdateStore.Current.Load(); undone.state = "rolledback"; undone.reason = "timeout"; UpdateStore.Current.Save(undone);
-                shell.toastHost.Children.Clear();
-                shell.UpdateOnStart();
-                need(LogicalTexts(shell.toastHost).Any(t => t.StartsWith("Coroq\u00a0" + newer + " ",StringComparison.Ordinal)) && UpdateStore.Current.Load().state == "reported","a version that was undone is named once: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
-                undone.state = "rolledback"; undone.reason = "apply: Access is denied"; UpdateStore.Current.Save(undone);
-                shell.toastHost.Children.Clear();
-                shell.UpdateOnStart();
-                need(LogicalTexts(shell.toastHost).Contains(shell.T("updateRolledBack",newer,"Access is denied",Product.Version)),"an update put back, said with its number and a plain reason: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
-                need(shell.UpdateReason("switch: Access is denied") == "Access is denied" && shell.UpdateReason("apply: updatePackage") == shell.T("updateReasonDamaged") && shell.UpdateReason("switch: unsafePath") == shell.T("updateReasonInterrupted")
-                    && shell.UpdateReason(null) == shell.T("updateReasonInterrupted"),"a reason in the launcher's own words");
-                undone.state = "staged"; undone.reason = null; UpdateStore.Current.Save(undone);
-                FeedStates(shell,newer,need);
-                shell.Close();
             }
-        }
-        Console.WriteLine("updateFeedShell: checks off by the switch (none at start or on return), a staged update offered at start, applied by the helper only once the game closed, " +
-            "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, and every 10 minutes when the release page is in high demand, a 10-minute timer that waits longer when the page asks to, " +
-            "each state said once with its button, the pace of a download, a download cancelled and left alone, an update whose files are gone downloaded again");
-    }
-
-    static void FeedStates(Shell shell,string newer,Action<bool,string> need) {
-        shell.feedReady = null;
-        Func<FeedResult,FeedView> after = r => { r.Line = "test"; r.When = DateTime.UtcNow; shell.feedReady = null; shell.FeedDone(r,false); return shell.FeedNow(); };
-        Func<string,System.Windows.Controls.Button> button = key => Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T(key));
-        Func<List<string>> buttons = () => Logical(shell.stage).OfType<System.Windows.Controls.Button>().Select(NameOf).Where(n => new[]{ "updateOpenPage","updateCheckNow","updateDownload" }.Any(k => n == shell.T(k))).ToList();
-        var now = after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
-        need(now.Phase == FeedPhase.Available && now.Line == null && shell.UpdateWaiting == newer && button("updateDownload") != null && button("updateCheckNow") == null,"available: Download and nothing else");
-        now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 12L << 20 });
-        need(now.Phase == FeedPhase.Available && now.Line == shell.T("updatePartly",shell.Size(12L << 20)),"stopped: what is already here: " + now.Line);
-        need(after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer, Cause = UpdateFeed.Undone }).Line == shell.T("updateUndone") &&
-            after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer, Cause = UpdateFeed.Left }).Line == shell.T("updateLeft"),"why a version is not downloaded by itself");
-        now = after(new FeedResult { Outcome = UpdateFeed.Absent, Version = newer });
-        need(now.Phase == FeedPhase.Absent && shell.UpdateWaiting == null && button("updateCheckNow") != null,"announced without its files: nothing waits yet");
-        now = after(new FeedResult { Outcome = UpdateFeed.Refused, Version = newer, Error = new Problem("updateUntrusted") });
-        need(now.Phase == FeedPhase.Refused && now.Line == shell.T("updateUntrusted") && shell.UpdateWaiting == null,"refused: the reason");
-        now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateFolderUnwritable","C:\\Coroq","denied") });
-        need(now.Phase == FeedPhase.Unwritable && now.Line.Contains(Unbroken("C:\\Coroq")) && shell.UpdateWaiting == newer &&
-            !now.Line.Contains("denied") && buttons().SequenceEqual(new[]{ shell.T("updateOpenPage"),shell.T("updateCheckNow") }),"a folder it cannot write to: the version, the folder and where to get Coroq again, first (" + now.Line + ")");
-        now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateDriveRoot","C:\\") });
-        need(now.Phase == FeedPhase.Unwritable && now.Line == shell.T("updateDriveRoot","C:\\"),"at the root of a drive: the version, and what to do (" + now.Line + ")");
-        foreach (string cause in UpdateFeed.Causes) {
-            now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
-            need(now.Phase == FeedPhase.Unreachable && now.Line.StartsWith(shell.T("updateWhy." + cause),StringComparison.Ordinal) && now.Line.Contains(Product.Version) &&
-                now.Page == (cause == UpdateFeed.Login || cause == UpdateFeed.Hidden) && LogicalTexts(shell.stage).Contains(now.Title) && buttons().Last() == shell.T("updateCheckNow") && buttons().Count == (now.Page ? 2 : 1),
-                "unreachable (" + cause + "): " + now.Line + " (" + String.Join(", ",buttons()) + ")");
-        }
-        bool alone = shell.prefs.updateChecks;
-        Func<FeedResult,double,string,string> busy = (r,minutes,key) => {
-            var at = DateTime.UtcNow.AddMinutes(minutes);
-            string line = after(r).Line, clock = Locale.Clock(shell.feedNext.AddSeconds(59).ToLocalTime());
-            need(Math.Abs((shell.feedNext - at).TotalSeconds) < 20 && Math.Abs((shell.feedTimer.Interval - (at - DateTime.UtcNow)).TotalSeconds) < 20 && shell.feedTimer.IsEnabled && line.StartsWith(shell.T("updateWhy.crowded") + " " + shell.T(key,clock),StringComparison.Ordinal),
-                "a page in high demand: the next check in " + minutes + " minutes, said (" + shell.feedNext + ", " + shell.feedTimer.Interval + ", " + line + ")");
-            return line;
-        };
-        Func<double,string,FeedResult> crowded = (minutes,version) => new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = UpdateFeed.Crowded, Version = version, Until = minutes == 0 ? default(DateTime) : DateTime.UtcNow.AddMinutes(minutes) };
-        shell.prefs.updateChecks = true;
-        shell.FeedPlan();
-        shell.feedNext = DateTime.UtcNow.AddMinutes(4);
-        need(busy(crowded(0,null),10,"updateAgain").EndsWith(shell.T("updateKeeps",Product.Version),StringComparison.Ordinal),"a page in high demand: the version installed keeps working");
-        busy(crowded(1,null),10,"updateAgain");
-        busy(crowded(20,null),20,"updateAgain");
-        busy(crowded(12,null),20,"updateAgain");
-        busy(crowded(0,newer),10,"updateAgain");
-        shell.prefs.updateDownload = false;
-        busy(crowded(0,newer),10,"updateAgainYourself");
-        busy(crowded(0,null),10,"updateAgain");
-        shell.prefs.updateChecks = false;
-        busy(crowded(0,null),10,"updateAgainYourself");
-        shell.prefs.updateDownload = true; shell.prefs.updateChecks = alone;
-        foreach (string cause in new[]{ UpdateFeed.Crowded,UpdateFeed.Server,UpdateFeed.Offline }) {
-            after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
-            int before = shell.feedChecks;
-            shell.feedLast = DateTime.UtcNow.AddMinutes(-9);
-            shell.FeedFocus();
-            Pump(() => !shell.feedRunning,15000);
-            need(shell.feedChecks - before == (cause == UpdateFeed.Crowded ? 0 : 1),"back to the window nine minutes after a check that ended by " + cause + ": " + (shell.feedChecks - before) + " more");
-        }
-        need(after(new FeedResult { Outcome = UpdateFeed.Current }).Phase == FeedPhase.Current && LogicalTexts(shell.stage).Contains(shell.T("updateUpToDate",Product.Version)),"up to date");
-        need(NameOf(shell.navigation["news"]) == shell.T("news"),"nothing waits any more: no version beside What's new");
-
-        after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
-        shell.feedRunning = true;
-        need(shell.FeedNow().Phase == FeedPhase.Available,"a check of the timer keeps what is known on the page");
-        shell.FeedCheck(true);
-        need(shell.FeedNow().Phase == FeedPhase.Checking && button("updateCheckNow") != null && !button("updateCheckNow").IsEnabled,"Check now during a check of the timer: said at once");
-        shell.FeedEnded();
-        bool checks = shell.prefs.updateChecks, download = shell.prefs.updateDownload;
-        foreach (int choice in new[]{ 1,2 }) {
-            shell.prefs.updateChecks = shell.prefs.updateDownload = true; shell.feedHeld = null; shell.feedRunning = true;
-            shell.FeedProgress(newer,10L << 20,50L << 20,DateTime.UtcNow);
-            need(shell.FeedNow().Phase == FeedPhase.Downloading,"a download by itself");
-            shell.TakeFeedChoice(choice);
-            need(!shell.FeedAlone && shell.FeedNow().Phase == FeedPhase.Available && shell.FeedNow().Ending,"it ends when the player chooses " + FeedChoices[choice]);
-            int before = shell.feedChecks;
-            shell.TakeFeedChoice(0);
-            need(shell.FeedNow().Phase == FeedPhase.Downloading,"Download chosen again before it ended: still a download");
-            shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Line = "test", When = DateTime.UtcNow },false);
-            need(shell.feedChecks == before + 1 && shell.feedRunning,"and it starts again by itself");
-            Pump(() => !shell.feedRunning,15000);
-            need(shell.feedReady == newer,"the version is there");
-            shell.feedReady = null;
-        }
-        shell.feedRunning = true; shell.feedAsked = true; shell.feedHeld = null;
-        shell.FeedProgress(newer,10L << 20,50L << 20,DateTime.UtcNow);
-        need(shell.FeedNow().Phase == FeedPhase.Downloading,"a download the player asked for goes on, whatever the setting");
-        shell.prefs.updateChecks = shell.prefs.updateDownload = false;
-        Action<bool,string> ticks = (more,what) => {
-            int before = shell.feedChecks;
-            shell.feedTimer.Interval = TimeSpan.FromMilliseconds(1);
-            Pump(() => shell.feedChecks > before,more ? 15000 : 500);
-            Pump(() => !shell.feedRunning,15000);
-            need(shell.feedChecks == before + (more ? 1 : 0) && shell.feedTimer.Interval > TimeSpan.FromMinutes(9),what + ": " + (shell.feedChecks - before) + " checks, the next one in " + shell.feedTimer.Interval);
-        };
-        foreach (bool changed in new[]{ true,false }) {
-            shell.feedAsked = shell.feedRunning = true;
-            now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = UpdateFeed.Crowded, Version = newer, Have = 10L << 20 });
-            need(now.Phase == FeedPhase.Available && now.Line == String.Join(" ",shell.T("updateWhy.crowded"),shell.T("updateAgain",Locale.Clock(shell.feedNext.AddSeconds(59).ToLocalTime())),shell.T("updatePartly",shell.Size(10L << 20))),"a download the player asked for, cut: the launcher goes on by itself, and says when (" + now.Line + ")");
-            if (changed) { shell.TakeFeedChoice(2); ticks(false,"a download the player asked for, cut, then Do not check"); continue; }
-            ticks(true,"a download the player asked for, cut: gone on with by itself");
-            need(shell.feedReady == newer && !shell.feedAsked,"a download the player asked for, cut: there in the end");
-            shell.feedReady = null;
-            ticks(false,"a download the player asked for, ended: automatic checks are still off");
-        }
-        shell.FeedEnded();
-        shell.prefs.updateChecks = checks; shell.prefs.updateDownload = download; shell.feedHeld = null;
-
-        var began = DateTime.UtcNow.AddSeconds(-10);
-        shell.feedResult = null; shell.feedRunning = true;
-        need(shell.FeedNow().Phase == FeedPhase.Checking,"checking");
-        shell.FeedProgress(newer,10L << 20,50L << 20,began);
-        need(shell.FeedAmount(began.AddSeconds(1)) == shell.T("updateAmount",shell.Size(10L << 20),shell.Size(50L << 20)),"a download that just began: no time left yet");
-        shell.FeedProgress(newer,30L << 20,50L << 20,began.AddSeconds(10));
-        need(shell.FeedAmount(began.AddSeconds(10)) == shell.T("updateAmountLeft",shell.Size(30L << 20),shell.Size(50L << 20),shell.Duration(10)),"the time left at the pace measured: " + shell.FeedAmount(began.AddSeconds(10)));
-        now = shell.FeedNow();
-        need(now.Phase == FeedPhase.Downloading && Math.Abs(now.Fraction - 0.6) < 0.001 && button("cancel") != null && shell.UpdateWaiting == newer,"downloading: how much, and Cancel");
-        button("cancel").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        now = shell.FeedNow();
-        need(shell.feedHeld == newer && now.Phase == FeedPhase.Available && now.Ending && button("updateDownload") != null && !button("updateDownload").IsEnabled,"cancelled: Download again once the last request ended");
-        shell.FeedProgress(newer,50L << 20,50L << 20,began.AddSeconds(12));
-        need(shell.FeedNow().Ending,"a late answer changes nothing");
-        shell.FeedEnded(); shell.feedHeld = null; shell.feedRunning = true; shell.feedAsked = true;
-        shell.FeedProgress(newer,10L << 20,50L << 20,began);
-        shell.FeedProgress(newer,50L << 20,50L << 20,began.AddSeconds(4));
-        need(shell.FeedNow().Phase == FeedPhase.Preparing,"a small archive that arrived");
-        shell.FeedProgress(newer,0,400L << 20,began.AddSeconds(5));
-        now = shell.FeedNow();
-        need(now.Phase == FeedPhase.Downloading && now.Fraction == 0 && shell.FeedAmount(began.AddSeconds(6)) == shell.T("updateAmount",shell.Size(0),shell.Size(400L << 20)),
-            "the full archive after a small one: its own size, no time left yet: " + shell.FeedAmount(began.AddSeconds(6)));
-        shell.FeedProgress(newer,100L << 20,400L << 20,began.AddSeconds(15));
-        need(shell.FeedAmount(began.AddSeconds(15)) == shell.T("updateAmountLeft",shell.Size(100L << 20),shell.Size(400L << 20),shell.Duration(30)),"the full archive after a small one: the time left at its own pace: " + shell.FeedAmount(began.AddSeconds(15)));
-        long size = 400L << 20, got = 100L << 20;
-        shell.FeedEnded(); shell.feedRunning = true; shell.feedAsked = true;
-        shell.FeedProgress(newer,0,size,began);
-        shell.FeedProgress(newer,got,size,began.AddSeconds(10));
-        for (int i = 11; i <= 100; i++) shell.FeedProgress(newer,got += 40 << 10,size,began.AddSeconds(i));
-        need(shell.FeedAmount(began.AddSeconds(100)) == shell.T("updateAmountLeft",shell.Size(got),shell.Size(size),shell.Duration((size - got) / 40960.0)),"a download that became slow: the time left at the pace of now: " + shell.FeedAmount(began.AddSeconds(100)));
-        shell.feedAsked = false;
-        now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 30L << 20 });
-        need(!shell.feedRunning && !now.Ending && button("updateDownload").IsEnabled,"ended: Download offered");
-        shell.feedRunning = true;
-        shell.FeedProgress(newer,50L << 20,50L << 20,DateTime.UtcNow);
-        need(shell.FeedNow().Phase == FeedPhase.Preparing,"everything arrived: its files are checked");
-        shell.page = "library"; shell.RenderPage(false);
-        int said = 0;
-        shell.pageSays.Add(delegate { said++; });
-        shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "test", When = DateTime.UtcNow },false);
-        need(said == 1 && shell.UpdateWaiting == newer,"the download ended: Play says it, though the version that waits is the same");
-        Directory.Delete(UpdateStore.Current.Load().staged,true);
-        shell.toastHost.Children.Clear();
-        int asked = shell.feedChecks;
-        need(!shell.FeedRestart() && shell.feedReady == null && shell.feedChecks == asked + 1 && said == 2 && LogicalTexts(shell.toastHost).Where(t => t.Length > 0).SequenceEqual(new[]{ shell.T("updateLost",newer) }),
-            "its files are gone: said, and downloaded again (" + String.Join(" | ",LogicalTexts(shell.toastHost)) + ")");
-        Pump(() => !shell.feedRunning,15000);
-        shell.feedRunning = false; shell.feedResult = null; shell.feedHeld = null; shell.feedReady = null;
-        need(shell.FeedNow().Phase == FeedPhase.Idle && shell.UpdateWaiting == null,"nothing known yet");
+        } finally { Motion.Still = still; }
+        Console.WriteLine("updateFeedShell: signed rc feed stages at start, Indica 0.3.0 RC.2 shown, helper only after the game closes, Stable/RC channel choices in every language");
     }
 }
 }

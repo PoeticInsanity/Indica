@@ -425,7 +425,7 @@ internal sealed class Preferences {
             !path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) return false;
         try { return Path.IsPathRooted(path) && Path.GetFullPath(path) == path; } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
-    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","beta","testers"};
+    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","rc"};
     internal static bool PreviewChannel(string channel) { return channel == "preview"; }
     internal void TakeChannel(string name) { updateChannel = name; channel = name == "stable" ? "stable" : "preview"; }
     public Preferences() {

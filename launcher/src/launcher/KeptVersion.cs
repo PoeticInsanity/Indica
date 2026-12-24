@@ -26,7 +26,7 @@ internal sealed class Kept {
 internal static class KeptVersion {
     internal const string Switch = "COROQ_KEEP_PREVIOUS";
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
-    internal const string Prefix = ".coroq-previous-", FilesFolder = "files", RecordName = "kept.json";
+    internal const string Prefix = ".indica-previous-", FilesFolder = "files", RecordName = "kept.json";
     internal const string InstalledName = "installed-channel.json", StagedName = "channel.json", LeftName = "left-version.txt";
 
     internal static string FolderOf(string install,string version) { return Path.Combine(install,Prefix + version); }
@@ -78,7 +78,9 @@ internal static class KeptVersion {
         }
         var listed = Updater.Shipped(ProductNames.FileListIn(r.backup) != null ? r.backup : r.install);
         if (listed.Count == 0 || !listed.All(files.ContainsKey)) return false;
-        return Remember(store,Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = ReleaseNumber.Parse(r.from).Pre == null ? "stable" : "testers",
+        string fromChannel; ReleaseNumber fromNumber;
+        if (!IndicaUpdate.ChannelOf(r.from,out fromChannel,out fromNumber)) return false;
+        return Remember(store,Files.Json.Serialize(new UpdateManifest { format = 1, product = UpdateManifest.Product, channel = fromChannel,
             version = r.from, files = files.Values.OrderBy(f => f.path,StringComparer.Ordinal).ToList() }),r.from);
     }
     internal static void DescribeOnStart(string home) { Within(home,() => Describe(UpdateStore.Current,Product.Version)); }
@@ -281,7 +283,7 @@ internal static class VersionSwitch {
         if (r != null && r.state == "planned") File.Delete(Journal(store));
     }
     internal static void StartHelper(UpdateStore store,SwitchRecord r) {
-        string helper = Path.Combine(store.Helper,"coroq-desktop.exe");
+        string helper = Path.Combine(store.Helper,ProductNames.Desktop);
         Files.NoLinks(store.Helper);
         Directory.CreateDirectory(store.Helper);
         File.Copy(Process.GetCurrentProcess().MainModule.FileName,helper,true);

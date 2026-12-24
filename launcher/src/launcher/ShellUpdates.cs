@@ -90,7 +90,7 @@ internal sealed partial class Shell {
         var shown = DateTime.UtcNow;
         Func<Action,Action> settled = act => delegate { if (demo || Motion.Still || (DateTime.UtcNow - shown).TotalMilliseconds >= 400) act(); };
         var buttons = new List<Button>();
-        if (now.Page) buttons.Add(Btn(T("updateOpenPage"),delegate { Open(UpdateSource.Current.Text + "/releases"); },plain,Icons.Of("external-link")));
+        if (now.Page) buttons.Add(Btn(T("updateOpenPage"),delegate { Open(IndicaUpdate.ReleasesUrl); },plain,Icons.Of("external-link")));
         switch (now.Phase) {
             case FeedPhase.Off: case FeedPhase.Preparing: break;
             case FeedPhase.Ready: buttons.Add(Btn(T("updateRestart"),settled(delegate { FeedRestart(); }),"Primary",GlyphOf(0xE72C))); break;
@@ -109,6 +109,6 @@ internal sealed partial class Shell {
         }
         return buttons;
     }
-    Button ReleaseButton(string style = "Primary") { return Btn(T("updateOpenPage"),delegate { Open(ProductNames.Latest); },style,Icons.Of("external-link")); }
+    Button ReleaseButton(string style = "Primary") { return Btn(T("updateOpenPage"),delegate { Open(IndicaUpdate.ReleasesUrl); },style,Icons.Of("external-link")); }
 }
 }

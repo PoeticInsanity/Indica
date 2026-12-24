@@ -2668,13 +2668,12 @@ internal static class Checks {
         }
     }
     static void UpdaterChecks(string root) {
-        Check(UpdateManifest.SafePath("native/streamline/sl.common.dll") && UpdateManifest.SafePath("Coroq.exe"));
-        foreach (var bad in new[]{"","../x","a/../b","C:/x","/x","a\\b","a//b",".coroq-backup-1/x","CON/x","native/nul.txt","a/./b"})
+        Check(UpdateManifest.SafePath("native/streamline/sl.common.dll") && UpdateManifest.SafePath(ProductNames.Launcher));
+        foreach (var bad in new[]{"","../x","a/../b","C:/x","/x","a\\b","a//b",ProductNames.Marker + "backup-1/x","CON/x","native/nul.txt","a/./b"})
             Check(!UpdateManifest.SafePath(bad));
-        Check(UpdateFeed.SmallName("1.4.0-test.2","1.3.1") == "Coroq-1.4.0-test.2-from-1.3.1.zip");
-        var source = UpdateSource.Parse(UpdateSource.Default,false);
-        Check(source.Packages("v1.3.2",UpdateFeed.SmallName("1.3.2","1.3.1")).Select(u => u.Url.AbsoluteUri).SequenceEqual(new[]{
-            source.Text + "/raw/branch/downloads/v1.3.2/Coroq-1.3.2-from-1.3.1.zip",source.Text + "/releases/download/v1.3.2/Coroq-1.3.2-from-1.3.1.zip"}));
+        Check(IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json" &&
+            IndicaUpdate.PayloadUrl("0.3.0-rc.2") == "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip" &&
+            UpdateSource.Parse(IndicaUpdate.FeedUrl("rc"),false) != null && UpdateSource.Parse("https://git.gtahub.st/InternalEXE/coroq",false) == null);
         Func<string,string,string> list = (sums,names) => "{\"format\":1,\"sha256\":{" + sums + "},\"files\":[" + names + "]}";
         string sum = "\"a.dll\":\"" + new string('a',64) + "\"", named = "\"a.dll\",\"" + UpdateManifest.FileList + "\"";
         Check(PackageList.Parse(list(sum,named)).Complete);

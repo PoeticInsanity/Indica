@@ -45,9 +45,9 @@ internal sealed partial class Shell {
     bool FeedOnPage { get { return page == "news" || (page == "settings" && section == "updates" && settingsQuery.Length == 0); } }
     internal string UpdateWaiting {
         get {
-            if (!demo && feedReady != null) return feedReady;
+            if (!demo && feedReady != null) return IndicaUpdate.Display(feedReady);
             var now = FeedNow();
-            return now.Waits ? now.Version : null;
+            return now.Waits ? IndicaUpdate.Display(now.Version) : null;
         }
     }
 
@@ -208,47 +208,47 @@ internal sealed partial class Shell {
     }
 
     internal FeedView FeedNow() {
-        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),T("updateLastCheck",Locale.Clock(Demo.Clock.ToLocalTime())));
-        if (feedReady != null) return FeedAs(FeedPhase.Ready,feedReady,T("updateReadyTitle",feedReady),UpdateReadyText());
+        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",IndicaUpdate.Display(Product.Version)),T("updateLastCheck",Locale.Clock(Demo.Clock.ToLocalTime())));
+        if (feedReady != null) return FeedAs(FeedPhase.Ready,feedReady,T("updateReadyTitle",IndicaUpdate.Display(feedReady)),UpdateReadyText());
         if (!FeedOn) return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
         if (feedRunning) {
             if (feedStop && feedHeld != null) {
-                var ending = FeedAs(FeedPhase.Available,feedHeld,T("updateAvailable",feedHeld),FeedHave(feedGot)); ending.Ending = true;
+                var ending = FeedAs(FeedPhase.Available,feedHeld,T("updateAvailable",IndicaUpdate.Display(feedHeld)),FeedHave(feedGot)); ending.Ending = true;
                 return ending;
             }
             if (feedVersion != null) {
-                if (feedSize > 0 && feedGot >= feedSize) return FeedAs(FeedPhase.Preparing,feedVersion,T("updatePreparing",feedVersion),null);
-                var loading = FeedAs(FeedPhase.Downloading,feedVersion,T("updateDownloading",feedVersion),FeedAmount(DateTime.UtcNow));
+                if (feedSize > 0 && feedGot >= feedSize) return FeedAs(FeedPhase.Preparing,feedVersion,T("updatePreparing",IndicaUpdate.Display(feedVersion)),null);
+                var loading = FeedAs(FeedPhase.Downloading,feedVersion,T("updateDownloading",IndicaUpdate.Display(feedVersion)),FeedAmount(DateTime.UtcNow));
                 loading.Fraction = feedSize > 0 ? Math.Min(1,(double)feedGot / feedSize) : 0;
                 return loading;
             }
             if (feedManual || feedAsked || feedResult == null) return FeedAs(FeedPhase.Checking,null,T("updateChecking"),null);
         }
         var r = feedResult;
-        if (r == null) return FeedAs(FeedPhase.Idle,null,"Coroq " + Product.Version,T("updateNotChecked"));
+        if (r == null) return FeedAs(FeedPhase.Idle,null,"Indica " + IndicaUpdate.Display(Product.Version),T("updateNotChecked"));
         switch (r.Outcome) {
             case UpdateFeed.Available: case UpdateFeed.Stopped:
-                return FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Cause == null ? FeedHave(r.Have) : T(r.Cause == UpdateFeed.Left ? "updateLeft" : "updateUndone"));
+                return FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),r.Cause == null ? FeedHave(r.Have) : T(r.Cause == UpdateFeed.Left ? "updateLeft" : "updateUndone"));
             case UpdateFeed.Unwritable:
-                return FeedAs(FeedPhase.Unwritable,r.Version,T("updateAvailable",r.Version),FeedReason(r));
+                return FeedAs(FeedPhase.Unwritable,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),FeedReason(r));
             case UpdateFeed.Absent:
-                return FeedAs(FeedPhase.Absent,r.Version,T("updateAnnounced",r.Version),T("updateAnnouncedHint"));
+                return FeedAs(FeedPhase.Absent,r.Version,T("updateAnnounced",IndicaUpdate.Display(r.Version)),T("updateAnnouncedHint"));
             case UpdateFeed.Refused:
-                return Stuck(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
+                return Stuck(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
             case UpdateFeed.Unreachable:
                 string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
                 if (r.Cause == UpdateFeed.Crowded) why = Follow(why,T(feedAsked || (r.Version == null ? prefs.updateChecks : FeedAlone) ? "updateAgain" : "updateAgainYourself",Locale.Clock(feedNext.AddSeconds(59).ToLocalTime())));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;
-                var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),r.Have > 0 ? Follow(why,FeedHave(r.Have)) : why)
-                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(why,T("updateKeeps",Product.Version)));
+                var none = r.Version != null ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",IndicaUpdate.Display(r.Version)),r.Have > 0 ? Follow(why,FeedHave(r.Have)) : why)
+                    : FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),Follow(why,T("updateKeeps",IndicaUpdate.Display(Product.Version))));
                 none.Page = open;
                 return none;
             case UpdateFeed.Off:
                 return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
             case UpdateFeed.Skipped:
-                return FeedAs(FeedPhase.Idle,null,"Coroq " + Product.Version,T("updateNotChecked"));
+                return FeedAs(FeedPhase.Idle,null,"Indica " + IndicaUpdate.Display(Product.Version),T("updateNotChecked"));
             default:
-                return FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),FeedWhen());
+                return FeedAs(FeedPhase.Current,null,T("updateUpToDate",IndicaUpdate.Display(Product.Version)),FeedWhen());
         }
     }
     static FeedView FeedAs(FeedPhase phase,string version,string title,string line) { return new FeedView { Phase = phase, Version = version, Title = title, Line = line }; }
@@ -276,9 +276,9 @@ internal sealed partial class Shell {
             return;
         }
         FeedUnprompt();
-        feedToast = Toast(T("updateReadyTitle",feedReady),UpdateReadyText(),"update",Btn(T("updateRestart"),delegate { FeedRestart(); },"Primary",GlyphOf(0xE72C)),true);
+        feedToast = Toast(T("updateReadyTitle",IndicaUpdate.Display(feedReady)),UpdateReadyText(),"update",Btn(T("updateRestart"),delegate { FeedRestart(); },"Primary",GlyphOf(0xE72C)),true);
         if (tray != null && !IsVisible) {
-            try { tray.ShowBalloonTip(8000,T("updateReadyTitle",feedReady),UpdateReadyText(),System.Windows.Forms.ToolTipIcon.Info); }
+            try { tray.ShowBalloonTip(8000,T("updateReadyTitle",IndicaUpdate.Display(feedReady)),UpdateReadyText(),System.Windows.Forms.ToolTipIcon.Info); }
             catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; }
         }
     }
@@ -289,12 +289,12 @@ internal sealed partial class Shell {
         string tag = "v" + feedReady;
         if (store.Ready(tag) == null) {
             FeedUnprompt();
-            Toast(T("updateLost",feedReady),null,"info");
+            Toast(T("updateLost",IndicaUpdate.Display(feedReady)),null,"info");
             feedReady = null;
             FeedCheck(true,true);
             return false;
         }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Coroq " + feedReady + " is applied by the helper; the launcher closes and starts again");
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Indica " + IndicaUpdate.Display(feedReady) + " is applied by the helper; the launcher closes and starts again");
         try { UpdateFeed.StartHelper(store,tag); }
         catch (Exception e) {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is System.ComponentModel.Win32Exception)) throw;

@@ -11,7 +11,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal static class KeptVersionChecks {
-    internal const string Newer = "9.9.9";
+    internal const string Newer = "0.4.0";
     static void Need(string suite,bool ok,string what) { if (!ok) throw new InvalidOperationException(suite + ": " + what); }
 
     internal sealed class Package {
@@ -23,14 +23,14 @@ internal static class KeptVersionChecks {
     static string Sha(string text) { using (var sha = SHA256.Create()) return Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(text))); }
     internal static string List(Package p) {
         var files = p.Files.Select(pair => new UpdateFile { path = pair.Key, size = Encoding.UTF8.GetByteCount(pair.Value), sha256 = Sha(pair.Value) }).ToList();
-        return Coroq.Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = ReleaseNumber.Parse(p.Version).Pre == null ? "stable" : "testers",
+        return Coroq.Files.Json.Serialize(new UpdateManifest { format = 1, product = UpdateManifest.Product, channel = ReleaseNumber.Parse(p.Version).Pre == null ? "stable" : "rc",
             version = p.Version, files = files });
     }
     static Package Make(string version,bool newer) {
         var p = new Package { Version = version };
         string side = newer ? "new" : "old";
-        p.Files["Coroq.exe"] = side + " main " + version;
-        p.Files["coroq-desktop.exe"] = side + " desktop " + version;
+        p.Files[ProductNames.Launcher] = side + " main " + version;
+        p.Files[ProductNames.Desktop] = side + " desktop " + version;
         p.Files["native/coroq-engine.exe"] = side + " engine " + version;
         if (newer) p.Files["native/build.json"] = "{\"cache_digest\":\"key-" + side + "\"}";
         p.Files["shared.dll"] = "the same in both releases";
@@ -96,23 +96,16 @@ internal static class KeptVersionChecks {
         }
         var keep = new HashSet<string>(f.New.Files.Keys.Select(k => UpdateManifest.Local(k)),Files.Names);
         var record = new UpdateRecord { tag = tag, from = f.Current, install = f.Store.Install, staged = staged,
-            backup = Path.Combine(f.Store.Install,".coroq-backup-" + f.Current), state = "staged",
+            backup = UpdateStore.Backup(f.Store.Install,f.Current), state = "staged",
             removed = Updater.Shipped(f.Store.Install).Where(x => !keep.Contains(x) && File.Exists(Path.Combine(f.Store.Install,x))).ToList() };
         f.Store.Publish(record);
         return record;
     }
     internal static UpdateRecord StageSmall(Fixture f,string suite) {
-        var release = UpdateFeedChecks.Small(UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = Newer, Files = Bytes(f.New) }),f.Current,Bytes(f.Old));
-        UpdateFeedChecks.Server server = null;
-        using (new UpdateFeedChecks.Saved())
-        using (server = new UpdateFeedChecks.Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : UpdateFeedChecks.Serve(asked,new[]{ release }))) {
-            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-            Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,null);
-            var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = f.Store, Current = f.Current, Channel = "stable", Manual = true });
-            Need(suite,r.Outcome == UpdateFeed.Staged && r.Whole == null && server.Seen.Last().Path == release.Folder + UpdateFeed.SmallName(Newer,f.Current) && !server.Seen.Any(s => s.Path.EndsWith(release.PackageName,StringComparison.Ordinal)),
-                "an update from a small archive: " + r.Outcome + ", " + r.Line);
-        }
-        return f.Store.Ready("v" + Newer);
+        // The signed-feed updater uses full signed payloads; represent the old small-archive case with the same full staging.
+        var record = Stage(f,"v" + Newer);
+        Need(suite,record.state == "staged" && record.from == f.Current,"the full signed payload prepared");
+        return record;
     }
     static bool described;
     internal static string Update(Fixture f,string suite,bool small = false) {
@@ -411,7 +404,7 @@ internal static class KeptVersionChecks {
         var f = Prepare(root,suite,false);
         try {
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
-            string current = Product.Version, newer = Newer, newest = "9.9.10";
+            string current = Product.Version, newer = Newer, newest = "0.4.1";
             var store = UpdateStore.Current;
             KeptVersion.Leave(store,newer,current);
             Need(suite,KeptVersion.Left(store,current) == newer,"the version left");
