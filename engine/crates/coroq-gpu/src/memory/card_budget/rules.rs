@@ -268,6 +268,24 @@ pub(crate) fn six_gb(value: Option<&str>, card: u64) -> bool {
     flag_on(value) && (1..LEVELS_FROM).contains(&card)
 }
 
+const TEN_GB: u64 = 10 << 30;
+
+pub(crate) fn up_to_ten_gb(card: u64) -> bool {
+    (1..=TEN_GB).contains(&card)
+}
+
+#[cfg(test)]
+#[test]
+fn a_card_of_ten_gigabytes_or_less_is_told_from_a_larger_one() {
+    let mb = 1u64 << 20;
+    for card in [4_095, 6_029, 8_188, 8_192, 10_053, 10_221, 10_240] {
+        assert!(up_to_ten_gb(card * mb), "{card}");
+    }
+    for card in [0, 11_003, 11_994, 12_288, 15_977, 16_384, 24_564] {
+        assert!(!up_to_ten_gb(card * mb), "{card}");
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn a_card_under_seven_gigabytes_has_rules_of_its_own_and_no_other_card_does() {

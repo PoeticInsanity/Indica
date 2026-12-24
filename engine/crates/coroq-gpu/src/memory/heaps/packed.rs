@@ -21,7 +21,7 @@ pub(super) fn on() -> bool {
     }
     let Some(host) = crate::host::host() else { return false };
     let value = std::env::var("COROQ_TIGHT_COPIES").ok();
-    let asked = asked_for(value.as_deref(), crate::memory::card_budget::six_gb::on());
+    let asked = asked_for(value.as_deref(), crate::memory::card_budget::up_to_ten_gb());
     if !asked && value.is_none() && crate::memory::ballast::effective_size() == 0 {
         return false;
     }
@@ -29,7 +29,7 @@ pub(super) fn on() -> bool {
         let offered = asked && super::slabs::reuse_on() && offered(&host.device);
         tracing::info!(
             on = offered,
-            "small copies: {} (COROQ_TIGHT_COPIES; 1: on every card that can, 0: on none, unset: on cards under 7 GB)",
+            "small copies: {} (COROQ_TIGHT_COPIES; 1: on every card that can, 0: on none, unset: on cards up to 10 GB)",
             if offered {
                 "packed on 256 bytes, each with 4 KiB of zeros after it at the most"
             } else if asked {
@@ -42,11 +42,11 @@ pub(super) fn on() -> bool {
     })
 }
 
-fn asked_for(value: Option<&str>, six_gb: bool) -> bool {
+fn asked_for(value: Option<&str>, up_to_ten_gb: bool) -> bool {
     match value.map(str::trim) {
         Some("1") => true,
         Some("0") => false,
-        _ => six_gb,
+        _ => up_to_ten_gb,
     }
 }
 
@@ -107,22 +107,23 @@ mod tests {
     }
 
     #[test]
-    fn only_a_card_under_seven_gigabytes_packs_them_unless_asked() {
-        assert_eq!([true, false].map(|six_gb| asked_for(None, six_gb)), [true, false]);
-        assert_eq!([true, false].map(|six_gb| asked_for(Some(" 1 "), six_gb)), [true; 2]);
-        assert_eq!([true, false].map(|six_gb| asked_for(Some("0"), six_gb)), [false; 2]);
+    fn only_a_card_of_ten_gigabytes_or_less_packs_them_unless_asked() {
+        assert_eq!([true, false].map(|small| asked_for(None, small)), [true, false]);
+        assert_eq!([true, false].map(|small| asked_for(Some(" 1 "), small)), [true; 2]);
+        assert_eq!([true, false].map(|small| asked_for(Some("0"), small)), [false; 2]);
     }
 
     #[test]
-    fn a_card_of_six_gigabytes_lays_its_small_copies_side_by_side() {
+    fn a_card_of_ten_gigabytes_or_less_lays_its_small_copies_side_by_side() {
         use crate::host::card_as::tests::{is_the_child, of_cards, that_are};
-        const NAME: &str = "a_card_of_six_gigabytes_lays_its_small_copies_side_by_side";
+        const NAME: &str = "a_card_of_ten_gigabytes_or_less_lays_its_small_copies_side_by_side";
         const LENGTHS: [u64; 4] = [2_000, 300, 9_000, 20_000];
         if !is_the_child() {
-            let cards = that_are(|card| ["rtx2060", "rtx3070"].contains(&card.word));
+            let cards = that_are(|card| ["rtx2060", "rtx3070", "rx6700xt", "rtx5080"].contains(&card.word));
+            assert_eq!(cards.len(), 4);
             for (card, said) in of_cards(&cards, module_path!(), NAME, &[]) {
                 print!("{}: {said}", card.word);
-                assert_eq!(said.contains("under 7 GB: true"), card.word == "rtx2060");
+                assert_eq!(said.contains("up to 10 GB: true"), !["rx6700xt", "rtx5080"].contains(&card.word));
             }
             return;
         }
@@ -130,9 +131,9 @@ mod tests {
         let host = crate::host::host().expect("the host");
         let copies = LENGTHS.map(|len| host.owned_copy_buffer(copy_width(len)).expect("a small copy"));
         let places = copies.each_ref().map(|copy| unsafe { copy.GetGPUVirtualAddress() });
-        let (six_gb, offered) = (crate::memory::card_budget::six_gb::on(), offered(&host.device));
-        println!("under 7 GB: {six_gb}, 256 bytes offered: {offered}, small copies packed: {}, at {places:x?}", on());
-        assert_eq!(on(), six_gb && offered);
+        let (small, offered) = (crate::memory::card_budget::up_to_ten_gb(), offered(&host.device));
+        println!("up to 10 GB: {small}, 256 bytes offered: {offered}, small copies packed: {}, at {places:x?}", on());
+        assert_eq!(on(), small && offered);
         let taken = if on() { LENGTHS.map(packed) } else { [STEP; 4] };
         assert_eq!(super::super::slabs::SLABS.stats()[0], taken.iter().sum::<u64>());
     }

@@ -54,6 +54,10 @@ pub(crate) use rules::{
     heap_room, sparse,
 };
 
+pub(crate) fn up_to_ten_gb() -> bool {
+    rules::up_to_ten_gb(crate::memory::ballast::effective_size())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(usize)]
 pub(crate) enum Class {

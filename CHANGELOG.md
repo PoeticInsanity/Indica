@@ -383,6 +383,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   thread of the engine's own, while the game has no texture to bring. The thread that makes the picture did it itself,
   one texture at a time. `COROQ_MIP_RELEASE_APART=0` does it as before, and it takes turns in a measured run
   (`COROQ_TURNS`).
+- **Memory and streaming:** On cards of 8 to 10 GB too, the small copies of the game's memory lie side by side, aligned
+  on 256 bytes, where the card allows it. Each took 64 KB, however small: in a run as a 6 GB card, 5,900 of them take 89
+  MB instead of 370. Cards under 7 GB have had this since 1.4.0 (`COROQ_TIGHT_COPIES`: 1 on every card that can, 0 on
+  none).
 - **Diagnostics:** In about one game in six the log warned that a buffer of the graphics card was made where a copy of the
   game's memory already stood. Nothing was wrong: that copy leaves such a buffer out. The log now warns only when a copy
   does not.
