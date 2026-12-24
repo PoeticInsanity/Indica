@@ -16,6 +16,7 @@ internal static class SetupApp {
     static readonly string[] Silent = {"/s","/silent","/verysilent"};
 
     [STAThread] static int Main(string[] args) {
+        TempFolder.Settle();
         FontPlace.Temporary = true;
         var words = Split(args);
         Func<string,bool> has = flag => words.Any(a => String.Equals(a,flag,StringComparison.OrdinalIgnoreCase));

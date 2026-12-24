@@ -987,6 +987,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Windows 7" chosen in the Compatibility tab of Coroq.exe's properties, the engine believed it was on that version,
   asked for the latest Windows updates and stopped. The launcher no longer passes this mode on to the game, and the
   engine reads the true version of Windows (`COROQ_COMPAT_LAYER=0`: as before).
+- **Launcher and Setup:** Coroq now installs, prepares its shaders and starts when Windows' temporary folder can't be
+  used: its drive is gone, a RAM disk or an external drive for example, or Coroq can't write to it. Coroq then uses
+  Windows' default folder, `AppData\Local\Temp`, and leaves your setting as it is (`COROQ_TEMP_FALLBACK=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 
