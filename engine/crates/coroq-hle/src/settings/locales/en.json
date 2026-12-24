@@ -971,7 +971,7 @@
   "menu.rt.failed": "Ray tracing could not start in this session: the game runs without it.",
   "menu.rt.off_note": "Interiors also lose their indirect light.",
   "menu.rt_off_light": "Fallback lighting without RT",
-  "menu.rt_off_light.help": "A uniform ambient light instead of indirect lighting. Off keeps the game’s own method.",
+  "menu.rt_off_light.help": "A uniform light indoors, and outdoors where the game’s own is darker. Off keeps only the game’s own.",
   "search.menu.rt": "ray tracing, rt, dxr, raytracing, shadows, reflections",
   "search.menu.xefg_mfg": "frame generation, fg, mfg, xess, 3x, 4x, nvidia, amd, unlock, unofficial",
   "menu.vignette": "Vignette",

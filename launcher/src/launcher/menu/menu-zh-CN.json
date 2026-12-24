@@ -835,7 +835,7 @@
   "texture_budget.reduced": "精简",
   "texture_budget.auto": "自动",
   "menu.rt_off_light": "无光追时的替代照明",
-  "menu.rt_off_light.help": "以均匀的环境光替代间接光照。关闭时保留游戏自身的方式。",
+  "menu.rt_off_light.help": "室内使用均匀的光，室外在游戏自身光照更暗的地方补光。关闭时仅保留游戏自身的光照。",
   "panel.help.texture_budget": "自适应：仅在显存小于 10 GB 的显卡内存吃紧时降低。自动：在这些显卡上从一开始就降低。精简：所有显卡均为显存的三分之一，纹理细节会减少。",
   "menu.anisotropy": "各向异性过滤",
   "menu.anisotropy.help": "斜看时纹理更清晰；显卡负担略增。",

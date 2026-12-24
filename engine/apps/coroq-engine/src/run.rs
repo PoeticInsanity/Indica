@@ -316,6 +316,7 @@ pub fn run(
         crate::hooks::weather::installed(),
     );
     crate::hooks::weather::sky_clock(&hash, image.base());
+    crate::hooks::indoors::install(&hash, image.base());
     crate::hooks::copy_back::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     #[cfg(feature = "diagnostics")]
     crate::hooks::mip_counts(&hash, image.base());

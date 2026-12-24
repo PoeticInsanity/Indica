@@ -17,6 +17,7 @@ pub(crate) mod frame_constants;
 mod frame_sizes;
 pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
+pub(crate) mod indoors;
 pub(crate) mod instance_list;
 pub(crate) mod job_pool;
 pub(crate) mod job_queue;

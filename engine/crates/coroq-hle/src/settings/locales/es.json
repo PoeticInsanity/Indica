@@ -971,7 +971,7 @@
   "menu.rt.failed": "El trazado de rayos no pudo iniciarse en esta sesión: el juego funciona sin él.",
   "menu.rt.off_note": "Los interiores pierden también su luz indirecta.",
   "menu.rt_off_light": "Iluminación de respaldo sin RT",
-  "menu.rt_off_light.help": "Una luz ambiental uniforme en lugar de la iluminación indirecta. Desactivada, el juego conserva su propio método.",
+  "menu.rt_off_light.help": "Una luz uniforme en interiores, y fuera donde la del juego es más oscura. Desactivada, solo queda la del juego.",
   "search.menu.rt": "trazado de rayos, rt, dxr, ray tracing, sombras, reflejos",
   "search.menu.xefg_mfg": "generación de fotogramas, fg, mfg, xess, 3x, 4x, nvidia, amd, desbloqueo, no oficial",
   "menu.vignette": "Viñeteado",

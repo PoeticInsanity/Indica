@@ -971,7 +971,7 @@
   "menu.rt.failed": "Nie udało się uruchomić ray tracingu. Gra działa bez niego w tej sesji.",
   "menu.rt.off_note": "Wnętrza stracą też oświetlenie pośrednie.",
   "menu.rt_off_light": "Oświetlenie zastępcze bez RT",
-  "menu.rt_off_light.help": "Jednolite światło otoczenia zamiast oświetlenia pośredniego. Wyłączone zostawia własną metodę gry.",
+  "menu.rt_off_light.help": "Jednolite światło we wnętrzach, a na zewnątrz tam, gdzie światło gry jest ciemniejsze. Wyłączone zostawia tylko światło gry.",
   "search.menu.rt": "ray tracing, śledzenie promieni, rt, dxr, raytracing, cienie, odbicia",
   "search.menu.xefg_mfg": "generowanie klatek, fg, mfg, xess, 3x, 4x, nvidia, amd, odblokuj, nieoficjalne",
   "menu.vignette": "Winietowanie",

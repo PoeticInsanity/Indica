@@ -971,7 +971,7 @@
   "menu.rt.failed": "Raytracing konnte in dieser Sitzung nicht starten: Das Spiel läuft ohne.",
   "menu.rt.off_note": "Innenräume verlieren dann auch ihr indirektes Licht.",
   "menu.rt_off_light": "Ersatzbeleuchtung ohne RT",
-  "menu.rt_off_light.help": "Ein gleichmäßiges Umgebungslicht statt der indirekten Beleuchtung. Aus: die Methode des Spiels.",
+  "menu.rt_off_light.help": "Ein gleichmäßiges Licht in Innenräumen, und draußen, wo das des Spiels dunkler ist. Aus: nur das Licht des Spiels.",
   "search.menu.rt": "raytracing, rt, dxr, ray tracing, schatten, spiegelungen",
   "search.menu.xefg_mfg": "bildgenerierung, fg, mfg, xess, 3x, 4x, nvidia, amd, freischaltung, inoffiziell",
   "menu.vignette": "Vignettierung",

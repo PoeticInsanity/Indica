@@ -971,7 +971,7 @@
   "menu.rt.failed": "Il ray tracing non è partito in questa sessione: il gioco funziona senza.",
   "menu.rt.off_note": "Gli interni perdono anche la luce indiretta.",
   "menu.rt_off_light": "Illuminazione di ripiego senza RT",
-  "menu.rt_off_light.help": "Una luce ambientale uniforme al posto dell’illuminazione indiretta. Disattivata, il gioco mantiene il proprio metodo.",
+  "menu.rt_off_light.help": "Una luce uniforme negli interni, e fuori dove quella del gioco è più scura. Disattivata, resta solo quella del gioco.",
   "search.menu.rt": "ray tracing, rt, dxr, raytracing, ombre, riflessi",
   "search.menu.xefg_mfg": "generazione di fotogrammi, fg, mfg, xess, 3x, 4x, nvidia, amd, sblocco, non ufficiale",
   "menu.vignette": "Vignettatura",

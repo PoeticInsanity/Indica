@@ -35,7 +35,7 @@ impl State {
                 }
             }
         }
-        if crate::raytracing::absent::light::record(list, &images, word) {
+        if crate::raytracing::absent::light::record(list, &images, word, crate::raytracing::absent::uniform_part()) {
             self.after_foreign(list);
         }
     }

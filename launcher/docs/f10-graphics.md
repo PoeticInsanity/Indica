@@ -55,7 +55,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | **Ray tracing quality** | Sets the first six rows of [Advanced ray tracing](#advanced-ray-tracing) together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | next launch |
 | **DLSS Ray Reconstruction** | Less grain in ray-traced shadows and lighting, at a cost in frame rate. NVIDIA RTX, with DLSS. Locked without ray tracing. | Off, On | Off | at once |
 | **AMD FSR Ray Regeneration** | Replaces the row above on Radeon RX 9000, with FSR. Experimental: watch for blur or ghosting in shadows and reflections. Locked without ray tracing. | Off, On | Off | at once |
-| **Fallback lighting without RT** | A uniform ambient light in place of the indirect light. Off keeps the game's own. Shown without ray tracing. | Off, On | On | next launch |
+| **Fallback lighting without RT** | A uniform light indoors, and outdoors where the game's own indirect light is darker. Off keeps only the game's own. Shown without ray tracing. | Off, On | On | next launch |
 
 ## Detail
 

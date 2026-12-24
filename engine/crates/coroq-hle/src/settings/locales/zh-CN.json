@@ -971,7 +971,7 @@
   "menu.rt.failed": "本次无法启动光线追踪，游戏将关闭光追继续运行。",
   "menu.rt.off_note": "室内也会失去间接光照。",
   "menu.rt_off_light": "无光追时的替代照明",
-  "menu.rt_off_light.help": "以均匀的环境光替代间接光照。关闭时保留游戏自身的方式。",
+  "menu.rt_off_light.help": "室内使用均匀的光，室外在游戏自身光照更暗的地方补光。关闭时仅保留游戏自身的光照。",
   "search.menu.rt": "光线追踪, rt, dxr, 光追, 阴影, 反射",
   "search.menu.xefg_mfg": "帧生成, fg, mfg, xess, 3x, 4x, nvidia, amd, 解锁, 非官方",
   "menu.vignette": "暗角",

@@ -167,7 +167,27 @@ pub(crate) fn may_skip_walks() -> bool {
 }
 
 pub(crate) fn walk_skipped(hash: &str) -> bool {
-    walks_left_out() && (only_walks(hash) || shading::left_out(hash))
+    walks_left_out() && unused(hash, keeps_own_light())
+}
+
+fn unused(hash: &str, own_light: bool) -> bool {
+    let left = |hash: &str| walks_unused(own_light).iter().any(|walk| hash.eq_ignore_ascii_case(walk));
+    (only_walks(hash) && left(hash)) || shading::left_out(hash)
+}
+
+fn own_light_from(value: Option<&str>) -> bool {
+    !value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
+}
+
+pub(crate) fn keeps_own_light() -> bool {
+    static KEEPS: OnceLock<bool> = OnceLock::new();
+    *KEEPS.get_or_init(|| own_light_from(std::env::var("COROQ_RT_ABSENT_LIGHT_OWN").ok().as_deref()))
+}
+
+const WALKS_OF_THE_PROBES: usize = 8;
+
+fn walks_unused(own_light: bool) -> &'static [&'static str] {
+    if own_light { &INDIRECT_WALKS[WALKS_OF_THE_PROBES..] } else { &INDIRECT_WALKS }
 }
 
 fn only_walks(hash: &str) -> bool {
@@ -188,8 +208,8 @@ const WALKS_BEGIN: [u32; INDIRECT_WALKS.len()] = {
 };
 
 pub(crate) fn left_out_set() -> Option<u64> {
-    let add = |set: u64, hash: &str| set.rotate_left(7) ^ u64::from_str_radix(hash, 16).unwrap_or_default();
-    walks_left_out().then(|| INDIRECT_WALKS.into_iter().fold(shading::set(), add))
+    let add = |set: u64, hash: &&str| set.rotate_left(7) ^ u64::from_str_radix(hash, 16).unwrap_or_default();
+    walks_left_out().then(|| walks_unused(keeps_own_light()).iter().fold(shading::set(), add))
 }
 
 pub(crate) fn walks_left_out() -> bool {
@@ -209,12 +229,17 @@ fn walks_out() -> Option<bool> {
     Some(*ABSENT.get_or_init(|| {
         if absent && may_skip_walks() {
             tracing::info!(
-                programs = ?INDIRECT_WALKS,
+                programs = ?walks_unused(keeps_own_light()),
                 shading = shading::count(),
                 "host ray tracing: none, the indirect-light programs that only walk structures are \
                  left out (COROQ_RT_ABSENT_WALKS=run keeps them), and with them those that shade what a ray hit, \
-                 as no ray hits anything ({}=run keeps these)",
-                shading::SWITCH
+                 as no ray hits anything ({}=run keeps these); {} (COROQ_RT_ABSENT_LIGHT_OWN)",
+                shading::SWITCH,
+                if keeps_own_light() {
+                    "the rays of the screen probes find the sky, and outdoors its light stays"
+                } else {
+                    "the uniform light replaces the title's everywhere"
+                }
             );
         }
         absent
@@ -282,6 +307,44 @@ fn uniform_colour() -> Option<[f32; 3]> {
         let lit = level * sky_share();
         LIGHT_TINT.map(|c| c * lit)
     })
+}
+
+static INDOORS: OnceLock<fn() -> f32> = OnceLock::new();
+
+pub fn set_indoors_source(read: fn() -> f32) {
+    let _ = INDOORS.set(read);
+}
+
+pub(crate) fn uniform_part() -> f32 {
+    static HELD: Mutex<Option<(f32, f64)>> = Mutex::new(None);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    let Some(read) = INDOORS.get().filter(|_| keeps_own_light()) else {
+        return 1.0;
+    };
+    let now = STARTED.get_or_init(Instant::now).elapsed().as_secs_f64();
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    let part = faded(*held, part_of(read()), now);
+    let was = held.replace((part, now)).map(|(was, _)| was);
+    drop(held);
+    if (part == 1.0 || part == 0.0) && was != Some(part) && SAID.fetch_add(1, Ordering::Relaxed) < 40 {
+        tracing::info!(
+            "uniform light: the title says the camera is {}",
+            if part == 1.0 { "indoors, it is alone there" } else { "outdoors, the light of the sky stays" }
+        );
+    }
+    part
+}
+
+const FADE_S: f64 = 1.0;
+
+fn part_of(indoors: f32) -> f32 {
+    if indoors.is_finite() { (2.0 * indoors).clamp(0.0, 1.0) } else { 1.0 }
+}
+
+fn faded(held: Option<(f32, f64)>, wanted: f32, now: f64) -> f32 {
+    let Some((was, then)) = held else { return wanted };
+    let step = ((now - then) / FADE_S).clamp(0.0, 1.0) as f32;
+    was + (wanted - was).clamp(-step, step)
 }
 
 static CLOCK: OnceLock<fn() -> Option<[u8; 32]>> = OnceLock::new();
@@ -410,6 +473,35 @@ pub(crate) fn rgb9e5(colour: [f32; 3]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_titles_own_light_is_kept_unless_the_switch_says_otherwise() {
+        for kept in [None, Some("1"), Some(""), Some("on")] {
+            assert!(own_light_from(kept), "{kept:?}");
+        }
+        for replaced in ["0", " 0 ", "off", "OFF"] {
+            assert!(!own_light_from(Some(replaced)), "{replaced}");
+        }
+        assert_eq!(walks_unused(false), INDIRECT_WALKS);
+        for (at, walk) in INDIRECT_WALKS.into_iter().enumerate() {
+            assert_eq!(unused(walk, true), at >= WALKS_OF_THE_PROBES, "{walk}: the light of the sky needs the rays of the probes");
+            assert!(unused(walk, false), "{walk}");
+        }
+        assert!(!unused(RESOLVE, true) && !unused(RESOLVE, false));
+    }
+
+    #[test]
+    fn the_uniform_light_is_alone_indoors_and_comes_and_goes_slowly() {
+        for (indoors, part) in [(0.0, 0.0), (0.25, 0.5), (0.5, 1.0), (1.0, 1.0), (7.0, 1.0), (-1.0, 0.0), (f32::NAN, 1.0)] {
+            assert_eq!(part_of(indoors), part, "{indoors}");
+        }
+        assert_eq!(faded(None, 1.0, 5.0), 1.0, "the first image is right at once");
+        assert_eq!(faded(Some((0.0, 5.0)), 1.0, 5.25), 0.25);
+        assert_eq!(faded(Some((1.0, 5.0)), 0.0, 5.25), 0.75);
+        assert_eq!(faded(Some((0.9, 5.0)), 1.0, 9.0), 1.0);
+        assert_eq!(faded(Some((0.5, 5.0)), 0.5, 4.0), 0.5, "a clock that goes back changes nothing");
+        assert_eq!(uniform_part(), 1.0, "a build whose rooms are not known keeps the uniform light alone");
+    }
 
     #[test]
     fn a_program_that_only_walks_structures_is_left_out_whichever_form_a_console_uses() {

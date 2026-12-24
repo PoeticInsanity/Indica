@@ -835,7 +835,7 @@
   "texture_budget.reduced": "Ridotto",
   "texture_budget.auto": "Auto",
   "menu.rt_off_light": "Illuminazione di ripiego senza RT",
-  "menu.rt_off_light.help": "Una luce ambientale uniforme al posto dell’illuminazione indiretta. Disattivata, il gioco mantiene il proprio metodo.",
+  "menu.rt_off_light.help": "Una luce uniforme negli interni, e fuori dove quella del gioco è più scura. Disattivata, resta solo quella del gioco.",
   "panel.help.texture_budget": "Adattivo: ridotto solo finché a una scheda sotto i 10 GB manca VRAM. Auto: ridotto dall’inizio su quelle schede. Ridotto: un terzo della VRAM su ogni scheda, texture meno dettagliate.",
   "menu.anisotropy": "Filtro anisotropico",
   "menu.anisotropy.help": "Texture più nitide viste di sbieco, con un po’ più di carico sulla GPU.",

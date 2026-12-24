@@ -854,6 +854,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   runs, about once a minute after the first tries. It was given up after three, and only the first 64 of a session
   were tried again at all: what the others draw stayed missing until the game was started again
   (`COROQ_PIPELINE_OOM_RETRY_LASTS=0`: as before).
+- **Picture:** With Ray tracing off, and on the cards that cannot trace rays, the light of the sky is back outdoors. In
+  the shade, streets were almost black at noon, some ten times darker than with ray tracing: a dim uniform light took
+  the place of all the game's indirect light. The game's own now stays outdoors, day and night, and the uniform one
+  only fills what it leaves darker. Rooms keep the uniform light they had: without rays, the game leaves most of a room
+  black and some of its objects as bright as under the sky (`COROQ_RT_ABSENT_LIGHT_OWN=0`: as before).
 - **Shaders:** With Ray tracing off in the settings, Shader Preparation makes the ray programs in the form the game then
   asks for. It made them for ray tracing, and the game made those it needs once more while it played. Arc cards start
   with Ray tracing off (`COROQ_PREP_RAY_SETTING=0`: as before).

@@ -971,7 +971,7 @@
   "menu.rt.failed": "Le ray tracing n’a pas pu démarrer dans cette partie : le jeu tourne sans.",
   "menu.rt.off_note": "Les intérieurs perdent aussi leur éclairage indirect.",
   "menu.rt_off_light": "Éclairage de repli sans RT",
-  "menu.rt_off_light.help": "Une lumière ambiante uniforme à la place de l’éclairage indirect. Désactivé : la méthode du jeu.",
+  "menu.rt_off_light.help": "Une lumière uniforme à l’intérieur, et dehors là où celle du jeu est plus sombre. Désactivé : seulement celle du jeu.",
   "search.menu.rt": "lancer de rayons, rt, dxr, ray tracing, ombres, reflets",
   "search.menu.xefg_mfg": "génération d’images, fg, mfg, xess, 3x, 4x, nvidia, amd, déverrouillage, non officiel",
   "menu.vignette": "Vignettage",
