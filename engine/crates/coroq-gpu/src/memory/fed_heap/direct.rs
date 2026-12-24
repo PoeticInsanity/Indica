@@ -224,7 +224,7 @@ pub(super) fn unlocked() -> bool {
     })
 }
 
-const APART_FROM: usize = 16;
+const APART_FROM: usize = 12;
 
 fn apart(asked: &str, fast: usize) -> bool {
     match asked.trim() {
@@ -567,8 +567,8 @@ mod tests {
     use crate::host::gpu_upload::{Card, Setting, decide_fed_heap_direct};
 
     #[test]
-    fn the_writes_wait_for_the_same_bytes_only_where_the_fast_cores_have_sixteen_processors() {
-        assert_eq!([4, 8, 12, 15, 16, 24, 32].map(|fast| apart(" ", fast)), [false, false, false, false, true, true, true]);
+    fn the_writes_wait_for_the_same_bytes_only_where_the_fast_cores_have_twelve_processors() {
+        assert_eq!([4, 8, 11, 12, 16, 24, 32].map(|fast| apart(" ", fast)), [false, false, false, true, true, true, true]);
         for fast in [4, 32] {
             assert_eq!(["1", " on ", "TRUE", "yes"].map(|asked| apart(asked, fast)), [true; 4]);
             assert_eq!(["0", "off", "false", "no", "2"].map(|asked| apart(asked, fast)), [false; 5]);
