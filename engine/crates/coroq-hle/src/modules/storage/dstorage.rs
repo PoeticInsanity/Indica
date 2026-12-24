@@ -17,6 +17,8 @@ use coroq_gpu::diag::turns::Turns;
 use coroq_gpu::textures::mips::Destination;
 
 mod cached_pages;
+#[cfg(test)]
+mod crew;
 mod inflate_cache;
 mod lost_disk;
 mod read;
@@ -748,6 +750,9 @@ struct Lanes {
     limit: DecodeLimit,
     inflating: usize,
     deferred: Option<u64>,
+    hold_ends: bool,
+    #[cfg(test)]
+    frame: Option<Option<u64>>,
 }
 
 struct Lane {
@@ -793,6 +798,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             lanes.staging = staging_for(STAGING, floor, physical_gib());
             lanes.large_plain = floor;
             lanes.barrier_first = barrier_first();
+            lanes.hold_ends = hold_ends();
             lanes.shared = asked_for(std::env::var(SHARE).ok().as_deref());
             if lanes.shared {
                 tracing::info!(
@@ -1198,6 +1204,7 @@ fn priority_by_hand(asked: Option<&str>) -> bool {
 const ENQUEUE_LOCAL: &str = "COROQ_STORAGE_ENQUEUE_LOCAL";
 const BOOST: &str = "COROQ_STORAGE_BOOST";
 const STAGING_FLOOR: &str = "COROQ_STORAGE_STAGING_FLOOR";
+const HOLD_ENDS: &str = "COROQ_DSTORAGE_HOLD_ENDS";
 
 fn switch_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
@@ -1231,6 +1238,20 @@ fn staging_floor_on() -> bool {
             "the staging cap is at least 64 MiB from 14 GiB of RAM and 96 MiB from 20 GiB; plain \
              reads above 8 MiB count against it",
         )
+    })
+}
+
+fn hold_ends() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var(HOLD_ENDS).ok().as_deref());
+        tracing::info!(
+            on,
+            "storage: reads held back are looked at again as soon as one may start, and after {} ms at most, even if the \
+             title's frame never ends ({HOLD_ENDS}: on unless 0)",
+            LIMITED_MOST_US / 1000
+        );
+        on
     })
 }
 
@@ -1351,7 +1372,7 @@ fn bcpack_fast() -> bool {
 static WORKERS: AtomicU32 = AtomicU32::new(0);
 static PRIORITY: AtomicI32 = AtomicI32::new(0);
 
-static RUN: [std::sync::atomic::AtomicU64; 9] = [const { std::sync::atomic::AtomicU64::new(0) }; 9];
+static RUN: [std::sync::atomic::AtomicU64; 10] = [const { std::sync::atomic::AtomicU64::new(0) }; 10];
 
 static RUN_LINE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1362,12 +1383,12 @@ fn run_line() {
     if now < last + 30_000 || RUN_LINE_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let [runs, bytes, us, longest, waiting, held, held_us, queued_us, read] =
+    let [runs, bytes, us, longest, waiting, held, held_us, queued_us, read, left] =
         RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
     tracing::info!(
         "storage over the last {} s: workers={} priority={} requests={runs} written_mb={:.1} run_ms_average={:.2} \
          run_ms_longest={:.1} waiting_most={waiting} queued_ms_longest={:.1} held_while_simulating={held} \
-         held_ms_longest={:.1} read_mb={:.1}",
+         held_ms_longest={:.1} read_mb={:.1} held_left={left}",
         (now - last) / 1000,
         WORKERS.load(Ordering::Relaxed),
         if PRIORITY.load(Ordering::Relaxed) == 0 { "normal" } else { "below" },
@@ -1378,6 +1399,17 @@ fn run_line() {
         held_us as f64 / 1e3,
         read as f64 / 1e6,
     );
+}
+
+fn read_left() {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    RUN[9].fetch_add(1, Ordering::Relaxed);
+    if !TOLD.swap(true, Ordering::Relaxed) {
+        tracing::info!(
+            "storage: reads held back could start with no worker left to take them; one is called (counted as \
+             held_left; {HOLD_ENDS}=0: they wait for the end of the title's frame)"
+        );
+    }
 }
 
 fn panic_guard_on(value: Option<&str>) -> bool {
@@ -1430,6 +1462,7 @@ enum DecodeLimit {
 struct Limited {
     frame: u64,
     at: u64,
+    told: bool,
 }
 
 impl Limited {
@@ -1472,7 +1505,7 @@ impl DecodeLimit {
             return true;
         }
         let more = if matches!(self, DecodeLimit::Ramp(_)) { over as u64 } else { 0 };
-        let first = *lane.limited.get_or_insert_with(|| Limited { frame, at: now() });
+        let first = *lane.limited.get_or_insert_with(|| Limited { frame, at: now(), told: false });
         frame.wrapping_sub(first.frame) <= more && !first.is_overdue(now())
     }
 }
@@ -1517,6 +1550,10 @@ fn decode_limit(workers: usize) -> DecodeLimit {
 fn simulated_frame(lanes: &Lanes) -> Option<u64> {
     if lanes.limit == DecodeLimit::Off {
         return None;
+    }
+    #[cfg(test)]
+    if let Some(frame) = lanes.frame {
+        return frame;
     }
     coroq_gpu::presentation::reflex::simulation_tick()
 }
@@ -1578,12 +1615,22 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool, helped: bool) 
             if !burst && inflate_cache::release_requested() {
                 continue;
             }
-            lanes = work.wait(lanes).unwrap_or_else(|e| e.into_inner());
+            if burst && lanes.leaves_a_read(frame, poll_clock_us) {
+                read_left();
+                scheduler.work.notify_one();
+            }
+            lanes = match lanes.looks_again_in(burst, poll_clock_us) {
+                Some(at_most) => work.wait_timeout(lanes, at_most).unwrap_or_else(|e| e.into_inner()).0,
+                None => work.wait(lanes).unwrap_or_else(|e| e.into_inner()),
+            };
             continue;
         };
         refused = false;
         if !burst && lanes.burst_wake() {
             scheduler.burst_work.notify_all();
+        }
+        if lanes.leaves_a_read(frame, poll_clock_us) {
+            scheduler.work.notify_one();
         }
         drop(lanes);
         record::started(job.lane, job.seq, burst, frame);
@@ -1657,6 +1704,9 @@ impl Lanes {
             limit: DecodeLimit::Off,
             inflating: 0,
             deferred: None,
+            hold_ends: true,
+            #[cfg(test)]
+            frame: None,
         }
     }
 
@@ -1684,9 +1734,37 @@ impl Lanes {
         true
     }
 
-    fn has_overdue_burst(&self, now: impl Fn() -> u64) -> bool {
+    fn has_overdue_burst(&mut self, now: impl Fn() -> u64) -> bool {
+        let (now, once) = (now(), self.hold_ends);
+        let mut any = false;
+        for first in self.lanes.values_mut().filter(|l| l.held_since.is_some()).filter_map(|l| l.limited.as_mut()) {
+            if first.is_overdue(now) && !first.told {
+                first.told = once;
+                any = true;
+            }
+        }
+        any
+    }
+
+    fn leaves_a_read(&mut self, frame: Option<u64>, now: impl Fn() -> u64) -> bool {
+        let all_busy = self.busy_primaries >= self.primary_workers;
+        if !self.hold_ends || self.deferred.is_none() || self.starved || all_busy {
+            return false;
+        }
+        let held = self.held_lanes(frame, now);
+        self.lanes.iter().any(|(id, l)| !l.reads.is_empty() && !held.contains(id))
+    }
+
+    fn looks_again_in(&self, burst: bool, now: impl FnOnce() -> u64) -> Option<std::time::Duration> {
+        if burst || !self.hold_ends || self.deferred.is_none() {
+            return None;
+        }
+        let mut held = self.lanes.values().filter(|l| l.held_since.is_some()).peekable();
+        held.peek()?;
         let now = now();
-        self.lanes.values().any(|l| l.held_since.is_some() && l.limited.is_some_and(|first| first.is_overdue(now)))
+        let left = |first: Limited| (first.at + LIMITED_MOST_US).saturating_sub(now);
+        let next = held.filter_map(|l| l.limited).filter(|first| !first.is_overdue(now)).map(left).min();
+        Some(std::time::Duration::from_micros(next.unwrap_or(LIMITED_MOST_US)))
     }
 
     fn held_lanes(&mut self, frame: Option<u64>, now: impl Fn() -> u64) -> Vec<u64> {

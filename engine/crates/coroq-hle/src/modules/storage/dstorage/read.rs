@@ -112,6 +112,8 @@ impl QueuedRead {
     }
 
     pub(super) fn run(mut self, queued: SubmitTime, urgent: bool, release_staging: impl FnOnce()) -> Result<(), HRESULT> {
+        #[cfg(test)]
+        crew::at_work(self.request.tag);
         if let Some(Destination::Buffer(hold)) = &mut self.into {
             hold.started();
         }

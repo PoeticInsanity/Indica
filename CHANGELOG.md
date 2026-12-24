@@ -338,9 +338,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   which of the two is late.
 - **Memory and streaming:** `COROQ_RAM_BACK_WHILE_LOADING=1`, off by default. Once the game has started, and before the
   world shows, all of it but the sound leaves the RAM once, and only what the game uses again comes back: on our PC of
-  64 GB, it then keeps some 4 GB less in the city. But on six cores the game stopped for good before the world in 5
-  starts out of 8 with it, and in none of 8 without, so it stays off until the reason is known. Where the page file of
-  Windows is on a hard disk, nothing leaves (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves all the same).
+  64 GB, it then keeps some 4 GB less in the city. With it, the stop on six cores put right below came in 5 starts out
+  of 8, so it stays off until it has been tried again with the correction. Where the page file of Windows is on a hard
+  disk, nothing leaves (`COROQ_RAM_BACK_ASKS_DISK=0`: it leaves all the same).
 
 ### Changed
 
@@ -1244,6 +1244,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   12 MB of the PC's memory and none of the card's (`COROQ_ASSET_POOL_ROOM=0`: the game's sizes). If one is full all the
   same, what the game asks for then is missing until it asks again (`COROQ_ASSET_POOL_FULL=0`: the game stops). The log
   says once when one of them is 90 % full; with `COROQ_ASSET_POOL_LOG=1`, it says every 10 seconds how full they are.
+- **Memory and streaming:** On a CPU of six cores or fewer, the game could stop for good at the start, before the world.
+  While it works out a frame, two compressed reads of its files run at once and the others are held back, for 50
+  milliseconds at most. When the two threads kept for busy moments were the last to end theirs, nobody came back to the
+  reads held back before the end of the frame, and the first frame of the game waits for its files. They are now taken
+  as soon as they may be, and never later than these 50 milliseconds (`COROQ_DSTORAGE_HOLD_ENDS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 
