@@ -110,7 +110,7 @@ pub fn probe(selected: Option<u32>) -> Result<()> {
         ));
     }
     println!(
-        "{}result{}: {} of {tested} graphics card{} can run Coroq.",
+        "{}result{}: {} of {tested} graphics card{} can run Indica.",
         p.cyan,
         p.reset,
         tested - errors.len(),

@@ -673,8 +673,8 @@ mod tests {
         assert!(asked(&["coroq-cli", "nosuchcommand", "--json"]) && asked(&["coroq-cli", "config", "--format", "json"]));
         assert!(!asked(&["coroq-cli", "config"]) && !asked(&["coroq-cli", "config", "--format", "text"]));
         assert_eq!(
-            problem::line("usage.unknown-command", "unrecognized subcommand 'x'", Some("C:\\Coroq")),
-            serde_json::json!({ "event": "error", "message": "Unrecognized subcommand 'x' (C:\\Coroq)", "error_code": "usage.unknown-command" })
+            problem::line("usage.unknown-command", "unrecognized subcommand 'x'", Some("C:\\Indica")),
+            serde_json::json!({ "event": "error", "message": "Unrecognized subcommand 'x' (C:\\Indica)", "error_code": "usage.unknown-command" })
         );
     }
 }

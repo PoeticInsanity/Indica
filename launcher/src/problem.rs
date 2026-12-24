@@ -322,14 +322,14 @@ mod tests {
         let said = text(
             "start.engine-missing",
             "the engine is missing",
-            Some("D:\\Coroq\\native\\coroq-engine.exe"),
+            Some("D:\\Indica\\native\\coroq-engine.exe"),
             1,
             false,
             true,
         );
         assert_eq!(
             said,
-            "error[start.engine-missing]: The engine is missing.\n  where  D:\\Coroq\\native\\coroq-engine.exe\n  fix    Extract the \
+            "error[start.engine-missing]: The engine is missing.\n  where  D:\\Indica\\native\\coroq-engine.exe\n  fix    Extract the \
              complete package into one folder.\n  more   coroq-cli explain start.engine-missing\nexit 1 (start)\n"
         );
         let twice = text(

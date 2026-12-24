@@ -157,7 +157,7 @@ impl Window {
             let form = Form(CreateWindowExW(
                 WS_EX_APPWINDOW,
                 class,
-                w!("Coroq"),
+                w!("Indica"),
                 WS_POPUP,
                 (screen.0 - w) / 2,
                 (screen.1 - h) / 2,
@@ -524,7 +524,7 @@ struct Brand {
 
 fn brand(faces: &Faces) -> Result<Brand> {
     let format = faces.format(Face::Logo, BRAND)?;
-    let text: Vec<u16> = "COROQ".encode_utf16().collect();
+    let text: Vec<u16> = "INDICA".encode_utf16().collect();
     unsafe {
         let layout = faces.write.CreateTextLayout(&text, &format, 4. * WIDTH as f32, 4. * BRAND)?;
         if let Ok(spaced) = layout.cast::<IDWriteTextLayout1>() {

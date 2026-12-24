@@ -228,7 +228,7 @@ mod launcher {
             MessageBoxW(
                 None,
                 &HSTRING::from(text),
-                w!("Coroq"),
+                w!("Indica"),
                 MB_OK | MB_ICONERROR,
             );
         }
@@ -317,7 +317,7 @@ mod launcher {
             let form = Form(CreateWindowExW(
                 WS_EX_DLGMODALFRAME,
                 class,
-                w!("Coroq — Ouvrir"),
+                w!("Indica — Ouvrir"),
                 style,
                 (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
                 (GetSystemMetrics(SM_CYSCREEN) - height) / 2,

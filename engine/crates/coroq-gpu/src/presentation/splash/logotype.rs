@@ -11,7 +11,7 @@ use super::mask::Mask;
 use crate::overlay::design::fonts::{Embedded, File};
 use crate::overlay::design::tokens::r#type::logotype::TRACKING;
 
-const WORD: &str = "COROQ";
+const WORD: &str = "INDICA";
 const WIDE: f32 = 2880.0;
 const TALL: f32 = 120.0;
 

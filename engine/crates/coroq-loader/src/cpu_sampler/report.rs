@@ -295,7 +295,7 @@ pub(crate) fn text(s: &Samples, sym: &mut Symbols) -> (String, String) {
     let tsc_hz = (tsc().wrapping_sub(s.started.1) as f64 / seconds).max(1.0);
 
     let mut out = String::new();
-    let _ = writeln!(out, "Coroq CPU samples (COROQ_CPU_SAMPLER)");
+    let _ = writeln!(out, "Indica CPU samples (COROQ_CPU_SAMPLER)");
     let _ = writeln!(
         out,
         "{} Hz, {:.0} s sampled, {} distinct stacks running and {} blocked, {} thread names, cycle counter {:.3} GHz",

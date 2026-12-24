@@ -269,7 +269,7 @@ impl Desktop {
             let render = Window(CreateWindowExW(
                 Default::default(),
                 render_class,
-                w!("Coroq — Rendu"),
+                w!("Indica — Rendu"),
                 WS_OVERLAPPEDWINDOW,
                 left,
                 top,
@@ -298,7 +298,7 @@ impl Desktop {
             let journal = Window(CreateWindowExW(
                 Default::default(),
                 log_class,
-                w!("Coroq — Journal"),
+                w!("Indica — Journal"),
                 WS_OVERLAPPEDWINDOW,
                 left + render_width,
                 top,
@@ -394,7 +394,7 @@ impl Desktop {
                             }
                             Event::Finished => {
                                 KillTimer(Some(self.render.0), LOG_TIMER)?;
-                                SetWindowTextW(self.render.0, w!("Coroq — Emulation finished"))?;
+                                SetWindowTextW(self.render.0, w!("Indica — Emulation finished"))?;
                             }
                         }
                     }

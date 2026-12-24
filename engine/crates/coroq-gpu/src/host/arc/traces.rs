@@ -33,7 +33,7 @@ pub(crate) fn again(vendor: u32) -> bool {
             if let Some(why) = &why {
                 tracing::warn!(
                     target: "coroq_gpu::host",
-                    "Arc: {why} with coroq {VERSION}. Until the next version of Coroq, each command is traced on this \
+                    "Arc: {why} with Indica {VERSION}. Until the next version of Indica, each command is traced on this \
                      card and the title's own threads record its lists ({MARK} beside this log keeps it so; \
                      COROQ_ARC_DRED=0: no longer)"
                 );
@@ -57,7 +57,7 @@ fn kept(dir: &Path, version: &str, left: Option<&str>) -> Option<String> {
                 let _ = std::fs::remove_file(&path);
                 tracing::info!(
                     target: "coroq_gpu::host",
-                    "Arc: the traces that coroq {of} had put back on this card are left out with coroq {version}"
+                    "Arc: the traces that Indica {of} had put back on this card are left out with Indica {version}"
                 );
             }
             Some((_, why)) => return Some(why.to_owned()),

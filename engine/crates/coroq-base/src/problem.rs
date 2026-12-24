@@ -81,13 +81,13 @@ mod tests {
         let p = Problem {
             code: "start.engine-missing",
             said: "The engine is missing.",
-            place: Some("D:\\Coroq\\native\\coroq-engine.exe"),
+            place: Some("D:\\Indica\\native\\coroq-engine.exe"),
             fix: "Extract the complete package into one folder.",
             exit: 1,
         };
         assert_eq!(
             p.text(false, true),
-            "error[start.engine-missing]: The engine is missing.\n  where  D:\\Coroq\\native\\coroq-engine.exe\n  fix    \
+            "error[start.engine-missing]: The engine is missing.\n  where  D:\\Indica\\native\\coroq-engine.exe\n  fix    \
              Extract the complete package into one folder.\n  more   coroq-cli explain start.engine-missing\nexit 1 (start)\n"
         );
         assert_eq!(p.text(false, false).lines().count(), 4);
