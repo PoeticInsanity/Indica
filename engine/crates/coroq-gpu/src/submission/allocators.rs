@@ -330,11 +330,8 @@ fn lease_with_at<T>(
                 taken.unbind_all();
                 taken.frame = frame;
             }
-            let fresh = crate::host::arc::commands::per_list();
-            let found = taken.by_kind[kind]
-                .iter()
-                .find(|p| (!fresh || unused_since_reset(p)) && begin_recording(p, frame, id))
-                .cloned();
+            let bound = if crate::host::arc::commands::per_list() { &[][..] } else { &taken.by_kind[kind][..] };
+            let found = bound.iter().find(|p| begin_recording(p, frame, id)).cloned();
             match found {
                 Some(p) => Ok(p),
                 None => {
@@ -363,10 +360,6 @@ fn lease_with_at<T>(
     POOL_COUNTERS[OPENED].fetch_add(1, Relaxed);
     let made = oom::again_on_oom(|| with(&lease.pooled.allocator))?;
     Ok((lease, made))
-}
-
-fn unused_since_reset(pooled: &PooledAllocator) -> bool {
-    lock_state(pooled).lists == 0
 }
 
 fn begin_recording(pooled: &PooledAllocator, frame: u64, id: u64) -> bool {

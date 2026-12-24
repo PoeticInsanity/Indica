@@ -481,6 +481,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   a session on an Arc card loses the card, freezes, or ends in a fault of its driver or without a report, the next
   starts go back to the former way by themselves, until the next version of Coroq. Not measured on an Arc yet
   (`COROQ_ARC_DRED=1`: at every start, as before; `=0`: only in the session after a loss, as on the other cards).
+- **Intel:** On Arc B cards and the Arc 140V, a short command list no longer looks through every list its thread has
+  opened in the frame before it takes its own memory.
 - **Engine and performance:** While other threads record the lighting (`COROQ_LISTS_NOTED`), the thirteen threads of the
   game's update have the high priority the game asks for them. The picture then waits for the update again, and comes
   0.3 ms sooner in the city, 0.2 ms on the fast road. When the lighting is recorded as before, that priority gains
