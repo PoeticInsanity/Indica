@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "Memória de vídeo insuficiente.",
   "menu.dlss_rr.why.no_camera": "Aguardando a cena 3D.",
   "menu.dlss_rr.why.guides_missing": "Aguardando a cena 3D.",
+  "menu.dlss_rr.why.asked_again": "Não foi possível iniciar. O Coroq tentará de novo automaticamente.",
   "menu.dlss_rr.why.failed": "Desativado nesta sessão após um erro.",
   "search.menu.dlss_rr": "ray reconstruction, rr, dlss, denoiser, ruído, granulação, reflexos, iluminação",
   "menu.anisotropy": "Filtragem anisotrópica",

@@ -632,6 +632,7 @@
   "menu.dlss_rr.why.card_memory": "显存不足。",
   "menu.dlss_rr.why.no_camera": "正在等待 3D 场景。",
   "menu.dlss_rr.why.guides_missing": "正在等待 3D 场景。",
+  "menu.dlss_rr.why.asked_again": "暂时无法启动，Coroq 会自动重试。",
   "menu.dlss_rr.why.failed": "出现错误，本次运行已停用该功能。",
   "panel.help.dlss_preset": "默认情况下，RTX 20 和 30 使用 K。RTX 40 和 50 在 DLAA、质量、平衡模式下使用 K，性能模式用 M，超级性能用 L。选“推荐”会在所有显卡上按模式选择。",
   "panel.sections.0": "帧节奏",

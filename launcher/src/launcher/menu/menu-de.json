@@ -632,6 +632,7 @@
   "menu.dlss_rr.why.card_memory": "Nicht genug Grafikspeicher.",
   "menu.dlss_rr.why.no_camera": "Wartet auf die 3D-Szene.",
   "menu.dlss_rr.why.guides_missing": "Wartet auf die 3D-Szene.",
+  "menu.dlss_rr.why.asked_again": "Konnte nicht starten. Coroq versucht es von selbst erneut.",
   "menu.dlss_rr.why.failed": "Für diese Sitzung nach einem Fehler abgeschaltet.",
   "panel.help.dlss_preset": "Standard: K auf RTX 20 und 30; auf RTX 40 und 50 K bei DLAA, Qualität und Ausgewogen, M bei Leistung, L bei Ultra-Leistung. Empfohlen: diese Tabelle auf allen Karten.",
   "panel.sections.0": "Frame Pacing",

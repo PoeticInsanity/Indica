@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "Za mało pamięci wideo.",
   "menu.dlss_rr.why.no_camera": "Oczekiwanie na scenę 3D.",
   "menu.dlss_rr.why.guides_missing": "Oczekiwanie na scenę 3D.",
+  "menu.dlss_rr.why.asked_again": "Nie udało się uruchomić. Coroq spróbuje ponownie automatycznie.",
   "menu.dlss_rr.why.failed": "Po błędzie wyłączono na czas tej sesji.",
   "search.menu.dlss_rr": "rekonstrukcja promieni, rr, dlss, odszumianie, szum, ziarno, odbicia, oświetlenie",
   "menu.anisotropy": "Filtrowanie anizotropowe",

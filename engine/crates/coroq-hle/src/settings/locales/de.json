@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "Nicht genug Grafikspeicher.",
   "menu.dlss_rr.why.no_camera": "Wartet auf die 3D-Szene.",
   "menu.dlss_rr.why.guides_missing": "Wartet auf die 3D-Szene.",
+  "menu.dlss_rr.why.asked_again": "Konnte nicht starten. Coroq versucht es von selbst erneut.",
   "menu.dlss_rr.why.failed": "Für diese Sitzung nach einem Fehler abgeschaltet.",
   "search.menu.dlss_rr": "ray reconstruction, rr, dlss, entrauschen, rauschen, körnung, spiegelungen, beleuchtung",
   "menu.anisotropy": "Anisotrope Filterung",

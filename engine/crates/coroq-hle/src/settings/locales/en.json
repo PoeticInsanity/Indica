@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "Not enough video memory.",
   "menu.dlss_rr.why.no_camera": "Waiting for the 3D scene.",
   "menu.dlss_rr.why.guides_missing": "Waiting for the 3D scene.",
+  "menu.dlss_rr.why.asked_again": "Could not start. Coroq will try again by itself.",
   "menu.dlss_rr.why.failed": "Turned off for this session after an error.",
   "search.menu.dlss_rr": "ray reconstruction, rr, dlss, denoiser, noise, grain, reflections, lighting",
   "menu.anisotropy": "Anisotropic filtering",

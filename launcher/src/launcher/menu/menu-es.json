@@ -632,6 +632,7 @@
   "menu.dlss_rr.why.card_memory": "Memoria de vídeo insuficiente.",
   "menu.dlss_rr.why.no_camera": "Esperando la escena 3D.",
   "menu.dlss_rr.why.guides_missing": "Esperando la escena 3D.",
+  "menu.dlss_rr.why.asked_again": "No se ha podido iniciar. Coroq lo volverá a intentar automáticamente.",
   "menu.dlss_rr.why.failed": "Desactivado en esta sesión tras un error.",
   "panel.help.dlss_preset": "Predet.: K en RTX 20 y 30; en RTX 40 y 50, K en DLAA, Calidad y Equilibrado, M en Rendimiento, L en Ultra rendimiento. Recomendado: esa tabla en todas las tarjetas.",
   "panel.sections.0": "Ritmo de fotogramas",

@@ -632,6 +632,7 @@
   "menu.dlss_rr.why.card_memory": "Not enough video memory.",
   "menu.dlss_rr.why.no_camera": "Waiting for the 3D scene.",
   "menu.dlss_rr.why.guides_missing": "Waiting for the 3D scene.",
+  "menu.dlss_rr.why.asked_again": "Could not start. Coroq will try again by itself.",
   "menu.dlss_rr.why.failed": "Turned off for this session after an error.",
   "panel.help.dlss_preset": "Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card.",
   "panel.sections.0": "Frame pacing",

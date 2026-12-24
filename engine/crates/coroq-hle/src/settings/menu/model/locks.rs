@@ -345,5 +345,11 @@ mod tests {
         assert!(reconstruction_lock(Some(true), None).is_some_and(|said| said.contains("COROQ_DLSS_RR")));
         assert_eq!(reconstruction_lock(None, None), None);
         assert!(reconstruction_lock(None, Some(RrReason::RtOff)).is_some());
+        for reason in RrReason::ALL {
+            let said = facts::reconstruction_key(reason).map(|key| (key, tr(key)));
+            assert!(said.is_none_or(|(key, said)| said != key && !said.is_empty()), "{reason:?}");
+        }
+        let later = facts::reconstruction_key(RrReason::AskedAgain);
+        assert!(later.is_some() && later != facts::reconstruction_key(RrReason::CreateFailed));
     }
 }

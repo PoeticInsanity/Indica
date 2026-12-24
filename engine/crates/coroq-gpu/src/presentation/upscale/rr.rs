@@ -89,6 +89,7 @@ pub fn set_setting(on: bool) {
         tracing::info!(on, "DLSS Ray Reconstruction: the player's choice (graphics.json dlss_rr)");
         if on {
             FOLLOW.lock().unwrap_or_else(|e| e.into_inner()).forgive();
+            RESTING.lock().unwrap_or_else(|e| e.into_inner()).take();
         }
     }
     watch_update();
@@ -146,10 +147,11 @@ pub enum Reason {
     GuidesFailed,
     CreateFailed,
     EvaluateFailed,
+    AskedAgain,
 }
 
 impl Reason {
-    pub const ALL: [Reason; 17] = [
+    pub const ALL: [Reason; 18] = [
         Reason::On,
         Reason::Waiting,
         Reason::OffByPlayer,
@@ -167,6 +169,7 @@ impl Reason {
         Reason::GuidesFailed,
         Reason::CreateFailed,
         Reason::EvaluateFailed,
+        Reason::AskedAgain,
     ];
 
     pub fn word(self) -> &'static str {
@@ -188,6 +191,7 @@ impl Reason {
             Reason::GuidesFailed => "guides_failed",
             Reason::CreateFailed => "create_failed",
             Reason::EvaluateFailed => "evaluate_failed",
+            Reason::AskedAgain => "asked_again",
         }
     }
 
@@ -210,6 +214,7 @@ impl Reason {
             Reason::GuidesFailed => "The guides' pass could not be made.",
             Reason::CreateFailed => "NGX refused to make the feature.",
             Reason::EvaluateFailed => "NGX refused an evaluation.",
+            Reason::AskedAgain => "It could not be made and is asked for again later: Super Resolution runs meanwhile.",
         }
     }
 
@@ -363,7 +368,7 @@ static SHORT_AT: AtomicU64 = AtomicU64::new(0);
 static HDR: AtomicU8 = AtomicU8::new(0);
 
 static ENDED: Mutex<Option<(Reason, String)>> = Mutex::new(None);
-static RESTING: Mutex<Option<(Reason, Rest)>> = Mutex::new(None);
+static RESTING: Mutex<Option<Rest>> = Mutex::new(None);
 
 pub(crate) fn end_for_the_run(reason: Reason, detail: &str) {
     debug_assert!(reason.for_the_run());
@@ -382,8 +387,8 @@ fn could_not_be_made(reason: Reason, detail: &str) {
     }
     let rest = {
         let mut resting = RESTING.lock().unwrap_or_else(|e| e.into_inner());
-        let rest = Rest::after(resting.map(|(_, rest)| rest), Instant::now());
-        *resting = Some((reason, rest));
+        let rest = Rest::after(*resting, Instant::now());
+        *resting = Some(rest);
         rest
     };
     tracing::warn!(
@@ -397,7 +402,7 @@ fn could_not_be_made(reason: Reason, detail: &str) {
 }
 
 fn made_at_last() {
-    if let Some((_, rest)) = RESTING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+    if let Some(rest) = RESTING.lock().unwrap_or_else(|e| e.into_inner()).take() {
         tracing::info!(refusals = rest.times(), "DLSS Ray Reconstruction: made after it was refused, it answers again");
     }
 }
@@ -408,8 +413,8 @@ pub(crate) fn ended_for_the_run() -> bool {
 
 fn ended() -> Option<Reason> {
     let ended = ENDED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(r, _)| *r);
-    let resting = || RESTING.lock().unwrap_or_else(|e| e.into_inner()).filter(|(_, rest)| !rest.over(Instant::now()));
-    ended.or_else(|| resting().map(|(reason, _)| reason))
+    let resting = || RESTING.lock().unwrap_or_else(|e| e.into_inner()).filter(|rest| !rest.over(Instant::now()));
+    ended.or_else(|| resting().map(|_| Reason::AskedAgain))
 }
 
 fn conditions(dlss: bool, hdr: bool, paused: bool) -> Conditions {
@@ -1630,10 +1635,11 @@ pub fn report() -> Report {
 pub fn locked() -> Option<Reason> {
     let dlss = crate::presentation::upscale::dlss::upscaler() == crate::presentation::upscale::dlss::DLSS;
     let c = Conditions { switch: Switch::On, ..conditions(dlss, HDR.load(Relaxed) != 1, false) };
-    match decide(&c) {
-        Ok(()) | Err(Reason::NoCamera | Reason::GuidesMissing) => None,
-        Err(reason) => Some(reason),
-    }
+    decide(&c).err().filter(|&reason| locks(reason))
+}
+
+fn locks(reason: Reason) -> bool {
+    !matches!(reason, Reason::NoCamera | Reason::GuidesMissing | Reason::AskedAgain)
 }
 
 #[cfg(test)]
@@ -1667,6 +1673,7 @@ mod hand_over_tests {
         ] {
             assert_eq!(for_good(result), ends, "{result:#x}");
         }
+        assert!(locks(Reason::CreateFailed) && !locks(Reason::AskedAgain));
     }
 
     #[test]

@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "显存不足。",
   "menu.dlss_rr.why.no_camera": "正在等待 3D 场景。",
   "menu.dlss_rr.why.guides_missing": "正在等待 3D 场景。",
+  "menu.dlss_rr.why.asked_again": "暂时无法启动，Coroq 会自动重试。",
   "menu.dlss_rr.why.failed": "出现错误，本次运行已停用该功能。",
   "search.menu.dlss_rr": "光线重建, rr, dlss, 降噪, 噪点, 颗粒, 反射, 光照",
   "menu.anisotropy": "各向异性过滤",

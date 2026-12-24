@@ -1152,6 +1152,7 @@
   "menu.dlss_rr.why.card_memory": "Недостаточно видеопамяти.",
   "menu.dlss_rr.why.no_camera": "Ожидание 3D-сцены.",
   "menu.dlss_rr.why.guides_missing": "Ожидание 3D-сцены.",
+  "menu.dlss_rr.why.asked_again": "Не удалось запустить. Coroq автоматически повторит попытку.",
   "menu.dlss_rr.why.failed": "Отключено на этот сеанс после ошибки.",
   "search.menu.dlss_rr": "ray reconstruction, rr, dlss, шумоподавление, шум, зернистость, отражения, освещение",
   "menu.anisotropy": "Анизотропная фильтрация",

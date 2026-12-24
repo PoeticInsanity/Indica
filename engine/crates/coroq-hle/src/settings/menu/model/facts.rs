@@ -403,6 +403,7 @@ pub(super) fn reconstruction_key(reason: RrReason) -> Option<&'static str> {
         RrReason::CardMemory => "menu.dlss_rr.why.card_memory",
         RrReason::NoCamera => "menu.dlss_rr.why.no_camera",
         RrReason::GuidesMissing => "menu.dlss_rr.why.guides_missing",
+        RrReason::AskedAgain => "menu.dlss_rr.why.asked_again",
         RrReason::GuidesFailed | RrReason::CreateFailed | RrReason::EvaluateFailed => "menu.dlss_rr.why.failed",
     })
 }
@@ -425,7 +426,7 @@ fn reconstruction(s: &State) -> Option<String> {
     if now.running {
         return Some(tr("menu.dlss_rr.running"));
     }
-    matches!(now.reason, RrReason::NoCamera | RrReason::GuidesMissing)
+    matches!(now.reason, RrReason::NoCamera | RrReason::GuidesMissing | RrReason::AskedAgain)
         .then(|| reconstruction_key(now.reason).map(tr))
         .flatten()
 }
