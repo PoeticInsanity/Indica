@@ -3545,6 +3545,21 @@ mod motion_scale_tests {
     }
 
     #[test]
+    fn the_default_is_pixels_and_1_restores_the_normalised_vectors() {
+        let pixels = [2.0f32, -3.0];
+        let size = [2560u32, 1440];
+        let normal = normalized_mv_scale(pixels, size);
+        let chosen = |env: Option<&str>| if former_unit_by(env) { normal } else { pixels };
+        assert_eq!(chosen(None), pixels);
+        assert_eq!(chosen(Some("0")), pixels);
+        assert_eq!(chosen(Some("off")), pixels);
+        assert_eq!(chosen(Some("on")), pixels);
+        assert_eq!(chosen(Some("1")), normal);
+        assert_eq!(chosen(Some(" 1 ")), normal);
+        assert_ne!(pixels, normal);
+    }
+
+    #[test]
     fn signed_pixel_motion_is_normalised_in_the_vector_grid() {
         let render = [2560, 1440];
         let display = [3840, 2160];
