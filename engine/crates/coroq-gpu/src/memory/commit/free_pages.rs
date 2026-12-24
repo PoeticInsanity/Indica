@@ -79,7 +79,7 @@ pub(crate) fn second() {
         STARTED.store(true, Relaxed);
     } else if early && started(pipelines, in_ram_mb()) {
         STARTED.store(true, Relaxed);
-        return leave_ram("the game has started and waits for no pipeline", "COROQ_RAM_BACK_WHILE_LOADING");
+        return leave_ram("the game has started and waits for no pipeline", "COROQ_RAM_BACK_WHILE_LOADING", false);
     }
     if !(heap || ram) || !loaded(world_for, pipelines) {
         return;
@@ -92,7 +92,7 @@ pub(crate) fn second() {
         );
     }
     if ram {
-        leave_ram("the world is drawn and its pipelines are made", "COROQ_RAM_BACK_AFTER_LOADING");
+        leave_ram("the world is drawn and its pipelines are made", "COROQ_RAM_BACK_AFTER_LOADING", true);
     }
 }
 
@@ -125,7 +125,22 @@ fn in_page_files_mb() -> u64 {
     pages as u64 * 4096 >> 20
 }
 
-fn leave_ram(why: &str, switch: &str) {
+fn leave_ram(why: &'static str, switch: &'static str, playing: bool) {
+    let made = std::thread::Builder::new().name("coroq-leave-ram".to_owned()).spawn(move || {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        if playing {
+            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+        }
+        leave_ram_here(why, switch);
+    });
+    if made.is_err() {
+        leave_ram_here(why, switch);
+    }
+}
+
+fn leave_ram_here(why: &str, switch: &str) {
     use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     tell_what_came_back(Duration::ZERO);
@@ -200,12 +215,54 @@ mod tests {
         }
         let mut held = vec![0u8; 64 << 20];
         held.chunks_mut(PAGE).enumerate().for_each(|(n, page)| page.fill(n as u8));
-        leave_ram("this test asks for it", "no switch");
+        leave_ram_here("this test asks for it", "no switch");
         let left = LEFT.lock().unwrap().take().expect("what it had is kept to be told later");
         assert!(left.had_mb >= 64 && in_ram_mb() < 32, "{} MB before, {} MB after", left.had_mb, in_ram_mb());
         assert!(held.chunks(PAGE).enumerate().all(|(n, page)| page.iter().all(|&b| b == n as u8)));
         assert!(in_ram_mb() >= 64, "what is used comes back");
         assert!(left.in_file_mb < 1 << 24, "{} MB in the page files", left.in_file_mb);
+        for playing in [false, true] {
+            leave_ram("this test asks for it on another thread", "no switch", playing);
+            let asked = Instant::now();
+            while LEFT.lock().unwrap().is_none() {
+                assert!(asked.elapsed() < Duration::from_secs(30), "that thread left nothing");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let left = LEFT.lock().unwrap().take().expect("it was there");
+            assert!(left.had_mb >= 64, "{} MB before", left.had_mb);
+            assert!(held.chunks(PAGE).enumerate().all(|(n, page)| page.iter().all(|&b| b == n as u8)));
+        }
+    }
+
+    #[test]
+    fn the_sound_stays_when_the_game_leaves_the_ram() {
+        use windows_sys::Win32::System::Memory::{SetProcessWorkingSetSizeEx, VirtualLock};
+        use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        const PAGE: usize = 4096;
+        const SOUND: usize = 8 << 20;
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_sound_stays_when_the_game_leaves_the_ram", false);
+        }
+        let held = vec![1u8; 64 << 20];
+        let sound = (held.as_ptr() as usize).next_multiple_of(PAGE);
+        assert_ne!(unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), 32 << 20, 1 << 30, 0) }, 0);
+        assert_ne!(unsafe { VirtualLock(sound as *const _, SOUND) }, 0);
+        leave_ram_here("this test asks for it", "no switch");
+        let mut pages: Vec<_> = (0..SOUND / PAGE)
+            .map(|n| PSAPI_WORKING_SET_EX_INFORMATION {
+                VirtualAddress: (sound + n * PAGE) as *mut _,
+                ..Default::default()
+            })
+            .collect();
+        let bytes = size_of_val(pages.as_slice()) as u32;
+        assert_ne!(unsafe { K32QueryWorkingSetEx(GetCurrentProcess(), pages.as_mut_ptr().cast(), bytes) }, 0);
+        let there = pages.iter().filter(|page| unsafe { page.VirtualAttributes.Flags } & 1 == 1).count();
+        assert_eq!(there, pages.len(), "pages locked for the sound that are still in the RAM");
+        assert!(in_ram_mb() < 32, "the rest left: {} MB are there", in_ram_mb());
+        assert!(held.iter().all(|&byte| byte == 1));
     }
 
     #[test]
