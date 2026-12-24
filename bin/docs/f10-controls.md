@@ -45,6 +45,8 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 
 The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft.
 
+**Indica control presets.** In the launcher's Game settings, **Control preset** offers **Indica Classic** (the default selection shown for a new installation; no file is written until you pick a preset) and **Indica Modern**. Both presets bind **Walk** to **Left Alt** (hold to walk slowly with the move keys) and set **Walk speed** to **40%** (`on_foot.walk_scale = 0.4`, adjustable from 20% to 80% in F10). Indica Classic keeps hold-to-sprint (A on Shift/Enter), Y on F, aim on Mouse2 and shoot on Mouse1; Indica Modern keeps tap sprint and the previous bindings; all other keys stay as listed above. Choosing a preset writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed) after you pick it; other settings stay. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference; Left Alt is reserved for Walk in both presets, and any other key can be bound in F10.
+
 ## Mouse
 
 | Setting | What it does | Choices | Default | Applies |
@@ -57,7 +59,7 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 | **Invert the wheel** | Reverses the scroll direction: previous and next weapon are swapped. | Off, On | Off | at once |
 | **Zoom with the wheel** | In a scope or binoculars, each notch zooms in or out instead of changing weapon. | Off, On | On | at once |
 | **Camera turn speed** | Removes the game's limit on camera turn speed, for all inputs or the mouse only. | Unlimited, Mouse unlimited, Game's limit | Unlimited | next launch |
-| **Keyboard and mouse** | Can be ignored while a controller is connected. F10 and Coroq's other shortcuts still work. | Active, Ignored when a controller is connected | Active | at once |
+| **Keyboard and mouse** | Can be ignored while a controller is connected. F10 and Indica's other shortcuts still work. | Active, Ignored when a controller is connected | Active | at once |
 | **Native keyboard and mouse** | Experimental, shown where it is offered. Each key triggers the game's own actions, depending on what you are doing. | Off, On | Off | at once |
 
 ## Vehicles and steering

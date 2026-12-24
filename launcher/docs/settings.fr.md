@@ -32,6 +32,8 @@ Pour les joueurs. Version anglaise : `settings.md`.
 
 Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le fichier avant d'écrire et ne change que les clés que vous avez changées : ils ne s'annulent jamais l'un l'autre. Un paramètre marqué **Prochain lancement** ci-dessous est enregistré tout de suite et pris au prochain démarrage du jeu ; pendant une partie, le lanceur nomme ce qui l'attend et propose **Relancer le jeu**.
 
+La ligne **Préréglage de commandes** du lanceur propose **Indica Classic** (le choix par défaut affiché pour une nouvelle installation) et **Indica Modern**. Les deux préréglages lient **Marcher** à **Alt gauche** (`[keys] Walk = "LAlt"` dans `overlay.toml`) et règlent **Vitesse de marche** sur **40 %** (`[on_foot] walk_scale = 0.4`, réglable de 20 % à 80 % dans F10). F10 permet aussi de réassigner n’importe quelle touche. Choisir un préréglage n’écrit que les réglages partagés de touches, de souris, d’icônes et de déplacement à pied (mode de sprint et vitesse de marche) ; les autres réglages restent tels quels. L’ancienne affectation RightStickMouse réservée à VODKA est absente et non prise en charge en 1.5.0 et a été retirée de cette référence.
+
 ## Partager ou comparer des paramètres
 
 1. Ouvrez la page du jeu, puis **Paramètres du jeu**. **Préréglage** est la première ligne des **Paramètres rapides** : cliquez dessus pour ouvrir la liste.

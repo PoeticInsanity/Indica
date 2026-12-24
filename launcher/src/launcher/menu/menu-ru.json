@@ -207,7 +207,7 @@
   "menu.keys.preset.classic": "Indica Classic",
   "menu.keys.preset.modern": "Indica Modern",
   "menu.keys.preset.custom": "Свой",
-  "menu.keys.preset.help": "Indica Classic: общие клавиши в духе RDR2 — бег с удержанием (holda), A на Shift/Enter, Y на F, прицел на Mouse2 и выстрел на Mouse1; эталонное ныряние на Z. Indica Modern: прежняя раскладка — бег по нажатию и эталонное ныряние на Ctrl. Выбор записывает только общие настройки клавиш и мыши после вашего выбора; остальное остаётся. Собственные действия Indica (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus, RightStickMouse) остаются в эталонной раскладке и не применяются движком.",
+  "menu.keys.preset.help": "Indica Classic: общие клавиши в духе RDR2 — бег с удержанием (holda), A на Shift/Enter, Y на F, прицел на Mouse2 и выстрел на Mouse1, а также Ходьба на левом Alt (удерживайте, чтобы медленно идти клавишами движения); эталонное ныряние на Z. Indica Modern: прежняя раскладка — бег по нажатию, Ходьба на левом Alt и эталонное ныряние на Ctrl. Скорость ходьбы — 40 % (on_foot.walk_scale = 0.4). Выбор записывает только общие настройки клавиш, мыши, подсказок и пешего режима (режим бега и скорость ходьбы) после вашего выбора; остальное остаётся. Старое действие RightStickMouse, использовавшееся только в VODKA, отсутствует и не поддерживается в 1.5.0; унаследованные собственные действия Indica (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) остаются в эталонной раскладке и не применяются движком.",
   "menu.keys.context": "Клавиши для",
   "menu.keys.context.help": "У каждой ситуации свои клавиши. Игра сама переключает раскладку.",
   "menu.keys.context.on_foot": "Пешком",

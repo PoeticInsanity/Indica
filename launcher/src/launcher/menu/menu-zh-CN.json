@@ -207,7 +207,7 @@
   "menu.keys.preset.classic": "Indica Classic",
   "menu.keys.preset.modern": "Indica Modern",
   "menu.keys.preset.custom": "自定义",
-  "menu.keys.preset.help": "Indica Classic：受 RDR2 启发的共享按键，按住冲刺（holda）、A 为 Shift/Enter、Y 为 F、Mouse2 瞄准、Mouse1 射击；参考布局中下潜为 Z。Indica Modern：之前的布局，轻点冲刺、参考布局中 Ctrl 下潜。只有在你选择后才会写入共享的按键和鼠标设置，其他设置保持不变。Indica 专属绑定（Dive、Headlights、QuickThrow、SwitchShoulder、VehicleAim、Horn、Handbrake、AircraftGear、Focus、RightStickMouse）保留在参考布局中，引擎不会应用它们。",
+  "menu.keys.preset.help": "Indica Classic：受 RDR2 启发的共享按键，按住冲刺（holda）、A 为 Shift/Enter、Y 为 F、Mouse2 瞄准、Mouse1 射击，并在左 Alt 上慢走（按住后用移动键缓慢行走）；参考布局中下潜为 Z。Indica Modern：之前的布局，轻点冲刺、左 Alt 慢走、参考布局中 Ctrl 下潜。行走速度为 40%（on_foot.walk_scale = 0.4）。只有在你选择后才会写入共享的按键、鼠标、提示与步行设置（冲刺模式和行走速度），其他设置保持不变。旧版 VODKA 专用的 RightStickMouse 绑定在 1.5.0 中不存在且不受支持；继承的 Indica 专属绑定（Dive、Headlights、QuickThrow、SwitchShoulder、VehicleAim、Horn、Handbrake、AircraftGear、Focus）保留在参考布局中，引擎不会应用它们。",
   "menu.keys.context": "按键适用于",
   "menu.keys.context.help": "每种情境都有各自的按键，游戏会自动切换布局。",
   "menu.keys.context.on_foot": "步行",

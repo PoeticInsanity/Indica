@@ -45,6 +45,8 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 
 The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft.
 
+**Indica control presets.** In the launcher's Game settings, **Control preset** offers **Indica Classic** (the default selection shown for a new installation; no file is written until you pick a preset) and **Indica Modern**. Both presets bind **Walk** to **Left Alt** (hold to walk slowly with the move keys) and set **Walk speed** to **40%** (`on_foot.walk_scale = 0.4`, adjustable from 20% to 80% in F10). Indica Classic keeps hold-to-sprint (A on Shift/Enter), Y on F, aim on Mouse2 and shoot on Mouse1; Indica Modern keeps tap sprint and the previous bindings; all other keys stay as listed above. Choosing a preset writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed) after you pick it; other settings stay. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference; Left Alt is reserved for Walk in both presets, and any other key can be bound in F10.
+
 ## Mouse
 
 | Setting | What it does | Choices | Default | Applies |
