@@ -373,8 +373,7 @@ pub(super) fn look_now() {
 }
 
 fn run() {
-    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    crate::platform::ahead_pace::keep("placed buffer heaps", "COROQ_HEAP_AHEAD_PACE");
     if give_back() {
         note_pressure(crate::memory::card_budget::figures());
     }

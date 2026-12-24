@@ -33,7 +33,7 @@ pub(crate) fn mode() -> Mode {
         tracing::info!(
             ?mode,
             "texture heaps made ahead: {} (COROQ_TEXTURE_HEAP_AHEAD: unset or 1 on, 0 off, report counts only): every \
-             {} ms a thread of the layer's below the normal priority holds one heap ahead for each pool of the \
+             {} ms a thread of the layer's holds one heap ahead for each pool of the \
              streamed textures whose free space is under {} MB or what its pieces grew by in the last {} s, while the \
              card's budget, its physical room and the commit margin let the heaps grow; a placement with no room takes \
              it, and it goes back past the card's target or in the commit margin's emergency",
@@ -363,8 +363,7 @@ pub(super) fn start() {
     }
     STARTED.get_or_init(|| {
         let made = std::thread::Builder::new().name("coroq-heap-ahead".to_owned()).spawn(move || {
-            use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+            crate::platform::ahead_pace::keep("texture heaps", "COROQ_HEAP_AHEAD_PACE");
             run(mode);
         });
         if let Err(e) = made {

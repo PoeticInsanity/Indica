@@ -8,6 +8,7 @@ use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
 
+pub(crate) mod ahead_pace;
 pub(crate) mod card_state;
 pub(crate) mod compat;
 pub(crate) mod hurry;

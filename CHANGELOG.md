@@ -919,6 +919,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what a picture waits for. A busy processor could set it aside right then: 0.1 milliseconds of its work took up to 0.28
   seconds in a trial with twelve logical processors. It now runs at the usual priority, and takes 0.3 milliseconds at most
   in the same trial (`COROQ_MEMORY_WATCH_PACE=0`: as before).
+- **Memory:** Coroq makes graphics memory ahead of the game, so that the game does not wait while the card prepares some.
+  The threads that do it ran after all the others: in a trial with twelve and sixteen busy logical processors, a piece
+  that takes 6 milliseconds was ready after about 57 half the time, and after 0.2 to 1.5 seconds at worst. They now run at
+  the usual priority, and the piece is ready in 12 milliseconds at most in the same trial (`COROQ_HEAP_AHEAD_PACE=0`: as
+  before).
 - **Memory and streaming:** The engine kept a small buffer for each place where the game ever asked for the size of a
   ray tracing structure, for the whole session. Past 256 of them, those asked more than 600 images ago are let go
   (`COROQ_RT_SIZES_LET_GO=0`: all are kept).
