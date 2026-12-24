@@ -1071,14 +1071,26 @@ fn normalized_mv_scale(pixels: [f32; 2], extent: [u32; 2]) -> [f32; 2] {
     })
 }
 
+fn mvec_normalized_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn mvec_scale(pixels: [f32; 2], extent: [u32; 2], normalized: bool) -> [f32; 2] {
+    if normalized {
+        normalized_mv_scale(pixels, extent)
+    } else {
+        pixels.map(|scale| if scale == 0.0 { 1.0 } else { scale })
+    }
+}
+
 fn mvec_normalized() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_FG_MVEC_NORMALIZE").ok().is_none_or(|v| v.trim() != "0");
+        let on = mvec_normalized_by(std::env::var("COROQ_FG_MVEC_NORMALIZE").ok().as_deref());
         tracing::info!(
             target: "coroq_gpu::host",
             on,
-            "DLSS frame generation (NGX): motion vectors {} (COROQ_FG_MVEC_NORMALIZE)",
+            "DLSS frame generation (NGX): motion vectors {} (COROQ_FG_MVEC_NORMALIZE=1 opts into sub-rect normalisation; default title pixel scale)",
             if on { "normalised by their active sub-rect, as through Streamline" } else { "given at the title's pixel scale" }
         );
         on
@@ -2455,7 +2467,6 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     let identity = camera::IDENTITY;
     let [right, up, forward, at] = view.axes();
     let (width, height) = (inputs.render[0].max(1) as f32, inputs.render[1].max(1) as f32);
-    let scale = |v: f32| if v == 0.0 { 1.0 } else { v };
     let _held = crate::presentation::upscale::dlss::lock();
     map.set_resource(c"DLSSG.Backbuffer", e.input.as_raw());
     map.set_resource(c"DLSSG.MVecs", inputs.copies.vectors.as_raw());
@@ -2476,11 +2487,7 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     map.set_pointer(c"DLSSG.PrevClipToClip", e.earlier_to_clip.as_ptr().cast());
     map.set_f32(c"DLSSG.JitterOffsetX", 2.0 * inputs.jitter[0] / width);
     map.set_f32(c"DLSSG.JitterOffsetY", -2.0 * inputs.jitter[1] / height);
-    let mvec_scale = if mvec_normalized() {
-        normalized_mv_scale(inputs.vectors_scale, inputs.vectors_size)
-    } else {
-        inputs.vectors_scale.map(scale)
-    };
+    let mvec_scale = mvec_scale(inputs.vectors_scale, inputs.vectors_size, mvec_normalized());
     map.set_f32(c"DLSSG.MvecScaleX", mvec_scale[0]);
     map.set_f32(c"DLSSG.MvecScaleY", mvec_scale[1]);
     map.set_f32(c"DLSSG.CameraPinholeOffsetX", 0.0);
@@ -3369,7 +3376,7 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod motion_scale_tests {
-    use super::normalized_mv_scale;
+    use super::{mvec_normalized_by, mvec_scale, normalized_mv_scale};
 
     #[test]
     fn signed_pixel_motion_is_normalised_in_the_vector_grid() {
@@ -3379,6 +3386,25 @@ mod motion_scale_tests {
         assert_eq!([scale[0] * 640.0, scale[1] * 360.0], [0.25, -0.25]);
         assert_eq!(normalized_mv_scale([3840.0, -2160.0], display), [1.0, -1.0]);
         assert_eq!(normalized_mv_scale([0.0; 2], display), [1.0 / 3840.0, 1.0 / 2160.0]);
+    }
+
+    #[test]
+    fn ngx_motion_vectors_use_title_pixel_scale_by_default_with_explicit_override() {
+        assert!(!mvec_normalized_by(None));
+        for off in ["", "0", "off", "false", "no", "OFF", "False", "unknown"] {
+            assert!(!mvec_normalized_by(Some(off)), "{off:?} must keep pixel scale");
+        }
+        for on in ["1", "on", "true", "yes", " ON ", " True ", "Yes"] {
+            assert!(mvec_normalized_by(Some(on)), "{on:?} must opt into sub-rect normalisation");
+        }
+        let render = [2560, 1440];
+        let display = [3840, 2160];
+        let pixels = [1.0, -1.0];
+        assert_eq!(mvec_scale(pixels, render, mvec_normalized_by(None)), pixels, "default: title pixel scale");
+        assert_eq!(mvec_scale(pixels, render, mvec_normalized_by(Some("0"))), pixels);
+        assert_eq!(mvec_scale([0.0; 2], render, mvec_normalized_by(None)), [1.0, 1.0]);
+        assert_eq!(mvec_scale([3840.0, -2160.0], display, mvec_normalized_by(Some("1"))), [1.0, -1.0]);
+        assert_eq!(mvec_scale([1.0, -1.0], render, mvec_normalized_by(Some("true"))), [1.0 / 2560.0, -1.0 / 1440.0]);
     }
 }
 
