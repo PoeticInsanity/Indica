@@ -41,22 +41,32 @@ In scope: the code in this repository and the packages built from it.
 
 - **Indica's programs:** the launcher (`Indica.exe`, `coroq-desktop.exe`), `coroq-cli`, the engine (`coroq-engine.exe`,
   `coroq-watch.exe`), Indica Setup and the installer, and their native library (`coroq_simd.dll`).
-- **Updates.** The launcher installs an update only when its package matches the SHA-256 that `SHA256SUMS.txt` gives for
-  that version on the protected `downloads` branch of the Indica repository, and its entries match its own file list. A
-  package may hold only what changed since the installed version. The launcher then needs the list of the whole new
-  version too, under its own SHA-256 in the same `SHA256SUMS.txt`, and every file of that list must have the SHA-256 the
-  list gives, whether the package brings it or it is already installed; if not, the launcher takes the whole package.
-  Packages come from that branch or, when they are not there, from the release of the same tag, at addresses built from
-  the tag and the installed version alone. Only the owner's account can push that branch or create `v*` tags. Any way to
-  make the launcher install or keep a file that does not match its SHA-256, to follow a release's asset links or text,
-  or to go back to an older version from the forge is in scope.
+- **Updates.** The launcher installs an update only after verifying the Ed25519 signature (embedded public key
+  `df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd`) over the complete canonical schema-2
+  `latest.json` from the Indica `indica-update-stable` or `indica-update-rc` feed branch, then matching the payload size
+  and SHA-256 that the signed feed gives for `indica-payload.zip` on the matching Indica GitHub release. The launcher
+  embeds no private key and accepts no unsigned, legacy schema-1, upstream Coroq, mirror, API, raw-branch or attached
+  fallback. Feed reads follow no redirects; payload downloads allow at most one redirect from the exact
+  `github.com/PoeticInsanity/Indica/releases/download/v<version>/indica-payload.zip` URL to GitHub's asset hosts
+  (`release-assets.githubusercontent.com` or `objects.githubusercontent.com`, HTTPS, default port, no userinfo). Channels
+  are strict (`stable` = non-prerelease only; `rc` = prerelease only); ordering is semantic (`rc.2` > `rc.1`, stable >
+  release candidate), and upstream 1.x versions are refused. The payload zip must contain exactly the files listed by its
+  `indica-files.json` manifest, with safe relative paths, and installed programs keep their Authenticode publisher.
+  Anything else fails closed with an Indica message. The public environment override `COROQ_UPDATE_SOURCE` accepts only a
+  loopback `http://127.0.0.1:<port>/...` test URL or an exact allowlisted Indica feed URL; any other value turns updates
+  off instead of falling back. The legacy `feed-*` branches serve old 0.1.2/0.2.0 launchers and are not used by RC2.
+  Any way to make the launcher install a file that does not match the signed feed, accept an unsigned/upstream feed or
+  redirect elsewhere, or go back to an older version without the player's action is in scope.
 - **The local MCP server** (`coroq-cli mcp`). It talks over standard input and output only and opens no network
   listener or socket. In scope: any way to make it listen on the network, to change settings, saves, mods or files
   without the player's consent dialog, or to read outside the Indica folder (`%APPDATA%\Indica`).
 - **Privacy.** Logs and diagnostics reports that leak what the documentation says is masked, such as account names, and
-  any network connection made by the launcher other than its update check: HTTPS GET requests to the release source of
-  the Indica repository, without an account, token, cookie or identifier, and none at all when
-  `COROQ_LAUNCHER_UPDATES=0` is set.
+  any network connection made by the launcher other than its update check: HTTPS GET requests only to the signed Indica
+  feed on `raw.githubusercontent.com` (`PoeticInsanity/Indica/indica-update-stable` or `indica-update-rc`) and, for
+  `indica-payload.zip`, to `github.com/PoeticInsanity/Indica/releases/download/...` and GitHub's asset host
+  (`release-assets.githubusercontent.com` or `objects.githubusercontent.com`). They carry no account, token, cookie or
+  identifier. There is none at all when `COROQ_LAUNCHER_UPDATES=0` is set; updates are also off by default in self-tests.
+  No Coroq/Forgejo/GitHub API/mirror/attached host is contacted.
 - **File handling.** Writing outside the folders Indica owns, or loading a DLL from an unexpected place into one of
   Indica's programs.
 

@@ -121,10 +121,13 @@ settings or saves over yourself, follow [Manual migration from Coroq](docs/manua
 
 ## Updates
 
-Indica updates itself. The launcher downloads a new version, usually only the files that changed, checks it against its
-published SHA-256 and installs it when you restart the launcher. In **Settings › Updates**, **New versions** can also be
-set to **Only tell me** or **Do not check**, and **Go back** returns to the version before, with nothing to download.
-Your saves, settings and prepared shaders stay.
+Indica updates itself from its own signed Indica update feed (`indica-update-rc` for prereleases, `indica-update-stable`
+for stable releases). The launcher verifies the Ed25519 signature, channel, version and payload SHA-256/size before it
+stages an update and installs it when you restart the launcher. It never takes updates from Coroq or other upstream
+repositories. In **Settings › Updates**, **New versions** can also be set to **Only tell me** or **Do not check**,
+**Channel** selects Stable or RC, and **Go back** returns to the previous version kept on this PC. Your saves, settings
+and prepared shaders stay. RC1 (`0.3.0 RC.1`) had its automatic updater off and cannot auto-update to RC2; RC1 users
+move to RC2 through the release page or the RC2 in-place installer. See [`docs/releases.md`](docs/releases.md).
 
 ## Build from source
 
