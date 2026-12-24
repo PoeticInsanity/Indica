@@ -158,7 +158,7 @@ internal static class PcReadinessChecks {
             var card = gpu(name,vendor); card.vram = gib << 30; card.cpu_visible = 256L << 20;
             return new Hardware { gpus = new[]{ card }, Cpu = "AMD Ryzen 7 5800X3D 8-Core Processor", ram = 32L << 30 };
         };
-        foreach (var said in new[]{ new object[]{"NVIDIA GeForce RTX 3080",0x10de,8L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 5070",0x10de,12L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 5080",0x10de,16L,"rebarOffWhyStream"},
+        foreach (var said in new[]{ new object[]{"NVIDIA GeForce RTX 3080",0x10de,8L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 3080",0x10de,10L,"rebarOffWhyTextures"}, new object[]{"NVIDIA GeForce RTX 5070",0x10de,12L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 5080",0x10de,16L,"rebarOffWhyStream"},
             new object[]{"AMD Radeon RX 6700 XT",0x1002,12L,"rebarOffWhyTextures"}, new object[]{"AMD Radeon RX 9070 XT",0x1002,16L,"rebarOffWhyStream"}, new object[]{"AMD Radeon RX 9060 XT",0x1002,16L,"rebarOffWhyCopy"},
             new object[]{"NVIDIA GeForce GTX 1660",0x10de,6L,"rebarOffWhyCopy"} }) {
             var h = pc((string)said[0],(int)said[1],(long)said[2]);

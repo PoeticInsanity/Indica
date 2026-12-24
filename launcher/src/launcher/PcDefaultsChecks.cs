@@ -68,6 +68,12 @@ internal static class PcDefaultsChecks {
         rule("R3",rtx3060x8.TextureDetail == 1 && rx6600.TextureDetail == 1 && laptop4060.TextureDetail == 1,"8 GB: one level down: " + Said(rtx3060x8));
         rule("R3",six.TextureDetail == 2 && six.StreamBudget == Tuning.SeriesSFloor,"6 GB: two levels down, the Series S floor: " + Said(six));
         rule("R3",rtx3060x12.TextureDetail == 0 && rtx4070.TextureDetail == 0 && rtx5080.TextureDetail == 0,"12 GB and more: full: " + Said(rtx4070));
+        var rtx3080 = At(Pc("NVIDIA GeForce RTX 3080",0x10de,10,32),2560,1440);
+        rule("R3",rtx3080.TextureDetail == 0 && rtx3080.Console == "series-s" && rtx3080.Resolution == "2560x1440","RTX 3080 10 GB: full: " + Said(rtx3080));
+        var noBar10 = At(Pc("NVIDIA GeForce RTX 3080",0x10de,10,32,false),2560,1440);
+        rule("R3",noBar10.NoRebar && noBar10.TextureDetail == 1,"RTX 3080 10 GB without Resizable BAR: one level down: " + Said(noBar10));
+        foreach (var ten in new[]{ Pc("AMD Radeon RX 6700",0x1002,10,32), Pc("Intel(R) Arc(TM) B570 Graphics",0x8086,10,32) })
+            rule("R3",At(ten,2560,1440).TextureDetail == 1,ten.Preferred.name + " 10 GB: one level down: " + Said(At(ten,2560,1440)));
         var noBar12 = At(Pc("NVIDIA GeForce RTX 4070",0x10de,12,32,false),2560,1440);
         rule("R3",noBar12.NoRebar && noBar12.TextureDetail == 1 && noBar12.StreamBudget == 4000,"12 GB without Resizable BAR: " + Said(noBar12));
         var noBar8 = At(Pc("NVIDIA GeForce RTX 3060",0x10de,8,16,false),2560,1440);

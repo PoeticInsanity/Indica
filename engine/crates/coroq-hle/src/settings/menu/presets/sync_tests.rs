@@ -63,7 +63,7 @@ fn pc(card: Tier, name: &'static str, mib: u64, screen: [u32; 2], gets: [&str; 3
 fn pcs() -> [Pc; 7] {
     [
         pc(Tier::Rtx50, "NVIDIA GeForce RTX 5080", 16303, [3840, 2160], ["dlss", "quality", "dxr"], 0),
-        pc(Tier::Rtx30, "NVIDIA GeForce RTX 3080", 10053, [2560, 1440], ["dlss", "quality", "dxr"], 1),
+        pc(Tier::Rtx30, "NVIDIA GeForce RTX 3080", 10053, [2560, 1440], ["dlss", "quality", "dxr"], 0),
         pc(Tier::Amd, "AMD Radeon RX 6600", 8176, [2560, 1440], ["fsr", "performance", "dxr"], 1),
         pc(Tier::Rtx40, "NVIDIA GeForce RTX 4060", 8188, [1920, 1080], ["dlss", "quality", "dxr"], 1),
         pc(Tier::Intel, "Intel(R) Arc(TM) A770 Graphics", 16288, [2560, 1440], ["xess", "performance", "off"], 0),

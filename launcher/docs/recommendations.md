@@ -38,7 +38,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 | **Frame generation** | Off, or ×2 when a measure on this PC calls for it, [below](#upscaling-mode-and-frame-generation) |
 | **NVIDIA Reflex**, or the card's own latency option | On |
 | **Ray tracing** | On with a card that has DXR 1.1, off on an Intel Arc |
-| **Texture detail** | **Full** from 12 GB of video memory, **1 level down** from 8 GB, **2 levels down** below. A card of 8 GB stays at **1 level down** |
+| **Texture detail** | **Full** from 12 GB of video memory, or 10 GB on a GeForce RTX with Resizable BAR, **1 level down** from 8 GB, **2 levels down** below. A card of 8 GB stays at **1 level down** |
 | Shadows and ray tracing quality | The game's own |
 | **Draw distance**, **Crowd density**, **Traffic density** | 100% |
 

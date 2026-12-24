@@ -38,6 +38,7 @@ internal sealed class Tuning {
     internal Tuning Copy() { return (Tuning)MemberwiseClone(); }
 
     internal const long SmallCard = 8;
+    internal const long FullTexturesFrom = 12, FullTexturesRtx = 10;
     internal const string SixGbSwitch = "COROQ_SIX_GB_CARD";
     internal bool SixGb { get { return VideoGiB > 0 && VideoGiB < 7 && Product.Enabled(SixGbSwitch); } }
     internal const int SmallCardLines = 1080;
@@ -75,7 +76,8 @@ internal sealed class Tuning {
         t.TwoX = FrameGen.For(g,fsr,t.Tier).Takes2x;
         if (fsr && g.Rtx && (g.RtxSeries == 20 || g.RtxSeries == 30)) t.FrameGenerator = "fsr";
         t.Family = ScalingAdvice.FamilyOf(g,t.Tier);
-        t.TextureDetail = memory >= 12 ? 0 : memory >= 8 ? 1 : 2;
+        bool full = memory >= FullTexturesFrom || g.Rtx && g.Rebar == true && vram >= FullTexturesRtx;
+        t.TextureDetail = full ? 0 : memory >= 8 ? 1 : 2;
         if (vram <= SmallCard) t.TextureDetail = Math.Max(1,t.TextureDetail);
         bool keeps = g.Rtx && g.RtxSeries >= 30 && (t.Tier == "high" || t.Tier == "medium")
             || RadeonRayTracingMeasured && g.Amd && g.RadeonSeries >= 7000 && t.Tier == "high";
