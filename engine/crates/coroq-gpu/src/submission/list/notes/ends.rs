@@ -76,6 +76,8 @@ pub(super) fn put_off(object: This, end: unsafe fn(This), leave: impl FnOnce() -
         return false;
     }
     after.iter().for_each(|(notes, _)| notes.ask());
+    #[cfg(test)]
+    super::for_test::before_it_waits();
     {
         let mut ends = ends();
         ends.push_back(End { after, object: object as usize, place, end, since: Instant::now() });
@@ -154,9 +156,10 @@ mod tests {
     const EACH: usize = 8;
     const MANY: usize = ROUNDS * THREADS * EACH;
     const ALONE: usize = MANY;
+    const OVERTAKEN: usize = MANY + 1;
 
-    static LEFT: [AtomicU32; MANY + 1] = [const { AtomicU32::new(0) }; MANY + 1];
-    static ENDED: [AtomicU32; MANY + 1] = [const { AtomicU32::new(0) }; MANY + 1];
+    static LEFT: [AtomicU32; MANY + 2] = [const { AtomicU32::new(0) }; MANY + 2];
+    static ENDED: [AtomicU32; MANY + 2] = [const { AtomicU32::new(0) }; MANY + 2];
     static EARLY: AtomicU32 = AtomicU32::new(0);
 
     #[repr(C)]
@@ -199,6 +202,14 @@ mod tests {
         owed.carried_out();
         assert!(until(|| times(&ENDED, ALONE) != 0), "it never ended");
         assert_eq!([&LEFT, &ENDED].map(|of| times(of, ALONE)), [1, 1]);
+    }
+
+    #[test]
+    fn an_object_let_go_as_the_last_calls_are_carried_out_ends_all_the_same() {
+        for_test::overtaken(Owed::new());
+        assert_eq!(let_go(thing(OVERTAKEN)), 0);
+        assert!(until(|| times(&ENDED, OVERTAKEN) != 0), "nobody looked at it after the calls were carried out");
+        assert_eq!([&LEFT, &ENDED].map(|of| times(of, OVERTAKEN)), [1, 1]);
     }
 
     #[test]

@@ -13,6 +13,7 @@ use crate::device::object::This;
 thread_local! {
     static ASKED: Cell<Option<bool>> = const { Cell::new(None) };
     static DICE: Cell<u64> = const { Cell::new(0x9E37_79B9_7F4A_7C15) };
+    static OVERTAKEN: Cell<Option<Owed>> = const { Cell::new(None) };
 }
 
 static SLOWED: AtomicBool = AtomicBool::new(false);
@@ -27,6 +28,17 @@ pub(super) fn between() {
         let mut dice = DICE.get();
         pause(&mut dice);
         DICE.set(dice);
+    }
+}
+
+pub(super) fn overtaken(owed: Owed) {
+    OVERTAKEN.set(Some(owed));
+}
+
+pub(super) fn before_it_waits() {
+    if let Some(owed) = OVERTAKEN.take() {
+        owed.carried_out();
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -107,6 +119,12 @@ impl Owed {
         let before = self.notes.tape.written();
         self.go.store(true, SeqCst);
         assert!(until(|| self.notes.tape.played() >= before && !ends::waiting()));
+    }
+}
+
+impl Drop for Owed {
+    fn drop(&mut self) {
+        self.go.store(true, SeqCst);
         self.notes.finish();
         self.notes.end();
     }
