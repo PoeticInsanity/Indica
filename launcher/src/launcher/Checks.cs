@@ -103,11 +103,15 @@ internal static class Checks {
             Check(App.WindowFailure(failed,fresh,new List<DateTime>(),offer,lines.Add,now.AddSeconds(62),null,null,e => { throw new InvalidOperationException("the view"); })
                 && offered == 3 && lines.Last().Contains("could not be shown"));
             Check(!App.WindowFailure(failed,fresh,new List<DateTime>(),offer,lines.Add,now.AddSeconds(63),null,null,e => true) && offered == 4);
+            var frame = new System.Runtime.InteropServices.COMException("Desktop composition is disabled",App.CompositionOff);
+            int said = lines.Count;
+            Check(App.FrameSkipped(frame,lines.Add) && lines.Count == said + 1 && lines.Last().Contains("0x80263001") && !App.RenderLost(frame));
+            Check(!App.FrameSkipped(failed,lines.Add) && !App.FrameSkipped(lost,lines.Add) && !App.FrameSkipped(null,lines.Add) && lines.Count == said + 1);
             Check(Shell.ReopenTarget("settings","general") == "settings:general" && Shell.ReopenTarget("settings",null) == "settings:general"
                 && Shell.ReopenTarget("warmup",null) == "library" && Shell.ReopenTarget("details","general") == "library" && Shell.ReopenTarget("setup",null) == "library"
                 && Shell.ReopenTarget("mods",null) == "library" && Shell.ReopenTarget("details",null,"mods",2) == "mods:2" && Shell.ReopenTarget("details",null,"tools",2) == "library");
         } finally { System.Windows.Media.RenderOptions.ProcessRenderMode = before; }
-        Console.WriteLine("renderLost: UCEERR_RENDERTHREADFAILURE and the partition lost to video memory told apart, processor drawing, the window reopened, no crash box, a page's failure in its place: PASS");
+        Console.WriteLine("renderLost: UCEERR_RENDERTHREADFAILURE and the partition lost to video memory told apart, processor drawing, the window reopened, no crash box, a page's failure in its place, a frame without desktop composition passed over: PASS");
     }
     internal static int StandInEngine(string[] args) {
         string mode = args[1];

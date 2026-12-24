@@ -1280,6 +1280,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   milliseconds at most. When the two threads kept for busy moments were the last to end theirs, nobody came back to the
   reads held back before the end of the frame, and the first frame of the game waits for its files. They are now taken
   as soon as they may be, and never later than these 50 milliseconds (`COROQ_DSTORAGE_HOLD_ENDS=0`: as before).
+- **Launcher:** When Windows starts the graphics driver again during a game, the launcher no longer shows an error in
+  place of its page: the frame of its window could not be drawn for a moment, and nothing else was wrong.
 
 ## [1.4.2] - 2026-12-23
 

@@ -562,10 +562,11 @@ internal static class App {
                 var failures = new List<DateTime>();
                 var renderLosses = new List<DateTime>();
                 string logHome = home;
+                Action<string> note = line => { if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(logHome,line); };
                 app.DispatcherUnhandledException += (s,e) => {
+                    if (FrameSkipped(e.Exception,note)) { e.Handled = true; return; }
                     if (cliRun != null) { Cli.Error(e.Exception.GetType().Name + ": " + e.Exception.Message,null,Cli.Failed,"failed.unexpected"); LogFiles.LauncherCrash(e.Exception,"cli"); e.Handled = true; window.CliEnd(Cli.Failed); return; }
-                    e.Handled = WindowFailure(e.Exception,failures,renderLosses,ex => OfferCrash(ex,"window",locale),
-                        line => { if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(logHome,line); },DateTime.UtcNow,
+                    e.Handled = WindowFailure(e.Exception,failures,renderLosses,ex => OfferCrash(ex,"window",locale),note,DateTime.UtcNow,
                         delegate { RedrawBySoftware(app); },window.DrawingLost,window.ShowPageError);
                 };
                 AppDomain.CurrentDomain.UnhandledException += (s,e) => { var ex = e.ExceptionObject as Exception; if (ex != null) OfferCrash(ex,"worker",locale); };
@@ -619,7 +620,13 @@ internal static class App {
         try { return Locale.At(Path.Combine(Product.Roaming,"Coroq")).Code == "fr" ? "fr" : "en"; }
         catch (Exception e) { if (Diagnostics.Unavailable(e)) return "en"; throw; }
     }
-    internal const int RenderThreadFailure = unchecked((int)0x88980406), OutOfVideoMemory = unchecked((int)0x8876017C);
+    internal const int RenderThreadFailure = unchecked((int)0x88980406), OutOfVideoMemory = unchecked((int)0x8876017C),
+        CompositionOff = unchecked((int)0x80263001);
+    internal static bool FrameSkipped(Exception ex,Action<string> log) {
+        if (ex == null || ex.HResult != CompositionOff) return false;
+        log("Window frame skipped: Windows had no desktop composition at that moment (0x80263001), as when the graphics driver starts again");
+        return true;
+    }
     internal static bool RenderLost(Exception ex) {
         for (var e = ex; e != null; e = e.InnerException) {
             if (e.HResult == RenderThreadFailure || e.HResult == OutOfVideoMemory || (e.Message != null && e.Message.IndexOf("UCEERR_RENDERTHREADFAILURE",StringComparison.Ordinal) >= 0)) return true;
