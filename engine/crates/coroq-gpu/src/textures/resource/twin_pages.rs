@@ -14,11 +14,11 @@ use crate::submission::keep_contents::FLAG_DISCARD;
 const MOST_PARTS: u32 = u64::BITS;
 const KEPT_FOR_MS: u64 = 10_000;
 
-fn on_from(setting: Option<&str>, six_gb: bool) -> bool {
+fn on_from(setting: Option<&str>, up_to_ten_gb: bool) -> bool {
     match setting.map(str::trim) {
         Some("0") => false,
         Some("1") => true,
-        _ => six_gb,
+        _ => up_to_ten_gb,
     }
 }
 
@@ -26,14 +26,14 @@ fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let setting = std::env::var("COROQ_TWIN_PAGES").ok();
-        let six_gb = crate::memory::card_budget::six_gb::on();
-        let on = on_from(setting.as_deref(), six_gb);
+        let up_to_ten_gb = crate::memory::card_budget::up_to_ten_gb();
+        let on = on_from(setting.as_deref(), up_to_ten_gb);
         tracing::info!(
             on,
             asked = setting,
-            six_gb,
-            "depth twins: their memory is {} (COROQ_TWIN_PAGES: 1 on every card, 0 on none; unless set, on cards under \
-             7 GB with rules of their own)",
+            up_to_ten_gb,
+            "depth twins: their memory is {} (COROQ_TWIN_PAGES: 1 on every card, 0 on none; unless set, on cards up to \
+             10 GB)",
             if on {
                 "taken from shared pages while the title writes through them, and given back 10 s after"
             } else {

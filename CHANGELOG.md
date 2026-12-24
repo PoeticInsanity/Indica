@@ -419,6 +419,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
+- **Memory and streaming:** On cards of 8 to 10 GB too, the second copy of a shadow map, the one shaders write, takes
+  memory only while the game writes it and for 10 seconds after. As a Series X, the lamps' shadow maps kept 265 MB of
+  such copies, and at most 25 of the 312 were used in a picture. Cards under 7 GB have had this since 1.4.0
+  (`COROQ_TWIN_PAGES`: 1 on every card, 0 on none).
 - **Engine and performance:** What the game records for its lighting is only noted by its own thread, and two to five
   threads of the engine carry it out, several command lists at once. The picture waited for that one thread, and most of
   its time was the engine's. It needs six fast cores with two threads each: smaller processors record as before until it

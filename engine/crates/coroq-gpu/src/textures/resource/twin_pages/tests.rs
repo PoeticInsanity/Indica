@@ -9,8 +9,8 @@ const DEPTH_WRITE: u32 = 4;
 const SHADER_RESOURCE: u32 = 6;
 
 #[test]
-fn small_cards_share_the_twins_pages_unless_the_switch_says_otherwise() {
-    for (setting, six_gb, on) in [
+fn cards_up_to_ten_gigabytes_share_the_twins_pages_unless_the_switch_says_otherwise() {
+    for (setting, small, on) in [
         (None, true, true),
         (None, false, false),
         (Some("1"), false, true),
@@ -18,7 +18,7 @@ fn small_cards_share_the_twins_pages_unless_the_switch_says_otherwise() {
         (Some("words"), true, true),
         (Some("words"), false, false),
     ] {
-        assert_eq!(on_from(setting, six_gb), on, "{setting:?} {six_gb}");
+        assert_eq!(on_from(setting, small), on, "{setting:?} {small}");
     }
 }
 
