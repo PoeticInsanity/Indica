@@ -6,6 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::{GOING_FRAMES, Store};
+use crate::diag::turns::Turns;
 use crate::memory::card_budget::Figures;
 use crate::textures::heap::refused::{self, SIZES, size_class};
 
@@ -37,6 +38,26 @@ fn enabled() -> bool {
 
 fn switch_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
+}
+
+static TURNS: Turns = Turns::of("COROQ_MIP_GIVE_WAY_LEAN");
+
+fn lean() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_MIP_GIVE_WAY_LEAN").ok().as_deref());
+        tracing::info!(
+            on,
+            "mip store: the kept textures that give way are chosen {} (COROQ_MIP_GIVE_WAY_LEAN{})",
+            if on {
+                "by what is written beside each, and the look at them ends as soon as enough are found"
+            } else {
+                "by a look-up of each of them in the store"
+            },
+            if on { "=0: by a look-up of each of them in the store, as before" } else { "=0" }
+        );
+        on
+    }) && TURNS.on()
 }
 
 #[derive(Default)]
@@ -73,6 +94,23 @@ struct Kept {
     returned: bool,
 }
 
+fn chosen_beside(kept: impl Iterator<Item = Kept> + Clone, mut asked: [u64; SIZES]) -> Vec<u64> {
+    let mut out = Vec::new();
+    for returned in [false, true] {
+        for k in kept.clone() {
+            if asked == [0; SIZES] {
+                return out;
+            }
+            let left = &mut asked[size_class(k.bytes)];
+            if k.returned == returned && *left > 0 {
+                *left = left.saturating_sub(k.bytes);
+                out.push(k.since);
+            }
+        }
+    }
+    out
+}
+
 fn chosen(kept: &[Kept], mut asked: [u64; SIZES]) -> Vec<u64> {
     let mut out = Vec::new();
     for returned in [false, true] {
@@ -92,7 +130,11 @@ impl Store {
         if !enabled() || frame < self.live.next || (self.live.idle() && !refused::waiting()) {
             return;
         }
-        let Some(free) = refused::free_by_size() else { return };
+        let began = Instant::now();
+        let free = refused::free_by_size();
+        ROOM_READ[0].fetch_add(1, Relaxed);
+        ROOM_READ[1].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+        let Some(free) = free else { return };
         if !f.pressed(true) {
             self.live.ready = [0; SIZES];
         }
@@ -109,20 +151,58 @@ impl Store {
             return;
         }
         let now = Instant::now();
-        let kept: Vec<Kept> = self
-            .kept
-            .iter()
-            .take_while(|(_, k)| now.saturating_duration_since(k.at) >= LEAST_AGE)
-            .filter_map(|(&since, k)| Some((since, self.by_name.get(&k.name)?)))
-            .map(|(since, s)| Kept { since, bytes: s.bytes, returned: s.returns > 0 })
-            .collect();
-        for since in chosen(&kept, asked) {
+        let lean = lean();
+        let chosen = self.to_give_way(asked, now, lean);
+        let found = now.elapsed();
+        for since in chosen {
             if let Some(bytes) = self.drop_kept(since, frame) {
                 GAVE_WAY[0].fetch_add(1, Relaxed);
                 GAVE_WAY[1].fetch_add(bytes, Relaxed);
             }
         }
+        let us = |took: Duration| took.as_micros() as u64;
+        let looks = &LOOKS[usize::from(lean)];
+        looks[0].fetch_add(1, Relaxed);
+        looks[1].fetch_add(self.kept.len() as u64, Relaxed);
+        looks[2].fetch_add(us(found), Relaxed);
+        looks[3].fetch_add(us(now.elapsed() - found), Relaxed);
+        looks[4].fetch_max(us(now.elapsed()), Relaxed);
     }
+
+    fn to_give_way(&self, asked: [u64; SIZES], now: Instant, lean: bool) -> Vec<u64> {
+        let old = self.kept.iter().take_while(|(_, k)| now.saturating_duration_since(k.at) >= LEAST_AGE);
+        if lean {
+            return chosen_beside(old.map(|(&since, k)| Kept { since, bytes: k.bytes, returned: k.returned }), asked);
+        }
+        let kept: Vec<Kept> = old
+            .filter_map(|(&since, k)| Some((since, self.by_name.get(&k.name)?)))
+            .map(|(since, s)| Kept { since, bytes: s.bytes, returned: s.returns > 0 })
+            .collect();
+        chosen(&kept, asked)
+    }
+}
+
+static LOOKS: [[AtomicU64; 5]; 2] = [const { [const { AtomicU64::new(0) }; 5] }; 2];
+static ROOM_READ: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+fn looks_said() -> String {
+    let said = [("lean", 1), ("looked up in the store", 0)].into_iter().filter_map(|(way, at)| {
+        let [n, kept, finding, letting_go, most] = LOOKS[at].each_ref().map(|n| n.load(Relaxed));
+        (n != 0).then(|| {
+            let ms = |us: u64| us as f64 / 1e3;
+            format!(
+                "{way}, {n} times, {} still kept on average, {:.1} ms to find them and {:.1} ms to let them go, the longest \
+                 {:.1} ms",
+                kept / n,
+                ms(finding),
+                ms(letting_go),
+                ms(most)
+            )
+        })
+    });
+    let [read, us] = ROOM_READ.each_ref().map(|n| n.load(Relaxed));
+    let room = format!("the room in the heaps read {read} times in {:.1} ms", us as f64 / 1e3);
+    said.chain([room]).collect::<Vec<_>>().join("; ")
 }
 
 static READY: [AtomicU64; SIZES] = [const { AtomicU64::new(0) }; SIZES];
@@ -167,6 +247,10 @@ pub(super) fn report() {
         GAVE_WAY[0].load(Relaxed),
         GAVE_WAY[1].load(Relaxed) >> 20,
         mb(std::array::from_fn(|i| READY[i].load(Relaxed))),
+    );
+    tracing::info!(
+        "the looks for the kept textures that give way, since the start (COROQ_MIP_GIVE_WAY_LEAN): {}",
+        looks_said()
     );
 }
 
@@ -221,6 +305,88 @@ mod tests {
         assert_eq!(chosen(&all, [0, 90 * MB, 0, 0]), [3, 4, 1, 6]);
         assert_eq!(chosen(&all, [64 << 10, 0, MB, 1]), [2, 5]);
         assert!(chosen(&all, [0; SIZES]).is_empty());
+    }
+
+    fn numbers(mut seed: u64) -> impl FnMut(u64) -> u64 {
+        move |below| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        }
+    }
+
+    #[test]
+    fn the_lean_choice_is_the_same_textures_in_the_same_order() {
+        let mut number = numbers(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..2_000 {
+            let all: Vec<Kept> = (0..number(60))
+                .map(|since| Kept { since, bytes: (1 + number(80)) << (12 + number(5)), returned: number(3) == 0 })
+                .collect();
+            let asked = std::array::from_fn(|_| if number(3) == 0 { 0 } else { number(12 * MB) });
+            assert_eq!(chosen_beside(all.iter().copied(), asked), chosen(&all, asked), "{all:?} {asked:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_written_beside_a_kept_texture_is_what_the_store_holds() {
+        let mut store = Store::default();
+        let mut number = numbers(0x2545_f491_4f6c_dd1d);
+        for path in 1..=400 {
+            keep(&mut store, path, (1 + number(80)) << (12 + number(5)), 60 - u64::from(path) / 10);
+        }
+        for path in (1..=400).step_by(3) {
+            let name = Name { path, index: 0, first: 0 };
+            let hosted = store.find(name, &[0; 14], 0).expect("a kept texture");
+            store.release_with(name, &hosted, || Some((1 + number(80)) << (12 + number(5))), |_| {}, false);
+            if path < 390 {
+                let mut kept = store.kept.last_entry().unwrap();
+                let at = &mut kept.get_mut().at;
+                *at = at.checked_sub(Duration::from_secs(9)).unwrap();
+            }
+        }
+        let now = Instant::now();
+        for _ in 0..200 {
+            let asked = std::array::from_fn(|_| if number(4) == 0 { 0 } else { number(40 * MB) });
+            assert_eq!(store.to_give_way(asked, now, true), store.to_give_way(asked, now, false), "{asked:?}");
+        }
+        assert!(store.to_give_way([u64::MAX; SIZES], now, true).len() > 300);
+    }
+
+    #[test]
+    #[ignore = "a measure of what the look for the kept textures that give way takes, with and without \
+                COROQ_MIP_GIVE_WAY_LEAN, run alone with --ignored --nocapture"]
+    fn what_the_look_for_those_that_give_way_takes() {
+        for kept in [2_000, 6_000, 20_000] {
+            let mut store = Store::default();
+            let mut number = numbers(0x9e37_79b9_7f4a_7c15);
+            for path in 1..=60_000 {
+                let name = Name { path, index: 0, first: 0 };
+                assert!(store.enter(name, [0; 14], &Hosted::unallocated_handle()));
+            }
+            for _ in 0..kept {
+                let path = 1 + number(60_000) as u32;
+                let name = Name { path, index: 0, first: 0 };
+                let hosted = store.by_name[&name].hosted.clone();
+                store.release_with(name, &hosted, || Some((1 + number(80)) << (12 + number(5))), |_| {}, false);
+            }
+            let now = Instant::now() + LEAST_AGE;
+            let elsewhere = vec![1u8; 128 << 20];
+            for (what, asked) in [("1 MB of each size", [MB; SIZES]), ("64 MB of each size", [READY_MOST; SIZES])] {
+                for lean in [false, true, false, true] {
+                    let mut took = Vec::new();
+                    for _ in 0..9 {
+                        let sum: u64 = elsewhere.iter().step_by(64).map(|&b| u64::from(b)).sum();
+                        assert_ne!(sum, 0);
+                        let began = Instant::now();
+                        let chosen = store.to_give_way(asked, now, lean);
+                        took.push((began.elapsed().as_micros(), chosen.len()));
+                    }
+                    took.sort_unstable();
+                    println!("{} kept, {what}, lean {lean}: {} us (median of 9), {} chosen", store.kept.len(), took[4].0, took[4].1);
+                }
+            }
+        }
     }
 
     fn keep(store: &mut Store, path: u32, bytes: u64, age_s: u64) -> Name {

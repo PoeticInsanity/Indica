@@ -2061,7 +2061,7 @@ impl Store {
         }
         self.tick += 1;
         (s.since, s.bytes) = (self.tick, bytes);
-        self.kept.insert(self.tick, Kept::now(name, s.hosted.made()));
+        self.kept.insert(self.tick, Kept::now(name, s.hosted.made(), bytes, s.returns > 0));
         self.kept_bytes += bytes;
         add(KEPT_ENTERED, 1);
         if let Some(made) = s.hosted.made() {
@@ -3716,7 +3716,7 @@ mod submission_tests {
         let mut store = Store { looked: 10, sample: 3, ..Store::default() };
         assert_eq!(store.look(10, 3), Look::Undrain);
         assert!(look_skips(store.seen(), 11, 4, false) && !look_skips(store.seen(), 10, 3, true));
-        store.kept.insert(1, Kept::now(Name { path: 1, index: 0, first: 0 }, None));
+        store.kept.insert(1, Kept::now(Name { path: 1, index: 0, first: 0 }, None, 0, false));
         for (frame, sample, same) in [(10, 3, true), (10, 4, false), (11, 3, false), (11, 4, false)] {
             assert_eq!(store.look(frame, sample), if same { Look::Looked } else { Look::Now });
             for draining in [true, false] {

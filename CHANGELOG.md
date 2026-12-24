@@ -400,6 +400,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_INPUT_USED_KEYS=0` goes back to asking for every key. The thread that makes that reading also goes before the
   game's tasks, and the update stays up while it is made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as
   before).
+- **Memory and streaming:** On a graphics card that is nearly full, the textures nobody uses any more that give way to
+  the next one in use are chosen by what is written beside them. Every fourth image the engine asked its table about
+  each, on the thread that sends the work to the card: 2 to 17 milliseconds, some 1,500 times in four minutes on a
+  simulated 8 GB card. The look now stops once enough are found, and the same textures give way in the same order. The
+  log says what the looks took (`COROQ_MIP_GIVE_WAY_LEAN=0`: each asked about, as before;
+  `COROQ_TURNS=COROQ_MIP_GIVE_WAY_LEAN:64f` compares both in one run).
 - **Memory and streaming:** Once a second the engine looks through the textures it keeps for later, up to 18,000 of
   them, and the game's threads that want a texture wait meanwhile. What it needs to know of each is now written beside
   it: 1 ms in a test with as many, where it took 7 to 12. With upscaling off, the image after one look in four lasted 5

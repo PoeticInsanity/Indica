@@ -55,12 +55,15 @@ pub(super) struct Kept {
     pub(super) name: Name,
     pub(super) at: Instant,
     pub(super) moment: u64,
+    pub(super) bytes: u64,
+    pub(super) returned: bool,
     piece: Option<(usize, u64)>,
 }
 
 impl Kept {
-    pub(super) fn now(name: Name, made: Option<&ID3D12Resource>) -> Kept {
-        Kept { name, at: Instant::now(), moment: crate::host::moment(), piece: made.and_then(heap::piece_of) }
+    pub(super) fn now(name: Name, made: Option<&ID3D12Resource>, bytes: u64, returned: bool) -> Kept {
+        let piece = made.and_then(heap::piece_of);
+        Kept { name, at: Instant::now(), moment: crate::host::moment(), bytes, returned, piece }
     }
 }
 
