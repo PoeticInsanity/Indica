@@ -300,6 +300,7 @@ pub(crate) fn texture(
     desc: *const D3D12_RESOURCE_DESC,
     state: D3D12_RESOURCE_STATES,
 ) -> Result<ID3D12Resource, HRESULT> {
+    let started = std::time::Instant::now();
     let allocator = allocator(host).ok_or(E_OUTOFMEMORY)?;
     let mut texture = std::ptr::null_mut();
     let (mut bytes, mut how, mut saved, mut heap) = (0u64, 0u32, 0u64, std::ptr::null_mut());
@@ -404,6 +405,8 @@ pub(crate) fn texture(
     } else {
         made
     };
+    let whole = started.elapsed().as_micros() as u64;
+    crate::diag::hitch::long_calls::note("a texture placed in a heap", whole);
     if made.is_err() || texture.is_null() {
         if moving {
             return Err(if made.is_err() { made } else { E_FAIL });
