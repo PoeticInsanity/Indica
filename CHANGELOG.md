@@ -983,6 +983,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** When the graphics driver is missing, the launcher says to check it, whatever the language of Windows.
   Windows then calls the card "Microsoft Basic Display Adapter", a name it translates. The launcher only knew the
   English one: in other languages, it said that a newer card was needed.
+- **Launcher and engine:** The game now starts when Windows runs Coroq in compatibility mode. With "Windows 8" or
+  "Windows 7" chosen in the Compatibility tab of Coroq.exe's properties, the engine believed it was on that version,
+  asked for the latest Windows updates and stopped. The launcher no longer passes this mode on to the game, and the
+  engine reads the true version of Windows (`COROQ_COMPAT_LAYER=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

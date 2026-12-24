@@ -358,6 +358,7 @@ internal static class Session {
 }
 internal static class App {
     [STAThread] internal static int Main(string[] args) {
+        string oldWindows = CompatLayer.Drop();
         bool plainStart = args.Length == 0;
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
         if (args.Length >= 2 && args[0] == "--stand-in-engine") return Checks.StandInEngine(args);
@@ -521,6 +522,7 @@ internal static class App {
                 }
                 if (!demo && FolderPath.Enabled) PlayerProfiles.Recover(prefs,home);
                 if (setAside != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Unreadable settings set aside as " + Path.GetFileName(setAside));
+                if (oldWindows != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Windows runs Coroq in compatibility mode (" + oldWindows + "): not passed on to the game");
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));
                 bool undone = false;

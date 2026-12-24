@@ -328,6 +328,15 @@ fn simulated_build() -> Option<(u32, u32)> {
     Some((build.parse().ok()?, revision.parse().ok()?))
 }
 
+fn page_version() -> [u32; 3] {
+    const SHARED_PAGE: usize = 0x7FFE_0000;
+    [0x26C, 0x270, 0x260].map(|at| unsafe { ((SHARED_PAGE + at) as *const u32).read_volatile() })
+}
+
+fn true_version(said: [u32; 3], page: [u32; 3]) -> [u32; 3] {
+    if page[0] >= 10 && page > said { page } else { said }
+}
+
 fn read_windows() -> Windows {
     #[repr(C)]
     struct Version {
@@ -362,6 +371,16 @@ fn read_windows() -> Windows {
     if !known {
         return Windows::default();
     }
+    let said = [v.major, v.minor, v.build];
+    let heeded = std::env::var_os("COROQ_COMPAT_LAYER").is_some_and(|v| v == "0");
+    let [major, minor, build] = if heeded { said } else { true_version(said, page_version()) };
+    if build != v.build {
+        tracing::warn!(
+            told = %format_args!("{}.{}.{}", v.major, v.minor, v.build),
+            truly = build,
+            "platform: a compatibility mode tells this program an older Windows"
+        );
+    }
     let current = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     let text = |name: &str| match registry(current, name, true) {
         Some(RegValue::Text(t)) => t.trim().to_owned(),
@@ -373,9 +392,9 @@ fn read_windows() -> Windows {
         _ => 0,
     };
     Windows {
-        major: v.major,
-        minor: v.minor,
-        build: v.build,
+        major,
+        minor,
+        build,
         revision,
         release,
         edition: text("EditionID"),
@@ -651,7 +670,7 @@ fn registry(key: &str, value: &str, text: bool) -> Option<RegValue> {
 mod tests {
     use windows::Win32::Graphics::Dxgi::{DXGI_ADAPTER_DESC1, DXGI_ERROR_UNSUPPORTED};
 
-    use super::no_device;
+    use super::{no_device, page_version, true_version, windows};
     use crate::host::adapter::without_barriers;
 
     fn said((vendor, device): (u32, u32), name: &str) -> (&'static str, String) {
@@ -662,6 +681,18 @@ mod tests {
         let why = windows::core::Error::new(DXGI_ERROR_UNSUPPORTED, "the host device has no D3D12 enhanced barriers");
         let text = without_barriers(why, Some(&card)).message();
         (no_device(DXGI_ERROR_UNSUPPORTED.0, &text, true), text)
+    }
+
+    #[test]
+    fn a_compatibility_mode_does_not_hide_the_true_windows() {
+        let truly = [10, 0, 26_200];
+        for told in [[6, 0, 6002], [6, 1, 7600], [6, 2, 9200], [6, 3, 9600], truly] {
+            assert_eq!(true_version(told, truly), truly);
+        }
+        assert_eq!(true_version([10, 0, 19_045], [0, 0, 0]), [10, 0, 19_045]);
+        assert_eq!(true_version([6, 2, 9200], [6, 2, 0]), [6, 2, 9200]);
+        let w = windows();
+        assert_eq!([w.major, w.minor, w.build], page_version());
     }
 
     #[test]
