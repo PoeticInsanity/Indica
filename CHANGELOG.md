@@ -518,7 +518,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   starts go back to the former way by themselves, until the next version of Coroq. Not measured on an Arc yet
   (`COROQ_ARC_DRED=1`: at every start, as before; `=0`: only in the session after a loss, as on the other cards).
 - **Intel:** On Arc B cards and the Arc 140V, a short command list no longer looks through every list its thread has
-  opened in the frame before it takes its own memory.
+  opened in the frame before it takes its own memory. In a calculation of our code alone, without an Arc card, the
+  game's threads spend 22 ms of processor time in the engine for each picture of the city instead of 49.
 - **Intel:** On Arc cards, the memory the driver writes command lists into goes from one thread to another. Each thread
   used to keep all it had needed in its busiest frame, even while the others had to ask the driver for more; now it
   keeps ten blocks, and the rest serves whoever opens the next list.
