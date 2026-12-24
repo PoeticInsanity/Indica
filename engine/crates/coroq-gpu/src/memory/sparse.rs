@@ -7,11 +7,34 @@ use std::sync::{Arc, Mutex};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
-use windows::core::Interface;
+use windows::core::{GUID, Interface};
 
 pub(crate) mod to_card;
 
 const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
+
+const RESERVED_KEY: GUID = GUID::from_u128(0x2f6b_91d4_c07e_4a53_b8e6_147a_d25c_903f);
+
+pub(crate) fn reserved_buffer(
+    device: &ID3D12Device,
+    desc: &D3D12_RESOURCE_DESC,
+    state: D3D12_RESOURCE_STATES,
+) -> windows::core::Result<ID3D12Resource> {
+    let mut made: Option<ID3D12Resource> = None;
+    unsafe { device.CreateReservedResource(desc, state, None, &mut made)? };
+    let made = made.ok_or_else(windows::core::Error::empty)?;
+    let yes = 1u32;
+    let _ = unsafe { made.SetPrivateData(&RESERVED_KEY, size_of_val(&yes) as u32, Some((&raw const yes).cast())) };
+    Ok(made)
+}
+
+pub(crate) fn is_reserved(resource: &ID3D12Resource, desc: &D3D12_RESOURCE_DESC) -> bool {
+    if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
+        return desc.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE;
+    }
+    let (mut size, mut yes) = (size_of::<u32>() as u32, 0u32);
+    unsafe { resource.GetPrivateData(&RESERVED_KEY, &mut size, Some((&raw mut yes).cast())) }.is_ok()
+}
 
 const NORMAL_IDLE_US: u64 = 2_000_000;
 const PRESSURE_IDLE_US: u64 = 500_000;
@@ -342,14 +365,15 @@ impl Sparse {
             Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             ..Default::default()
         };
-        let mut made: Option<ID3D12Resource> = None;
-        let r = unsafe { host.device.CreateReservedResource(&desc, state, None, &mut made) };
-        let Some(resource) = r.as_ref().ok().and(made) else {
-            static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| {
-                tracing::warn!(error = ?r.err(), size, "a reserved buffer could not be made: made whole instead (said once)");
-            });
-            return None;
+        let resource = match reserved_buffer(&host.device, &desc, state) {
+            Ok(resource) => resource,
+            Err(e) => {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| {
+                    tracing::warn!(error = ?e, size, "a reserved buffer could not be made: made whole instead (said once)");
+                });
+                return None;
+            }
         };
         Some(Self::registered(resource, width, chunk, class))
     }

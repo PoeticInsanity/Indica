@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_HEAP_PROPERTIES, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER, D3D12_RESOURCE_DIMENSION_TEXTURE3D,
-    ID3D12Heap, ID3D12Resource,
+    D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER, D3D12_RESOURCE_DIMENSION_TEXTURE3D, ID3D12Heap, ID3D12Resource,
 };
 use windows::Win32::Graphics::Dxgi::Common::*;
 
@@ -121,11 +120,8 @@ fn one_resource(resource: &ID3D12Resource) -> u64 {
     if crate::host::references(resource) > 1 {
         return 0;
     }
-    let (desc, reserved) = unsafe {
-        let mut heap = D3D12_HEAP_PROPERTIES::default();
-        (resource.GetDesc(), resource.GetHeapProperties(Some(&mut heap), None).is_err())
-    };
-    resource_bytes(&desc, reserved)
+    let desc = unsafe { resource.GetDesc() };
+    resource_bytes(&desc, crate::memory::sparse::is_reserved(resource, &desc))
 }
 
 pub(super) fn held_bytes(object: &dyn std::any::Any) -> u64 {
@@ -240,6 +236,39 @@ mod tests {
         assert_eq!(held_bytes(&heap), 0, "another holder keeps it");
         drop(other);
         assert_eq!(held_bytes(&heap), 4 << 20);
+    }
+
+    #[test]
+    fn direct3d_is_not_asked_where_a_reserved_resource_lies() {
+        use crate::host::debug_layer::messages;
+        use crate::memory::{alias_pool, sparse};
+        use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::core::Interface;
+
+        const NAME: &str = "direct3d_is_not_asked_where_a_reserved_resource_lies";
+        if !is_the_child() {
+            let run = a_process_for(module_path!(), NAME, true).env("COROQ_D3D12_DEBUG", "1").output().expect("a process");
+            let said = String::from_utf8_lossy(&run.stdout);
+            return assert!(run.status.success() && said.contains("1 passed"), "{said}");
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let common = D3D12_RESOURCE_STATE_COMMON;
+        let buffer = sparse::reserved_buffer(&host.device, &alias_pool::buffer_desc(1 << 20), common).expect("a reserved buffer");
+        let picture = alias_pool::tiles::reserved(&tex(256, 256, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM));
+        let mut made: Option<ID3D12Resource> = None;
+        unsafe { host.device.CreateReservedResource(&picture, common, None, &mut made) }.expect("a reserved texture");
+        let picture = made.expect("a reserved texture");
+        assert_eq!([held_bytes(&buffer), held_bytes(&picture)], [0; 2]);
+        if host.device.cast::<ID3D12InfoQueue>().is_err() {
+            return println!("no debug layer on this PC");
+        }
+        host.log_messages();
+        assert_eq!(messages(), 0, "messages of Direct3D's debug layer");
+        assert!(unsafe { buffer.GetHeapProperties(None, None) }.is_err());
+        host.log_messages();
+        assert_eq!(messages(), 1, "it says so when it is asked");
     }
 
     #[test]
