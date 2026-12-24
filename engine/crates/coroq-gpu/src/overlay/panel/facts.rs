@@ -298,13 +298,16 @@ pub(crate) fn path(s: &Sample) -> Vec<Step> {
     .collect()
 }
 
-pub(crate) fn release(given: Option<&str>) -> &str {
+pub(crate) fn release(given: Option<&str>) -> String {
     let number = |v: &&str| {
         v.len() <= 32
             && v.starts_with(|c: char| c.is_ascii_digit())
             && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
     };
-    given.map(str::trim).filter(number).unwrap_or(env!("CARGO_PKG_VERSION"))
+    match given.map(str::trim).filter(number) {
+        Some(version) => coroq_base::display_version(version),
+        None => coroq_base::DISPLAY_VERSION.to_owned(),
+    }
 }
 
 fn model(card: &str) -> &str {
@@ -339,7 +342,7 @@ impl Foot {
 
 pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String> {
     let w = &s.words;
-    let mut parts = vec![format!("Coroq {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
+    let mut parts = vec![format!("Indica {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
     if let Some(info) = info {
         parts.extend([info.cpu.clone(), info.gpu.clone()]);
         if !info.driver.is_empty() {
@@ -637,7 +640,7 @@ mod tests {
                     for (console, ray_tracing) in [(Console::SeriesX, true), (Console::SeriesS, true), (Console::SeriesX, false)] {
                         let s = Sample { low_latency, console, ray_tracing, ..given.clone() };
                         let line = Foot::of(&s, Some(&info), "1.4.2");
-                        let drawn = [vec![format!("Coroq {}", line.release)], line.about, line.machine].concat();
+                        let drawn = [vec![format!("Indica {}", line.release)], line.about, line.machine].concat();
                         for mut parts in [drawn, foot(&s, Some(&info), "1.4.2")] {
                             parts.push(played(&s));
                             assert_eq!(said_twice(&parts), None, "{code}: {parts:?}");
@@ -650,9 +653,9 @@ mod tests {
 
     #[test]
     fn a_release_name_is_taken_only_when_it_is_one() {
-        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0-rc.1");
+        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0 RC.1");
         for wrong in [None, Some(""), Some("next"), Some("1.3.0 beta"), Some("1.3.0\u{b7}x")] {
-            assert_eq!(release(wrong), env!("CARGO_PKG_VERSION"), "{wrong:?}");
+            assert_eq!(release(wrong), coroq_base::DISPLAY_VERSION, "{wrong:?}");
         }
     }
 

@@ -88,7 +88,8 @@ fn json(s: &Sample, info: Option<&Info>, large_rendered: bool, end: u64, times: 
         None => out.push_str("null"),
     }
     let release = std::env::var("COROQ_RELEASE").ok();
-    let foot = facts::foot(s, info, facts::release(release.as_deref()));
+    let release = facts::release(release.as_deref());
+    let foot = facts::foot(s, info, &release);
     let _ = write!(
         out,
         ",\"path\":{},\"foot\":{},\"frames_end\":{end},\"frames_ms\":{}}}",
@@ -160,8 +161,8 @@ mod tests {
                 "{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\"},",
                 "{\"value\":\"2560 \u{d7} 1440\",\"name\":\"output\",\"cost\":null},{\"value\":\"DLSS \u{d7}3\",\"name\":\"generation\",\"cost\":\"2.6 ms\"},",
                 "{\"value\":\"144 Hz\",\"name\":\"screen\",\"cost\":null}],",
-                "\"foot\":[\"Coroq ",
-                env!("CARGO_PKG_VERSION"),
+                "\"foot\":[\"Indica ",
+                "0.3.0 RC.2",
                 "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\",\"low latency\"],",
                 "\"frames_end\":5120,\"frames_ms\":[23.1,22.95,31.4]}"
             )

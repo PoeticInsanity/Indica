@@ -67,7 +67,8 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
     }
     if i.shows(6) {
         let release = std::env::var("COROQ_RELEASE").ok();
-        let foot = Foot::of(i.sample, i.info, facts::release(release.as_deref()));
+        let release = facts::release(release.as_deref());
+        let foot = Foot::of(i.sample, i.info, &release);
         y = pen.foot(&foot, &facts::played(i.sample), left, (WIDTH - SIDE) * s, y + 16.0 * s);
         wide = true;
     }

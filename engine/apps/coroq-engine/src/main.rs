@@ -591,7 +591,7 @@ fn start_session(prepare: bool) {
     coroq_hle::diag::start_memory::start();
     coroq_hle::memory::census::begin(None);
     coroq_hle::settings::watch_driver_cache(if prepare { prepare::player_capabilities() } else { None }, false);
-    let engine = format!("coroq {} {}", env!("CARGO_PKG_VERSION"), env!("COROQ_COMMIT"));
+    let engine = format!("Indica {} {}", coroq_base::DISPLAY_VERSION, env!("COROQ_COMMIT"));
     match &log {
         Ok(path) => tracing::info!("session: {engine}, log {}", path.display()),
         Err(e) => tracing::warn!("session: {engine}; no session log ({e}): the run logs to stderr alone and writes no crash report"),

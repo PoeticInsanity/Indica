@@ -128,7 +128,7 @@ pub fn set_console(series_s: bool) {
 }
 
 pub(crate) fn engine_line() -> &'static str {
-    ENGINE.get().map_or("coroq unknown unknown", String::as_str)
+    ENGINE.get().map_or("Indica unknown unknown", String::as_str)
 }
 
 pub(crate) fn console_line() -> &'static str {

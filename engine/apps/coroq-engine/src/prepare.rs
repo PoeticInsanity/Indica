@@ -85,8 +85,8 @@ pub(crate) fn start_log() {
         .collect();
     set.sort();
     tracing::info!(
-        "prepare: coroq {} {}, variables set: {}",
-        env!("CARGO_PKG_VERSION"),
+        "prepare: Indica {} {}, variables set: {}",
+        coroq_base::DISPLAY_VERSION,
         env!("COROQ_COMMIT"),
         if set.is_empty() { "none".to_owned() } else { set.join(" ") }
     );

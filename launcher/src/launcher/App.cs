@@ -74,7 +74,13 @@ internal static class Product {
             return info != null && Release.Number("v" + info.InformationalVersion) != null ? info.InformationalVersion : Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         }
     }
-    internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
+    internal static string DisplayVersion { get { return ForDisplay(Version); } }
+    internal static string ForDisplay(string version) {
+        if (String.IsNullOrEmpty(version)) return version;
+        int dash = version.IndexOf('-');
+        if (dash > 0 && version.Substring(dash + 1).StartsWith("rc.",StringComparison.OrdinalIgnoreCase)) return version.Substring(0,dash) + " RC." + version.Substring(dash + 4);
+        return version;
+    }    internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
     internal static bool Enabled(string key) { return Environment.GetEnvironmentVariable(key) != "0"; }
     internal static string ProfileDir {
         get {

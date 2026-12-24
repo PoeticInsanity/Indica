@@ -32,10 +32,9 @@ use std::{
 #[derive(Parser)]
 #[command(
     name = "coroq-cli",
-    version = concat!(env!("CARGO_PKG_VERSION"), " · ", env!("COROQ_CHANNEL")),
+    version = "0.3.0 RC.2",
     about = concat!(
-        "Coroq ",
-        env!("CARGO_PKG_VERSION"),
+        "Indica 0.3.0 RC.2",
         " · ",
         env!("COROQ_CHANNEL"),
         "\nConsole compatibility runtime for Windows.\nRuns a game you own, from your own files."
@@ -240,13 +239,13 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Print the versions of Coroq and of its engine (coroq-cli version --help).")]
+    #[command(about = "Print the versions of Indica and of its engine (coroq-cli version --help).")]
     #[command(disable_help_flag = true)]
     Version {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Open a Coroq folder in Explorer: data, logs, captures, saves or shaders (coroq-cli open --help).")]
+    #[command(about = "Open an Indica folder in Explorer: data, logs, captures, saves or shaders (coroq-cli open --help).")]
     #[command(disable_help_flag = true)]
     Open {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -264,14 +263,14 @@ enum Action {
             vscode, windsurf, codex, gemini, lmstudio, zed, continue or generic.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         print_config: Option<String>,
-        #[arg(help = "Add coroq to the client's own configuration, after a backup of it: claude-desktop, claude-code, \
+        #[arg(help = "Add Indica to the client's own configuration, after a backup of it: claude-desktop, claude-code, \
             cursor, vscode, windsurf, codex, gemini or lmstudio.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         install: Option<String>,
-        #[arg(help = "Remove coroq from the client's configuration, after a backup of it.")]
+        #[arg(help = "Remove Indica from the client's configuration, after a backup of it.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         uninstall: Option<String>,
-        #[arg(help = "List the clients: which are on this PC, and which hold coroq.")]
+        #[arg(help = "List the clients: which are on this PC, and which hold Indica.")]
         #[arg(long, group = "act")]
         clients: bool,
         #[arg(help = "Write without a question (--install, --uninstall).")]

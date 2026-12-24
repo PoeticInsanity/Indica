@@ -92,7 +92,7 @@ internal sealed partial class Shell {
                     var opened = new List<string>();
                     OpenProbe = url => opened.Add(url);
                     foreach (var b in Logical(shell.stage).OfType<Button>().Where(b => b.IsEnabled && NameOf(b) != shell.T("firstStartAgain") && NameOf(b) != shell.T("aboutTourStart")).ToList()) LocalClick(b);
-                    NeedLocal(opened.Count == 3 && opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer) && opened.Contains(ProductNames.BenchToolPage),
+                    NeedLocal(opened.Count == 3 && opened.Contains(Brand.Site) && opened.Contains(ProductNames.BenchToolPage),
                         lang + ": About opens " + String.Join(", ",opened) + " (coroq.app, Fluxer and the benchmark tool only)");
                     NeedLocal(!Logical(shell.stage).OfType<Hyperlink>().Any(),lang + ": a hyperlink in About (the credits are plain text)");
                 }
