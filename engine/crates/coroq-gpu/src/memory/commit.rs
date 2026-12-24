@@ -109,6 +109,7 @@ pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
 pub(crate) mod margin;
+mod page_disk;
 pub(crate) mod page_file;
 #[cfg(test)]
 pub(crate) mod pcs;
