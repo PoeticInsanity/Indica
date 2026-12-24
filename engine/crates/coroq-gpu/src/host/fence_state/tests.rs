@@ -144,15 +144,6 @@ fn a_loss_declared_for_a_test_ends_the_run_and_leaves_the_card_alone() {
     assert_eq!(sent, reached, "nothing of the title's is left on the card");
 }
 
-fn copies_named(text: &str) -> Vec<(usize, usize)> {
-    let named = |command: &str| {
-        let (at, note) = command.split_once(" (op 7): copy ")?;
-        let copy = note.split(|c: char| !c.is_ascii_digit()).next()?;
-        Some((at.parse().ok()?, copy.parse().ok()?))
-    };
-    text.split("; command ").skip(1).filter_map(named).collect()
-}
-
 #[test]
 fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
     if !is_the_child() {
@@ -194,9 +185,7 @@ fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
     let text = &ends[0].text;
     println!("{text}");
     assert!(text.contains(&format!("{SAID}; 1 submissions in flight of 1 lists")), "{text}");
-    let stopped = text.split("a list stopped at command ").nth(1).and_then(|t| t.split(' ').next()).expect("where it stopped");
-    let stopped: usize = stopped.parse().expect("a command");
-    let copies = copies_named(text);
-    assert!(copies.iter().any(|&(at, _)| (stopped..stopped + 2).contains(&at)), "stopped at {stopped}: {copies:?}");
-    assert!(copies.windows(2).all(|c| c[1].0 - c[0].0 == 2 * (c[1].1 - c[0].1)), "{copies:?}");
+    for n in COPIES - 6..COPIES {
+        assert!(text.contains(&format!("list 0 of 1, of its {COPIES}: copy {n}")), "copy {n}: {text}");
+    }
 }

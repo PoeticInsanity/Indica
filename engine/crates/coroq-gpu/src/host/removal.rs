@@ -652,6 +652,28 @@ fn describe_running_commands(history: &[D3D12_AUTO_BREADCRUMB_OP], markers: &[(u
 }
 
 #[test]
+fn a_stopped_list_names_the_commands_between_its_barriers() {
+    let [mark, work, barrier] = [
+        D3D12_AUTO_BREADCRUMB_OP_SETMARKER,
+        D3D12_AUTO_BREADCRUMB_OP_DISPATCH,
+        D3D12_AUTO_BREADCRUMB_OP_RESOURCEBARRIER,
+    ];
+    let history = [mark, work, barrier, mark, work, mark, work, work, barrier, mark, work];
+    let notes = [(0, "before"), (3, "first"), (5, "second"), (9, "after")];
+    let notes = notes.map(|(at, what)| (at, what.to_owned()));
+    let op = work.0;
+    let named = format!("; command 4 (op {op}): first; command 6 (op {op}): second; command 7 (op {op}): no marker");
+    for done in 3..8 {
+        let text = describe_running_commands(&history, &notes, done);
+        assert_eq!(text, format!(", commands 3..8 between its barriers:{named}"), "stopped at {done}");
+    }
+    assert_eq!(
+        describe_running_commands(&history, &notes, 9),
+        format!(", commands 9..11 between its barriers:; command 10 (op {op}): after"),
+    );
+}
+
+#[test]
 fn no_card_is_traced_before_a_loss_unless_asked() {
     use super::vendor_profile::{AMD, INTEL, NVIDIA};
     for vendor in [AMD, INTEL, NVIDIA] {
