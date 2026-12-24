@@ -40,6 +40,7 @@ internal sealed partial class Shell {
         if (g.ReadOnly) return;
         g.RecommendPicture(tuned);
         GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),g,PcFor(g));
+        if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && g.RayTracingMode == "dxr") g.RayTracingMode = "off";
         try { g.Save(dir,"launcher"); } finally { SharedWritten(); }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"New game settings in " + Path.GetFileName(dir) + ": the preset " + FirstPreset + ", made for this PC");
     }
