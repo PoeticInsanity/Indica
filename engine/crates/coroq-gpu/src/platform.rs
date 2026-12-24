@@ -10,6 +10,7 @@ use windows::core::Interface;
 
 pub(crate) mod card_state;
 pub(crate) mod compat;
+pub(crate) mod hurry;
 pub(crate) mod priority_slot;
 pub mod processors;
 pub mod ram;

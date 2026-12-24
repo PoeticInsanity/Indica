@@ -166,6 +166,7 @@ fn give_back_all(said: &str) {
 }
 
 fn give_back_of(heap: HANDLE, caches_too: bool) {
+    let _hurry = crate::platform::hurry::Hurry::new();
     let held = caches_too && unsafe { HeapLock(heap) } != 0;
     if caches_too {
         let asked = OptimizeResources { version: 1, flags: 0 };
@@ -282,6 +283,45 @@ mod tests {
         println!("{} MB used, {} MB held, then {} MB", used >> 20, before >> 20, after >> 20);
         assert!(before - after >= (before - used) / 4, "{used} used, {before} bytes held then {after}");
         unsafe { HeapDestroy(heap) };
+    }
+
+    #[test]
+    fn a_slow_thread_hurries_while_it_holds_the_heap_and_goes_back_to_its_own_pace() {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, GetCurrentThreadId, GetThreadPriority, OpenThread, SetThreadPriority,
+            THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_HIGHEST, THREAD_QUERY_LIMITED_INFORMATION,
+        };
+        let heap = unsafe { HeapCreate(0, 0, 0) };
+        let (at, inside) = (heap as usize, std::sync::Barrier::new(2));
+        let me = unsafe { OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, GetCurrentThreadId()) } as usize;
+        let pace = || unsafe { GetThreadPriority(me as HANDLE) };
+        let usual = pace();
+        assert_ne!(unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) }, 0);
+        for caches_too in [true, false] {
+            std::thread::scope(|threads| {
+                let seen = threads.spawn(|| {
+                    assert_ne!(unsafe { HeapLock(at as HANDLE) }, 0);
+                    inside.wait();
+                    let until = Instant::now() + Duration::from_secs(5);
+                    while pace() != THREAD_PRIORITY_HIGHEST && Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    let seen = pace();
+                    assert_ne!(unsafe { HeapUnlock(at as HANDLE) }, 0);
+                    seen
+                });
+                inside.wait();
+                give_back_of(heap, caches_too);
+                assert_eq!(seen.join().unwrap(), THREAD_PRIORITY_HIGHEST);
+            });
+            assert_eq!(pace(), THREAD_PRIORITY_BELOW_NORMAL);
+        }
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), usual);
+            CloseHandle(me as HANDLE);
+            HeapDestroy(heap);
+        }
     }
 
     #[test]

@@ -513,6 +513,7 @@ pub(crate) fn second() {
     t.line = t.line.saturating_add(1);
     if now && arena_decommit_on() && (!was || t.decommit >= DECOMMIT_EVERY) {
         t.decommit = 0;
+        let _hurry = crate::platform::hurry::Hurry::new();
         let bytes = crate::memory::pager::give_up_kept();
         if bytes > 0 {
             tracing::info!(

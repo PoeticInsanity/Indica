@@ -608,6 +608,7 @@ fn give_back() {
 
 fn give_back_parts(drop_kept: bool) -> (u64, [u64; 3], u64) {
     let _zone = coroq_telemetry::zone!("commit: the give-back");
+    let _hurry = crate::platform::hurry::Hurry::new();
     let before = private();
     let pool = crate::memory::shadow::trim_pool();
     crate::memory::pager::drop_warm();
