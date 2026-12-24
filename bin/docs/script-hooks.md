@@ -2,11 +2,11 @@
 
 `Docs / Mods / Writing a script hook`
 
-The entry point Coroq calls in a script hook, its rules, and how to test a hook.
+The entry point Indica calls in a script hook, its rules, and how to test a hook.
 
 **On this page:** [The entry point](#the-entry-point) · [When it is called](#when-it-is-called) · [Rules](#rules) · [Test a hook](#test-a-hook) · [Without the launcher](#without-the-launcher)
 
-A script hook is a 64-bit DLL that Coroq loads after the mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a mod…**, like any mod: Coroq sees the entry point below and marks it **Script hook**; see [Mods](mods.md).
+A script hook is a 64-bit DLL that Indica loads after the mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a mod…**, like any mod: Indica sees the entry point below and marks it **Script hook**; see [Mods](mods.md).
 
 ## The entry point
 
@@ -29,15 +29,15 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 
 | Field | Value |
 | --- | --- |
-| `struct_size` | the size of the structure Coroq passes, 32 or more |
+| `struct_size` | the size of the structure Indica passes, 32 or more |
 | `version` | 1 |
 | `image_base`, `image_size` | where the game's executable lies in memory, and its size |
 | `exe_path` | the game's executable, UTF-16, kept valid until the game ends |
 
 ## When it is called
 
-1. Coroq maps the game and binds its imports.
-2. Coroq sets its own hooks.
+1. Indica maps the game and binds its imports.
+2. Indica sets its own hooks.
 3. The mods load.
 4. Each script hook loads, in the order of the list, and its `coroq_on_title_mapped` is called at once, on the engine's start-up thread.
 5. The game's own DLLs start, then its TLS callbacks and its entry point run.
@@ -66,7 +66,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
    host dll       "D:\\Mods\\other\\other.dll" refused: missing mapped-title callback
    ```
 
-4. After the game, the Mods tab says nothing when the hook loaded, and **Not loaded last time** with the reason otherwise; the engine's lines are in `%APPDATA%\Coroq\session.log`.
+4. After the game, the Mods tab says nothing when the hook loaded, and **Not loaded last time** with the reason otherwise; the engine's lines are in `%APPDATA%\Indica\session.log`.
 
 Write your hook's own log beside its DLL: the Mods tab reads a ScriptHook log (`shvi.log`) there to tell a likely conflict between two hooks. For a hook that stops the game, see [Logs and crash reports](crash-reports.md): crash reports name every third-party module loaded in the game.
 

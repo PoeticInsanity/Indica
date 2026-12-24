@@ -10,11 +10,11 @@ Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un
 
 **En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : les FPS, le graphique des temps par image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui limite les FPS est en orange. Les 1 % et 0,1 % low portent sur les mille dernières images, dix secondes au moins.
 
-Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace. Un jeu lancé avant une mise à jour de Coroq peut ne pas envoyer ses chiffres : la vue le dit alors, et F9 les affiche dans le jeu.
+Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace. Un jeu lancé avant une mise à jour de Indica peut ne pas envoyer ses chiffres : la vue le dit alors, et F9 les affiche dans le jeu.
 
 ## Le benchmark
 
-Créé par enzo_frnt et son équipe (licence GPL-3.0), adapté pour Coroq. Une caméra scriptée survole six zones, à midi puis à 22 h, les mêmes sur chaque PC : Route des îles, Centre-ville, Côte, Route du port, Maison et Trajet rapide. Chaque mesure démarre une nouvelle partie, directement dans le monde ouvert : aucune sauvegarde n'est utilisée, et les vôtres ne sont jamais lues. À la fin, le jeu se ferme seul et la mesure s'ouvre dans l'onglet.
+Créé par enzo_frnt et son équipe (licence GPL-3.0), adapté pour Indica. Une caméra scriptée survole six zones, à midi puis à 22 h, les mêmes sur chaque PC : Route des îles, Centre-ville, Côte, Route du port, Maison et Trajet rapide. Chaque mesure démarre une nouvelle partie, directement dans le monde ouvert : aucune sauvegarde n'est utilisée, et les vôtres ne sont jamais lues. À la fin, le jeu se ferme seul et la mesure s'ouvre dans l'onglet.
 
 Préparez d'abord les shaders du jeu. Une mesure lancée avant qu'ils soient prêts compte les saccades des shaders compilés pendant la mesure : le lanceur le dit, propose de les préparer puis de lancer la mesure tout seul, et marque une mesure lancée quand même. Une mesure marquée n'est jamais comparée à celles dont les shaders étaient prêts.
 
@@ -121,7 +121,7 @@ Elles restent dans le dossier de la mesure (`shots\`), ne partent jamais dans un
 
 ## Vos résultats restent sur ce PC
 
-Rien n'est envoyé, pas même automatiquement. Chaque mesure garde ses fichiers dans `%APPDATA%\Coroq\benchmarks\<date>`. Pour partager un résultat, utilisez **Copier le résumé**, **Exporter (CSV)**, ou **Signaler un problème** dans Aide, dont l'élément **Dernière mesure du benchmark** contient les journaux et les résultats de la mesure, et joignez vous-même le fichier à votre message.
+Rien n'est envoyé, pas même automatiquement. Chaque mesure garde ses fichiers dans `%APPDATA%\Indica\benchmarks\<date>`. Pour partager un résultat, utilisez **Copier le résumé**, **Exporter (CSV)**, ou **Signaler un problème** dans Aide, dont l'élément **Dernière mesure du benchmark** contient les journaux et les résultats de la mesure, et joignez vous-même le fichier à votre message.
 
 ## Quand une mesure s'arrête
 
@@ -133,12 +133,12 @@ La mesure dit ce qui s'est passé, où (avant le monde ouvert, pendant le tour d
 | Le jeu s'est figé à un point de mesure : la mesure ne compte pas | relancez |
 | Le benchmark a arrêté la mesure | suivez la ligne en dessous : libérez de la place sur le disque, ou relancez ; si cela revient au même endroit, enregistrez un rapport |
 | Le moteur n'a pas chargé le monde assez vite : le benchmark a arrêté la mesure | une limite du moteur à cette vitesse, le plus souvent sur le trajet rapide, pas un plantage : relancez, ou baissez les paramètres graphiques |
-| Le module du benchmark n'a pas pu se préparer | réinstallez Coroq ; si cela revient, enregistrez un rapport |
+| Le module du benchmark n'a pas pu se préparer | réinstallez Indica ; si cela revient, enregistrez un rapport |
 | Jeu figé : aucune image pendant 12 s / Vol bloqué / Parcours bloqué | le jeu a été arrêté : relancez ; si cela revient au même endroit, enregistrez un rapport |
 | Le jeu n'a pas atteint le monde ouvert en 5 minutes | de même |
 | Mesure arrêtée avant la fin | relancez pour une mesure complète |
 | Données des images illisibles : pas de résultat | relancez ; si cela revient, enregistrez un rapport |
-| La sauvegarde du jeu a échoué : son écran d'erreur couvre l'image | un programme surveille sans doute le dossier (synchronisation, antivirus) : excluez `%APPDATA%\Coroq\benchmarks`, puis relancez |
+| La sauvegarde du jeu a échoué : son écran d'erreur couvre l'image | un programme surveille sans doute le dossier (synchronisation, antivirus) : excluez `%APPDATA%\Indica\benchmarks`, puis relancez |
 | Le jeu s'est fermé avant la fin | relancez et laissez le jeu ouvert : il se ferme seul à la fin |
 | Le jeu a planté | enregistrez le rapport d'erreur qui s'ouvre, puis relancez |
 | Le hook du benchmark n'a pas pu démarrer | le hook ne s'est pas chargé dans le jeu en 90 s, ou le moteur l'a refusé : fermez tout programme qui s'injecte dans les jeux (un trainer, un overlay, un ScriptHook lancé à part), puis relancez le benchmark. Le détail est dans le dossier de la mesure |

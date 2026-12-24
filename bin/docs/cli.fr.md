@@ -2,7 +2,7 @@
 
 `Docs / Ligne de commande / coroq-cli`
 
-`coroq-cli.exe`, à côté de `Coroq.exe` dans le paquet, exécute le travail du lanceur sans sa fenêtre : la même
+`coroq-cli.exe`, à côté de `Indica.exe` dans le paquet, exécute le travail du lanceur sans sa fenêtre : la même
 bibliothèque, les mêmes shaders, les mêmes jeux et le même benchmark, avec une sortie en texte ou en JSON et un code de sortie
 sur lequel un script peut compter.
 
@@ -39,7 +39,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   `mods disable`, `shaders clear`, `controls import` et `stop-game` demandent avant de changer quoi que ce soit, quel que
   soit celui qui les lance (un script comme un agent IA), et font d’abord une sauvegarde. Tapée dans une fenêtre de
   terminal, la commande y pose sa question : `y` autorise, toute autre réponse refuse. Depuis un script, ou pour un
-  agent, Coroq demande dans son dialogue de consentement, sur l’écran du PC.
+  agent, Indica demande dans son dialogue de consentement, sur l’écran du PC.
 - Rien d’autre ne démarre : ni mise à jour, ni avis, ni visite guidée, ni envoi, ni shaders en arrière-plan.
 - **Une console ou un tube.** Le texte et le JSON vont à la console où tourne `coroq-cli`, ou au fichier ou au tube où il
   écrit ; Ctrl+C dans la console arrête la commande.
@@ -60,7 +60,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli settings [--scope graphics\|title\|engine\|all] [--json]` | Le catalogue des paramètres : clés, valeurs, défaut, moment où chacun s’applique, variable qui le remplace, contraintes (voir [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande)). |
 | `coroq-cli settings get <game> [--json]` | Les valeurs en vigueur du jeu, les valeurs que son fichier contient et que le moteur refuse, les paramètres qu’une variable impose. |
 | `coroq-cli settings validate - [--json]` | Des paramètres lus sur l’entrée standard, vérifiés clé par clé : un préréglage, les champs de graphics.json, ou les clés et valeurs du catalogue (et leurs contraintes). |
-| `coroq-cli settings apply <game> --profile P [--json]` | Écrit le profil dans les paramètres propres du jeu, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord dans le dialogue de Coroq. |
+| `coroq-cli settings apply <game> --profile P [--json]` | Écrit le profil dans les paramètres propres du jeu, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord dans le dialogue de Indica. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Remet une sauvegarde en place (la dernière par défaut). Le joueur l’autorise d’abord. |
 | `coroq-cli config [--json]` | Ce PC : cartes (VRAM, budget, pilote et sa date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processeur (cœurs, fils, 3D V-Cache), mémoire et fichier d’échange, Windows, écrans, planification matérielle, mode de gestion de l’alimentation, mode d’alimentation, batterie ; ce que le moteur a vu de chaque jeu (`capabilities.json`, filtré). |
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | Ce qui tourne (un moteur, la fenêtre et son état, la tâche d’un agent), les shaders de chaque jeu (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, les écrans d’accueil passés. `--wait-prep` attend tant que les shaders du jeu sont en préparation. |
@@ -78,7 +78,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli recommend <game> [--apply] [--json]` | Les paramètres conseillés pour ce PC, chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
 | `coroq-cli settings set <game> key=value... [--json]` | Change quelques paramètres du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\` ; `key=default` en remet un à son défaut. Le joueur l’autorise d’abord. |
 | `coroq-cli settings reset <game> [--json]` | Remet les paramètres du jeu au conseil pour ce PC (tous les autres à leur défaut), après une sauvegarde. Le joueur l’autorise d’abord. |
-| `coroq-cli vram <game> [--set k=v]... [--json]` | La mémoire vidéo que demandent les paramètres du jeu sur cette carte (le modèle d’ajustement de Coroq), avec les valeurs `--set` essayées sur une copie. |
+| `coroq-cli vram <game> [--set k=v]... [--json]` | La mémoire vidéo que demandent les paramètres du jeu sur cette carte (le modèle d’ajustement de Indica), avec les valeurs `--set` essayées sur une copie. |
 | `coroq-cli doctor [--json]` | Les vérifications de ce PC et comment corriger chacune (voir [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux)). |
 | `coroq-cli crash list [--limit N] \| show <id> [--json]` | Les rapports de plantage du moteur : cause, module fautif, résumé ; `show` ajoute le rapport lui-même, masqué. |
 | `coroq-cli logs [--launcher\|--engine] [--tail N] [--json]` | La fin de `launcher.log` (par défaut) ou de `engine.log`, 200 lignes par défaut (5000 au plus), masquée. |
@@ -97,7 +97,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   de plantage `crash:<name>` (`crash list`), un instantané des sauvegardes `save:<name>` (`saves list`).
 - `C` : `series-x` ou `series-s` (par défaut : la console propre du jeu).
 - `P` (`--profile`) : un préréglage enregistré dans le lanceur (son nom) ou un profil d’agent (son nom), jamais un
-  fichier : un préréglage exporté entre par les Profils de Coroq, ou comme profil d’agent (`profile save NAME --from - < file.json`).
+  fichier : un préréglage exporté entre par les Profils de Indica, ou comme profil d’agent (`profile save NAME --from - < file.json`).
   Pour `launch` et `bench`, il s’applique à une copie des paramètres du jeu pour cette seule commande ; seul `settings apply`
   change ceux du jeu.
 - `--color auto|always|never` : la couleur dans les erreurs. `auto` ne colore que dans un terminal ; `NO_COLOR` l’emporte.
@@ -130,7 +130,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 ## Pendant qu’un jeu tourne
 
 `coroq-cli live` lit les chiffres que calcule le panneau F9 du moteur, depuis un fichier que le moteur écrit environ une fois
-par seconde tant que le lanceur le fait tourner (`%APPDATA%\Coroq\live\live.json` ; rien n’écoute sur le réseau). Il
+par seconde tant que le lanceur le fait tourner (`%APPDATA%\Indica\live\live.json` ; rien n’écoute sur le réseau). Il
 ne répond que pendant que ce jeu tourne : sinon, code 3, `game_not_running`.
 
 Ligne `live` : `running`, `game`, `fps`, `displayed_fps` (images affichées, génération d’images comprise),
@@ -159,13 +159,13 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   ajoute `exit` (le code d’exception), `offset`, `engine`, `hints`, `steps` (la correction connue) et `report` (les 200
   premières lignes du rapport).
 - `logs` donne `source`, `file`, `lines` (les dernières lignes, selon `--tail`), `truncated`, `exists`.
-- Chaque chemin est masqué : le dossier de Coroq devient `%COROQ%`, le profil `%USERPROFILE%` ; les noms de
+- Chaque chemin est masqué : le dossier de Indica devient `%COROQ%`, le profil `%USERPROFILE%` ; les noms de
   l’utilisateur et du PC sont retirés.
 
 ## Changements : paramètres, sauvegardes, mods, shaders, touches
 
 Chaque changement est d’abord planifié, puis montré avec sa question : dans la fenêtre de terminal où la commande a été tapée, ou
-dans le dialogue de consentement de Coroq (refuser est le choix par défaut ; sans réponse dans le délai que le joueur a choisi,
+dans le dialogue de consentement de Indica (refuser est le choix par défaut ; sans réponse dans le délai que le joueur a choisi,
 120 s par défaut, c’est un refus, code 7). Il est ensuite fait exactement comme montré : si ce qu’il changerait a bougé après la
 question (le fichier de paramètres du jeu, l’instantané, la liste des mods), rien n’est fait (code 7, `consent_refused`). Un
 changement qui ne peut pas s’exécuter est refusé avant toute question. La question va sur la sortie d’erreur : la sortie ne
@@ -174,7 +174,7 @@ contient que ce que la commande écrit, en lignes JSON avec `--json`.
 | Commande | Refusé avant la question | Sauvegarde | Résultat |
 | --- | --- | --- | --- |
 | `settings set <game> k=v...` | pour un agent, un moteur tourne (`engine_running`) ; une clé absente du catalogue ; une valeur non proposée ou une contrainte rompue (`value_not_offered`) ; une variable du moteur (`forbidden_variable`) ; le fichier tenu par un autre programme | le `graphics.json` du jeu dans `agent\backups\<game>\<id>.json` (`settings restore <game> --backup <id>` le remet) | `mode: "set"`, `game`, `changed`, `backup`, `imposed` (clés qu’une variable remplace pour le moment), `next_start` (clés que le jeu en cours prendra à son prochain lancement), `not_offered` (valeurs que cette carte ne prend pas) |
-| `settings reset <game>` | pour un agent, un moteur tourne ; Coroq n’a pas encore lu ce PC | la même | `mode: "reset"`, `game`, `changed` (les valeurs conseillées), `backup` |
+| `settings reset <game>` | pour un agent, un moteur tourne ; Indica n’a pas encore lu ce PC | la même | `mode: "reset"`, `game`, `changed` (les valeurs conseillées), `backup` |
 | `recommend <game> --apply` | pour un agent, un moteur tourne ; rien à changer (code 0, `changes: 0`, pas de question) | la même | `mode: "apply"`, `changed`, `skipped` (les choix propres du lanceur, console et budgets, laissés tant que sa fenêtre est ouverte), `backup` |
 | `saves snapshot <game>` | un moteur tourne ; pas encore de sauvegardes | — | `mode: "snapshot"`, `id` |
 | `saves restore <game> <id>` | un moteur tourne ; pas d’instantané de ce nom (code 3) ; un instantané endommagé | les sauvegardes actuelles, dans un instantané `beforeRestore` | `mode: "restore"`, `restored`, `backup` |
@@ -203,7 +203,7 @@ coroq-cli changelog 1.2.7 --lang fr --json
 coroq-cli changelog --help --lang en
 ```
 
-`changelog` lit les notes livrées à côté de `Coroq.exe` (`changelog.json`), ou la copie du dossier de données quand elle
+`changelog` lit les notes livrées à côté de `Indica.exe` (`changelog.json`), ou la copie du dossier de données quand elle
 contient une version plus récente. Il cherche la version installée, exactement. Si cette version est absente, il rend la
 première version des notes (la plus récente d’abord). Une version donnée doit correspondre exactement. Utilisez `X.Y.Z` ou
 `X.Y.Z-test.N`, sans `v` devant. La commande vérifie de nouveau le format et le canal à chaque lecture. Elle ne télécharge
@@ -301,7 +301,7 @@ La liste des valeurs de `reason_id` est fermée :
 | `intake_not_ready` | N’est plus donné : les résultats restent sur ce PC. |
 | `not_found` | Pas de passage, de capture, de profil, de partie, de jeu ou de notes de version en cache de ce nom. |
 | `bad_id` | Pas un identifiant de ce genre. |
-| `outside_root` | Un chemin hors du dossier de Coroq, ou passant par un lien. |
+| `outside_root` | Un chemin hors du dossier de Indica, ou passant par un lien. |
 | `too_large` | Un fichier au-dessus de sa limite (résultats 2 Mo, une image 16 Mo, une entrée 64 Ko, des notes de version 2 Mo). |
 | `not_comparable` | Deux passages d’un autre parcours, d’une autre sauvegarde, version, pilote, console ou sortie. |
 | `no_job` | Aucune tâche d’agent en cours. |
@@ -343,7 +343,7 @@ petit et son plus grand nombre), `default`, `applies` (`now` tout de suite, `res
 lancement), `scope` (`graphics`, `title` pour les paramètres propres du titre, `engine` pour ceux venus depuis) et `agent`
 (`bench` : un benchmark peut le faire varier ; `set` : on le change, sans le faire varier ; `no` : rien ne le lit dans le jeu).
 
-- `key=default` laisse Coroq choisir, comme le bouton de remise à zéro du paramètre. `settings get` répond `default` pour un
+- `key=default` laisse Indica choisir, comme le bouton de remise à zéro du paramètre. `settings get` répond `default` pour un
   paramètre que personne n’a choisi, et liste à part les valeurs du fichier qu’il ne peut pas lire (`refused`). `rr_model` a
   une valeur nommée `default` : c’est `rr_model=auto` qui le remet à son défaut.
 - `true` et `false` sont pris pour `on` et `off`, `fullscreen` pour `display.mode=borderless` ; `display.width` et
@@ -466,7 +466,7 @@ Chaque fichier que la ligne de commande lit ou écrit reste dans le dossier du l
 `presets`, `agent`, `cli`) : un chemin passant par un lien, une jonction, un partage ou un périphérique, ou avec une partie `..`, est refusé
 (`outside_root`) avant que rien ne soit ouvert. Un fichier est ouvert pour lui-même, jamais par un lien, et son chemin final, tel que
 Windows le résout, doit être celui demandé ; un fichier qui a un autre nom pour ses données (un lien physique) n’est ni lu ni
-écrit ; les dossiers où l’on écrit restent ouverts jusqu’à la fin de l’écriture. Un dossier Coroq qui est lui-même un lien n’a
+écrit ; les dossiers où l’on écrit restent ouverts jusqu’à la fin de l’écriture. Un dossier Indica qui est lui-même un lien n’a
 pas de racine : tout est refusé.
 
 Trois interrupteurs, activés par défaut : `COROQ_CLI_CREATE_DIRS=0` ne crée aucun dossier, `COROQ_CLI_PROFILE_CHANGES=0` refuse
@@ -489,7 +489,7 @@ Le serveur MCP passe l’option cachée `--origin agent` et le `--owner` propre 
   événements après le curseur, attendus jusqu’à S secondes), `stop --job <id>`. Le `coroq-cli stop` du joueur arrête
   la tâche qui tourne, quelle qu’elle soit.
 - Chaque tâche (un benchmark, des shaders à préparer, `launch`, `settings apply`, `settings restore`), chaque changement de la liste
-  ci-dessus et chaque profil enregistré ou supprimé demande d’abord au joueur, dans le dialogue propre de Coroq : le jeu, les paramètres
+  ci-dessus et chaque profil enregistré ou supprimé demande d’abord au joueur, dans le dialogue propre de Indica : le jeu, les paramètres
   changés (ceux d’un profil, tels que montrés, sont ce qui entre), les parties et les minutes, et que le jeu prend l’écran.
   Refuser est le choix par défaut ; sans réponse dans le délai que le joueur a choisi (120 s par défaut, de 60 à 300 s), c’est un refus (code 7).
 - `launch` est offert à un agent comme une tâche (le joueur l’autorise ; le jeu est au joueur pour jouer) : sa tâche dure
@@ -501,18 +501,18 @@ Le serveur MCP passe l’option cachée `--origin agent` et le `--owner` propre 
 - Une fenêtre du lanceur au repos s’efface (`agent\agent-run.request`, 20 s au plus) et se rouvre sur sa page à la fin ; une fenêtre
   occupée par un jeu ou un benchmark refuse (`window_busy`), une fenêtre qui prépare des shaders refuse (`prep_running`).
 - Pendant la tâche, un bandeau dit l’étape, les minutes restantes et propose Arrêter (masqué pendant qu’un vol est mesuré).
-  Ouvrir Coroq demande s’il faut arrêter la tâche ; un lancement depuis Steam l’arrête (`player_wants_to_play`).
+  Ouvrir Indica demande s’il faut arrêter la tâche ; un lancement depuis Steam l’arrête (`player_wants_to_play`).
 - Chaque commande d’agent est écrite dans `agent\audit.jsonl` : la commande, ses arguments en bref (noms d’options,
   identifiants, nombres, clés de paramètres et valeurs proposées ; tout autre mot devient `<text>`), la réponse au consentement, le code de sortie, la durée. Paramètres › Agents IA l’affiche.
 
 ## Fichiers
 
-Les résultats restent dans le dossier du lanceur, `%APPDATA%\Coroq\benchmarks\` : un passage dans `<date>\` (son `results.json`, comme
+Les résultats restent dans le dossier du lanceur, `%APPDATA%\Indica\benchmarks\` : un passage dans `<date>\` (son `results.json`, comme
 celui de la fenêtre, son `frames.csv`, `cli-marks.json` pour le passage d’une ligne de commande), un balayage dans `<date>-sweep\` (`sweep.json`,
 et un dossier par partie, `step-<n>\`), une matrice aussi dans `<date>-sweep\` (`matrix.json`). Le dossier propre des agents est
-`%APPDATA%\Coroq\agent\` : `profiles\`, `backups\` (les paramètres d’un jeu, `controls\` pour les touches), `view\`, `jobs\` (les
+`%APPDATA%\Indica\agent\` : `profiles\`, `backups\` (les paramètres d’un jeu, `controls\` pour les touches), `view\`, `jobs\` (les
 30 plus récentes), `audit.jsonl` ; le travail propre de la ligne de commande est dans `cli\`, retiré ensuite. Les chiffres en direct du moteur sont dans
-`%APPDATA%\Coroq\live\live.json` tant qu’un jeu tourne.
+`%APPDATA%\Indica\live\live.json` tant qu’un jeu tourne.
 
 ## Exemples
 
@@ -540,6 +540,6 @@ coroq-cli controls export --json > keys.json
 
 ## Voir aussi
 
-- [Serveur MCP de Coroq](mcp.fr.md) : les mêmes commandes comme outils pour un client d’IA.
+- [Serveur MCP de Indica](mcp.fr.md) : les mêmes commandes comme outils pour un client d’IA.
 - [Benchmark et résultats](benchmark.fr.md) : le benchmark intégré dans la fenêtre du lanceur.
-- [Fichiers de paramètres de Coroq](settings.fr.md) : les clés de `graphics.json`.
+- [Fichiers de paramètres de Indica](settings.fr.md) : les clés de `graphics.json`.

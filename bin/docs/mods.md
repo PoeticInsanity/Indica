@@ -1,4 +1,4 @@
-# Coroq mods guide
+# Indica mods guide
 
 `Docs / Mods / Mods guide`
 
@@ -12,9 +12,9 @@ For players, mod authors and their agents. French version: `mods.fr.md`.
 
 - **Mod**: a DLL copied into the mods folder and loaded before the game.
 - **Script hook**: a DLL kept in its own folder that receives the game before its first code, such as an `.asi` loader.
-- **`.asi` files** are scripts: Coroq does not load them itself. Add their loader as a script hook and put the `.asi` files in that loader's folder.
+- **`.asi` files** are scripts: Indica does not load them itself. Add their loader as a script hook and put the `.asi` files in that loader's folder.
 - Only the files you add load; each has its own switch.
-- Coroq never changes the game's files. Do not put DLLs in the game's folder.
+- Indica never changes the game's files. Do not put DLLs in the game's folder.
 
 > [!WARNING]
 > Mods and script hooks run with full rights on your PC: only use those from authors you trust.
@@ -25,11 +25,11 @@ For players, mod authors and their agents. French version: `mods.fr.md`.
 
 | What | Where |
 | --- | --- |
-| Mods | `%LOCALAPPDATA%\Coroq\mods` |
-| Removed mods | `%LOCALAPPDATA%\Coroq\mods\removed` |
+| Mods | `%LOCALAPPDATA%\Indica\mods` |
+| Removed mods | `%LOCALAPPDATA%\Indica\mods\removed` |
 | Script hooks | where you keep them: any folder of this PC, by absolute path (not a network path) |
-| Lists and order | `%APPDATA%\Coroq\settings` (`mods`, `scriptHooks`, `scriptHooksOff`; per game: `ownMods` and the same three) |
-| Logs and crash reports | `%APPDATA%\Coroq` |
+| Lists and order | `%APPDATA%\Indica\settings` (`mods`, `scriptHooks`, `scriptHooksOff`; per game: `ownMods` and the same three) |
+| Logs and crash reports | `%APPDATA%\Indica` |
 
 ### A mod
 
@@ -42,8 +42,8 @@ You can also copy a `.dll` into the mods folder yourself (**Folder** opens it): 
 
 ### A script hook
 
-1. Keep the hook with its own files in a folder of its own, for example `D:\Mods\my-hook\`. Leave it there: Coroq uses it in place.
-2. Click **Add a mod…** and pick its `.dll`. Coroq reads the file, sees `coroq_on_title_mapped`, and marks the line **Script hook**. Script hooks load after the mods, in the order shown.
+1. Keep the hook with its own files in a folder of its own, for example `D:\Mods\my-hook\`. Leave it there: Indica uses it in place.
+2. Click **Add a mod…** and pick its `.dll`. Indica reads the file, sees `coroq_on_title_mapped`, and marks the line **Script hook**. Script hooks load after the mods, in the order shown.
 3. Removing a script hook only takes it off the list: its files stay where they are.
 
 > [!IMPORTANT]
@@ -51,7 +51,7 @@ You can also copy a `.dll` into the mods folder yourself (**Folder** opens it): 
 
 ### `.asi` scripts
 
-An `.asi` file is a DLL meant for an `.asi` loader. Coroq has no `.asi` loader of its own:
+An `.asi` file is a DLL meant for an `.asi` loader. Indica has no `.asi` loader of its own:
 
 1. Add the loader (for example a ScriptHook core, `shvi_core.dll`): it is a script hook.
 2. Put the `.asi` files where that loader reads them (for ScriptHook: its `plugins\` folder, beside it).
@@ -59,11 +59,11 @@ An `.asi` file is a DLL meant for an `.asi` loader. Coroq has no `.asi` loader o
 
 `.asi` files dropped on the Mods tab are not added; the tab says what loads them.
 
-Loaders that pose as a Windows DLL in the game's folder (`dinput8.dll`, `version.dll`, `winmm.dll`…) are not used: Coroq loads the game itself. Use a script hook.
+Loaders that pose as a Windows DLL in the game's folder (`dinput8.dll`, `version.dll`, `winmm.dll`…) are not used: Indica loads the game itself. Use a script hook.
 
 ### Load order
 
-1. Coroq sets its own hooks on the game.
+1. Indica sets its own hooks on the game.
 2. Mods load, in the order of the list.
 3. Script hooks load, in the order of the list; each one's `coroq_on_title_mapped` is called as soon as it is loaded.
 4. The game's DLLs start, then its first code runs.
@@ -98,7 +98,7 @@ The **Mods** tab of a game's page is that game's:
 
 ## 3. Script hooks: `coroq_on_title_mapped`
 
-Coroq calls one function in each script hook, once:
+Indica calls one function in each script hook, once:
 
 ```c
 #include <stdint.h>
@@ -115,7 +115,7 @@ typedef struct CoroqTitleInfo {
 __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 ```
 
-- When: on the engine's start-up thread, after the game is mapped and its imports bound, after Coroq's own hooks and the mods, before the game's DLLs start, its TLS callbacks and its entry point.
+- When: on the engine's start-up thread, after the game is mapped and its imports bound, after Indica's own hooks and the mods, before the game's DLLs start, its TLS callbacks and its entry point.
 - Return 0. Any other value is logged as `refused: mapped-title callback returned <n>`; the DLL stays loaded.
 - Without the export, the hook is logged as `refused: missing mapped-title callback`. Its `DllMain` has already run by then.
 - Check `version` (1) and `struct_size` (32 or more) before reading.
@@ -125,7 +125,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 - The game is the console build. Addresses taken from another version do not apply: check the build you target (for example its executable's PE timestamp) and stay inert on any other.
 
 > [!NOTE]
-> A mod (a DLL of the mods folder) gets no call from Coroq: only its `DllMain` runs, before the game's first code. To work on the game, write a script hook.
+> A mod (a DLL of the mods folder) gets no call from Indica: only its `DllMain` runs, before the game's first code. To work on the game, write a script hook.
 
 For scripts and agents that start `native\coroq-engine.exe` themselves, the launcher passes the lists in two variables (it sets or clears them at every launch, from its lists):
 
@@ -142,18 +142,18 @@ For scripts and agents that start `native\coroq-engine.exe` themselves, the laun
 
 | What | Where |
 | --- | --- |
-| The last game's engine log | `%APPDATA%\Coroq\session.log` (the game before: `session-previous.log`). Kept while Settings › Privacy › **Session log** is on (the default). |
+| The last game's engine log | `%APPDATA%\Indica\session.log` (the game before: `session-previous.log`). Kept while Settings › Privacy › **Session log** is on (the default). |
 | Live, during a game | Settings › Privacy › **Log window**: mods and script hooks are among the lines it shows by default. |
-| Crash reports | `%APPDATA%\Coroq\crash-<date>-<time>.txt`, with a `.dmp` beside it (the 20 latest are kept). |
+| Crash reports | `%APPDATA%\Indica\crash-<date>-<time>.txt`, with a `.dmp` beside it (the 20 latest are kept). |
 | A ScriptHook's own log | `shvi.log`, beside its `.dll` |
-| The launcher's log | `%APPDATA%\Coroq\launcher.log` |
+| The launcher's log | `%APPDATA%\Indica\launcher.log` |
 
 ### The lines in `session.log`
 
 One line per mod and per script hook, loaded or refused (the engine writes paths with doubled backslashes):
 
 ```
-mod            "C:\\…\\Coroq\\mods\\free-camera.dll" loaded
+mod            "C:\\…\\Indica\\mods\\free-camera.dll" loaded
 mod            "loose-files.dll" refused: file missing from mods folder
 host dll       "D:\\Mods\\my-hook\\shvi_core.dll" loaded
 host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
@@ -163,7 +163,7 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
 | --- | --- | --- |
 | `file missing from mods folder` | the mod is on, but its file left the folder | put it back, or turn it off |
 | `expected a .dll file name` | not a DLL name | only `.dll` files are mods |
-| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for a Coroq script hook |
+| `missing mapped-title callback` | a DLL without `coroq_on_title_mapped`, given as a script hook | add it as a mod, or ask its author for an Indica script hook |
 | `mapped-title callback returned <n>` | the script hook refused the game (often: another build of the game) | read the hook's own log |
 | `… (os error 126)` | the DLL, or one it needs, was not found (a missing runtime, a file that should be beside it) | install what it needs; keep a hook's files beside it |
 | `… (os error 193)` | not an x64 DLL | use its 64-bit build |
@@ -186,7 +186,7 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
    summary: <one sentence>[ Third-party modules in the game: <names>.]
    ```
 
-   The detail lists `third-party modules (<n>, a fault may be theirs): …`: every module that is not Windows', the graphics driver's, Coroq's or the game's own. Your mods, script hooks and their `.asi` are there, and so are injectors and overlays started on their own (marked `(overlay)`). `(mapped as the title's, not in the game's package)` marks a DLL added to the game's folder, or one of the game's replaced. A frame of your DLL in the backtrace is a strong sign.
+   The detail lists `third-party modules (<n>, a fault may be theirs): …`: every module that is not Windows', the graphics driver's, Indica's or the game's own. Your mods, script hooks and their `.asi` are there, and so are injectors and overlays started on their own (marked `(overlay)`). `(mapped as the title's, not in the game's package)` marks a DLL added to the game's folder, or one of the game's replaced. A frame of your DLL in the backtrace is a strong sign.
 3. **Narrow it down.** Turn off every mod and script hook (or give the game its own empty list), play the same place again, then turn them back on half at a time.
 4. **ScriptHook-type hooks**: read their `shvi.log`. `required signatures missing for title build …; staying inert`: built for another version of the game. `tick hook failed; staying inert`: another hook got to the game first.
 5. **Report it.** **Help** › **Report a problem** saves a ZIP of the logs and crash reports on this PC. Say which mods and versions were on. If it only happens with one mod, tell its author first.
@@ -196,19 +196,19 @@ Engine exit codes: 0 normal, 1 start-up error, 2 this PC or Windows refused, 3 c
 ## 5. Mods known to cause problems
 
 - **Two ScriptHook-type script hooks in one game.** Only the first one can hook the game. The second one's `shvi.log` says `0 raw hits`, `tick needs the script_call detour…` and `tick hook failed; staying inert`, and the Mods tab says it is **likely in conflict** with the other. Keep one.
-- **Trainers, injectors and overlays started on their own**, outside the Mods tab. They enter the game without Coroq knowing, stay during a benchmark (close them first), and show up in crash reports as third-party modules. NVIDIA's capture module (`nvspcap64.dll`) is in many reports: the NVIDIA app loads it even with its overlay off, and it is not a cause by itself.
+- **Trainers, injectors and overlays started on their own**, outside the Mods tab. They enter the game without Indica knowing, stay during a benchmark (close them first), and show up in crash reports as third-party modules. NVIDIA's capture module (`nvspcap64.dll`) is in many reports: the NVIDIA app loads it even with its overlay off, and it is not a cause by itself.
 - **ReShade and its add-ons** (`.addon`, `.addon64`). The Mods tab does not load ReShade, and ReShade in the engine's process (DLSS, frame generation, the F10 menu) is untested and unsupported.
-- **sov87's weather fix.** It corrects the game's own logic (weather, seasons): it is a game mod, not a fault of Coroq, since the game behaves the same way on console, and Coroq does not build it in. It needs ReShade, which the Mods tab does not load: ReShade add-ons are not supported, whereas a mod DLL or a script hook loads before the game's first code.
+- **sov87's weather fix.** It corrects the game's own logic (weather, seasons): it is a game mod, not a fault of Indica, since the game behaves the same way on console, and Indica does not build it in. It needs ReShade, which the Mods tab does not load: ReShade add-ons are not supported, whereas a mod DLL or a script hook loads before the game's first code.
 - **Mods made for another version of the game** (another platform or another build): their addresses do not match. A careful one stays inert and says so in its log; others crash.
 - **DLLs in the game's folder**: proxy loaders (`dinput8.dll`, `version.dll`…) are not used, and a DLL added there or replacing one of the game's is named in crash reports. Keep the game's folder as installed.
 - **32-bit DLLs**: refused (`os error 193`).
 
 ## 6. Quick reference for agents
 
-- Mods folder: `%LOCALAPPDATA%\Coroq\mods`; removed: `mods\removed`; settings: `%APPDATA%\Coroq\settings` (JSON: `mods` = file names, `scriptHooks` = absolute paths, at most 16, `scriptHooksOff` = those kept but turned off; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
+- Mods folder: `%LOCALAPPDATA%\Indica\mods`; removed: `mods\removed`; settings: `%APPDATA%\Indica\settings` (JSON: `mods` = file names, `scriptHooks` = absolute paths, at most 16, `scriptHooksOff` = those kept but turned off; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
 - Engine variables: `COROQ_MODS` (`;`-separated file names, or `all`), `COROQ_LOAD_DLLS` (`;`-separated absolute paths). The launcher sets or clears both at every launch, from the game's list or the common one; a benchmark run clears `COROQ_MODS` and sets `COROQ_LOAD_DLLS` to its own hook only.
 - Script hook export: `int32_t coroq_on_title_mapped(const CoroqTitleInfo *)`, C ABI, x64, return 0; struct `{u32 struct_size = 32; u32 version = 1; void *image_base; u64 image_size; const wchar_t *exe_path}`.
-- Load order: Coroq's hooks → `COROQ_MODS` in order → `COROQ_LOAD_DLLS` in order (load, then callback) → the game's DLLs, TLS callbacks, entry point.
-- Log lines (`%APPDATA%\Coroq\session.log`): `^\s*(mod|host dll)\s+"(.+)"\s+(loaded|refused: <reason>)$`; also `mods           no DLLs found` (with `all`).
-- Crash report: `%APPDATA%\Coroq\crash-YYYYMMDD-HHMMSS.txt` (+ `.dmp`); header keys `cause`, `code`, `engine`, `console`, `time`, `summary`; detail line `third-party modules (<n>, a fault may be theirs): <names>` or `third-party modules: none`.
+- Load order: Indica's hooks → `COROQ_MODS` in order → `COROQ_LOAD_DLLS` in order (load, then callback) → the game's DLLs, TLS callbacks, entry point.
+- Log lines (`%APPDATA%\Indica\session.log`): `^\s*(mod|host dll)\s+"(.+)"\s+(loaded|refused: <reason>)$`; also `mods           no DLLs found` (with `all`).
+- Crash report: `%APPDATA%\Indica\crash-YYYYMMDD-HHMMSS.txt` (+ `.dmp`); header keys `cause`, `code`, `engine`, `console`, `time`, `summary`; detail line `third-party modules (<n>, a fault may be theirs): <names>` or `third-party modules: none`.
 - Exit codes: 0 normal, 1 start-up, 2 refused PC, 3 crash, 4 card lost, 5 hang, 6 out of memory.

@@ -10,11 +10,11 @@ Everything the launcher measures is on the **Performance** tab of a game's page:
 
 **Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. What limits FPS is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
 
-The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it. A game started before an update of Coroq may not send its figures: the view then says so, and F9 shows them in the game.
+The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it. A game started before an update of Indica may not send its figures: the view then says so, and F9 shows them in the game.
 
 ## The benchmark
 
-Made by enzo_frnt and its team (GPL-3.0 license), adapted for Coroq. A scripted camera flies six zones, at noon then at 22:00, the same on every PC: Island road, Downtown, Coast, Port road, House and Fast drive. Each run starts a new game straight into the open world: no save is used, and yours are never read. At the end the game closes by itself and the run opens on the tab.
+Made by enzo_frnt and its team (GPL-3.0 license), adapted for Indica. A scripted camera flies six zones, at noon then at 22:00, the same on every PC: Island road, Downtown, Coast, Port road, House and Fast drive. Each run starts a new game straight into the open world: no save is used, and yours are never read. At the end the game closes by itself and the run opens on the tab.
 
 Prepare the game's shaders first. A run started before they are ready counts the stutters of the shaders compiled during the run: the launcher says so, offers to prepare them and then start by itself, and marks a run started anyway. A marked run is never compared with those whose shaders were ready.
 
@@ -121,7 +121,7 @@ They stay in the run's folder (`shots\`), never go into a report, and are never 
 
 ## Your results stay on this PC
 
-Nothing is sent, not even automatically. Each run keeps its files in `%APPDATA%\Coroq\benchmarks\<date>`. To share a result, use **Copy the summary**, **Export (CSV)**, or **Report a problem** in Help, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message.
+Nothing is sent, not even automatically. Each run keeps its files in `%APPDATA%\Indica\benchmarks\<date>`. To share a result, use **Copy the summary**, **Export (CSV)**, or **Report a problem** in Help, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message.
 
 ## When a run stops
 
@@ -133,12 +133,12 @@ The run says what happened, where (before the open world, during the warm-up lap
 | The game froze at a checkpoint: the run does not count | run it again |
 | The benchmark stopped the run | follow the line under it: free disk space, or run it again; if it stops at the same place, save a report |
 | The engine could not stream the world fast enough: the benchmark stopped the run | a limit of the engine at that speed, most often on the fast drive, not a crash: run it again, or lower the graphics settings |
-| The benchmark module could not set itself up | reinstall Coroq; if it happens again, save a report |
+| The benchmark module could not set itself up | reinstall Indica; if it happens again, save a report |
 | The game froze: no frame for 12 s / Flight stuck / Route stuck | the game was stopped: run it again; if it stops at the same place, save a report |
 | The game did not reach the open world in 5 minutes | the same |
 | Run stopped before the end | run it again for a complete result |
 | The run's frame data could not be read: no result | run it again; if it happens again, save a report |
-| The game's save failed: its error screen covers the picture | a program is probably watching the folder (sync, antivirus): exclude `%APPDATA%\Coroq\benchmarks`, then run it again |
+| The game's save failed: its error screen covers the picture | a program is probably watching the folder (sync, antivirus): exclude `%APPDATA%\Indica\benchmarks`, then run it again |
 | The game closed before the end | run it again and leave the game open: it closes by itself at the end |
 | The game crashed | save the error report that opens, then run it again |
 | The benchmark's hook could not start | the hook did not load into the game within 90 s, or the engine refused it: close any program that injects itself into games (a trainer, an overlay, a ScriptHook started apart), then start the benchmark again. The details are in the run folder |
