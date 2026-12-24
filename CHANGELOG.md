@@ -1101,6 +1101,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Setup:** The Coroq Setup window now fits on a small screen, and on a 1080p screen where Windows scaling is at 175%
   or 200%. It was taller than the screen, so the Install button was half under the taskbar or out of sight. When there
   isn't enough room, the page scrolls.
+- **Upscaling and frame generation:** On an RTX 40 or 50, DLSS frame generation read the game's motion vectors as they
+  are, while an RTX 20 or 30 already gave it corrected ones. It now gets the same everywhere: a vector that is no
+  number, or longer than twice the picture, becomes the one of the camera, and those of a camera turn that the game
+  carried in part only are completed. The log says how many were corrected in each image. `COROQ_FG_DIRECT_REPAIR=0`
+  gives them as before, and `COROQ_TURNS=COROQ_FG_DIRECT_REPAIR:3` compares both in one run.
 - **Shaders:** The PC no longer goes to sleep while shaders are being prepared. By default, Windows 11 puts a plugged-in
   PC to sleep after 5 or 15 minutes without mouse or keyboard input, depending on the PC, even when the processor is
   busy. The preparation then stopped until you came back. The screen can still turn off, and on battery the PC sleeps as

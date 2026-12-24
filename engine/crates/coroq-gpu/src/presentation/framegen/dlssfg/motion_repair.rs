@@ -1,19 +1,25 @@
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Once, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, Once, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::{Result, s};
 
 use super::camera::View;
-use super::{INPUT_REST, InputCopies, Inputs};
+use super::{Generator, INPUT_REST, InputCopies, Inputs, held};
+use crate::diag::turns::Turns;
 use crate::host::{Host, HostList, compile, root_param_constants, root_signature_from_params, transition};
 
 const SOURCE: &str = include_str!("motion_repair.hlsl");
 const GRID: [u32; 2] = [32, 18];
 const CANDIDATES: u32 = 512;
 const CONSTANTS: u32 = 48;
-const SLOTS: u32 = 5;
+const SLOTS: u32 = 6;
+const COUNTED: usize = 4;
+const COUNTS_BYTES: u64 = 4 * COUNTED as u64;
+const COUNTS_TOLD_EVERY: u32 = 30;
+
+pub(super) const DIRECT_SWITCH: &str = "COROQ_FG_DIRECT_REPAIR";
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -34,8 +40,35 @@ pub(super) fn on() -> bool {
     })
 }
 
+pub(super) fn direct_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var(DIRECT_SWITCH).ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "DLSS frame generation (NGX): {} ({DIRECT_SWITCH})",
+            if on {
+                "the motion vectors corrected before it reads them, as through Streamline: one that is no number, or longer \
+                 than twice the picture, becomes the camera's own, and those of a camera turn are repaired"
+            } else {
+                "the title's motion vectors given as they are"
+            }
+        );
+        on
+    })
+}
+
+pub(super) fn direct() -> bool {
+    static TURNS: Turns = Turns::of(DIRECT_SWITCH);
+    direct_on() && TURNS.on()
+}
+
 pub(super) fn wanted() -> bool {
-    crate::presentation::framegen::streamline::generates() && on()
+    if crate::presentation::framegen::streamline::generates() {
+        return on();
+    }
+    super::generated_each() != 0 && super::chosen() == Generator::Dlss && direct_on()
 }
 
 struct Constants([u32; CONSTANTS as usize]);
@@ -83,7 +116,7 @@ impl Pipelines {
             D3D12_DESCRIPTOR_RANGE { RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV, NumDescriptors: 4, ..Default::default() },
             D3D12_DESCRIPTOR_RANGE {
                 RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
-                NumDescriptors: 1,
+                NumDescriptors: 2,
                 OffsetInDescriptorsFromTableStart: 4,
                 ..Default::default()
             },
@@ -161,10 +194,94 @@ fn ready() -> Option<&'static Pipelines> {
     PIPELINES.get()?.as_ref()
 }
 
+static CORRECTED: [AtomicU64; COUNTED] = [const { AtomicU64::new(0) }; COUNTED];
+
+struct Counts {
+    made: ID3D12Resource,
+    said: ID3D12Resource,
+    seen: Mutex<(u32, [u32; COUNTED])>,
+}
+
+impl Counts {
+    fn new(device: &ID3D12Device) -> Option<Self> {
+        let buffer = |kind, flags, state| {
+            let heap = D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: COUNTS_BYTES,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                Flags: flags,
+                ..Default::default()
+            };
+            let mut made: Option<ID3D12Resource> = None;
+            unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }.ok()?;
+            made.inspect(|b| crate::memory::host_pools::committed(crate::memory::host_pools::Pool::FrameGen, &heap, b))
+        };
+        Some(Self {
+            made: buffer(D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON)?,
+            said: buffer(D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST)?,
+            seen: Mutex::new((0, [0; COUNTED])),
+        })
+    }
+
+    fn last_told(&self) -> Option<[u32; COUNTED]> {
+        let mut data = std::ptr::null_mut();
+        unsafe {
+            self.said.Map(0, None, Some(&mut data)).ok()?;
+            let told = data.cast::<[u32; COUNTED]>().read_volatile();
+            self.said.Unmap(0, None);
+            Some(told)
+        }
+    }
+
+    fn record(&self, cmd: &ID3D12GraphicsCommandList) {
+        let mut seen = held(&self.seen);
+        let due = seen.0.is_multiple_of(COUNTS_TOLD_EVERY);
+        seen.0 = seen.0.wrapping_add(1);
+        if !due {
+            return;
+        }
+        if let Some(told) = self.last_told() {
+            for (total, (now, before)) in CORRECTED.iter().zip(told.into_iter().zip(seen.1)) {
+                total.fetch_add(now.wrapping_sub(before).into(), Relaxed);
+            }
+            seen.1 = told;
+        }
+        let (written, read) = (D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        unsafe {
+            cmd.ResourceBarrier(&[transition(&self.made, written, read)]);
+            cmd.CopyResource(&self.said, &self.made);
+            cmd.ResourceBarrier(&[transition(&self.made, read, written)]);
+        }
+    }
+}
+
+pub(super) fn line() {
+    let [images, no_number, too_long, turned] = CORRECTED.each_ref().map(|n| n.swap(0, Relaxed));
+    if images == 0 {
+        return;
+    }
+    let each = |n: u64| format!("{:.1}", n as f64 / images as f64);
+    tracing::info!(
+        target: "coroq_gpu::host",
+        images,
+        no_number = each(no_number),
+        too_long = each(too_long),
+        turned = each(turned),
+        "frame generation: the title's motion vectors corrected in each image, on average since the last line: those that are \
+         no number, those longer than twice the picture, and those of a camera turn"
+    );
+}
+
 pub(super) struct Scratch {
     depth: ID3D12Resource,
     vectors: ID3D12Resource,
     work: [ID3D12Resource; 3],
+    counts: Counts,
     views: ID3D12DescriptorHeap,
     step: u32,
 }
@@ -237,6 +354,7 @@ impl Scratch {
             texture(1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT)?,
             texture(vector_desc.Width, vector_desc.Height, vector_format)?,
         ];
+        let counts = Counts::new(device)?;
         let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
         unsafe {
             let views: ID3D12DescriptorHeap = device
@@ -281,15 +399,25 @@ impl Scratch {
                     Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_UAV::default() },
                 };
                 device.CreateUnorderedAccessView(write, None::<&ID3D12Resource>, Some(&view), handle(4));
+                let view = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+                    Format: DXGI_FORMAT_R32_TYPELESS,
+                    ViewDimension: D3D12_UAV_DIMENSION_BUFFER,
+                    Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Buffer: D3D12_BUFFER_UAV {
+                            NumElements: COUNTED as u32,
+                            Flags: D3D12_BUFFER_UAV_FLAG_RAW,
+                            ..Default::default()
+                        },
+                    },
+                };
+                device.CreateUnorderedAccessView(&counts.made, None::<&ID3D12Resource>, Some(&view), handle(5));
             }
-            Some(Self { depth: depth.clone(), vectors: vectors.clone(), work, views, step })
+            Some(Self { depth: depth.clone(), vectors: vectors.clone(), work, counts, views, step })
         }
     }
 
-    fn record(&self, list: &HostList, pipelines: &Pipelines, constants: &Constants, size: [u32; 2]) {
+    fn record(&self, cmd: &ID3D12GraphicsCommandList, pipelines: &Pipelines, constants: &Constants, size: [u32; 2]) {
         let groups = [[CANDIDATES / 64, 1], [1, 1], [size[0].div_ceil(8), size[1].div_ceil(8)]];
-        let _native = list.list.native_section();
-        let cmd: &ID3D12GraphicsCommandList = &list.list;
         unsafe {
             cmd.SetDescriptorHeaps(&[Some(self.views.clone())]);
             cmd.SetComputeRootSignature(&pipelines.root);
@@ -306,10 +434,12 @@ impl Scratch {
                 cmd.ResourceBarrier(&[transition(output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, INPUT_REST)]);
             }
         }
+        self.counts.record(cmd);
+    }
+
+    fn kept_by(&self, list: &HostList) {
         list.keep(&self.views);
-        list.keep(&self.depth);
-        list.keep(&self.vectors);
-        for resource in &self.work {
+        for resource in [&self.depth, &self.vectors, &self.counts.made, &self.counts.said].into_iter().chain(&self.work) {
             list.keep(resource);
         }
     }
@@ -351,7 +481,7 @@ fn scratch(copies: &InputCopies) -> Option<&Scratch> {
     copies.repair.get_or_init(|| made(host, &copies.depth, &copies.vectors)).as_ref()
 }
 
-pub(super) fn record(list: &HostList, inputs: &Inputs, now: View, before: View) -> Option<ID3D12Resource> {
+fn asked(inputs: &Inputs, now: View, before: View) -> Option<(&Scratch, &'static Pipelines, Constants)> {
     let size = inputs.render;
     if size != inputs.vectors_size || size.into_iter().any(|n| n < 64) || inputs.vectors_jittered {
         return None;
@@ -360,18 +490,45 @@ pub(super) fn record(list: &HostList, inputs: &Inputs, now: View, before: View) 
         warm();
         return None;
     };
-    let scratch = scratch(&inputs.copies)?;
     let scale = inputs.vectors_scale.map(|scale| if scale == 0.0 { 1.0 } else { scale });
-    let constants = Constants::new(now, before, size, scale);
-    scratch.record(list, pipelines, &constants, size);
-    static FIRST: Once = Once::new();
-    FIRST.call_once(|| {
+    Some((scratch(&inputs.copies)?, pipelines, Constants::new(now, before, size, scale)))
+}
+
+fn first_run(first: &Once, route: &str, inputs: &Inputs) {
+    first.call_once(|| {
         tracing::info!(
             target: "coroq_gpu::host",
-            ?size,
-            ?scale,
-            "frame generation through Streamline: the motion-vector repair runs"
+            size = ?inputs.render,
+            scale = ?inputs.vectors_scale,
+            "frame generation {route}: the motion-vector repair runs"
         )
     });
+}
+
+pub(super) fn record(list: &HostList, inputs: &Inputs, now: View, before: View) -> Option<ID3D12Resource> {
+    let (scratch, pipelines, constants) = asked(inputs, now, before)?;
+    {
+        let _native = list.list.native_section();
+        scratch.record(&list.list, pipelines, &constants, inputs.render);
+    }
+    scratch.kept_by(list);
+    static FIRST: Once = Once::new();
+    first_run(&FIRST, "through Streamline", inputs);
     Some(scratch.work[2].clone())
 }
+
+pub(super) fn record_direct(
+    list: &ID3D12GraphicsCommandList,
+    inputs: &Inputs,
+    now: View,
+    before: View,
+) -> Option<ID3D12Resource> {
+    let (scratch, pipelines, constants) = asked(inputs, now, before)?;
+    scratch.record(list, pipelines, &constants, inputs.render);
+    static FIRST: Once = Once::new();
+    first_run(&FIRST, "(NGX)", inputs);
+    Some(scratch.work[2].clone())
+}
+
+#[cfg(test)]
+mod tests;

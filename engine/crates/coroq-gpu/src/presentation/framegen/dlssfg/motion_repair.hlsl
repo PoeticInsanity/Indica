@@ -22,6 +22,8 @@ RWTexture2D<float> u_out : register(u0);
 RWTexture2D<float4> u_out : register(u0);
 #else
 RWTexture2D<float2> u_out : register(u0);
+RWByteAddressBuffer u_counts : register(u1);
+groupshared uint g_counts[4];
 #endif
 
 static const float CAP = 64.0;
@@ -144,21 +146,17 @@ void main(uint3 id : SV_DispatchThreadID) {
     u_out[uint2(0u, 0u)] = float4(mode, part, a1, af);
 }
 #else
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)c_size.x || id.y >= (uint)c_size.y) return;
+float2 corrected(uint2 at, out uint why) {
+    why = 0u;
     float4 said = t_verdict.Load(int3(0, 0, 0));
-    float2 raw = t_vectors.Load(int3(id.xy, 0)).xy;
+    float2 raw = t_vectors.Load(int3(at, 0)).xy;
     float2 t = raw * c_size.zw;
     bool ok = sane(t);
-    if (said.x < 0.5 && ok) {
-        u_out[id.xy] = raw;
-        return;
-    }
-    float2 p = float2(id.xy) + 0.5;
+    if (said.x < 0.5 && ok) return raw;
+    float2 p = float2(at) + 0.5;
     float2 u;
     float2 v = ok ? t : float2(0.0, 0.0);
-    if (shown(seen(p, t_depth.Load(int3(id.xy, 0)).r), c_before0.xyz, c_before1.xyz, c_before2.xyz, u)) {
+    if (shown(seen(p, t_depth.Load(int3(at, 0)).r), c_before0.xyz, c_before1.xyz, c_before2.xyz, u)) {
         float2 still = u - p;
         v = still;
         if (said.x > 0.5 && said.x < 1.5 && ok) {
@@ -173,7 +171,23 @@ void main(uint3 id : SV_DispatchThreadID) {
         }
     }
     if (!sane(v)) v = ok ? t : float2(0.0, 0.0);
+    if (!ok) why = finite(t.x) && finite(t.y) ? 2u : 1u;
+    else if (length(v - t) > 0.5) why = 3u;
     float2 result = v / c_size.zw;
-    u_out[id.xy] = finite(result.x) && finite(result.y) ? result : float2(0.0, 0.0);
+    return finite(result.x) && finite(result.y) ? result : float2(0.0, 0.0);
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint here : SV_GroupIndex, uint3 group : SV_GroupID) {
+    if (here < 4u) g_counts[here] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if (id.x < (uint)c_size.x && id.y < (uint)c_size.y) {
+        uint why;
+        u_out[id.xy] = corrected(id.xy, why);
+        if (why != 0u) InterlockedAdd(g_counts[why], 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (here == 0u && all(group.xy == 0u)) u_counts.InterlockedAdd(0u, 1u);
+    if (here > 0u && here < 4u && g_counts[here] != 0u) u_counts.InterlockedAdd(4u * here, g_counts[here]);
 }
 #endif

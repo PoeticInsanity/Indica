@@ -1148,6 +1148,9 @@ fn input_copies(epoch: u64, depth: &ID3D12Resource, vectors: &ID3D12Resource) ->
     let (depth_desc, depth_key) = describe(depth);
     let (vectors_desc, vectors_key) = describe(vectors);
     let repair = motion_repair::wanted();
+    if repair {
+        motion_repair::warm();
+    }
     let mut slot = held(&COPIES);
     if !current_epoch(epoch) {
         return None;
@@ -2501,6 +2504,7 @@ struct Evaluation<'a> {
     feature: &'a NgxFeature,
     pictures: &'a Pictures,
     inputs: &'a Inputs,
+    vectors: &'a ID3D12Resource,
     view: &'a View,
     clip_to_earlier: [[f32; 4]; 4],
     earlier_to_clip: [[f32; 4]; 4],
@@ -2522,7 +2526,7 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     let scale = |v: f32| if v == 0.0 { 1.0 } else { v };
     let _held = crate::presentation::upscale::dlss::lock();
     map.set_resource(c"DLSSG.Backbuffer", e.input.as_raw());
-    map.set_resource(c"DLSSG.MVecs", inputs.copies.vectors.as_raw());
+    map.set_resource(c"DLSSG.MVecs", e.vectors.as_raw());
     map.set_resource(c"DLSSG.Depth", inputs.copies.depth.as_raw());
     map.set_resource(c"DLSSG.HUDLess", e.hudless.map_or(std::ptr::null_mut(), |t| t.as_raw()));
     map.set_resource(c"DLSSG.UI", std::ptr::null_mut());
@@ -2990,8 +2994,9 @@ pub(crate) fn present(
     let swap_chain = p.swap_chain.raw.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let mut pair = None;
-    let plain = warp_ready.is_none() && !(hudless.is_some() && crate::diag::hudless_snaps::due());
     let of = feature.as_ref().map(|feature| &feature.of);
+    let plain = warp_ready.is_none() && !(hudless.is_some() && crate::diag::hudless_snaps::due());
+    let before = p.earlier.filter(|_| !reset && matches!(of, Some(Of::Ngx(_))) && motion_repair::direct());
     let late = answer.and_then(|answer| p.late_queue(host, answer, plain && matches!(of, Some(Of::Ngx(_)))));
     if (late.is_none() || !over.is_empty())
         && let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some())
@@ -3042,10 +3047,13 @@ pub(crate) fn present(
                 list.ResourceBarrier(&to_write);
                 match &feature.of {
                     Of::Ngx(ngx) => {
+                        let corrected =
+                            before.and_then(|before| motion_repair::record_direct(list, &inputs, view, before));
                         let evaluation = Evaluation {
                             feature: ngx,
                             pictures: &pictures,
                             inputs: &inputs,
+                            vectors: corrected.as_ref().unwrap_or(&inputs.copies.vectors),
                             view: &view,
                             clip_to_earlier: motion.to_previous,
                             earlier_to_clip: motion.to_current,
@@ -3360,6 +3368,7 @@ pub(crate) fn show_again(host: &Host) -> crate::presentation::keep_alive::Showin
 
 pub(crate) fn line() {
     camera::breaks_line();
+    motion_repair::line();
     pacer_timer::line();
 }
 
