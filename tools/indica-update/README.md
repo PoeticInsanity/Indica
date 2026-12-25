@@ -49,19 +49,26 @@ feed, the update fails closed and says so.
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0 --out indica-payload.zip `
-     --parity-out parity-0.3.0.json
+     --version 0.3.1 --out indica-payload.zip `
+     --parity-out parity-0.3.1.json
    ```
 
    The tool requires every 1.5.0 component/group (launcher, engine/watch, runtime, docs,
    licenses, D3D12, shader-replace, FSR, XeSS, Streamline including every pinned runtime
    file such as `native/streamline/nvngx_dlssnr.dll`, manifest, benchmark, MFG-unlocker),
    refuses private/user-data paths, and verifies that `indica-files.json` lists exactly
-   every file with matching SHA-256. A tree missing a pinned Streamline runtime file fails
-   closed and no payload is written. `--parity-out` writes the complete
-   per-file manifest/hash report for A1's parity audit/PGO evaluation. `indica-payload.zip`
-   is the full release tree (no filtering by updater allowlists); staging and FileRepair
-   preserve the same manifest parity.
+   every file with matching SHA-256. For 0.3.1 it also requires `<tree>/qol/` to match
+   `tools/indica-qol/qol-manifest.json` byte-for-byte (including all 258 pinned QoL payload
+   files; build/stage it from `tools/indica-qol/qol_payload.py` or via the portable package)
+   and fails closed on a missing or tampered QoL tree. A tree missing a pinned Streamline
+   runtime file or QoL file fails closed and no payload is written. `--parity-out` writes
+   the complete per-file manifest/hash report for A1's parity audit/PGO evaluation,
+   including `groups.qol` and the QoL manifest hash. `indica-payload.zip` is the full
+   release tree (no filtering by updater allowlists); staging and FileRepair preserve the
+   same manifest parity. The 258 bundled QoL files are ViceHook 0.33.0 + signed Kelvaroq
+   adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify Radio 0.3.3 and their
+   licenses. Download-only catalog entries (Leonida Motels, Homestead) and parked Garage
+   Homestead Add-on are never in `qol/`, the package or the payload.
 
 3. Upload the release assets to the matching `v<version>` GitHub release.
 4. Build the signed schema-2 feed with the launcher public key checked:

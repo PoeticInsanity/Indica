@@ -44,6 +44,22 @@ REQUIRED_GROUPS = (
 PRIVATE_PREFIXES = ("data/", "cache/", "logs/", "backups/", "secrets/", ".git/")
 PRIVATE_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 PACKAGE_WINDOWS = Path(__file__).resolve().parents[2] / "launcher" / "scripts" / "package_windows.py"
+QOL_PAYLOAD = Path(__file__).resolve().parents[2] / "tools" / "indica-qol" / "qol_payload.py"
+
+
+def verify_qol_tree(tree: Path) -> dict:
+    """Require and verify the pinned 0.3.1 qol/ folder before writing a payload."""
+    try:
+        import importlib.util
+
+        if not QOL_PAYLOAD.is_file():
+            raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+        spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.verify_tree(tree)
+    except Exception as exc:
+        fail(f"release tree qol/ is missing or invalid: {exc}")
 
 
 def fail(message: str) -> "None":
@@ -144,6 +160,8 @@ def main() -> int:
             fail(f"release tree is incomplete (missing required 1.5.0 component group): {prefix}")
     manifest_path = tree / args.file_list
     manifest_bytes = manifest_path.read_bytes()
+    qol_manifest = verify_qol_tree(tree)
+    qol_manifest_bytes = (tree / "qol" / "manifest.json").read_bytes()
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8-sig"))
     except Exception as exc:
@@ -179,10 +197,12 @@ def main() -> int:
     payload_sha = sha256_bytes(raw)
     if args.parity_out:
         hashes_by_name = {name: sha256_bytes(data) for name, data in records}
-        groups = {"launcher": 0, "native": 0, "runtime": 0, "docs": 0, "licenses": 0, "other": 0}
+        groups = {"launcher": 0, "native": 0, "runtime": 0, "docs": 0, "licenses": 0, "qol": 0, "other": 0}
         for name, _ in records:
             lower = name.lower()
-            if lower.startswith("native/"):
+            if lower.startswith("qol/"):
+                groups["qol"] += 1
+            elif lower.startswith("native/"):
                 groups["native"] += 1
             elif lower.startswith("runtime/"):
                 groups["runtime"] += 1
@@ -207,6 +227,11 @@ def main() -> int:
             "file_count": len(records),
             "total_uncompressed_bytes": total,
             "groups": groups,
+            "qol": {
+                "manifest_sha256": sha256_bytes(qol_manifest_bytes),
+                "file_count": qol_manifest["file_count"] + 1,
+                "total_bytes": qol_manifest["total_bytes"] + len(qol_manifest_bytes),
+            },
             "files": [{"path": name, "size": len(data), "sha256": hashes_by_name[name]} for name, data in records],
         }
         parity_path = Path(args.parity_out)

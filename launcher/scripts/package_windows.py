@@ -1,6 +1,11 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build and test the portable x64 Windows distribution. Run with Python 3.11+."""
+"""Build and test the portable x64 Windows distribution. Run with Python 3.11+.
+
+Every Indica 0.3.1 package also bundles the pinned qol/ folder from the external
+payload cache (--qol-cache, $INDICA_QOL_CACHE or ../payload-cache/indica-0.3.1-qol).
+The cache is verified by size/SHA-256 before packaging; nothing is downloaded here.
+"""
 
 import argparse
 import hashlib
@@ -19,6 +24,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target"
+QOL_PAYLOAD = ROOT.parent / "tools" / "indica-qol" / "qol_payload.py"
 PLATFORM = "x86_64-pc-windows-msvc"
 PYTHON = "python-3.14.10-embed-amd64.zip"
 CAPSTONE = "capstone-5.0.7-py3-none-win_amd64.whl"
@@ -672,7 +678,28 @@ def rust_notices(archive, metadata):
     )
 
 
-def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None):
+def qol_payload_tool():
+    import importlib.util
+
+    if not QOL_PAYLOAD.is_file():
+        raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def qol_package_files(cache=None):
+    """Verified qol/ release-tree files that every 0.3.1 portable package carries."""
+    module = qol_payload_tool()
+    root = Path(cache) if cache is not None else module.default_cache_root()
+    try:
+        return module.portable_entries(root)
+    except Exception as exc:
+        raise ValueError(f"pinned QoL payload cache is missing or invalid ({root}): {exc}") from exc
+
+
+def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None, qol=None):
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("check_shipped_text", Path(__file__).resolve().with_name("check_shipped_text.py"))
@@ -781,6 +808,10 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
                         source.extractfile(member).read(),
                     )
     rust_notices(archive, metadata)
+    if qol is None:
+        raise ValueError("QoL payload entries were not supplied: every 0.3.1 package bundles qol/")
+    for name, data in sorted(qol.items()):
+        put(archive, name, data)
 
 
 def verify(path):
@@ -788,6 +819,7 @@ def verify(path):
         copied = Path(tmp) / "application"
         with zipfile.ZipFile(path) as archive:
             archive.extractall(copied)
+        qol_payload_tool().verify_tree(copied)
         env = {
             k: os.environ[k]
             for k in ("SystemRoot", "WINDIR", "TEMP", "TMP")
@@ -886,9 +918,20 @@ def main():
         help="VIrage's tracks/ at the release's commit (default: the release's own tracks/), made into "
         "native/benchmark/virage/tracks.json (pinned); without either, no tracks.json",
     )
+    parser.add_argument(
+        "--qol-cache",
+        type=Path,
+        default=os.environ.get("INDICA_QOL_CACHE"),
+        help="pinned Indica 0.3.1 QoL payload cache (default: $INDICA_QOL_CACHE or "
+        "../payload-cache/indica-0.3.1-qol); required and verified by hash before packaging",
+    )
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("the package build and portable smoke test require Windows")
+    try:
+        qol = qol_package_files(args.qol_cache)
+    except Exception as exc:
+        parser.error(str(exc))
     native = TARGET / "release/native"
     engine = None
     if args.engine_dir is not None:
@@ -932,7 +975,7 @@ def main():
             virage = virage_files(Path(args.virage_dir)) if args.virage_dir is not None else None
             if virage is not None:
                 virage["tracks"] = virage_tracks(Path(args.virage_dir), args.virage_tracks)
-            package(archive, release, cache, metadata, native, streamline, engine, virage)
+            package(archive, release, cache, metadata, native, streamline, engine, virage, qol=qol)
         verify(candidate)
         os.replace(candidate, target)
     with target.open("rb") as stream:

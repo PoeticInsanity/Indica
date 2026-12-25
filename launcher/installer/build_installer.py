@@ -4,7 +4,8 @@
 
   python installer/build_installer.py --tree TREE --version "0.3.0"
 
-TREE is the release tree written by scripts/release_tree.py tree. The setup is unsigned.
+TREE is the release tree written by scripts/release_tree.py tree, including the
+verified qol/ folder (tools/indica-qol/qol-manifest.json). The setup is unsigned.
 
 --version takes the display form ("0.3.0") or semver ("0.3.0"); prerelease forms such as 0.3.0-rc.2 are also accepted. The display form
 goes into the ARP DisplayName/DisplayVersion and marker, the semver names the output
@@ -24,6 +25,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+QOL_PAYLOAD = ROOT.parent / "tools" / "indica-qol" / "qol_payload.py"
+
+
+def check_qol_tree(tree):
+    """Refuse to compile a 0.3.1 installer without the pinned qol/ payload tree."""
+    import importlib.util
+
+    if not QOL_PAYLOAD.is_file():
+        raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.verify_tree(Path(tree))
 
 
 def version_parts(version):
@@ -78,9 +92,13 @@ def main():
     if not re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.[0-9]+)?", semver):
         parser.error("--version X.Y.Z, X.Y.Z-rc.N, X.Y.Z-beta.N or X.Y.Z-test.N")
     tree = args.tree.resolve()
-    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt", "qol/manifest.json"):
         if not (tree / required).is_file():
             parser.error(f"{tree} is not a release tree: no {required} (scripts/release_tree.py tree)")
+    try:
+        check_qol_tree(tree)
+    except Exception as exc:
+        parser.error(f"{tree} is not a valid Indica 0.3.1 release tree: {exc}")
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",

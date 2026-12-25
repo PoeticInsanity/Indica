@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PAYLOAD = HERE / "build-payload.py"
 FEED = HERE / "build-feed.py"
+QOL_PAYLOAD = HERE.parent / "indica-qol" / "qol_payload.py"
 REQUIRED_FILES = [
     "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
     "native/coroq-engine.exe", "native/coroq-watch.exe",
@@ -35,6 +37,13 @@ REQUIRED_GROUPS = [
 ]
 
 
+def qol_tool():
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def write_tree(root: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for i, name in enumerate(REQUIRED_FILES):
@@ -47,6 +56,11 @@ def write_tree(root: Path) -> dict[str, bytes]:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+    qol = qol_tool()
+    qol.stage_tree(qol.default_cache_root(), root)
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = path.read_bytes()
     manifest_names = sorted(files) + ["indica-files.json"]
     manifest = {
         "format": 1,
@@ -89,6 +103,14 @@ class BuildToolsTest(unittest.TestCase):
             self.assertIn("licenses/sample-1.bin", zf.namelist())
             self.assertIn("runtime/sample-2.bin", zf.namelist())
             self.assertIn("native/shader-replace/sample-4.bin", zf.namelist())
+            self.assertIn("qol/manifest.json", zf.namelist())
+            self.assertIn("qol/live/ViceHook.dll", zf.namelist())
+            self.assertIn("qol/live/ViceHookKelvaroq.dll", zf.namelist())
+            self.assertIn("qol/live/Kerosene.asi", zf.namelist())
+            self.assertIn("qol/live/FairRaces.asi", zf.namelist())
+            self.assertIn("qol/live/vi_radio.asi", zf.namelist())
+            self.assertIn("qol/licenses/Spotify/LICENSE", zf.namelist())
+            self.assertNotIn("qol/live/Kerosene/update.bat", zf.namelist())
         parity = json.loads((self.tmp / "parity.json").read_text(encoding="utf-8"))
         self.assertTrue(parity["complete_tree"])
         self.assertEqual(parity["version"], "0.3.0")
@@ -96,6 +118,9 @@ class BuildToolsTest(unittest.TestCase):
         self.assertEqual(parity["payload_sha256"], hashlib.sha256(zip_path.read_bytes()).hexdigest())
         self.assertEqual(parity["payload_size"], zip_path.stat().st_size)
         self.assertEqual(parity["file_count"], len(self.files))
+        self.assertEqual(parity["groups"]["qol"], 259)
+        self.assertEqual(parity["qol"]["file_count"], 259)
+        self.assertEqual(parity["qol"]["manifest_sha256"], hashlib.sha256((self.tree / "qol" / "manifest.json").read_bytes()).hexdigest())
         self.assertEqual(sorted(row["path"] for row in parity["files"]), sorted(self.files))
         self.assertEqual(parity["file_list_sha256"], hashlib.sha256((self.tree / "indica-files.json").read_bytes()).hexdigest())
         first = parity["payload_sha256"]

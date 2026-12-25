@@ -49,6 +49,31 @@ the fonts, icons and brand outlines, and of VIrage up to 0.7.0; `scripts/package
 builds the package: the GPL-3.0 text from `LICENSE`, the GPL-2.0 text from `research/LICENSE`, the engine's
 `licenses/`, the texts shipped with the bundled runtimes, the Rust crates and the benchmark bundle.
 
+## QoL add-on payloads (0.3.1)
+
+Indica 0.3.1 bundles the approved quality-of-life add-ons offline in `qol/` (installed to `{app}\qol`; the launcher
+seeds the managed hidden store from `{app}\qol\live`). Their files, versions, hashes and source provenance are pinned
+in `qol/manifest.json` and `tools/indica-qol/qol-manifest.json`; the complete upstream license and notice texts ship
+under `qol/licenses/`:
+
+| Component | Licence | Text |
+|---|---|---|
+| ViceHook 0.33.0 (hook core; NOTICE.md retained with LICENSE) | MIT | `qol/licenses/ViceHook/LICENSE`, `qol/licenses/ViceHook/NOTICE.md` |
+| ViceHook 0.33.0 Kelvaroq adapter (`ViceHookKelvaroq.dll`) | MIT | `qol/licenses/ViceHook/LICENSE`, `qol/licenses/ViceHook/NOTICE.md`, `qol/licenses/ViceHook/LOADER.md` |
+| Fair Races 0.4.1 | MIT | `qol/licenses/FairRaces/LICENSE`, `qol/licenses/FairRaces/README.md` |
+| Kerosene 0.14.1-alpha (SDL3 and third-party notices retained as shipped by Kerosene) | MIT; SDL3 zlib; third-party notices | `qol/licenses/Kerosene/Kerosene-LICENSE.txt`, `qol/licenses/Kerosene/SDL3-LICENSE.txt`, `qol/licenses/Kerosene/THIRD-PARTY.txt`, `qol/licenses/Kerosene/ViceHook-LICENSE.txt`, `qol/licenses/Kerosene/ViceHook-NOTICE.md` |
+| Spotify Radio 0.3.3 (`vi_radio.asi`) | MIT | `qol/licenses/Spotify/LICENSE`, `qol/licenses/Spotify/README.md` |
+
+Kerosene's bundled old ViceHook 0.27.0, its XInput proxy loader, SDL3.dll and network/installer scripts are excluded;
+Indica supplies signed ViceHook 0.33.0 and the matching 0.33.0 adapter instead.
+
+The 0.3.1 catalog also lists two **download-on-toggle only** native mods in `qol/manifest.json` (default OFF, stored
+under `%LOCALAPPDATA%\Indica\qol\native`, never in `qol/` or this installer): Leonida Motels 0.8.0 by sjackp (all
+rights reserved) and Homestead 0.4.0 by svnvs (personal play/share links only, no mirroring or passing on). Both
+must be downloaded only from their official releases and are never bundled, mirrored or rehosted. Garage Homestead
+Add-on 0.6 is parked/not offered. See `tools/indica-qol/DOWNLOAD_ONLY.md` for provenance, privacy notes and
+validation status. The payloads are not committed as binaries to this repository.
+
 Manufacturer and system brands in the launcher: unchanged outlines, in a single colour (that of the text), at icon
 size, only to identify the graphics card, the processor or the system (nominative use); no partnership or endorsement
 is implied. The Simple Icons CC0 covers the outlines, not the trademarks. Windows is a trademark of the Microsoft group

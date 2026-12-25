@@ -24,6 +24,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 INSTALLER = HERE.parent
 LAUNCHER = INSTALLER.parent
 ROOT = LAUNCHER.parent
+QOL_PAYLOAD = ROOT / "tools" / "indica-qol" / "qol_payload.py"
 
 
 def load(name, path):
@@ -238,7 +239,9 @@ def live_arp_check():
         (tree / "native" / "coroq-engine.exe").write_bytes(b"MZ dummy engine\n")
         (tree / "IndicaSetup.exe").write_bytes(b"MZ dummy setup front-end\n")
         (tree / "LICENSE.txt").write_text("dummy license\n", encoding="utf-8")
-        listed = ["Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "IndicaSetup.exe", "indica-files.json", "LICENSE.txt"]
+        qol = load("indica_qol_payload", QOL_PAYLOAD)
+        qol.stage_tree(qol.default_cache_root(), tree)
+        listed = sorted(p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()) + ["indica-files.json"]
         (tree / "indica-files.json").write_text(json.dumps({"format": 1, "files": listed}), encoding="utf-8")
         env = dict(os.environ)
         env["COROQ_ISCC"] = str(iscc)
@@ -410,11 +413,14 @@ def main(argv=None):
             pass
     build_installer = (INSTALLER / "build_installer.py").read_text(encoding="utf-8")
     need('str(HERE / "indica.iss")' in build_installer and "Indica-Setup-{semver}.exe" in build_installer, "build_installer Indica script/output")
-    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt", "qol/manifest.json"):
         need(f'"{required}"' in build_installer, f"build_installer tree requirement {required}")
+    need("check_qol_tree" in build_installer and "module.verify_tree" in build_installer,
+         "build_installer must verify qol/ before running ISCC")
     build_bundle = (INSTALLER / "build_bundle.py").read_text(encoding="utf-8")
     for token in ['"IndicaSetup.exe"', "Indica-Setup-{semver}.exe", '"version": display', 'HERE / "build_installer.py"']:
         need(token in build_bundle, f"build_bundle.py is missing {token}")
+    need("check_qol_tree(tree)" in build_bundle, "build_bundle.py must verify qol/ before building")
     need("CoroqSetup" not in build_bundle and "Coroq-Setup" not in build_bundle and "CoroqSetup" not in build_installer, "old setup names gone from build helpers")
 
     art = load("indica_check_art", HERE / "check_art.py")
