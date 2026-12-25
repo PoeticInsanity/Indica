@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "超宽屏快捷控制",
   "ultraQuickHint": "使用现有显示、视野和过场动画设置快速控制 32:9。画面为 Indica 绘制的预览。",
   "ultraQuickPreview": "32:9 预览：比例 {0}，界面 {1}，过场黑边 {2}，步行视野 {3}",
-  "ultraQuickSafe": "虚线：16:9 安全区域"
+  "ultraQuickSafe": "虚线：16:9 安全区域",
+  "perfPanelTitle": "性能概览",
+  "perfPanelFg": "帧生成",
+  "perfPanelFgOn": "开启，{0}，由 {1} 提供",
+  "perfPanelRoute": "当前生效路径",
+  "perfPanelRouteOff": "关闭，不生成帧",
+  "perfPanelRouteNgx": "直接 NGX，像素尺度运动矢量",
+  "perfPanelRouteNgxLegacy": "直接 NGX，旧版归一化运动矢量（环境变量覆盖）",
+  "perfPanelRouteMfg": "DLSS 配合 MFG Unlocker",
+  "perfPanelRouteRtx2030": "DLSS 帧生成，RTX 20 和 30 非官方路径",
+  "perfPanelRouteFsr": "AMD FidelityFX FSR 帧生成",
+  "perfPanelRouteXess": "Intel XeSS 帧生成",
+  "perfPanelVram": "显存",
+  "perfPanelVramLine": "预算 {0} GB，共 {1} GB，估计使用 {2} GB",
+  "perfPanelObserved": "上次实测",
+  "perfPanelNoVram": "此显卡无法提供显存预算",
+  "perfPanelNoObserved": "尚未观测到此显卡的显存使用情况",
+  "perfPanelHint": "根据当前设置和上次会话的能力生成。显卡或设置变化时此面板会更新。"
 }

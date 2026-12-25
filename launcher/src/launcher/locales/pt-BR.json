@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Controles rápidos ultrawide",
   "ultraQuickHint": "Controles rápidos 32:9 usando as configurações atuais de tela, campo de visão e cinemáticas. A imagem é uma prévia desenhada pelo Indica.",
   "ultraQuickPreview": "Prévia 32:9: formato {0}, interface {1}, barras de cinemática {2}, campo de visão a pé {3}",
-  "ultraQuickSafe": "Linha tracejada: área segura 16:9"
+  "ultraQuickSafe": "Linha tracejada: área segura 16:9",
+  "perfPanelTitle": "Desempenho em resumo",
+  "perfPanelFg": "Geração de quadros",
+  "perfPanelFgOn": "Ativada, {0} via {1}",
+  "perfPanelRoute": "Rota ativa",
+  "perfPanelRouteOff": "Desativada, nenhum quadro gerado",
+  "perfPanelRouteNgx": "NGX direto, vetores de movimento em escala de pixel",
+  "perfPanelRouteNgxLegacy": "NGX direto, vetores de movimento normalizados antigos (variável de ambiente)",
+  "perfPanelRouteMfg": "DLSS com MFG Unlocker",
+  "perfPanelRouteRtx2030": "Geração de quadros DLSS, rota não oficial RTX 20 e 30",
+  "perfPanelRouteFsr": "Geração de quadros AMD FidelityFX FSR",
+  "perfPanelRouteXess": "Geração de quadros Intel XeSS",
+  "perfPanelVram": "Memória de vídeo",
+  "perfPanelVramLine": "Orçamento {0} GB de {1} GB, estimado {2} GB",
+  "perfPanelObserved": "Última observação",
+  "perfPanelNoVram": "Orçamento de memória de vídeo indisponível nesta placa",
+  "perfPanelNoObserved": "Ainda não há uso de VRAM observado para esta placa",
+  "perfPanelHint": "Com base nas configurações atuais e nos recursos da última sessão. Mudanças na placa ou nas configurações atualizam este painel."
 }

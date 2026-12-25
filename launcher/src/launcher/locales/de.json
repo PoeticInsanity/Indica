@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Ultrawide-Schnellsteuerung",
   "ultraQuickHint": "Schnelle 32:9-Steuerung mit den vorhandenen Anzeige-, Sichtfeld- und Zwischensequenz-Einstellungen. Das Bild ist eine von Indica gezeichnete Vorschau.",
   "ultraQuickPreview": "32:9-Vorschau: Format {0}, Oberfläche {1}, Film-Balken {2}, Sichtfeld zu Fuß {3}",
-  "ultraQuickSafe": "Gestrichelte Linie: sicherer 16:9-Bereich"
+  "ultraQuickSafe": "Gestrichelte Linie: sicherer 16:9-Bereich",
+  "perfPanelTitle": "Leistung auf einen Blick",
+  "perfPanelFg": "Bildgenerierung",
+  "perfPanelFgOn": "An, {0} über {1}",
+  "perfPanelRoute": "Aktiver Weg",
+  "perfPanelRouteOff": "Aus, keine Bilder erzeugt",
+  "perfPanelRouteNgx": "Direktes NGX, Bewegungsvektoren in Pixelgröße",
+  "perfPanelRouteNgxLegacy": "Direktes NGX, alte normalisierte Bewegungsvektoren (Umgebungsvariable)",
+  "perfPanelRouteMfg": "DLSS mit MFG Unlocker",
+  "perfPanelRouteRtx2030": "DLSS-Bildgenerierung, inoffizieller Weg für RTX 20 und 30",
+  "perfPanelRouteFsr": "AMD FidelityFX FSR-Bildgenerierung",
+  "perfPanelRouteXess": "Intel XeSS-Bildgenerierung",
+  "perfPanelVram": "Videospeicher",
+  "perfPanelVramLine": "Budget {0} GB von {1} GB, geschätzt {2} GB",
+  "perfPanelObserved": "Zuletzt beobachtet",
+  "perfPanelNoVram": "Videospeicher-Budget auf dieser Karte nicht verfügbar",
+  "perfPanelNoObserved": "Für diese Karte wurde noch keine VRAM-Nutzung beobachtet",
+  "perfPanelHint": "Aus den aktuellen Einstellungen und den Fähigkeiten der letzten Sitzung. Änderungen an Karte oder Einstellungen aktualisieren dieses Feld."
 }

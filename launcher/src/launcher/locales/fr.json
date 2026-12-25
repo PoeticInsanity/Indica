@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Contrôles rapides ultralarge",
   "ultraQuickHint": "Réglages rapides 32:9 avec les réglages existants d’affichage, de champ de vision et de cinématiques. L’image est un aperçu dessiné par Indica.",
   "ultraQuickPreview": "Aperçu 32:9, format {0}, interface {1}, barres de cinématique {2}, champ de vision à pied {3}",
-  "ultraQuickSafe": "Ligne pointillée, zone sûre 16:9"
+  "ultraQuickSafe": "Ligne pointillée, zone sûre 16:9",
+  "perfPanelTitle": "Performance en un coup d’œil",
+  "perfPanelFg": "Génération d’images",
+  "perfPanelFgOn": "Activée, {0} via {1}",
+  "perfPanelRoute": "Voie active",
+  "perfPanelRouteOff": "Désactivée, aucune image générée",
+  "perfPanelRouteNgx": "NGX direct, vecteurs de mouvement à l’échelle des pixels",
+  "perfPanelRouteNgxLegacy": "NGX direct, anciens vecteurs de mouvement normalisés (variable d’environnement)",
+  "perfPanelRouteMfg": "DLSS avec MFG Unlocker",
+  "perfPanelRouteRtx2030": "Génération d’images DLSS, voie non officielle RTX 20 et 30",
+  "perfPanelRouteFsr": "Génération d’images AMD FidelityFX FSR",
+  "perfPanelRouteXess": "Génération d’images Intel XeSS",
+  "perfPanelVram": "Mémoire vidéo",
+  "perfPanelVramLine": "Budget {0} Go sur {1} Go, estimation {2} Go",
+  "perfPanelObserved": "Dernière observation",
+  "perfPanelNoVram": "Budget de mémoire vidéo indisponible sur cette carte",
+  "perfPanelNoObserved": "Aucune utilisation de la mémoire vidéo observée pour cette carte",
+  "perfPanelHint": "D’après les réglages actuels et les capacités de la dernière session. Un changement de carte ou de réglages met ce panneau à jour."
 }

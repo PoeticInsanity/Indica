@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Szybkie sterowanie ultrawide",
   "ultraQuickHint": "Szybkie ustawienia 32:9 z użyciem istniejących opcji ekranu, pola widzenia i przerywników. Obraz to podgląd rysowany przez Indica.",
   "ultraQuickPreview": "Podgląd 32:9: format {0}, interfejs {1}, pasy w przerywnikach {2}, pole widzenia pieszo {3}",
-  "ultraQuickSafe": "Linia przerywana: bezpieczny obszar 16:9"
+  "ultraQuickSafe": "Linia przerywana: bezpieczny obszar 16:9",
+  "perfPanelTitle": "Wydajność w skrócie",
+  "perfPanelFg": "Generowanie klatek",
+  "perfPanelFgOn": "Wł., {0} przez {1}",
+  "perfPanelRoute": "Aktywna ścieżka",
+  "perfPanelRouteOff": "Wył., klatki nie są generowane",
+  "perfPanelRouteNgx": "Bezpośredni NGX, wektory ruchu w skali pikseli",
+  "perfPanelRouteNgxLegacy": "Bezpośredni NGX, stare znormalizowane wektory ruchu (zmienna środowiskowa)",
+  "perfPanelRouteMfg": "DLSS z MFG Unlocker",
+  "perfPanelRouteRtx2030": "Generowanie klatek DLSS, nieoficjalna ścieżka RTX 20 i 30",
+  "perfPanelRouteFsr": "Generowanie klatek AMD FidelityFX FSR",
+  "perfPanelRouteXess": "Generowanie klatek Intel XeSS",
+  "perfPanelVram": "Pamięć wideo",
+  "perfPanelVramLine": "Budżet {0} GB z {1} GB, szacunek {2} GB",
+  "perfPanelObserved": "Ostatnie obserwacje",
+  "perfPanelNoVram": "Budżet pamięci wideo niedostępny dla tej karty",
+  "perfPanelNoObserved": "Brak obserwacji użycia VRAM dla tej karty",
+  "perfPanelHint": "Na podstawie bieżących ustawień i możliwości ostatniej sesji. Zmiany karty lub ustawień aktualizują ten panel."
 }

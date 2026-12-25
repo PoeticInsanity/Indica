@@ -5623,6 +5623,7 @@ internal static class Checks {
             case "settingsBackup": SettingsBackupChecks.Run(root); break;
             case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
             case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
+            case "perfSummary": Shell.PerfSummaryChecks(home); break;
             default: throw new ArgumentException(suite);
         }
     }

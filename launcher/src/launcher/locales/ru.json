@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Быстрое управление ultrawide",
   "ultraQuickHint": "Быстрые настройки 32:9 на основе существующих параметров экрана, поля зрения и катсцен. Картинка — предпросмотр, который рисует Indica.",
   "ultraQuickPreview": "Предпросмотр 32:9: формат {0}, интерфейс {1}, полосы в катсценах {2}, поле зрения пешком {3}",
-  "ultraQuickSafe": "Пунктир: безопасная зона 16:9"
+  "ultraQuickSafe": "Пунктир: безопасная зона 16:9",
+  "perfPanelTitle": "Производительность кратко",
+  "perfPanelFg": "Генерация кадров",
+  "perfPanelFgOn": "Вкл., {0} через {1}",
+  "perfPanelRoute": "Активный маршрут",
+  "perfPanelRouteOff": "Выкл., кадры не генерируются",
+  "perfPanelRouteNgx": "Прямой NGX, векторы движения в масштабе пикселей",
+  "perfPanelRouteNgxLegacy": "Прямой NGX, старые нормализованные векторы движения (переменная среды)",
+  "perfPanelRouteMfg": "DLSS с MFG Unlocker",
+  "perfPanelRouteRtx2030": "Генерация кадров DLSS, неофициальный путь для RTX 20 и 30",
+  "perfPanelRouteFsr": "Генерация кадров AMD FidelityFX FSR",
+  "perfPanelRouteXess": "Генерация кадров Intel XeSS",
+  "perfPanelVram": "Видеопамять",
+  "perfPanelVramLine": "Бюджет {0} ГБ из {1} ГБ, оценка {2} ГБ",
+  "perfPanelObserved": "Последнее наблюдение",
+  "perfPanelNoVram": "Бюджет видеопамяти недоступен для этой видеокарты",
+  "perfPanelNoObserved": "Для этой видеокарты пока нет наблюдений за использованием видеопамяти",
+  "perfPanelHint": "По текущим настройкам и возможностям последнего сеанса. Изменения видеокарты или настроек обновляют эту панель."
 }

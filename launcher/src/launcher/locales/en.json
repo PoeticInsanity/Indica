@@ -1841,5 +1841,22 @@
   "ultraQuickTitle": "Ultrawide quick controls",
   "ultraQuickHint": "Quick 32:9 controls using the existing display, field of view and cutscene settings. The picture is a preview drawn by Indica.",
   "ultraQuickPreview": "32:9 preview: aspect {0}, interface {1}, cutscene bars {2}, field of view on foot {3}",
-  "ultraQuickSafe": "Dashed line: 16:9 safe area"
+  "ultraQuickSafe": "Dashed line: 16:9 safe area",
+  "perfPanelTitle": "Performance at a glance",
+  "perfPanelFg": "Frame generation",
+  "perfPanelFgOn": "On, {0} via {1}",
+  "perfPanelRoute": "Active route",
+  "perfPanelRouteOff": "Off, no frames generated",
+  "perfPanelRouteNgx": "Direct NGX, pixel-scale motion vectors",
+  "perfPanelRouteNgxLegacy": "Direct NGX, legacy normalized motion vectors (environment override)",
+  "perfPanelRouteMfg": "DLSS with MFG Unlocker",
+  "perfPanelRouteRtx2030": "DLSS frame generation, unofficial RTX 20 and 30 route",
+  "perfPanelRouteFsr": "AMD FidelityFX FSR frame generation",
+  "perfPanelRouteXess": "Intel XeSS frame generation",
+  "perfPanelVram": "Video memory",
+  "perfPanelVramLine": "Budget {0} GB of {1} GB, estimated {2} GB",
+  "perfPanelObserved": "Last observed",
+  "perfPanelNoVram": "Video memory budget unavailable on this card",
+  "perfPanelNoObserved": "No observed VRAM use for this card yet",
+  "perfPanelHint": "From the current settings and the last session’s capabilities. Changes to the card or settings update this panel."
 }
