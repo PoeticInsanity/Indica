@@ -174,7 +174,7 @@ render changes remain deferred to separate later review.
 | 3 | Shader Prep screen | Included: dedicated page with live counts, Prepare all, Pause and per-game cards. |
 | 4 | Safe launch modes and Stock graphics repair UI | Included: Settings > Safety persisted Safe launch toggle (default off, skips user mods, hooks and QoL add-ons while keeping lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
 | 5 | Settings, keybind and plugin backups and rollback | Included: automatic and manual snapshots and atomic rollback for launcher settings, per-game graphics/overlay, saved presets and small QoL/plugin configuration; automatic keys backups. |
-| 6 | Keybind editor | Included and corrected in 0.3.2: Settings > Controls editor reads and writes the selected game's controls overlay (`games\<hash>\overlay.toml`; root `overlay.toml` only when no game is selected) with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Coroq-style segmented Control preset pill slider with the single **Indica Classic** stop applying on selection and Custom when the overlay does not match (My Keybinds apply and save remain separate rows), stock Action game bindings verbatim (Space and Enter jump and confirm, R is X, LShift is the stock LS binding) plus only Walk on Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`), with no custom A, X, LS or B overrides, no `[keys] Sprint` binding and no `on_foot.sprint_mode` change, Current layout reflecting the match; per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
+| 6 | Keybind editor | Included and corrected in 0.3.2: Settings > Controls editor reads and writes the selected game's controls overlay (`games\<hash>\overlay.toml`; root `overlay.toml` only when no game is selected) with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Coroq-style segmented Control preset pill slider with the single **Indica Classic** stop applying on selection and Custom when the overlay does not match (My Keybinds apply and save remain separate rows), stock Action game bindings with `DpadDown = "Down, Z"` added (Space and Enter jump and confirm, R is X, LShift is the stock LS binding; Z is a second D-pad Down key for the map and character wheel while the stock Down arrow remains, GTA V muscle memory), with its only other additions being Walk on Left Alt and 40% walk speed (`on_foot.walk_scale = 0.4`), and no custom A, X, LS or B overrides, no `[keys] Sprint` binding and no `on_foot.sprint_mode` change, Current layout reflecting the match; per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
 | 7 | Ultrawide quick controls and preview | Included: 32:9 quick panel and Indica-drawn safe-area preview on Display. |
 | 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
 | 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |
@@ -185,6 +185,15 @@ While at the wheel, the game's native keyboard horn key is **G** and its headlig
 clicking the left stick is the horn and **B** is the lights. **Indica Classic** keeps the stock **Action game** binding
 with **LS** on **LShift**, so **Left Shift** also sounds the horn while driving (with **G** as the native driving key);
 no extra binding is added beyond the game's native wheel controls.
+
+### Indica Classic D-pad Down key (0.3.2)
+
+**Indica Classic** keeps the stock **Action game** bindings with `DpadDown = "Down, Z"` added: **Z** is a second
+D-pad Down key for the map and character wheel while the stock Down arrow remains (GTA V muscle memory). Its only
+other additions are **Walk** on **Left Alt** and 40% walk speed (`on_foot.walk_scale = 0.4`); it writes no custom A,
+X, LS or B overrides, no `[keys] Sprint` binding and no `on_foot.sprint_mode` change. Information only, no binding
+added: Red Dead Redemption 2 Dead Eye is **Caps Lock** on PC (**L3 + R3** while aiming on a controller); Indica does
+not add Caps Lock or slow motion to the preset.
 
 ### Bundled QoL payloads (0.3.1 payload set, carried by 0.3.2)
 
