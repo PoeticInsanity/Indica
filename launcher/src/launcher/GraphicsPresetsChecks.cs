@@ -656,6 +656,38 @@ internal sealed partial class Shell {
             need(back != null && !System.Windows.Automation.AutomationProperties.GetName(back).Contains("{"),code + ": the settings from before Quality in the list, with their line");
             click(back);
             need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == was,code + ": picked, they are back (" + shell.PresetLine(shell.current) + ")");
+
+            string setupHome = Path.Combine(home,"setup-warn-" + code);
+            Directory.CreateDirectory(setupHome);
+            var setupShell = new Shell(setupHome,new Preferences { language = code },false);
+            try {
+                setupShell.hardware = Hardware.Sample();
+                setupShell.Draw();
+                setupShell.OpenSetup();
+                string warning = setupShell.M("preset.wideWarning");
+                foreach (bool wide in new[]{ false, true }) {
+                    setupShell.displays = new List<Display> { wide
+                        ? new Display { Device = "display", Name = "32:9", Width = 5120, Height = 1440, NativeWidth = 5120, NativeHeight = 1440, Primary = true }
+                        : new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
+                    setupShell.Step(SetupIndex("look"));
+                    var choices = LogicalAll<RadioButton>(setupShell.stage).ToList();
+                    need(choices.Count == 5,code + (wide ? " 32:9" : " 16:9") + ": five setup look choices (" + choices.Count + ")");
+                    var seen = new List<string>();
+                    foreach (var radio in choices) {
+                        var texts = LogicalTexts(radio).ToList();
+                        string label = texts.Count > 0 ? texts[0] : "";
+                        string whole = System.Windows.Automation.AutomationProperties.GetName(radio);
+                        bool warned = texts.Contains(warning) || whole.Contains(warning);
+                        seen.Add(label);
+                        if (wide) need(!warned,code + " 32:9: no setup look warning (" + String.Join(" | ",texts) + ")");
+                        else if (label == setupShell.M("preset.ultrawidemax"))
+                            need(warned && texts.Contains(warning) && whole.Contains(warning),code + ": Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
+                        else need(!warned,code + ": only Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
+                    }
+                    need(new[]{"balanced","console","quality","ps5pro","ultrawidemax"}.All(id => seen.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id)))),
+                        code + ": five presets in setup look (" + String.Join(" | ",seen) + ")");
+                }
+            } finally { setupShell.Close(); }
         }
         var from = new Dictionary<string,object> { {"upscaler","fsr"}, {GraphicsPresets.Record,new Dictionary<string,object> { {"name","Evening"}, {"settings",new Dictionary<string,object>()} }} };
         var renamed = PresetRenamed(from,"evening","Night"); var gone = PresetRenamed(from,"Evening",null);
