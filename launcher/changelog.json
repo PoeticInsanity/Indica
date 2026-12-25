@@ -211,9 +211,8 @@
       "Tapping Shift to sprint no longer opens Windows' Sticky Keys window over the game. On PCs set up to type Chinese, Japanese or Korean, the input window no longer opens either when you press a key to play. The screen saver stays away too while you play with a controller."
      ],
      "known": [
-      "Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc, lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame generation on RTX 40. If you have one of these cards, tell us how it runs.",
-      "This update can be slow to download while many players are getting it at once. From the next one on, updates come from a much faster server.",
-      "Ultrawide preset: the 5120x1440 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.",
+      "Hardware still not validated on real cards: GeForce GTX 10 and Radeon RX 5000, the Radeon and Intel Arc changes, lower latency with frame generation on AMD and Intel, DLSS 5 on RTX 40 cards other than the RTX 4090, and the DLSS frame-generation fix on RTX 40. Tell us how it runs if you have one.",
+      "Ultrawide preset: the 5120x1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.",
       "RC1 has its updater off by design, so moving from RC1 to 0.3.0 uses the release page or the in-place setup; the RC2 test build 0.3.0-rc.2 can move to 0.3.0 with the in-place setup or the stable channel when it is signed and published."
      ]
     },
@@ -272,9 +271,8 @@
       "Appuyer plusieurs fois de suite sur Maj pour sprinter n’ouvre plus la fenêtre des touches rémanentes de Windows par-dessus le jeu. Sur les PC réglés pour écrire en chinois, en japonais ou en coréen, la fenêtre de saisie ne s’ouvre plus non plus quand vous appuyez sur une touche pour jouer. L’écran de veille ne se lance plus non plus quand vous jouez à la manette."
      ],
      "known": [
-      "Pas encore testé sur du vrai matériel : les GeForce GTX 10 et Radeon RX 5000, les changements de cette version pour Radeon et Intel Arc, la latence réduite avec la génération d’images sur ces deux marques, DLSS 5 sur les RTX 40 autres que la RTX 4090, et la correction de la génération d’images DLSS sur RTX 40. Si vous avez l’une de ces cartes, dites-nous ce que ça donne.",
-      "Cette mise à jour peut être longue à télécharger quand beaucoup de joueurs la prennent en même temps. À partir de la suivante, les mises à jour viendront d’un serveur bien plus rapide.",
-      "Préréglage Ultrawide : le profil 5120×1440 de classe PS5 Pro n’a pas encore été validé sur du matériel RTX 4090.",
+      "Matériel pas encore validé sur cartes réelles : GeForce GTX 10 et Radeon RX 5000, changements Radeon et Intel Arc, latence réduite avec génération d'images sur AMD et Intel, DLSS 5 sur les cartes RTX 40 autres que la RTX 4090, et correction de la génération d'images DLSS sur RTX 40. Dites-nous comment cela tourne si vous en avez une.",
+      "Préréglage Ultrawide : le profil PS5 Pro 5120x1440 32:9 attend encore une validation sur matériel RTX 4090.",
       "RC1 a son programme de mise à jour désactivé par conception : passer de RC1 à 0.3.0 se fait par la page des versions ou l'installation sur place ; la version d'essai RC2 0.3.0-rc.2 peut passer à 0.3.0 par l'installation sur place ou le canal stable une fois signé et publié."
      ]
     },
@@ -333,9 +331,8 @@
       "Pulsar Mayús varias veces seguidas para esprintar ya no abre la ventana de las teclas especiales de Windows encima del juego. En los PC configurados para escribir en chino, japonés o coreano, tampoco se abre ya la ventana de escritura al pulsar una tecla para jugar. Tampoco aparece ya el salvapantallas cuando juegas con mando."
      ],
      "known": [
-      "Aún sin probar en hardware real: las GeForce GTX 10 y Radeon RX 5000, los cambios de esta versión para Radeon e Intel Arc, la latencia reducida con generación de fotogramas en ambas marcas, DLSS 5 en las RTX 40 que no sean la RTX 4090, y la corrección de la generación de fotogramas DLSS en las RTX 40. Si tienes una de estas tarjetas, cuéntanos qué tal funciona.",
-      "Esta actualización puede tardar en descargarse si muchos jugadores la bajan a la vez. A partir de la próxima, las actualizaciones vendrán de un servidor mucho más rápido.",
-      "Preajuste Ultrawide: el perfil de clase PS5 Pro de 5120×1440 aún no se ha validado en hardware RTX 4090.",
+      "Hardware aún no validado en tarjetas reales: GeForce GTX 10 y Radeon RX 5000, los cambios de Radeon e Intel Arc, menor latencia con generación de fotogramas en AMD e Intel, DLSS 5 en tarjetas RTX 40 distintas de la RTX 4090 y la corrección de generación de fotogramas DLSS en RTX 40. Cuéntanos cómo funciona si tienes una.",
+      "Preajuste Ultrawide: el perfil PS5 Pro de 5120x1440 32:9 sigue pendiente de validación en hardware RTX 4090.",
       "RC1 tiene su actualizador desactivado por diseño, así que pasar de RC1 a 0.3.0 usa la página de versiones o la instalación local; la compilación de prueba RC2 0.3.0-rc.2 puede pasar a 0.3.0 con la instalación local o el canal estable cuando esté firmado y publicado."
      ]
     },
@@ -394,9 +391,8 @@
       "Mehrmaliges Drücken der Umschalttaste beim Sprinten öffnet nicht mehr das Windows-Fenster zur Einrastfunktion über dem Spiel. Auf PCs mit chinesischer, japanischer oder koreanischer Eingabe öffnet sich beim Spielen auch das Eingabefenster nicht mehr. Auch der Bildschirmschoner startet nicht mehr, wenn Sie mit dem Controller spielen."
      ],
      "known": [
-      "Noch nicht auf echter Hardware getestet: GeForce GTX 10 und Radeon RX 5000, die Änderungen dieser Version für Radeon und Intel Arc, die niedrigere Latenz mit Bildgenerierung auf beiden, DLSS 5 auf anderen RTX-40-Karten als der RTX 4090 sowie die Korrektur der DLSS-Bildgenerierung auf RTX 40. Wenn Sie eine dieser Karten haben, sagen Sie uns, wie es läuft.",
-      "Der Download dieses Updates kann langsam sein, wenn viele Spieler es gleichzeitig herunterladen. Ab dem nächsten kommen Updates von einem deutlich schnelleren Server.",
-      "Voreinstellung Ultrawide: Das 5120x1440-Profil der PS5-Pro-Klasse wurde noch nicht auf RTX-4090-Hardware validiert.",
+      "Hardware noch nicht auf echten Karten geprüft: GeForce GTX 10 und Radeon RX 5000, die Änderungen für Radeon und Intel Arc, geringere Latenz mit Bildgenerierung auf AMD und Intel, DLSS 5 auf RTX-40-Karten außer der RTX 4090 und die Korrektur der DLSS-Bildgenerierung auf RTX 40. Teilen Sie uns mit, wie es läuft, wenn Sie eine haben.",
+      "Ultrawide-Voreinstellung: Das PS5-Pro-Profil 5120x1440 32:9 wartet noch auf eine Prüfung auf RTX-4090-Hardware.",
       "Bei RC1 ist der Updater absichtlich ausgeschaltet; der Wechsel von RC1 zu 0.3.0 erfolgt über die Release-Seite oder das direkte Setup; der RC2-Testbuild 0.3.0-rc.2 kann über das direkte Setup oder den stabilen Kanal wechseln, sobald dieser signiert und veröffentlicht ist."
      ]
     },
@@ -455,9 +451,8 @@
       "Premere più volte Maiusc per scattare non apre più la finestra dei Tasti permanenti di Windows sopra il gioco. Sui PC impostati per scrivere in cinese, giapponese o coreano, non si apre più nemmeno la finestra di inserimento quando premi un tasto per giocare. Anche il salvaschermo non parte più quando giochi con il controller."
      ],
      "known": [
-      "Non ancora provati su hardware reale: le GeForce GTX 10 e Radeon RX 5000, le modifiche di questa versione per Radeon e Intel Arc, la latenza ridotta con la generazione di fotogrammi su entrambe, DLSS 5 sulle RTX 40 diverse dalla RTX 4090, e la correzione della generazione di fotogrammi DLSS sulle RTX 40. Se hai una di queste schede, facci sapere come va.",
-      "Il download di questo aggiornamento può essere lento quando molti giocatori lo scaricano nello stesso momento. Dal prossimo, gli aggiornamenti arriveranno da un server molto più veloce.",
-      "Preset Ultrawide: il profilo di classe PS5 Pro 5120×1440 non è ancora stato convalidato su hardware RTX 4090.",
+      "Hardware non ancora validata su schede reali: GeForce GTX 10 e Radeon RX 5000, modifiche per Radeon e Intel Arc, latenza inferiore con generazione fotogrammi su AMD e Intel, DLSS 5 sulle schede RTX 40 diverse dalla RTX 4090 e correzione della generazione fotogrammi DLSS su RTX 40. Raccontaci come funziona se ne hai una.",
+      "Preset Ultrawide: il profilo PS5 Pro 5120x1440 32:9 attende ancora la validazione su hardware RTX 4090.",
       "RC1 ha l'aggiornamento disattivato per scelta, quindi per passare da RC1 a 0.3.0 si usa la pagina delle versioni o l'installazione sul posto; la build di prova RC2 0.3.0-rc.2 può passare a 0.3.0 con l'installazione sul posto o il canale stabile quando è firmato e pubblicato."
      ]
     },
@@ -516,9 +511,8 @@
       "Apertar Shift várias vezes seguidas para correr não abre mais a janela das Teclas de Aderência do Windows sobre o jogo. Em PCs configurados para digitar em chinês, japonês ou coreano, a janela de digitação também não abre mais quando você aperta uma tecla para jogar. A proteção de tela também não aparece mais quando você joga com o controle."
      ],
      "known": [
-      "Ainda não testado em hardware real: as GeForce GTX 10 e Radeon RX 5000, as mudanças desta versão para Radeon e Intel Arc, a latência menor com geração de quadros nessas duas marcas, o DLSS 5 nas RTX 40 que não sejam a RTX 4090, e a correção da geração de quadros DLSS nas RTX 40. Se você tem uma dessas placas, conte para a gente como roda.",
-      "Esta atualização pode demorar para baixar quando muitos jogadores a baixam ao mesmo tempo. A partir da próxima, as atualizações virão de um servidor bem mais rápido.",
-      "Predefinição Ultrawide: o perfil de classe PS5 Pro 5120×1440 ainda não foi validado em hardware RTX 4090.",
+      "Hardware ainda não validado em placas reais: GeForce GTX 10 e Radeon RX 5000, mudanças para Radeon e Intel Arc, menor latência com geração de quadros em AMD e Intel, DLSS 5 em placas RTX 40 diferentes da RTX 4090 e correção da geração de quadros DLSS na RTX 40. Conte como funciona se você tiver uma.",
+      "Predefinição Ultrawide: o perfil PS5 Pro 5120x1440 32:9 ainda aguarda validação em hardware RTX 4090.",
       "O RC1 tem o atualizador desligado por escolha, então a passagem de RC1 para 0.3.0 usa a página de versões ou a instalação no local; a compilação de teste RC2 0.3.0-rc.2 pode passar para 0.3.0 pela instalação no local ou pelo canal estável quando assinado e publicado."
      ]
     },
@@ -577,9 +571,8 @@
       "Если несколько раз подряд нажать Shift, чтобы бежать, поверх игры больше не появляется окно Windows «Залипание клавиш». На ПК, настроенных для ввода на китайском, японском или корейском, окно ввода тоже больше не открывается, когда вы нажимаете клавиши в игре. Экранная заставка тоже больше не включается, когда вы играете с геймпадом."
      ],
      "known": [
-      "Ещё не проверено на реальном железе: GeForce GTX 10 и Radeon RX 5000, изменения этой версии для Radeon и Intel Arc, сниженная задержка при генерации кадров на обеих марках, DLSS 5 на RTX 40, кроме RTX 4090, а также исправление генерации кадров DLSS на RTX 40. Если у вас такая видеокарта, расскажите, как всё работает.",
-      "Это обновление может скачиваться медленно, пока его одновременно загружает много игроков. Начиная со следующего, обновления будут приходить с гораздо более быстрого сервера.",
-      "Пресет Ultrawide: профиль класса PS5 Pro 5120x1440 ещё не проверен на оборудовании RTX 4090.",
+      "Оборудование ещё не проверено на реальных картах: GeForce GTX 10 и Radeon RX 5000, изменения для Radeon и Intel Arc, снижение задержки с генерацией кадров на AMD и Intel, DLSS 5 на картах RTX 40 кроме RTX 4090 и исправление генерации кадров DLSS на RTX 40. Расскажите, как оно работает, если такая карта у вас есть.",
+      "Пресет Ultrawide: профиль PS5 Pro 5120x1440 32:9 всё ещё ждёт проверки на оборудовании RTX 4090.",
       "В RC1 обновление отключено по замыслу, поэтому переход с RC1 на 0.3.0 выполняется через страницу выпусков или установщик поверх; тестовая сборка RC2 0.3.0-rc.2 может перейти на 0.3.0 через установщик поверх или стабильный канал после подписи и публикации."
      ]
     },
@@ -638,9 +631,8 @@
       "Kilkukrotne naciśnięcie klawisza Shift podczas sprintu nie otwiera już okna klawiszy trwałych systemu Windows, które zasłaniało grę. Na komputerach skonfigurowanych do pisania po chińsku, japońsku lub koreańsku podczas gry nie otwiera się już także okno wprowadzania znaków. Wygaszacz ekranu też już się nie włącza, gdy grasz na padzie."
      ],
      "known": [
-      "Jeszcze niesprawdzone na prawdziwym sprzęcie: karty GeForce GTX 10 i Radeon RX 5000, zmiany z tej wersji dla Radeonów i Intel Arc, niższe opóźnienie przy generowaniu klatek na kartach obu tych marek, DLSS 5 na kartach RTX 40 innych niż RTX 4090 oraz poprawka generowania klatek DLSS na RTX 40. Jeśli masz jedną z tych kart, daj znać, jak działa.",
-      "Ta aktualizacja może pobierać się wolno, gdy wielu graczy pobiera ją jednocześnie. Kolejne aktualizacje będą pochodzić ze znacznie szybszego serwera.",
-      "Profil Ultrawide: profil klasy PS5 Pro 5120x1440 nie został jeszcze zweryfikowany na sprzęcie RTX 4090.",
+      "Sprzęt niezweryfikowany jeszcze na prawdziwych kartach: GeForce GTX 10 i Radeon RX 5000, zmiany dla Radeon i Intel Arc, niższe opóźnienie z generowaniem klatek na AMD i Intel, DLSS 5 na kartach RTX 40 innych niż RTX 4090 oraz poprawka generowania klatek DLSS na RTX 40. Napisz, jak działa, jeśli masz taką kartę.",
+      "Profil Ultrawide: profil PS5 Pro 5120x1440 32:9 wciąż czeka na weryfikację na sprzęcie RTX 4090.",
       "W RC1 aktualizator jest wyłączony celowo, więc przejście z RC1 do 0.3.0 odbywa się przez stronę wydań lub instalator na miejscu; testowa kompilacja RC2 0.3.0-rc.2 może przejść do 0.3.0 przez instalator na miejscu lub stabilny kanał po podpisaniu i opublikowaniu."
      ]
     },
@@ -699,9 +691,8 @@
       "连按 Shift 冲刺时，游戏上方不再弹出 Windows 的“粘滞键”窗口。在使用中文、日文或韩文输入法的电脑上，玩游戏时按键也不再弹出输入法窗口。使用手柄游玩时，也不再出现屏幕保护程序。"
      ],
      "known": [
-      "尚未经过实机测试：GeForce GTX 10 和 Radeon RX 5000 显卡、本版本针对 Radeon 和 Intel Arc 的改动、这两个品牌使用帧生成时的低延迟、RTX 4090 以外的 RTX 40 显卡上的 DLSS 5，以及 RTX 40 上对 DLSS 帧生成的修复。如果你有这样的显卡，欢迎告诉我们效果如何。",
-      "很多玩家同时下载时，本次更新的下载速度可能较慢。从下一个版本起，更新将由快得多的服务器提供。",
-      "Ultrawide 预设：5120x1440 PS5 Pro 级别配置尚未在 RTX 4090 硬件上验证。",
+      "硬件尚未在真实显卡上验证：GeForce GTX 10 和 Radeon RX 5000、Radeon 与 Intel Arc 的改动、AMD 和 Intel 上启用帧生成时的更低延迟、RTX 4090 以外 RTX 40 显卡上的 DLSS 5，以及 RTX 40 上 DLSS 帧生成的修复。如果你有这些显卡，欢迎反馈运行情况。",
+      "Ultrawide 预设：5120x1440 32:9 的 PS5 Pro 级配置仍等待 RTX 4090 硬件验证。",
       "RC1 的更新器按设计关闭，因此从 RC1 升级到 0.3.0 需使用发布页面或就地安装程序；RC2 测试版本 0.3.0-rc.2 可在稳定通道签名并发布后通过就地安装程序或稳定通道升级到 0.3.0。"
      ]
     }

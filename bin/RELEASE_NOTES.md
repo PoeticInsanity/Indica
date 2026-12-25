@@ -21,9 +21,10 @@ MCP support and the final-engine PGO profile.
 - **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica name.
   Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved; the game icon uses the GTA VI logo supplied
   for the game while the launcher, setup and uninstall entry keep the Indica leaf.
-- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine and verified with the upstream
-  `build.sh` gates (0 functions without profile data, 0 mismatched, size guard passed); details are in `docs/releases.md`.
-  No live manual in-game benchmark was run for this release.
+- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine by the two automated
+  benchmark routes and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
+  size guard passed); the merged profile is 17,195,824 bytes and covers 7,234 functions during training. Details are in
+  `docs/releases.md`. No live manual in-game benchmark was run for this release.
 
 ## New
 
@@ -49,13 +50,17 @@ MCP support and the final-engine PGO profile.
 
 ## Known issues
 
-- Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc,
-  lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame
-  generation on RTX 40. If you have one of these cards, tell us how it runs.
-- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.
+- Hardware still not validated on real cards: GeForce GTX 10 and Radeon RX 5000, the Radeon and Intel Arc changes, lower
+  latency with frame generation on AMD and Intel, DLSS 5 on RTX 40 cards other than the RTX 4090, and the DLSS
+  frame-generation fix on RTX 40. Tell us how it runs if you have one.
+- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.
 - RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
   release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
   once the signed stable feed is published, through the updater with the stable channel selected.
+- OpenCode configuration install, update, uninstall and refusal paths were tested in isolation; connecting from a
+  running OpenCode window (live handshake/window launch) was not executed for this release.
+- The game icon's 20 px and 24 px entries keep four corner pixels with alpha 1-4 from Lanczos resizing; the other seven
+  of nine sizes have fully clear corners. Accepted as non-blocking.
 
 # Indica 0.3.0 RC.2
 

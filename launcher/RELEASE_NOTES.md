@@ -50,10 +50,10 @@ MCP support and the final-engine PGO profile.
 
 ## Known issues
 
-- Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc,
-  lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame
-  generation on RTX 40. If you have one of these cards, tell us how it runs.
-- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.
+- Hardware still not validated on real cards: GeForce GTX 10 and Radeon RX 5000, the Radeon and Intel Arc changes, lower
+  latency with frame generation on AMD and Intel, DLSS 5 on RTX 40 cards other than the RTX 4090, and the DLSS
+  frame-generation fix on RTX 40. Tell us how it runs if you have one.
+- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.
 - RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
   release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
   once the signed stable feed is published, through the updater with the stable channel selected.
