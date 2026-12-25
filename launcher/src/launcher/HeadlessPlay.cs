@@ -14,6 +14,13 @@ internal static class HeadlessPlay {
     internal static Action PresenceEnded;
     // Tests: stand in for starting the engine; returns its exit code.
     internal static Func<ProcessStartInfo,int> EngineProbe;
+    internal static Action<JournalSession> JournalProbe;
+
+    sealed class EngineRun {
+        internal int Pid;
+        internal string Error = "";
+        internal JournalSession Journal;
+    }
 
     static void Log(string home,string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
 
@@ -98,6 +105,7 @@ internal static class HeadlessPlay {
             Save(home,prefs,locale);
             if (plan.GraphicsProblem != null) Log(home,"Headless play: the game's graphics settings were not saved: " + plan.GraphicsProblem);
             string sessionConsole = plan.LaunchConsole == "series-s" ? "series-s" : "series-x";
+            var engineRun = new EngineRun { Journal = new JournalSession { Title = g.Title, Say = (key,args) => locale.T(key,args), Culture = locale.Culture } };
             int exit = 1;
             try {
                 if (PresenceStarted != null) {
@@ -106,7 +114,7 @@ internal static class HeadlessPlay {
                 }
                 bool snapshots = Product.Enabled("COROQ_SAVE_HISTORY") && Product.Enabled("COROQ_SAVE_SNAPSHOTS");
                 string history = PlayerProfiles.HistoryOf(prefs,home), buildId = Product.Build().patched_tree ?? "unknown";
-                exit = Session.Run(prefs,history,buildId,snapshots,delegate { return StartEngine(home,command); },(copy,e) => {
+                exit = Session.Run(prefs,history,buildId,snapshots,delegate { Product.HandForeground(); return StartEngine(home,command,engineRun); },(copy,e) => {
                     Log(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
                 });
             } catch (Exception e) {
@@ -118,7 +126,18 @@ internal static class HeadlessPlay {
                     try { PresenceEnded(); }
                     catch (Exception e) { Log(home,"Headless play: presence end hook failed: " + e.Message); }
                 }
+                try {
+                    var apart = SettingsApart.TakeBack(home,prefs.ActiveData);
+                    if (apart != null && apart.Count > 0) Log(home,"Headless play: " + apart.Count + " settings file(s) kept apart taken back after the session");
+                } catch (Exception e) {
+                    if (e is OutOfMemoryException) throw;
+                    Log(home,"Headless play: settings kept apart were not taken back: " + e.Message);
+                }
             }
+            var journal = engineRun.Journal;
+            journal.ExitCode = exit; journal.Phase = "stopped";
+            try { journal.Take(); }
+            catch (Exception e) { if (e is OutOfMemoryException) throw; Log(home,"Headless play: the session journal could not be read: " + e.Message); }
             Log(home,"Session exit code " + exit);
             var lasted = DateTime.UtcNow - started;
             g.playSeconds += (long)Math.Max(0,lasted.TotalSeconds);
@@ -131,23 +150,55 @@ internal static class HeadlessPlay {
             }
             if (end == SessionEnd.Kind.GaveUp)
                 Log(home,"Session: restart asked in game " + SessionEnd.QuickMost + " times within " + (int)SessionEnd.Quick.TotalSeconds + " s each: not started again");
+            bool crashed = end == SessionEnd.Kind.Crashed;
+            if (crashed) {
+                try {
+                    var crash = new Shell.Crash { Game = g, Code = exit, Detail = (engineRun.Error ?? "").Trim(), Duration = lasted, Pid = engineRun.Pid, Started = started };
+                    crash.NoteMods(plan.ModsLoaded);
+                    crash.LookForFault();
+                    crash.EngineCode = journal.EngineCode;
+                    SessionFollowUp.FindCrashReport(crash,home,started,journal);
+                    CrashLog.Complete(crash,command.EnvironmentVariables["COROQ_DATA_DIR"] ?? prefs.ActiveData);
+                    crash.NoteAntiLag(journal);
+                    bool mfg = SessionFollowUp.MfgFallBack(crash,plan.TitleHome,plan.MfgOn,plan.MfgForced,journal,started,home,hardware,null);
+                    bool route = SessionFollowUp.RouteFallBack(crash,plan.TitleHome,plan.RouteOn,plan.RouteForced,journal,started,home,null);
+                    bool fsr4 = SessionFollowUp.Fsr4FallBack(crash,plan.TitleHome,plan.Fsr4On,journal,started,home,null);
+                    Log(home,"Headless play: crash " + crash.Status + (String.IsNullOrEmpty(crash.LineWords) ? "" : " " + crash.LineWords)
+                        + (mfg ? " [MFG fallback: " + crash.MfgFallback + "]" : "") + (route ? " [DLSS route fallback: " + crash.RouteFallback + "]" : "") + (fsr4 ? " [FSR4 fallback: " + crash.Fsr4Fallback + "]" : ""));
+                } catch (Exception e) {
+                    if (e is OutOfMemoryException) throw;
+                    Log(home,"Headless play: crash follow-up failed: " + (e is Problem ? locale.Error(e) : e.GetType().Name + ": " + e.Message));
+                }
+            }
+            try { SessionFollowUp.RecordSession(home,g,started,crashed,exit,journal.WorldAt > 0,sessionConsole,plan.Graphics); }
+            catch (Exception e) { if (e is OutOfMemoryException) throw; Log(home,"Headless play: the session history was not written: " + e.Message); }
+            try {
+                string key = SessionFollowUp.GamesKey(prefs,hardware,SessionFollowUp.EngineVersion(Product.Build(),false,locale.T("unknown")));
+                SessionFollowUp.CountGame(g,plan.LaunchConsole,key);
+            } catch (Exception e) { if (e is OutOfMemoryException) throw; Log(home,"Headless play: the preparation count was not updated: " + e.Message); }
             Log(home,"Headless play ended: " + g.Title + ", exit " + exit + ", " + (int)lasted.TotalSeconds + " s");
             Save(home,prefs,locale);
             return exit;
         }
     }
 
-    static int StartEngine(string home,ProcessStartInfo command) {
-        if (EngineProbe != null) return EngineProbe(command);
+    static int StartEngine(string home,ProcessStartInfo command,EngineRun run) {
+        if (EngineProbe != null) {
+            int probed = EngineProbe(command);
+            if (JournalProbe != null) JournalProbe(run.Journal);
+            return probed;
+        }
         Process child;
         try { child = Process.Start(command); }
         catch (Win32Exception e) { throw StartRefusal.Of(command.FileName,e); }
         if (child == null) throw new Problem("engineStartFailed",Product.Shown(command.FileName),"");
         using (child) {
-            child.OutputDataReceived += delegate(object s,DataReceivedEventArgs e) { };
+            try { run.Pid = child.Id; } catch (InvalidOperationException) {}
+            child.OutputDataReceived += delegate(object s,DataReceivedEventArgs e) { if (e.Data != null) run.Journal.Push(e.Data); };
             child.BeginOutputReadLine();
             string error = child.StandardError.ReadToEnd();
             child.WaitForExit();
+            run.Error = error ?? "";
             new EngineErrors().Flush(home,error);
             return child.ExitCode;
         }

@@ -124,10 +124,50 @@ internal static class HeadlessPlayChecks {
             var nenv = Env(calls[0]);
             Need(code == 0 && nenv["COROQ_MODS"] == "loose.dll" && nenv["COROQ_LOAD_DLLS"] == hook + ";" + qadapter && nenv[Qol.NativeVariable] == "Motels.dll",
                 "leaving safe launch mode restores mods, hooks and QoL add-ons");
+
+            string titleGraphics = GraphicsSettings.PathIn(titleHome);
+            var raceGraphics = GraphicsSettings.Load(titleHome);
+            raceGraphics.SetSwitch(Fsr4Fallback.Field,Fsr4Fallback.Four);
+            raceGraphics.Save(titleHome,"launcher");
+            var g0 = prefs.library.Single();
+            g0.mfgFallback = null; g0.routeFallback = null; g0.fsr4Fallback = null;
+            int countBefore = g0.gamesSincePrep, sessionsBefore = SessionHistory.Read(titleHome).Count;
+            HeadlessPlay.JournalProbe = delegate(JournalSession j) {
+                j.Push("mfg unlocker loaded");
+                j.Push("mfg unlocker DLSS frame generation on an RTX 20 or 30 (unofficial, experimental): taken on this rtx20 (on)");
+                j.Push(Fsr4Fallback.Line);
+            };
+            exits = new[]{ 7 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            HeadlessPlay.JournalProbe = null;
+            var afterCrash = GraphicsSettings.Load(titleHome);
+            Need(code == 7,"crash exit returned (" + code + ")");
+            Need(!MfgUnlocker.On(afterCrash) && !DlssFgRtx2030.On(afterCrash) && !Fsr4Fallback.On(afterCrash),
+                "headless crash applies MFG/DLSS-route/FSR4 fallbacks to the title graphics (" + MfgUnlocker.On(afterCrash) + ", " + DlssFgRtx2030.On(afterCrash) + ", " + Fsr4Fallback.On(afterCrash) + ")");
+            var savedCrash = Preferences.Load(home).library.Single();
+            Need(savedCrash.mfgFallback != null && savedCrash.routeFallback != null && savedCrash.fsr4Fallback != null,"fallback records saved on the game entry");
+            var historyAfter = SessionHistory.Read(titleHome);
+            Need(historyAfter.Count == sessionsBefore + 1 && historyAfter[0].Crashed && historyAfter[0].code == 7,
+                "headless crash recorded in Perf session history (" + historyAfter.Count + " vs " + sessionsBefore + ", " + historyAfter[0].end + " " + historyAfter[0].code + ")");
+            Need(savedCrash.gamesSincePrep == countBefore + 1,"prep cadence advances after a headless session (" + countBefore + " -> " + savedCrash.gamesSincePrep + ")");
+
+            // SettingsApart.TakeBack after a headless run merges a kept settings file back into the title home.
+            GraphicsSettings.Load(titleHome).Save(titleHome,"launcher");
+            string apartDir = Path.Combine(data,SettingsApart.FolderName,Shell.TitleKey(entry));
+            Directory.CreateDirectory(apartDir);
+            File.WriteAllText(Path.Combine(apartDir,"graphics.start.json"),File.ReadAllText(titleGraphics));
+            var keptApart = GraphicsSettings.Load(titleHome);
+            keptApart.Upscaler = "fsr";
+            keptApart.Save(apartDir,"overlay");
+            File.SetLastWriteTimeUtc(Path.Combine(apartDir,"graphics.json"),DateTime.UtcNow.AddSeconds(5));
+            exits = new[]{ 0 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            Need(code == 0 && GraphicsSettings.Load(titleHome).Upscaler == "fsr" && !Directory.Exists(apartDir),
+                "headless run takes settings kept apart back into the title home (" + GraphicsSettings.Load(titleHome).Upscaler + ")");
         } finally {
-            HeadlessPlay.EngineProbe = null; HeadlessPlay.PresenceStarted = null; HeadlessPlay.PresenceEnded = null;
+            HeadlessPlay.EngineProbe = null; HeadlessPlay.JournalProbe = null; HeadlessPlay.PresenceStarted = null; HeadlessPlay.PresenceEnded = null;
         }
-        Console.WriteLine("headlessPlay: --play adds the game, applies settings, user mods and hooks with session env and no benchmark variables, returns the engine exit code, follows restart requests, gives up on quick repeats, and starts and clears presence around every session");
+        Console.WriteLine("headlessPlay: --play adds the game, applies settings, user mods and hooks with session env and no benchmark variables, returns the engine exit code, follows restart requests, gives up on quick repeats, clears presence, records crash fallbacks/session history/prep cadence, and takes kept-apart settings back");
     }
 }
 }

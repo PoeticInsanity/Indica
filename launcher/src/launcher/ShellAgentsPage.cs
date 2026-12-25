@@ -224,19 +224,10 @@ internal sealed partial class Shell {
         return true;
     }
 
-    string GamesKey() {
-        var gpu = hardware != null ? hardware.Preferred : null;
-        string cache = null;
-        try { cache = CacheKeeper.Recorded(prefs.ActiveCache); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        return Product.Version + "|" + EngineVersion + "|" + (gpu != null ? gpu.driver : "") + "|" + cache;
-    }
+    string GamesKey() { return SessionFollowUp.GamesKey(prefs,hardware,EngineVersion); }
     void CountGame(GameEntry g,string console) {
         if (demo || g == null) return;
-        string key = GamesKey();
-        g.On(console,delegate {
-            if (g.gamesKey != key) { g.gamesKey = key; g.gamesSincePrep = 0; }
-            g.gamesSincePrep++;
-        });
+        SessionFollowUp.CountGame(g,console,GamesKey());
         Persist();
     }
     internal bool FirstAfterPrep(GameEntry g) { return g != null && (g.gamesSincePrep == 0 || g.gamesKey != GamesKey()); }
