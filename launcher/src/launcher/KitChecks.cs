@@ -25,6 +25,7 @@ internal sealed partial class Shell {
     static Shell KitWindow(string home,string language) {
         var shell = new Shell(home,new Preferences { onboarded = true, language = language },true) {
             ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 40, Top = 40, Width = 1280, Height = 800 };
+        if (shell.hardware == null) shell.hardware = Hardware.Sample();
         shell.Show(); shell.Activate();
         PumpUntil(() => shell.IsActive && shell.layout != null && shell.layout.ActualWidth > 0,10000,"the window of the kit's checks");
         return shell;
