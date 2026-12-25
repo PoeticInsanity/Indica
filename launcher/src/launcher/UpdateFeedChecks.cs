@@ -548,6 +548,69 @@ internal static class UpdateFeedChecks {
         }
     }
 
+    static string SeedInstall(string root,Dictionary<string,byte[]> files) {
+        if (Directory.Exists(root)) Files.RemoveTree(root);
+        Directory.CreateDirectory(root);
+        foreach (var pair in files) {
+            string file = Path.Combine(root,UpdateManifest.Local(pair.Key));
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllBytes(file,pair.Value);
+        }
+        return root;
+    }
+    static void CheckInstall(string install,Dictionary<string,byte[]> files,string what) {
+        foreach (var pair in files) {
+            string file = Path.Combine(install,UpdateManifest.Local(pair.Key));
+            Need(File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(pair.Value),what + ": file " + pair.Key);
+        }
+    }
+    static void StableUpgrade(string root) {
+        using (new Saved()) {
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            string baseDir = Path.Combine(root,"stable-upgrade");
+            if (Directory.Exists(baseDir)) Files.RemoveTree(baseDir);
+            var oldFiles = Tree("0.3.0-rc.2",false);
+            string install = SeedInstall(Path.Combine(baseDir,"install"),oldFiles);
+            File.WriteAllText(Path.Combine(install,"user.toml"),"mine");
+            string decoy = Directory.CreateDirectory(Path.Combine(baseDir,"decoys","Coroq")).FullName;
+            File.WriteAllText(Path.Combine(decoy,"settings"),"keep");
+            var release = Make(new Published { Version = Stable, Channel = "stable", Files = Tree(Stable,true) });
+            var store = new UpdateStore(Path.Combine(baseDir,"updates"),install);
+            using (var server = Serve(release,"stable")) {
+                var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "feed/stable/latest.json",true), Store = store,
+                    Current = "0.3.0-rc.2", Channel = "stable", Manual = true, Home = null });
+                Need(r.Outcome == UpdateFeed.Staged && r.Fresh && r.Version == Stable && r.Error == null && r.Line.Contains("Indica 0.3.0"),"stable 0.3.0 staged over rc.2: " + r.Outcome + " " + r.Line);
+                Need(server.Seen.Count == 2 && server.Seen[0].Path == release.FeedPath("stable") && server.Seen[1].Path == release.PayloadPath,"stable upgrade asked only the stable feed and payload: " + String.Join(",",server.Seen.Select(s => s.Path)));
+                var record = store.Load();
+                Need(record != null && record.tag == "v" + Stable && record.from == "0.3.0-rc.2" && record.removed.Contains("old-only.txt"),"stable upgrade record names the rc.2 source and retires old-only.txt");
+                string outcome = Updater.Run(store,"v" + Stable,0,delegate { Updater.Confirm(store,Stable); return Wait(); },TimeSpan.FromSeconds(30));
+                Need(outcome == "confirmed","stable upgrade applied and confirmed: " + outcome);
+                CheckInstall(install,release.Files,"stable upgrade");
+                Need(!File.Exists(Path.Combine(install,"old-only.txt")) && File.Exists(Path.Combine(install,ProductNames.Setup)),"stable upgrade removes old-only.txt and keeps Setup");
+                Need(File.ReadAllText(Path.Combine(install,"user.toml")) == "mine" && File.ReadAllText(Path.Combine(decoy,"settings")) == "keep","stable upgrade keeps user and decoy files");
+            }
+            string rollback = SeedInstall(Path.Combine(baseDir,"rollback-install"),Tree("0.3.0-rc.2",false));
+            File.WriteAllText(Path.Combine(rollback,"user.toml"),"mine");
+            string rollbackDecoy = Directory.CreateDirectory(Path.Combine(baseDir,"rollback-decoys","Kelvaroq")).FullName;
+            File.WriteAllText(Path.Combine(rollbackDecoy,"settings"),"keep");
+            var rollbackStore = new UpdateStore(Path.Combine(baseDir,"rollback-updates"),rollback);
+            using (var server = Serve(release,"stable")) {
+                var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "feed/stable/latest.json",true), Store = rollbackStore,
+                    Current = "0.3.0-rc.2", Channel = "stable", Manual = true, Home = null });
+                Need(r.Outcome == UpdateFeed.Staged && r.Fresh,"stable rollback fixture staged: " + r.Outcome + " " + r.Line);
+                string outcome = Updater.Run(rollbackStore,"v" + Stable,0,delegate {
+                    return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/c exit 1") { UseShellExecute = false, CreateNoWindow = true });
+                },TimeSpan.FromSeconds(15));
+                Need(outcome == "rolledback","a stable update whose new launcher fails is rolled back: " + outcome);
+                CheckInstall(rollback,Tree("0.3.0-rc.2",false),"stable rollback");
+                Need(File.ReadAllText(Path.Combine(rollback,"user.toml")) == "mine" && File.ReadAllText(Path.Combine(rollbackDecoy,"settings")) == "keep","stable rollback keeps user and decoy files");
+                Need(!Directory.Exists(Updater.Incoming(rollback)),"stable rollback leaves no incoming folder");
+            }
+        }
+        Console.WriteLine("updateFeed: stable 0.3.0 upgrade from rc.2 stages/applies in place, retires old-only.txt, keeps Setup, user files and decoys, and rolls back on a failed start");
+    }
+
     static void ChannelsAndOrdering(string root) {
         using (new Saved()) {
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
@@ -773,6 +836,7 @@ internal static class UpdateFeedChecks {
             Sources();
             StrictFeed();
             GoodStaging(root);
+            StableUpgrade(root);
             ChannelsAndOrdering(root);
             Statuses(root);
             PayloadChecks(root);
@@ -780,6 +844,160 @@ internal static class UpdateFeedChecks {
             LocaleStrings();
         }
         Console.WriteLine("updateFeed: RFC8032 Ed25519 + strict schema-2 signed feed, exact Indica host/path allowlist, stable/rc channels, rc.2 > rc.1, upstream 1.x refused, loopback signed feed staged and applied by the 1.5.0 transaction, all negative cases fail closed");
+    }
+
+    sealed class ToolServer : IDisposable {
+        readonly HttpListener listener;
+        readonly byte[] feed, payload, corrupt;
+        readonly string payloadPath;
+        readonly List<string> seen = new List<string>();
+        readonly Thread loop;
+        volatile bool closing;
+        internal int Port;
+        internal ToolServer(Uri payloadUrl,byte[] feed,byte[] payload) {
+            if (payloadUrl.Scheme != "http" || payloadUrl.Host != "127.0.0.1" || payloadUrl.Port <= 0) throw new InvalidOperationException("stable production-key fixture needs an http://127.0.0.1:<port>/... payload_url for the local full-flow check (" + payloadUrl.AbsoluteUri + ")");
+            Port = payloadUrl.Port; payloadPath = payloadUrl.AbsolutePath;
+            this.feed = feed; this.payload = payload;
+            corrupt = (byte[])payload.Clone();
+            if (corrupt.Length == 0) throw new InvalidOperationException("fixture payload is empty");
+            corrupt[corrupt.Length / 2] ^= 1;
+            listener = new HttpListener();
+            listener.Prefixes.Add("http://127.0.0.1:" + Port.ToString(CultureInfo.InvariantCulture) + "/");
+            try { listener.Start(); }
+            catch (HttpListenerException e) { throw new InvalidOperationException("cannot listen on 127.0.0.1:" + Port + " for the production-key fixture (choose a free port and sign the fixture with it): " + e.Message); }
+            loop = new Thread(Accept) { IsBackground = true, Name = "indica-fixture-server" };
+            loop.Start();
+        }
+        void Accept() {
+            while (!closing) {
+                HttpListenerContext context;
+                try { context = listener.GetContext(); }
+                catch (Exception e) { if (e is HttpListenerException || e is ObjectDisposedException || e is InvalidOperationException) return; throw; }
+                ThreadPool.QueueUserWorkItem(delegate { Answer(context); });
+            }
+        }
+        void Answer(HttpListenerContext context) {
+            try {
+                string path = context.Request.Url.AbsolutePath;
+                lock (seen) seen.Add(path);
+                byte[] body = null; string type = "application/json";
+                if (path.EndsWith("/latest.json",StringComparison.Ordinal)) body = feed;
+                else if (path == payloadPath) { body = Corrupt ? corrupt : payload; type = "application/octet-stream"; }
+                context.Response.StatusCode = body == null ? 404 : 200;
+                context.Response.ContentType = type;
+                if (body != null) { context.Response.ContentLength64 = body.Length; context.Response.OutputStream.Write(body,0,body.Length); }
+                context.Response.Close();
+            } catch (Exception e) { if (!(e is HttpListenerException || e is ObjectDisposedException || e is IOException)) throw; }
+        }
+        internal bool Corrupt;
+        internal string[] Seen { get { lock (seen) return seen.ToArray(); } }
+        internal void Forget() { lock (seen) seen.Clear(); }
+        public void Dispose() {
+            closing = true;
+            try { listener.Stop(); } catch (ObjectDisposedException) {}
+            try { listener.Close(); } catch (ObjectDisposedException) {}
+        }
+    }
+
+    static string TamperedSignature(byte[] body) {
+        string text = Encoding.UTF8.GetString(body);
+        Match m = Regex.Match(text,"(\"signature\"\\s*:\\s*\")([0-9a-f]{128})(\")");
+        if (!m.Success) throw new InvalidOperationException("fixture latest.json has no canonical signature field");
+        string sig = m.Groups[2].Value;
+        char last = sig[sig.Length - 1] == '0' ? '1' : '0';
+        return text.Substring(0,m.Groups[2].Index) + sig.Substring(0,sig.Length - 1) + last + text.Substring(m.Groups[2].Index + sig.Length);
+    }
+
+    static void ToolStable(string root,string dir,string channel,byte[] body,SignedFeed feed) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("indicaProductionFixture: " + what); };
+        need(Product.Version == "0.3.0" && Product.DisplayVersion == "0.3.0","this stable binary is Indica 0.3.0 (" + Product.Version + "/" + Product.DisplayVersion + ")");
+        need(feed.Channel == "stable" && feed.Version == "0.3.0","fixture must be a signed stable 0.3.0 feed (" + feed.Channel + "/" + feed.Version + ")");
+        string payloadFile = Path.Combine(dir,"payload.zip");
+        need(File.Exists(payloadFile),"fixture payload.zip is missing");
+        byte[] payload = File.ReadAllBytes(payloadFile);
+        need(payload.Length == feed.PayloadSize && Sha(payload) == feed.PayloadSha256,"fixture payload matches the signed size and SHA-256 (" + payload.Length + " bytes, " + Sha(payload) + ")");
+        SignedFeed wrongFeed; Problem wrongProblem; string wrongWhy;
+        bool wrongOk = IndicaUpdate.Read(body,UpdateSource.Production(),"rc",out wrongFeed,out wrongProblem,out wrongWhy);
+        need(!wrongOk && wrongProblem != null && wrongProblem.Message == "updateUntrusted","signed stable feed is refused when requested as rc (" + (wrongWhy ?? "accepted") + ")");
+        Problem sigProblem; string sigWhy; SignedFeed sigFeed;
+        byte[] tampered = Encoding.UTF8.GetBytes(TamperedSignature(body));
+        bool sigOk = IndicaUpdate.Read(tampered,UpdateSource.Production(),"stable",out sigFeed,out sigProblem,out sigWhy);
+        need(!sigOk && sigProblem != null && sigProblem.Message == "updateUntrusted","tampered signature is refused (" + (sigWhy ?? "accepted") + ")");
+        Console.WriteLine("indicaProductionFixture: production-key signed stable feed verified: version=" + feed.Version + " bytes=" + payload.Length + " payload_sha256=" + feed.PayloadSha256 + "; tampered signature and wrong channel refused");
+
+        string work = Path.Combine(root,"production-stable");
+        if (Directory.Exists(work)) Files.RemoveTree(work);
+        Directory.CreateDirectory(work);
+        using (new Saved()) using (var server = new ToolServer(feed.PayloadUrl,body,payload)) {
+            UpdateSource.TestRun = true; UpdateSource.TestKeyPublicHex = null;
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,null);
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            var source = UpdateSource.Parse("http://127.0.0.1:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/feed/stable/latest.json",true);
+            need(source != null && source.Loopback && source.AcceptsChannel("stable") && !source.AcceptsChannel("rc"),"loopback stable test source");
+            string install = Directory.CreateDirectory(Path.Combine(work,"install")).FullName;
+            File.WriteAllText(Path.Combine(install,"user.toml"),"mine");
+            var store = new UpdateStore(Path.Combine(work,"updates"),install);
+            var available = UpdateFeed.Check(new UpdateFeed.Options { Source = source, Store = store, Current = "0.3.0-rc.2", Channel = "stable", Manual = false,
+                Fetch = delegate(string version,bool assisted) { return false; } });
+            need(available.Outcome == UpdateFeed.Available && available.Version == "0.3.0" && available.Error == null,"update available detection without download: " + available.Outcome + " " + available.Line);
+            string[] seen = server.Seen;
+            need(seen.Length == 1 && seen[0] == "/feed/stable/latest.json" && store.Load() == null,"available check asked only the stable feed (" + String.Join(",",seen) + ")");
+            server.Forget();
+            long lastProgress = 0;
+            var staged = UpdateFeed.Check(new UpdateFeed.Options { Source = source, Store = store, Current = "0.3.0-rc.2", Channel = "stable", Manual = true,
+                Progress = (version,got,size) => { lastProgress = got; } });
+            need(staged.Outcome == UpdateFeed.Staged && staged.Fresh && staged.Version == "0.3.0" && staged.Error == null && staged.Line.Contains("Indica 0.3.0"),"signed stable update downloaded and staged: " + staged.Outcome + " " + staged.Line);
+            need(lastProgress == payload.Length,"download progress reached the signed payload size (" + lastProgress + " of " + payload.Length + ")");
+            seen = server.Seen;
+            need(seen.Length == 2 && seen[0] == "/feed/stable/latest.json" && seen[1] == feed.PayloadUrl.AbsolutePath,"download asked only the signed feed and payload (" + String.Join(",",seen) + ")");
+            var record = store.Load();
+            need(record != null && record.state == "staged" && record.tag == "v0.3.0" && record.from == "0.3.0-rc.2","staged update record");
+            string manifestPath = Path.Combine(store.Folder("v0.3.0"),KeptVersion.StagedName);
+            var manifest = UpdateManifest.Open(File.ReadAllText(manifestPath),"0.3.0");
+            need(manifest != null && manifest.product == "indica" && manifest.channel == "stable" && manifest.version == "0.3.0" && manifest.files.Count > 0,"staged stable manifest (" + (manifest == null ? "unreadable" : manifest.product + "/" + manifest.channel + "/" + manifest.version + " files=" + manifest.files.Count) + ")");
+            foreach (var file in manifest.files) {
+                string stagedFile = Path.Combine(record.staged,UpdateManifest.Local(file.path));
+                need(File.Exists(stagedFile) && Updater.HashFile(stagedFile) == file.sha256,"staged file hash: " + file.path);
+            }
+            string outcome = Updater.Run(store,"v0.3.0",0,delegate { Updater.Confirm(store,"0.3.0"); return Wait(); },TimeSpan.FromSeconds(30));
+            need(outcome == "confirmed","stable update applied and confirmed (" + outcome + ")");
+            var done = store.Load();
+            need(done != null && (done.state == "done" || done.state == "confirmed"),"stable update record completed (" + (done == null ? "none" : done.state) + ")");
+            foreach (var file in manifest.files) {
+                string applied = Path.Combine(install,UpdateManifest.Local(file.path));
+                need(File.Exists(applied) && new FileInfo(applied).Length == file.size && Updater.HashFile(applied) == file.sha256,"applied file hash: " + file.path);
+            }
+            need(File.ReadAllText(Path.Combine(install,"user.toml")) == "mine","apply kept the user file");
+            Console.WriteLine("indicaProductionFixture: production-key stable update available -> download -> size/SHA -> stage -> apply verified (" + manifest.files.Count + " files)");
+
+            server.Forget();
+            var current = UpdateFeed.Check(new UpdateFeed.Options { Source = source, Store = store, Current = "0.3.0", Channel = "stable", Manual = true });
+            need(current.Outcome == UpdateFeed.Current && current.Version == null && current.Error == null,"current 0.3.0 stable version is a no-op: " + current.Outcome + " " + current.Line);
+            seen = server.Seen;
+            need(seen.Length == 1 && seen[0] == "/feed/stable/latest.json","current-version check asked only the stable feed (" + String.Join(",",seen) + ")");
+            Console.WriteLine("indicaProductionFixture: current-version 0.3.0 no-op verified (feed only, no download)");
+
+            server.Corrupt = true; server.Forget();
+            var badInstall = Directory.CreateDirectory(Path.Combine(work,"bad-install")).FullName;
+            var badStore = new UpdateStore(Path.Combine(work,"bad-updates"),badInstall);
+            var badPayload = UpdateFeed.Check(new UpdateFeed.Options { Source = source, Store = badStore, Current = "0.3.0-rc.2", Channel = "stable", Manual = true });
+            need(badPayload.Outcome == UpdateFeed.Refused && badPayload.Error != null && badPayload.Error.Message == "updateUntrusted" && badPayload.Line.Contains("SHA-256"),"tampered payload refused before staging: " + badPayload.Outcome + " " + badPayload.Error + " " + badPayload.Line);
+            need(badStore.Load() == null && !Directory.Exists(Path.Combine(badStore.Folder("v0.3.0"),"staged")),"tampered payload left no staging");
+            server.Corrupt = false;
+            Console.WriteLine("indicaProductionFixture: tampered payload refused by signed SHA-256 before staging");
+
+            server.Forget();
+            var wrongSource = UpdateSource.Parse("http://127.0.0.1:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/feed/rc/latest.json",true);
+            var wrongInstall = Directory.CreateDirectory(Path.Combine(work,"wrong-install")).FullName;
+            var wrongStore = new UpdateStore(Path.Combine(work,"wrong-updates"),wrongInstall);
+            var wrongChannel = UpdateFeed.Check(new UpdateFeed.Options { Source = wrongSource, Store = wrongStore, Current = "0.3.0-rc.2", Channel = "rc", Manual = true });
+            need(wrongChannel.Outcome == UpdateFeed.Refused && wrongChannel.Error != null && wrongChannel.Error.Message == "updateUntrusted" && wrongChannel.Line.Contains("channel"),"stable feed offered on rc channel is refused: " + wrongChannel.Outcome + " " + wrongChannel.Line);
+            seen = server.Seen;
+            need(seen.Length == 1 && seen[0] == "/feed/rc/latest.json" && wrongStore.Load() == null,"wrong-channel refusal asked only the feed and staged nothing (" + String.Join(",",seen) + ")");
+            Console.WriteLine("indicaProductionFixture: wrong-channel feed refused before download");
+        }
+        Console.WriteLine("indicaProductionFixture: STABLE PRODUCTION-KEY GATE PASSED: channel=stable version=0.3.0 payload_bytes=" + payload.Length + " payload_sha256=" + feed.PayloadSha256 + " available=yes stage_apply=yes current_noop=yes tampered_payload_refused=yes tampered_signature_refused=yes wrong_channel_refused=yes");
     }
 
     internal static void Tool(string root) {
@@ -793,7 +1011,8 @@ internal static class UpdateFeedChecks {
             bool ok = IndicaUpdate.Read(body,UpdateSource.Production(),channel,out feed,out problem,out why);
             Need(ok && feed != null && feed.Channel == channel,"production-key signed fixture accepted by the embedded public key: " + (why ?? "ok") + " version=" + (feed == null ? "-" : feed.Version));
             Console.WriteLine("indicaProductionFixture: production-key signed feed verified with embedded public key: channel=" + feed.Channel + " version=" + feed.Version + " size=" + feed.PayloadSize);
-            if (File.Exists(Path.Combine(dir,"current.txt"))) {
+            if (channel == "stable") ToolStable(root,dir,channel,body,feed);
+            else if (File.Exists(Path.Combine(dir,"current.txt"))) {
                 string current = File.ReadAllText(Path.Combine(dir,"current.txt")).Trim();
                 ReleaseNumber now = ReleaseNumber.Parse(current);
                 Need(now != null && feed.Number > now,"production fixture offers a newer semantic version than current (" + current + " -> " + feed.Version + ")");
@@ -841,9 +1060,30 @@ internal sealed partial class Shell {
                     need(choice("updateChannel.stable") != null && choice("updateChannel.rc") != null && choice("updateChannel.rc").IsChecked == true,"Updates page offers Stable and RC channels, with RC selected for the RC build");
                     shell.Close();
                 }
+                Product.VersionForTests = UpdateFeedChecks.Stable;
+                string stableUpdates = Path.Combine(root,"shell-updates-stable"), stableHome = Directory.CreateDirectory(Path.Combine(root,"shell-home-stable")).FullName;
+                Updater.RootForTests = stableUpdates;
+                var stableRelease = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = UpdateFeedChecks.Stable, Channel = "stable", Files = UpdateFeedChecks.Tree(UpdateFeedChecks.Stable,true) });
+                using (var server = UpdateFeedChecks.Serve(stableRelease,"stable")) {
+                    Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/stable/latest.json");
+                    var shell = ShellIn(stableHome,new Preferences { onboarded = true, language = "en", updateChecks = true, updateDownload = true });
+                    shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Pump(() => shell.feedResult != null && !shell.feedRunning,30000);
+                    need(shell.feedResult != null && shell.feedResult.Outcome == UpdateFeed.Current && shell.feedResult.Version == null,
+                        "a stable 0.3.0 build sees the signed stable 0.3.0 feed as current (" + (shell.feedResult == null ? "none" : shell.feedResult.Outcome + ": " + shell.feedResult.Line) + ")");
+                    need(server.Seen.Count == 1 && server.Seen[0].Path == "/feed/stable/latest.json" && server.Seen[0].Agent == "Indica/0.3.0",
+                        "stable build defaults to the stable channel and asks only its feed (" + String.Join(", ",server.Seen.Select(s => s.Path + " " + s.Agent)) + ")");
+                    need(IndicaUpdate.DefaultChannel(Product.Version) == "stable" && UpdateFeed.ChannelFor(Product.Version,shell.prefs) == "stable","stable 0.3.0 selects the stable channel by default");
+                    shell.page = "settings"; shell.section = "updates"; shell.current = null;
+                    shell.RenderPage(false); Pump(() => false,200);
+                    Func<string,RadioButton> stableChoice = key => Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(c => (c.Content as string) == shell.T(key));
+                    need(stableChoice("updateChannel.stable") != null && stableChoice("updateChannel.stable").IsChecked == true && stableChoice("updateChannel.rc") != null && stableChoice("updateChannel.rc").IsChecked != true,
+                        "Updates page selects Stable for a stable build");
+                    shell.Close();
+                }
             }
         } finally { Motion.Still = still; Product.VersionForTests = versionBefore; }
-        Console.WriteLine("updateFeedShell: signed rc feed stages at start, Indica 0.3.0 RC.2 shown, helper only after the game closes, Stable/RC channel choices in every language");
+        Console.WriteLine("updateFeedShell: signed rc feed stages at start with 0.3.0 RC.2 shown, stable 0.3.0 defaults to the Stable channel and checks only the stable feed as current, helper only after the game closes, Stable/RC choices in every language");
     }
 }
 }

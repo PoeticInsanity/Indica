@@ -236,6 +236,31 @@ def case_update_rc1(c):
     assert c.leftover_backups() == []
 
 
+def case_update_rc2(c):
+    seed_common(c.profile)
+    folder = c.profile / "Games" / "Indica RC2"
+    seed_install(folder, "0.3.0 RC.2")
+    write_registry(c.registry, "user64.json", {OWN: entry(folder, "Indica 0.3.0 RC.2", "0.3.0 RC.2")})
+    update = {"format": 1, "tag": "v0.3.0-test.40", "state": "staged", "install": str(folder), "helper": 0}
+    update_path = c.profile / "Local" / "Indica" / "updates" / "update.json"
+    write(update_path, json.dumps(update))
+    decoys0, data0 = decoy_tree(c.profile), data_files(c.profile)
+    r = c.silent()
+    assert r.returncode == 0, f"RC2 update exit {r.returncode} {r.stderr}"
+    assert "INDICA-SIM launcher " + VERSION in (folder / "Indica.exe").read_text(encoding="utf-8")
+    assert not (folder / "old-only.bin").exists(), "old-only file was not removed"
+    assert not c.default_folder().exists(), "second copy created in default folder"
+    assert not update_path.exists(), "staged update.json was not retired"
+    entries = all_registry_entries(c.registry)
+    assert len(entries) == 1 and entries[0][1] == OWN, f"single ARP entry expected: {entries}"
+    value = entries[0][2]
+    assert value["DisplayName"] == f"Indica {VERSION}" and value["DisplayVersion"] == VERSION, value
+    assert os.path.normcase(value["InstallLocation"]) == os.path.normcase(str(folder))
+    assert entries[0][0] == "user64.json", f"view of the existing entry should be kept: {entries[0][0]}"
+    assert decoy_tree(c.profile) == decoys0 and data_files(c.profile) == data0
+    assert c.leftover_backups() == []
+
+
 def case_update_views(c):
     for placement in ("user32.json", "user64.json", "machine32.json", "machine64.json"):
         for stale in c.registry.glob("*.json"):
@@ -376,6 +401,25 @@ def case_failed_update_rollback(c):
     assert c.leftover_backups() == [], f"backup folders left: {c.leftover_backups()}"
 
 
+def case_failed_update_rollback_rc2(c):
+    seed_common(c.profile)
+    folder = c.profile / "Games" / "Indica Rollback RC2"
+    seed_install(folder, "0.3.0 RC.2")
+    write_registry(c.registry, "user64.json", {OWN: entry(folder, "Indica 0.3.0 RC.2", "0.3.0 RC.2")})
+    update_path = c.profile / "Local" / "Indica" / "updates" / "update.json"
+    write(update_path, json.dumps({"format": 1, "tag": "v0.3.0-test.40", "state": "staged", "install": str(folder), "helper": 0}))
+    before, reg0 = tree(folder), tree(c.registry)
+    decoys0, data0 = decoy_tree(c.profile), data_files(c.profile)
+    r = c.silent(mode="fail")
+    assert r.returncode != 0, "failed backend must fail the setup"
+    time.sleep(0.3)
+    assert tree(folder) == before, "failed RC2 update did not restore the previous installation byte for byte"
+    assert tree(c.registry) == reg0, "failed RC2 update changed the uninstall entry"
+    assert update_path.is_file(), "staged update.json must stay after a failed RC2 update"
+    assert decoy_tree(c.profile) == decoys0 and data_files(c.profile) == data0
+    assert c.leftover_backups() == [], f"backup folders left: {c.leftover_backups()}"
+
+
 def case_uncertain_confirm(c):
     seed_common(c.profile)
     folder = c.default_folder()
@@ -488,12 +532,14 @@ def main():
     cases = [
         ("fresh", case_fresh),
         ("update_rc1", case_update_rc1),
+        ("update_rc2", case_update_rc2),
         ("update_views", case_update_views),
         ("multiview_cleanup", case_multiview_cleanup),
         ("multiview_machine_cleanup", case_multiview_machine_cleanup),
         ("same_version_repair", case_same_version_repair),
         ("numeric_version_update", case_numeric_version_update),
         ("failed_update_rollback", case_failed_update_rollback),
+        ("failed_update_rollback_rc2", case_failed_update_rollback_rc2),
         ("uncertain_confirm", case_uncertain_confirm),
         ("unknown_folder", case_unknown_folder),
         ("uninstall_retention", case_uninstall_retention),
