@@ -14,13 +14,15 @@ internal sealed class ControlPreset {
 /// <summary>The two keyboard-and-mouse layouts offered by the launcher. Only the
 /// shared keyboard/mouse/prompts/on-foot sections are applied (the six context key
 /// maps, mouse camera/invert, prompts style, sprint mode, the shared Walk key and
-/// its 40% walk speed); legacy Indica-only actions such as Dive stay reference
-/// metadata. New 1.5.0 settings such as steering.gas_ramp and per-context [pad.*]
-/// sections are never touched. Values stay off disk until the player picks a preset
-/// in the controls page.</summary>
+/// its 40% walk speed, Sprint on Left Shift, and A on Space/Enter with X on X);
+/// legacy Indica-only actions such as Dive stay reference metadata. Classic and
+/// Modern share the same keys and differ only in on_foot.sprint_mode (holda on
+/// Shift for Classic, tap Shift for Modern). New 1.5.0 settings such as
+/// steering.gas_ramp and per-context [pad.*] sections are never touched. Values
+/// stay off disk until the player picks a preset in the controls page.</summary>
 internal static class ControlPresets {
     internal const string ClassicId = "classic", ModernId = "modern";
-    internal const string WalkKey = "LAlt", WalkScale = "0.4";
+    internal const string WalkKey = "LAlt", SprintKey = "LShift", WalkScale = "0.4";
     internal static readonly ControlPreset Classic = new ControlPreset {
         Id = ClassicId, LabelKey = "menu.keys.preset.classic", Dive = "Z", SprintMode = "holda", Walk = WalkKey, IsDefault = true };
     internal static readonly ControlPreset Modern = new ControlPreset {
@@ -29,7 +31,7 @@ internal static class ControlPresets {
     internal static ControlPreset Default { get { return Classic; } }
 
     static readonly string[][] Base = {
-        new[]{"A","Shift","Enter"}, new[]{"B","R","Backspace"}, new[]{"X","Space"}, new[]{"Y","F"},
+        new[]{"A","Space","Enter"}, new[]{"B","R","Backspace"}, new[]{"X","X"}, new[]{"Y","F"},
         new[]{"LB","Tab"}, new[]{"RB","Q","Mouse5"}, new[]{"LT","Mouse2"}, new[]{"RT","Mouse1"},
         new[]{"LS","Ctrl"}, new[]{"RS","C","Mouse3"}, new[]{"View","V"}, new[]{"Menu","Esc"},
         new[]{"DpadUp","Up"}, new[]{"DpadDown","Down"}, new[]{"DpadLeft","Left"}, new[]{"DpadRight","E","Right"},
@@ -75,10 +77,11 @@ internal static class ControlPresets {
     /// <summary>Returns the overlay text with the preset's shared sections
     /// applied; it never touches the disk. Both presets write the shared key
     /// maps, mouse camera/invert, prompts style, sprint mode, the on-foot Walk
-    /// key (Left Alt) and its 40% walk speed. steering.gas_ramp/key_ramp and
-    /// every [pad.*] section (on foot, vehicle, boat, aircraft) stay exactly as
-    /// they were; legacy Dive and other pre-1.5 actions are reference metadata
-    /// only and are never written.</summary>
+    /// key (Left Alt), its 40% walk speed and Sprint on Left Shift. Classic and
+    /// Modern share these keys and differ only in on_foot.sprint_mode (holda vs
+    /// tap). steering.gas_ramp/key_ramp and every [pad.*] section (on foot,
+    /// vehicle, boat, aircraft) stay exactly as they were; legacy Dive and other
+    /// pre-1.5 actions are reference metadata only and are never written.</summary>
     internal static string Apply(string before,int which) {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
@@ -98,8 +101,9 @@ internal static class ControlPresets {
         text = GameMenu.WithSectionField(text,"mouse","invert_y","false");
         text = GameMenu.WithSectionField(text,"prompts","style","\"auto\"");
         text = GameMenu.WithSectionField(text,"on_foot","sprint_mode","\"" + preset.SprintMode + "\"",
-            "# What the sprint key presses while moving: tap (A tapped over and over), holda (A held).");
+            "# What the Sprint key (Left Shift) does while moving: tap (Shift tapped over and over), holda (Shift held).");
         text = GameMenu.WithSectionField(text,"keys","Walk","\"" + preset.Walk + "\"");
+        text = GameMenu.WithSectionField(text,"keys","Sprint","\"" + SprintKey + "\"");
         text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
             "# Walk speed: how far the left stick is pushed while the Walk key is held (0.1 to 0.95).");
         return text;
@@ -129,6 +133,8 @@ internal static class ControlPresets {
         if (walk == null) return false;
         int[] walkKeys = GameMenu.ReadExtraKeys(overlay ?? "",0,"Walk");
         if (walkKeys[0] != GameMenu.ParseKey(preset.Walk) || walkKeys[1] != 0) return false;
+        int[] sprintKeys = GameMenu.ReadExtraKeys(overlay ?? "",0,"Sprint");
+        if (sprintKeys[0] != GameMenu.ParseKey(SprintKey) || sprintKeys[1] != 0) return false;
         string scale = GameMenu.SectionField(overlay ?? "","on_foot","walk_scale");
         if (scale != null) {
             double value;

@@ -100,7 +100,7 @@ impl<'a> Server<'a> {
         json!({
             "protocolVersion": self.version,
             "capabilities": {"tools": {"listChanged": false}, "resources": {"subscribe": false, "listChanged": false}, "prompts": {"listChanged": false}, "logging": {}},
-            "serverInfo": {"name": "indica", "title": "Indica", "version": "0.3.1"},
+            "serverInfo": {"name": "indica", "title": "Indica", "version": "0.3.2"},
             "instructions": INSTRUCTIONS
         })
     }

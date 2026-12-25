@@ -273,10 +273,6 @@
   "kbDelete": "Supprimer",
   "kbMySaved": "Disposition actuelle enregistrée comme Mes commandes",
   "kbMyApplied": "Mes commandes appliquées",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "Écrit les commandes partagées du clavier et de la souris, Walk sur Alt gauche à 40 % de vitesse de marche et le mode sprint holda, laisse les autres réglages inchangés et s’applique immédiatement",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "Écrit les commandes partagées du clavier et de la souris, Walk sur Alt gauche à 40 % de vitesse de marche et le mode sprint tap, laisse les autres réglages inchangés et s’applique immédiatement",
   "kbPresetApplied": "{0} appliqué",
   "kbProfileCurrent": "Profil actuel ({0})",
   "kbProfileName": "Nom ({0})",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "{0} restaurée(s), {1} en échec",
   "stockRepairFailed": "Les réglages graphiques n’ont pas pu être réparés",
   "stockBackupReady": "Sauvegardes prêtes : {0}",
-  "kbPresetApplyClassic": "Appliquer Indica Classic",
-  "kbPresetApplyModern": "Appliquer Indica Modern"
+  "kbPresetSlider": "Préréglage de contrôle",
+  "kbPresetSliderHint": "Choisir Indica Classic ou Indica Modern s’applique immédiatement : A sur Espace et Entrée (saut et validation), X sur X, Sprint sur Maj gauche avec le mode sprint holda pour Classic ou tap pour Modern, visée sur Mouse2, tir sur Mouse1 et Walk sur Alt gauche à 40 % de vitesse de marche ; les autres réglages restent"
 }

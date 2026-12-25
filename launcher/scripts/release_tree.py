@@ -49,7 +49,7 @@ def check_required(tree):
 
 
 def check_qol(tree):
-    """Every 0.3.1 release tree carries the pinned QoL payload folder."""
+    """Every 0.3.2 release tree carries the pinned QoL payload folder."""
     try:
         import importlib.util
 
