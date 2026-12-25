@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T14:34:15Z",
+ "generated": "2026-12-25T15:39:08Z",
  "releases": [
   {
    "version": "0.3.1",
@@ -17,7 +17,8 @@
       "QoL Improvements fold and hidden manager: bundled ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, plus optional official downloads for Leonida Motels and Homestead.",
       "Discord presence on by default with the built-in official Grand Theft Auto VI app and minimal session payload; custom app IDs remain optional.",
       "Curated five presets: Series S, Series X, Ultra with corrected defaults, Ultrawide and Ultrawide Max, with persistent history and hardware notes.",
-      "Headless --play, GTA VI game shortcuts, Shader Prep, Quick Play, settings backups and rollback, and performance and ultrawide overview panels."
+      "Headless --play, GTA VI game shortcuts, Shader Prep, Quick Play, settings backups and rollback, and performance and ultrawide overview panels.",
+      "Dedicated Keybind editor with key and controller conflict detection and per-device profiles, plus visible Safe launch and Stock graphics repair and restore controls."
      ]
     },
     "fr": {
@@ -27,7 +28,8 @@
       "Groupe Améliorations QoL et gestionnaire caché avec ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, plus les téléchargements officiels facultatifs de Leonida Motels et Homestead.",
       "Présence Discord activée par défaut avec l’application officielle Grand Theft Auto VI intégrée et une charge minimale de session. Les ID d’application personnalisés restent facultatifs.",
       "Cinq préréglages choisis, Series S, Series X, Ultra aux réglages corrigés, Ultrawide et Ultrawide Max, avec historique persistant et notes matérielles.",
-      "Mode sans interface --play, raccourcis de jeu GTA VI, Préparation des shaders, Quick Play, sauvegardes et retour arrière des paramètres, panneaux de performance et contrôles ultralarges."
+      "Mode sans interface --play, raccourcis de jeu GTA VI, Préparation des shaders, Quick Play, sauvegardes et retour arrière des paramètres, panneaux de performance et contrôles ultralarges.",
+      "Éditeur dédié de raccourcis avec détection des conflits clavier et manette et profils par appareil, plus contrôles visibles de lancement sûr et de réparation et restauration des graphismes d’origine."
      ]
     },
     "es": {
@@ -37,7 +39,8 @@
       "Sección Mejoras QoL y gestor oculto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, más descargas oficiales opcionales de Leonida Motels y Homestead.",
       "Presencia de Discord activada por defecto con la app oficial integrada de Grand Theft Auto VI y carga mínima de sesión; los ID de app personalizados siguen siendo opcionales.",
       "Cinco preajustes curados: Series S, Series X, Ultra con valores corregidos, Ultrawide y Ultrawide Max, con historial persistente y notas de hardware.",
-      "Modo sin interfaz --play, accesos directos de juego GTA VI, Preparación de shaders, Quick Play, copias y reversión de ajustes, y paneles de rendimiento y controles ultrawide."
+      "Modo sin interfaz --play, accesos directos de juego GTA VI, Preparación de shaders, Quick Play, copias y reversión de ajustes, y paneles de rendimiento y controles ultrawide.",
+      "Editor dedicado de teclas con detección de conflictos de teclado y mando y perfiles por dispositivo, más controles visibles de inicio seguro y reparación y restauración de gráficos originales."
      ]
     },
     "de": {
@@ -47,7 +50,8 @@
       "QoL-Verbesserungen und verborgener Verwalter mit ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionalem Spotify Radio 0.3.3 sowie optionalen offiziellen Downloads für Leonida Motels und Homestead.",
       "Discord-Präsenz standardmäßig an mit der integrierten offiziellen Grand Theft Auto VI App und minimaler Sitzungsnutzlast; eigene App-IDs bleiben optional.",
       "Fünf kuratierte Voreinstellungen: Series S, Series X, Ultra mit korrigierten Werten, Ultrawide und Ultrawide Max, mit dauerhaftem Verlauf und Hardware-Notizen.",
-      "Kopfloses --play, GTA VI Spielverknüpfungen, Shader-Vorbereitung, Quick Play, Einstellungssicherungen und Rollback sowie Leistungs- und Ultrawide-Übersichten."
+      "Kopfloses --play, GTA VI Spielverknüpfungen, Shader-Vorbereitung, Quick Play, Einstellungssicherungen und Rollback sowie Leistungs- und Ultrawide-Übersichten.",
+      "Eigener Tastenbelegungs-Editor mit Konflikterkennung für Tastatur und Controller sowie Profilen pro Gerät, dazu sichtbare Steuerung für sicheren Start und Reparatur und Wiederherstellung der Originalgrafiken."
      ]
     },
     "it": {
@@ -57,7 +61,8 @@
       "Sezione Miglioramenti QoL e gestore nascosto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, più download ufficiali opzionali di Leonida Motels e Homestead.",
       "Presenza Discord attiva per impostazione predefinita con l’app ufficiale integrata di Grand Theft Auto VI e payload minimo di sessione; gli ID app personalizzati restano opzionali.",
       "Cinque preset curati: Series S, Series X, Ultra con valori corretti, Ultrawide e Ultrawide Max, con cronologia persistente e note hardware.",
-      "Modalità senza interfaccia --play, collegamenti di gioco GTA VI, Preparazione shader, Quick Play, backup e ripristino delle impostazioni, pannelli prestazioni e controlli ultrawide."
+      "Modalità senza interfaccia --play, collegamenti di gioco GTA VI, Preparazione shader, Quick Play, backup e ripristino delle impostazioni, pannelli prestazioni e controlli ultrawide.",
+      "Editor dedicato dei tasti con rilevamento conflitti per tastiera e controller e profili per dispositivo, più controlli visibili per avvio sicuro e riparazione e ripristino della grafica originale."
      ]
     },
     "pt-BR": {
@@ -67,7 +72,8 @@
       "Seção Melhorias QoL e gerenciador oculto com ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, além de downloads oficiais opcionais de Leonida Motels e Homestead.",
       "Presença no Discord ativada por padrão com o aplicativo oficial integrado do Grand Theft Auto VI e carga mínima de sessão; IDs de aplicativo personalizados continuam opcionais.",
       "Cinco predefinições selecionadas: Series S, Series X, Ultra com padrões corrigidos, Ultrawide e Ultrawide Max, com histórico persistente e notas de hardware.",
-      "Modo sem interface --play, atalhos de jogo GTA VI, Preparação de shaders, Quick Play, backups e reversão de configurações, e painéis de desempenho e controles ultrawide."
+      "Modo sem interface --play, atalhos de jogo GTA VI, Preparação de shaders, Quick Play, backups e reversão de configurações, e painéis de desempenho e controles ultrawide.",
+      "Editor dedicado de teclas com detecção de conflitos de teclado e controle e perfis por dispositivo, além de controles visíveis de início seguro e reparo e restauração dos gráficos originais."
      ]
     },
     "ru": {
@@ -77,7 +83,8 @@
       "Раздел Улучшения QoL и скрытый менеджер с ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональным Spotify Radio 0.3.3, а также необязательные официальные загрузки Leonida Motels и Homestead.",
       "Статус Discord включён по умолчанию с встроенным официальным приложением Grand Theft Auto VI и минимальным пакетом сеанса; свои ID приложений остаются опциональными.",
       "Пять отобранных профилей: Series S, Series X, Ultra с исправленными значениями, Ultrawide и Ultrawide Max, с постоянной историей и заметками о железе.",
-      "Режим без окна --play, ярлыки игры GTA VI, подготовка шейдеров, Quick Play, резервные копии и откат настроек, панели производительности и быстрые настройки Ultrawide."
+      "Режим без окна --play, ярлыки игры GTA VI, подготовка шейдеров, Quick Play, резервные копии и откат настроек, панели производительности и быстрые настройки Ultrawide.",
+      "Отдельный редактор привязок клавиш с обнаружением конфликтов клавиатуры и геймпада и профилями для каждого устройства, а также видимые элементы безопасного запуска и восстановления исходной графики."
      ]
     },
     "pl": {
@@ -87,7 +94,8 @@
       "Sekcja Ulepszenia QoL i ukryty menedżer z ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalnym Spotify Radio 0.3.3 oraz opcjonalnymi oficjalnymi pobraniami Leonida Motels i Homestead.",
       "Obecność Discord włączona domyślnie z wbudowaną oficjalną aplikacją Grand Theft Auto VI i minimalnym pakietem sesji; własne identyfikatory aplikacji pozostają opcjonalne.",
       "Pięć wyselekcjonowanych presetów: Series S, Series X, Ultra z poprawionymi wartościami, Ultrawide i Ultrawide Max, z trwałą historią i notatkami sprzętowymi.",
-      "Tryb bez okna --play, skróty gry GTA VI, Przygotowanie shaderów, Quick Play, kopie i wycofanie ustawień oraz panele wydajności i szybkie sterowanie ultrawide."
+      "Tryb bez okna --play, skróty gry GTA VI, Przygotowanie shaderów, Quick Play, kopie i wycofanie ustawień oraz panele wydajności i szybkie sterowanie ultrawide.",
+      "Dedykowany edytor klawiszy z wykrywaniem konfliktów klawiatury i pada oraz profilami dla urządzeń, a także widoczne sterowanie bezpiecznym startem i naprawą oraz przywracaniem oryginalnej grafiki."
      ]
     },
     "zh-CN": {
@@ -97,7 +105,8 @@
       "QoL 改进与隐藏管理器：内置 ViceHook 0.33.0、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，另有 Leonida Motels 与 Homestead 可选官方下载。",
       "Discord 状态默认开启，使用内置官方 Grand Theft Auto VI 应用和最小会话负载；自定义应用 ID 仍为可选。",
       "精选五个预设：Series S、Series X、修正默认值的 Ultra、Ultrawide 和 Ultrawide Max，并带来持久历史和硬件备注。",
-      "无界面 --play、GTA VI 游戏快捷方式、着色器准备、Quick Play、设置备份与回滚，以及性能概览和超宽快捷控制。"
+      "无界面 --play、GTA VI 游戏快捷方式、着色器准备、Quick Play、设置备份与回滚，以及性能概览和超宽快捷控制。",
+      "专用按键编辑器，检测键盘与手柄冲突并提供按设备区分的配置，另有可见的安全启动及原始图形修复与恢复控件。"
      ]
     }
    },
@@ -111,7 +120,9 @@
       "Discord presence defaults on with the built-in official Grand Theft Auto VI Discord app; the official payload is minimal (In game plus session timer), custom app IDs remain optional, and activity clears when the game ends.",
       "Headless --play runs without a launcher window or tray, shares launch preparation, saves and restart handling, returns the engine exit code and feeds Discord presence; desktop, Start menu and Steam game shortcuts use the GTA VI icon.",
       "Shader Prep page with live ready, prepared, preparing and queued counts, Prepare all and Pause actions and per-game cards; Quick Play adds Continue last save and New game with a fresh isolated profile under Local Indica quickplay.",
-      "Settings backups and rollback in Settings General: automatic snapshots before preset and key edits, manual backup, manifest validation, newest 12 kept, atomic restore with pre-restore backup; performance at-a-glance and ultrawide quick controls with safe-area preview."
+      "Settings backups and rollback in Settings General: automatic snapshots before preset and key edits, manual backup, manifest validation, newest 12 kept, atomic restore with pre-restore backup; performance at-a-glance and ultrawide quick controls with safe-area preview.",
+      "Dedicated Keybind editor under Settings > Controls with key and controller conflict detection (including D-pad and pad labels), separate keyboard and mouse and controller sections, My Keybinds, Indica Classic and Indica Modern presets, per-device profiles in profiles.json under AppData Indica keybinds, save, apply and delete, reset, automatic keys backups and TrueKeys and KeysHeld locks.",
+      "Visible Safety page under Settings with persisted Safe launch toggle (default off; skips user mods, hooks and QoL add-ons, keeps lists), Stock graphics repair for shared and all games or one game with backups and approval prompts, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting."
      ],
      "improved": [
       "1.5.1 base brings TrueKeys keyboard and mouse support, 16∶10 output, 75, 90 and 144 FPS limit steps, Expand all sections, VRAM guidance below 10 GB and upstream engine and launcher fixes; Indica's curated five-preset lineup replaces the upstream preset list.",
@@ -128,9 +139,7 @@
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
-      "Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and Ultrawide hardware remains pending.",
-      "A dedicated keybind editor is not included in 0.3.1; key rebinding stays on the Controls page and F10, with Indica Classic and Indica Modern control presets.",
-      "Persisted safe launch (safeLaunch) and stock graphics repair with timestamped backups exist in the backend only; no visible launcher control is added yet."
+      "Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and Ultrawide hardware remains pending."
      ]
     },
     "fr": {
@@ -142,7 +151,9 @@
       "Présence Discord activée par défaut avec l’application officielle Grand Theft Auto VI intégrée. La charge officielle est minimale (In game et minuterie de session), les ID personnalisés restent facultatifs et l’activité s’efface à la fin de la partie.",
       "Le mode sans interface --play tourne sans fenêtre ni zone de notification, partage la préparation, les sauvegardes et les redémarrages, renvoie le code de sortie du moteur et alimente la présence Discord. Les raccourcis Bureau, menu Démarrer et Steam utilisent l’icône GTA VI.",
       "Page Préparation des shaders avec compteurs en direct des jeux prêts, shaders préparés, en cours et en attente, actions Tout préparer et Pause et cartes par jeu. Quick Play ajoute Continuer la dernière sauvegarde et Nouvelle partie avec un profil isolé sous Local Indica quickplay.",
-      "Sauvegardes et retour arrière des paramètres dans Paramètres Général, instantanés automatiques avant les préréglages et les touches, sauvegarde manuelle, validation du manifeste, 12 plus récents conservés et restauration atomique avec sauvegarde préalable. Le panneau de performance et les contrôles ultralarges incluent un aperçu de zone sûre."
+      "Sauvegardes et retour arrière des paramètres dans Paramètres Général, instantanés automatiques avant les préréglages et les touches, sauvegarde manuelle, validation du manifeste, 12 plus récents conservés et restauration atomique avec sauvegarde préalable. Le panneau de performance et les contrôles ultralarges incluent un aperçu de zone sûre.",
+      "Éditeur de raccourcis sous Paramètres > Contrôles avec conflits clavier et manette (croix directionnelle et libellés inclus), sections clavier, souris et manette séparées, Mes commandes, préréglages Indica Classic et Indica Modern, profils dans profiles.json (AppData Indica keybinds), enregistrer, appliquer, supprimer, réinitialiser, sauvegardes auto des touches et verrous TrueKeys et KeysHeld.",
+      "Page Sécurité dans Paramètres avec bascule persistante Lancement sûr (désactivée par défaut ; ignore mods, hooks et modules QoL, conserve les listes), réparation des graphismes d’origine pour partagé et tous les jeux ou un jeu avec sauvegardes et demandes préalables, et restauration pour une cible ou partagé et tous les jeux dans les dossiers partagé et de jeux avec statut et échecs partiels."
      ],
      "improved": [
       "La base 1.5.1 apporte TrueKeys clavier et souris, la sortie 16∶10, les limites 75, 90 et 144 FPS, Développer toutes les sections, les conseils VRAM sous 10 Go et les correctifs moteur et lanceur. La sélection Indica de cinq préréglages remplace la liste d’origine.",
@@ -159,9 +170,7 @@
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
-      "La validation en jeu de ViceHook 0.33.0 et son adaptateur, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys et le matériel Ultrawide reste à faire.",
-      "Aucun éditeur dédié de raccourcis n’est inclus dans 0.3.1. La réaffectation reste sur la page Commandes et dans F10, avec les préréglages Indica Classic et Indica Modern.",
-      "Le mode de lancement sûr persistant (safeLaunch) et la réparation des graphismes d’origine avec sauvegardes horodatées existent uniquement en arrière-plan. Aucun contrôle visible n’est ajouté."
+      "La validation en jeu de ViceHook 0.33.0 et son adaptateur, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys et le matériel Ultrawide reste à faire."
      ]
     },
     "es": {
@@ -173,7 +182,9 @@
       "Presencia de Discord activada por defecto con la app oficial integrada de Grand Theft Auto VI; la carga oficial es mínima (In game y temporizador de sesión), los ID personalizados son opcionales y la actividad se borra al terminar la partida.",
       "El modo sin interfaz --play se ejecuta sin ventana ni bandeja, comparte preparación, guardados y reinicios, devuelve el código de salida del motor y alimenta la presencia de Discord; los accesos de Escritorio, Inicio y Steam usan el icono de GTA VI.",
       "Página Preparación de shaders con contadores en directo de juegos listos, shaders preparados, en curso y en cola, acciones Preparar todo y Pausar y tarjetas por juego; Quick Play añade Continuar última partida y Nueva partida con un perfil aislado en Local Indica quickplay.",
-      "Copias y reversión de ajustes en Ajustes General, instantáneas automáticas antes de preajustes y teclas, copia manual, validación del manifiesto, 12 más recientes conservadas y restauración atómica con copia previa; panel de rendimiento y controles ultrawide con vista de zona segura."
+      "Copias y reversión de ajustes en Ajustes General, instantáneas automáticas antes de preajustes y teclas, copia manual, validación del manifiesto, 12 más recientes conservadas y restauración atómica con copia previa; panel de rendimiento y controles ultrawide con vista de zona segura.",
+      "Editor de teclas en Ajustes > Controles con detección de conflictos de teclado y mando (cruceta y etiquetas de mando incluidas), secciones separadas de teclado, ratón y mando, Mis mandos, preajustes Indica Classic e Indica Modern, perfiles por dispositivo en profiles.json (AppData Indica keybinds), guardar, aplicar, eliminar, restablecer, copias auto de teclas y bloqueos TrueKeys y KeysHeld.",
+      "Página Seguridad en Ajustes con interruptor persistente de Inicio seguro (desactivado por defecto; omite mods, hooks y complementos QoL, conserva las listas), reparación de gráficos originales para compartido y todos los juegos o un juego con copias y confirmaciones, y restauración para un objetivo o compartido y todos los juegos en carpetas compartida y de juegos con estado y fallos parciales."
      ],
      "improved": [
       "La base 1.5.1 aporta TrueKeys de teclado y ratón, salida 16∶10, límites de 75, 90 y 144 FPS, Expandir todas las secciones, avisos de VRAM bajo 10 GB y correcciones del motor y lanzador; la selección curada de cinco preajustes de Indica sustituye la lista original.",
@@ -190,9 +201,7 @@
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
-      "Sigue pendiente la validación en juego de ViceHook 0.33.0 y su adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys y el hardware Ultrawide.",
-      "No se incluye un editor dedicado de teclas en 0.3.1; la reasignación sigue en la página Controles y en F10, con los preajustes de control Indica Classic e Indica Modern.",
-      "El inicio seguro persistente (safeLaunch) y la reparación de gráficos originales con copias con marca de tiempo existen solo en el backend; no se añade control visible aún."
+      "Sigue pendiente la validación en juego de ViceHook 0.33.0 y su adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys y el hardware Ultrawide."
      ]
     },
     "de": {
@@ -204,7 +213,9 @@
       "Discord-Präsenz ist standardmäßig an mit der integrierten offiziellen Grand Theft Auto VI Discord App; die offizielle Nutzlast ist minimal (In game und Sitzungstimer), eigene App-IDs bleiben optional und die Aktivität wird nach Spielende gelöscht.",
       "Kopfloses --play läuft ohne Launcher-Fenster oder Taskleiste, nutzt dieselbe Startvorbereitung, Speicherungen und Neustartbehandlung, liefert den Engine-Exitcode und speist die Discord-Präsenz; Desktop-, Start- und Steam-Verknüpfungen nutzen das GTA VI Symbol.",
       "Shader-Vorbereitungsseite mit Live-Zählern für fertige Spiele, vorbereitete, laufende und wartende Shader, Aktionen Alles vorbereiten und Pause sowie Karten je Spiel; Quick Play ergänzt Letzten Spielstand fortsetzen und Neues Spiel mit isoliertem Profil unter Local Indica quickplay.",
-      "Einstellungssicherungen und Rollback unter Einstellungen Allgemein, automatische Sicherungen vor Preset- und Tastenänderungen, manuelle Sicherung, Manifestprüfung, neueste 12 behalten und atomare Wiederherstellung mit Sicherung davor; Leistungsübersicht und Ultrawide-Schnellsteuerung mit Vorschau des sicheren Bereichs."
+      "Einstellungssicherungen und Rollback unter Einstellungen Allgemein, automatische Sicherungen vor Preset- und Tastenänderungen, manuelle Sicherung, Manifestprüfung, neueste 12 behalten und atomare Wiederherstellung mit Sicherung davor; Leistungsübersicht und Ultrawide-Schnellsteuerung mit Vorschau des sicheren Bereichs.",
+      "Tasten-Editor unter Einstellungen > Steuerung mit Konflikterkennung für Tasten und Pad (inkl. Steuerkreuz und Pad-Labels), getrennten Bereichen für Tastatur, Maus und Pad, Meine Belegungen, Vorgaben Indica Classic und Indica Modern, Geräteprofile in profiles.json (AppData Indica keybinds), Speichern, Anwenden, Löschen, Reset, automatische Tastensicherungen und TrueKeys- und KeysHeld-Sperren.",
+      "Seite Sicherheit unter Einstellungen mit dauerhaftem Schalter Sicherer Start (standardmäßig aus; überspringt Mods, Hooks und QoL-Add-ons, Listen bleiben erhalten), Reparatur der Originalgrafiken für gemeinsam und alle Spiele oder ein Spiel mit Sicherungen und Bestätigungen, Wiederherstellung für ein Ziel oder gemeinsam und alle Spiele in gemeinsamen und Spielordnern mit Status und Teilfehlern."
      ],
      "improved": [
       "Die Basis 1.5.1 bringt TrueKeys für Tastatur und Maus, 16∶10-Ausgabe, Limits 75, 90 und 144 FPS, Alle Bereiche aufklappen, VRAM-Hinweise unter 10 GB und Engine- sowie Launcher-Korrekturen; Indicas kuratierte Auswahl aus fünf Voreinstellungen ersetzt die ursprüngliche Liste.",
@@ -221,9 +232,7 @@
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
-      "Die Live-Prüfung im Spiel von ViceHook 0.33.0 und Adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys und Ultrawide-Hardware steht noch aus.",
-      "Ein eigener Tastenbelegungs-Editor ist in 0.3.1 nicht enthalten; die Belegung bleibt auf der Seite Steuerung und in F10, zusammen mit den Steuerungsvoreinstellungen Indica Classic und Indica Modern.",
-      "Persistenter sicherer Start (safeLaunch) und Reparatur der Originalgrafikeinstellungen mit zeitgestempelten Sicherungen existieren nur im Backend; eine sichtbare Bedienung ist noch nicht hinzugefügt."
+      "Die Live-Prüfung im Spiel von ViceHook 0.33.0 und Adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys und Ultrawide-Hardware steht noch aus."
      ]
     },
     "it": {
@@ -235,7 +244,9 @@
       "Presenza Discord attiva per impostazione predefinita con l’app ufficiale integrata di Grand Theft Auto VI; il payload ufficiale è minimo (In game e timer di sessione), gli ID personalizzati restano opzionali e l’attività si cancella a fine partita.",
       "La modalità senza interfaccia --play gira senza finestra né area di notifica, condivide preparazione, salvataggi e riavvii, restituisce il codice di uscita del motore e alimenta la presenza Discord; i collegamenti Desktop, Start e Steam usano l’icona GTA VI.",
       "Pagina Preparazione shader con conteggi live di giochi pronti, shader preparati, in corso e in coda, azioni Prepara tutti e Pausa e schede per gioco; Quick Play aggiunge Continua ultimo salvataggio e Nuova partita con profilo isolato in Local Indica quickplay.",
-      "Backup e ripristino delle impostazioni in Impostazioni Generali, istantanee automatiche prima di preset e tasti, backup manuale, validazione del manifest, ultime 12 conservate e ripristino atomico con backup preventivo; pannello prestazioni e controlli ultrawide con anteprima area sicura."
+      "Backup e ripristino delle impostazioni in Impostazioni Generali, istantanee automatiche prima di preset e tasti, backup manuale, validazione del manifest, ultime 12 conservate e ripristino atomico con backup preventivo; pannello prestazioni e controlli ultrawide con anteprima area sicura.",
+      "Editor tasti in Impostazioni > Controlli con rilevamento conflitti di tasti e controller (inclusi D-pad ed etichette controller), sezioni separate tastiera, mouse e controller, I miei comandi, preset Indica Classic e Indica Modern, profili per dispositivo in profiles.json (AppData Indica keybinds), salva, applica, elimina, ripristina, backup automatici dei tasti e blocchi TrueKeys e KeysHeld.",
+      "Pagina Sicurezza in Impostazioni con interruttore persistente Avvio sicuro (disattivato di default; salta mod, hook e componenti QoL, mantiene gli elenchi), riparazione della grafica originale per condiviso e tutti i giochi o un gioco con backup e conferme, ripristino per una destinazione o condiviso e tutti i giochi nelle cartelle condivisa e giochi con stato ed errori parziali."
      ],
      "improved": [
       "La base 1.5.1 porta TrueKeys per tastiera e mouse, uscita 16∶10, limiti 75, 90 e 144 FPS, Espandi tutte le sezioni, avvisi VRAM sotto 10 GB e correzioni di motore e launcher; la selezione curata di cinque preset di Indica sostituisce la lista originale.",
@@ -252,9 +263,7 @@
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
-      "La validazione in gioco di ViceHook 0.33.0 e adattatore, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide resta da fare.",
-      "Un editor dedicato dei tasti non è incluso in 0.3.1; la riassegnazione resta nella pagina Comandi e in F10, con i preset di controllo Indica Classic e Indica Modern.",
-      "Avvio sicuro persistente (safeLaunch) e riparazione della grafica originale con backup con data esistono solo nel backend; nessun controllo visibile è ancora aggiunto."
+      "La validazione in gioco di ViceHook 0.33.0 e adattatore, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide resta da fare."
      ]
     },
     "pt-BR": {
@@ -266,7 +275,9 @@
       "Presença no Discord fica ativa por padrão com o aplicativo oficial integrado do Grand Theft Auto VI; a carga oficial é mínima (In game e cronômetro de sessão), IDs personalizados permanecem opcionais e a atividade é apagada ao terminar o jogo.",
       "O modo sem interface --play roda sem janela ou bandeja, compartilha preparação, salvamentos e reinícios, retorna o código de saída do motor e alimenta a presença no Discord; atalhos da Área de Trabalho, Iniciar e Steam usam o ícone GTA VI.",
       "Página Preparação de shaders com contadores ao vivo de jogos prontos, shaders preparados, em andamento e na fila, ações Preparar tudo e Pausar e cartões por jogo; Quick Play adiciona Continuar último salvamento e Novo jogo com perfil isolado em Local Indica quickplay.",
-      "Backups e reversão de configurações em Configurações Geral, instantâneos automáticos antes de predefinições e teclas, backup manual, validação do manifesto, 12 mais recentes mantidos e restauração atômica com backup anterior; painel de desempenho e controles ultrawide com prévia da área segura."
+      "Backups e reversão de configurações em Configurações Geral, instantâneos automáticos antes de predefinições e teclas, backup manual, validação do manifesto, 12 mais recentes mantidos e restauração atômica com backup anterior; painel de desempenho e controles ultrawide com prévia da área segura.",
+      "Editor de teclas em Configurações > Controles com detecção de conflitos de teclado e controle (D-pad e rótulos incluídos), seções separadas de teclado, mouse e controle, Meus comandos, presets Indica Classic e Indica Modern, perfis por dispositivo em profiles.json (AppData Indica keybinds), salvar, aplicar, excluir, redefinir, backups automáticos de teclas e bloqueios TrueKeys e KeysHeld.",
+      "Página Segurança em Configurações com interruptor persistente de Início seguro (desligado por padrão; ignora mods, hooks e complementos QoL, mantém as listas), reparo dos gráficos originais para compartilhado e todos os jogos ou um jogo com backups e confirmações, restauração para um alvo ou compartilhado e todos os jogos nas pastas compartilhada e de jogos com status e falhas parciais."
      ],
      "improved": [
       "A base 1.5.1 traz TrueKeys para teclado e mouse, saída 16∶10, limites de 75, 90 e 144 FPS, Expandir todas as seções, avisos de VRAM abaixo de 10 GB e correções de motor e launcher; a seleção curada de cinco predefinições da Indica substitui a lista original.",
@@ -283,9 +294,7 @@
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
-      "A validação em jogo de ViceHook 0.33.0 e adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide ainda está pendente.",
-      "Um editor dedicado de teclas não está incluído na 0.3.1; a remapeação continua na página Controles e no F10, com as predefinições de controle Indica Classic e Indica Modern.",
-      "Início seguro persistente (safeLaunch) e reparo dos gráficos originais com backups datados existem apenas no backend; nenhum controle visível foi adicionado ainda."
+      "A validação em jogo de ViceHook 0.33.0 e adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide ainda está pendente."
      ]
     },
     "ru": {
@@ -297,7 +306,9 @@
       "Статус Discord включён по умолчанию со встроенным официальным приложением Grand Theft Auto VI; официальный пакет минимален (In game и таймер сеанса), свои ID приложений опциональны, а активность очищается после игры.",
       "Режим без окна --play работает без окна и трея, использует общую подготовку, сохранения и перезапуски, возвращает код выхода движка и передаёт статус Discord; ярлыки Рабочего стола, Пуска и Steam используют значок GTA VI.",
       "Страница подготовки шейдеров с живыми счётчиками готовых игр, подготовленных, активных и ожидающих шейдеров, действиями Подготовить все и Пауза и карточками игр; Quick Play добавляет Продолжить сохранение и Новая игра с изолированным профилем в Local Indica quickplay.",
-      "Резервные копии и откат настроек в разделе Общие, автоматические снимки перед изменением профилей и клавиш, ручная копия, проверка манифеста, хранение 12 последних и атомарное восстановление с предварительной копией; панель производительности и быстрые настройки Ultrawide с предпросмотром безопасной зоны."
+      "Резервные копии и откат настроек в разделе Общие, автоматические снимки перед изменением профилей и клавиш, ручная копия, проверка манифеста, хранение 12 последних и атомарное восстановление с предварительной копией; панель производительности и быстрые настройки Ultrawide с предпросмотром безопасной зоны.",
+      "Редактор привязок в Настройки > Управление с поиском конфликтов клавиш и геймпада (крестовина и метки кнопок геймпада включены), отдельными секциями клавиатуры, мыши и геймпада, Мои привязки, наборами Indica Classic и Indica Modern, профилями устройств в profiles.json (AppData Indica keybinds), сохранение, применение, удаление, сброс, автокопии привязок и блокировки TrueKeys и KeysHeld.",
+      "Страница Безопасность в Настройках с постоянным переключателем Безопасный запуск (выключен по умолчанию; пропускает моды, хуки и QoL-дополнения, сохраняя списки), восстановление исходной графики для общего и всех игр или одной игры с копиями и подтверждениями, восстановление копии для одной цели или общего и всех игр в общей папке и папках игр со статусом и отчётом о частичных сбоях."
      ],
      "improved": [
       "База 1.5.1 приносит TrueKeys для клавиатуры и мыши, вывод 16∶10, лимиты 75, 90 и 144 FPS, Развернуть все разделы, подсказки по VRAM ниже 10 ГБ и исправления движка и лаунчера; отобранная линейка Indica из пяти профилей заменяет исходный список.",
@@ -314,9 +325,7 @@
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
-      "Проверка в игре ViceHook 0.33.0 и адаптера, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys и оборудования Ultrawide ещё не выполнена.",
-      "Отдельный редактор привязок клавиш не входит в 0.3.1; переназначение остаётся на странице Управление и в F10, вместе с профилями управления Indica Classic и Indica Modern.",
-      "Постоянный безопасный запуск (safeLaunch) и восстановление исходной графики с копиями по времени есть только в бэкенде; видимого элемента управления пока нет."
+      "Проверка в игре ViceHook 0.33.0 и адаптера, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys и оборудования Ultrawide ещё не выполнена."
      ]
     },
     "pl": {
@@ -328,7 +337,9 @@
       "Obecność Discord jest domyślnie włączona z wbudowaną oficjalną aplikacją Grand Theft Auto VI; oficjalny pakiet jest minimalny (In game i licznik sesji), własne identyfikatory są opcjonalne, a aktywność jest czyszczona po zakończeniu gry.",
       "Tryb bez okna --play działa bez okna i zasobnika, współdzieli przygotowanie, zapisy i restarty, zwraca kod wyjścia silnika i zasila obecność Discord; skróty Pulpitu, Start i Steam używają ikony GTA VI.",
       "Strona Przygotowanie shaderów z licznikami na żywo gotowych gier, przygotowanych, trwających i oczekujących shaderów, akcjami Przygotuj wszystko i Pauza oraz kartami gier; Quick Play dodaje Kontynuuj ostatni zapis i Nowa gra z izolowanym profilem w Local Indica quickplay.",
-      "Kopie i wycofanie ustawień w Ustawieniach Ogólnych, automatyczne migawki przed zmianą presetów i klawiszy, kopia ręczna, sprawdzanie manifestu, zachowywanie 12 najnowszych i atomowe przywracanie z kopią sprzed; panel wydajności i szybkie sterowanie ultrawide z podglądem bezpiecznej strefy."
+      "Kopie i wycofanie ustawień w Ustawieniach Ogólnych, automatyczne migawki przed zmianą presetów i klawiszy, kopia ręczna, sprawdzanie manifestu, zachowywanie 12 najnowszych i atomowe przywracanie z kopią sprzed; panel wydajności i szybkie sterowanie ultrawide z podglądem bezpiecznej strefy.",
+      "Edytor klawiszy w Ustawienia > Sterowanie z wykrywaniem konfliktów klawiszy i pada (D-pad i etykiety pada uwzględnione), osobnymi sekcjami klawiatury, myszy i pada, Moje przypisania, presetami Indica Classic i Indica Modern, profilami urządzeń w profiles.json (AppData Indica keybinds), zapis, zastosowanie, usuwanie, reset, automatyczne kopie klawiszy i blokady TrueKeys i KeysHeld.",
+      "Strona Bezpieczeństwo w Ustawieniach z trwałym przełącznikiem Bezpieczny start (domyślnie wyłączony; pomija mody, hooki i dodatki QoL, zachowując listy), naprawa oryginalnej grafiki dla wspólnych i wszystkich gier lub jednej gry z kopiami i potwierdzeniami, przywracanie dla jednego celu lub wspólnych i wszystkich gier w folderze wspólnym i folderach gier ze statusem i częściowymi błędami."
      ],
      "improved": [
       "Baza 1.5.1 przynosi TrueKeys dla klawiatury i myszy, wyjście 16∶10, limity 75, 90 i 144 FPS, Rozwiń wszystkie sekcje, wskazówki VRAM poniżej 10 GB oraz poprawki silnika i launchera; wyselekcjonowana lista pięciu presetów Indica zastępuje oryginalną listę.",
@@ -345,9 +356,7 @@
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
-      "Walidacja w grze ViceHook 0.33.0 i adaptera, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys i sprzętu Ultrawide nadal oczekuje.",
-      "Dedykowany edytor klawiszy nie jest częścią 0.3.1; przypisywanie klawiszy pozostaje na stronie Sterowanie i w F10, wraz z presetami Indica Classic i Indica Modern.",
-      "Trwały bezpieczny start (safeLaunch) i naprawa oryginalnej grafiki z kopiami czasowymi istnieją tylko w backendzie; widoczny element sterowania nie został jeszcze dodany."
+      "Walidacja w grze ViceHook 0.33.0 i adaptera, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys i sprzętu Ultrawide nadal oczekuje."
      ]
     },
     "zh-CN": {
@@ -359,7 +368,9 @@
       "Discord 状态默认开启，使用内置官方 Grand Theft Auto VI Discord 应用；官方负载保持最小（In game 与会话计时），自定义应用 ID 仍可选，游戏结束后清除活动。",
       "无界面 --play 不显示启动器窗口或托盘，共用启动准备、存档与重启处理，返回引擎退出码并驱动 Discord 状态；桌面、开始菜单和 Steam 游戏快捷方式使用 GTA VI 图标。",
       "着色器准备页面实时显示已就绪游戏数、已准备、进行中和排队着色器数，提供“全部准备”和“暂停”以及各游戏卡片；Quick Play 增加“继续上次存档”和“新游戏”，后者在本地 Indica quickplay 中使用隔离配置。",
-      "设置常规中的设置备份与回滚，在预设和按键修改前自动生成快照，支持手动备份、清单校验、保留最新 12 份，并在还原前再备份后原子恢复；另有性能概览与超宽快捷控制及安全区预览。"
+      "设置常规中的设置备份与回滚，在预设和按键修改前自动生成快照，支持手动备份、清单校验、保留最新 12 份，并在还原前再备份后原子恢复；另有性能概览与超宽快捷控制及安全区预览。",
+      "“设置 > 控制”中新增专用按键编辑器，检测按键与手柄冲突（含方向键和手柄标签），分别提供键盘鼠标与手柄分区、“我的按键”、Indica Classic 与 Indica Modern 预设、AppData Indica keybinds 下 profiles.json 中的按设备配置，并支持保存、应用、删除、重置、自动按键备份以及 TrueKeys 和 KeysHeld 锁定。",
+      "“设置”中新增可见的“安全”页面，提供持久“安全启动”开关（默认关闭；跳过玩家模组、钩子和 QoL 扩展，保留列表），可对共享及全部游戏或单个游戏执行原始图形修复（含备份与确认），并可对单个目标或共享及全部游戏跨共享和游戏目录恢复备份，显示状态并报告部分失败。"
      ],
      "improved": [
       "1.5.1 基础带来 TrueKeys 键盘鼠标支持、16∶10 输出、75、90 和 144 FPS 限制步进、展开所有分区、低于 10 GB 的显存提示以及上游引擎和启动器修复；Indica 的精选五预设阵容替代上游预设列表。",
@@ -376,9 +387,7 @@
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
-      "ViceHook 0.33.0 及其适配器、Fair Races、Kerosene、Spotify Radio、Leonida Motels、Homestead、TrueKeys 和超宽硬件的实际游戏验证仍待完成。",
-      "0.3.1 未包含专用按键编辑器；重新绑定仍在“控制”页面和 F10 中提供，并保留 Indica Classic 和 Indica Modern 控制预设。",
-      "持久安全启动（safeLaunch）和带时间戳备份的原始图形修复仅在后台提供；尚未添加可见的启动器控件。"
+      "ViceHook 0.33.0 及其适配器、Fair Races、Kerosene、Spotify Radio、Leonida Motels、Homestead、TrueKeys 和超宽硬件的实际游戏验证仍待完成。"
      ]
     }
    }

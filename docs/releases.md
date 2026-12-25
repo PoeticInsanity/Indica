@@ -146,6 +146,23 @@ five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max) replace
 upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
 0.3.0 release record; the 0.3.1 engine's fresh PGO evaluation is recorded in [PGO evaluation (0.3.1)](#pgo-evaluation-031).
 
+### Approved QoL items (0.3.1)
+
+All nine approved QoL items are included in 0.3.1; no approved item is excluded. God rays, old diagnostics and render
+changes remain deferred to separate later review.
+
+| # | Approved QoL item | Status in 0.3.1 |
+| --- | --- | --- |
+| 1 | Unified add-on manager and QoL Improvements group | Included: hidden add-on store and launcher-only Settings > System QoL Improvements fold with six rows. |
+| 2 | Preset library and history | Included: saved presets with hardware notes, persistent Undo across restarts, curated five-preset lineup and Ultrawide action. |
+| 3 | Shader Prep screen | Included: dedicated page with live counts, Prepare all, Pause and per-game cards. |
+| 4 | Safe launch modes and Stock graphics repair UI | Included: Settings > Safety persisted Safe launch toggle (default off, skips user mods, hooks and QoL add-ons while keeping lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
+| 5 | Settings, keybind and plugin backups and rollback | Included: automatic and manual snapshots and atomic rollback for launcher settings, per-game graphics/overlay, saved presets and small QoL/plugin configuration; automatic keys backups. |
+| 6 | Keybind editor | Included: Settings > Controls editor for keyboard and mouse and controller with key and controller conflict detection (including D-pad and pad labels), My Keybinds, Indica Classic and Indica Modern presets, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
+| 7 | Ultrawide quick controls and preview | Included: 32:9 quick panel and Indica-drawn safe-area preview on Display. |
+| 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
+| 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |
+
 ### Bundled QoL payloads (0.3.1)
 
 Indica 0.3.1 bundles the approved QoL components offline in the release tree under `qol/` (`{app}\qol` after
