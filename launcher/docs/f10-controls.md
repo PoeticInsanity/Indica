@@ -21,6 +21,8 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 
 A controller stops vibrating while you play with the keyboard and mouse, and vibrates again once you use it.
 
+**Horn and headlights while driving.** While at the wheel, the game's native keyboard keys are **G** for the horn and **H** for the headlights; on a controller, clicking the left stick is the horn and **B** is the lights. Indica's reference **Indica Classic** and **Indica Modern** layouts map **LS** to **Left Ctrl** in all contexts, so **Left Ctrl** also sounds the horn while driving (with **G** as the native driving key); no extra binding is added beyond the game's native wheel controls.
+
 > [!NOTE]
 > On a PlayStation controller, **View + Menu** shows as Create + Options.
 

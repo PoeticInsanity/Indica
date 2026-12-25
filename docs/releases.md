@@ -173,6 +173,13 @@ render changes remain deferred to separate later review.
 | 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
 | 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |
 
+### Driving keys (0.3.2)
+
+While at the wheel, the game's native keyboard horn key is **G** and its headlights key is **H**; on a controller,
+clicking the left stick is the horn and **B** is the lights. Indica's reference **Indica Classic** and **Indica
+Modern** layouts map **LS** to **Left Ctrl** in all contexts, so **Left Ctrl** also sounds the horn while driving (with
+**G** as the native driving key); no extra binding is added beyond the game's native wheel controls.
+
 ### Bundled QoL payloads (0.3.1 payload set, carried by 0.3.2)
 
 Indica 0.3.2 carries the same bundled QoL payload set introduced in 0.3.1: the approved QoL components offline in the

@@ -34,6 +34,10 @@ Classic and Modern layouts. Release title is `Indica 0.3.2` only.
   six-preset lineup Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max, QoL Improvements group (six rows),
   hidden add-on manager, Discord presence, optional download-on-toggle Leonida Motels and Homestead default OFF, all
   nine approved QoL items, and the documented PGO 1280 KiB override.
+- Driving keys while at the wheel: G is the game's native horn key and H is the headlights key; on a controller,
+  left-stick click is the horn and B is the lights. The reference Indica Classic and Indica Modern layouts map LS to
+  Left Ctrl, so Left Ctrl also sounds the horn while driving; no extra binding is added beyond the game's native
+  wheel controls.
 - 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
   `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`)
   with no recapture and rebuilds under the existing-profile gate (`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0`,
