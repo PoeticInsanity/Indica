@@ -5083,6 +5083,13 @@ internal static class Checks {
             case "safeModes":
                 SafetyChecks.Run(root);
                 break;
+            case "safetyUi":
+                Shell.SafetyUiChecks(root,home);
+                break;
+            case "keybindEditor":
+                KeybindEditorChecks.Run(root);
+                Shell.KeybindEditorWindowChecks(home);
+                break;
             case "readyChecks":
                 PcGameChecks.Table();
                 break;
