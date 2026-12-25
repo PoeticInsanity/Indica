@@ -1831,5 +1831,11 @@
   "backupRestored": "Настройки восстановлены",
   "backupNow": "Создать копию",
   "backupCreated": "Копия настроек сохранена",
-  "presetHardware": "Сохранено на {0}"
+  "presetHardware": "Сохранено на {0}",
+  "shaderPrepNav": "Подготовка шейдеров",
+  "shaderPrepReady": "Готово игр: {0} из {1}",
+  "shaderPrepShaders": "Подготовлено шейдеров: {0} из {1}",
+  "shaderPrepBusy": "Готовится: {0}, в очереди: {1}",
+  "shaderPrepNone": "Игр пока нет. Добавьте игру, чтобы подготовить её шейдеры.",
+  "shaderPrepCount": "Шейдеров: {0} из {1}"
 }

@@ -1831,5 +1831,11 @@
   "backupRestored": "Einstellungen wiederhergestellt",
   "backupNow": "Jetzt sichern",
   "backupCreated": "Einstellungssicherung gespeichert",
-  "presetHardware": "Gesichert auf {0}"
+  "presetHardware": "Gesichert auf {0}",
+  "shaderPrepNav": "Shader-Vorbereitung",
+  "shaderPrepReady": "{0} von {1} Spielen bereit",
+  "shaderPrepShaders": "{0} von {1} Shadern vorbereitet",
+  "shaderPrepBusy": "{0} in Vorbereitung, {1} in Warteschlange",
+  "shaderPrepNone": "Noch keine Spiele. Füge zuerst ein Spiel hinzu, um seine Shader vorzubereiten.",
+  "shaderPrepCount": "{0} von {1} Shadern"
 }

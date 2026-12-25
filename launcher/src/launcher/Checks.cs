@@ -5621,6 +5621,7 @@ internal static class Checks {
                 Shell.PresetLibraryWindowChecks(home);
                 break;
             case "settingsBackup": SettingsBackupChecks.Run(root); break;
+            case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
             default: throw new ArgumentException(suite);
         }
     }

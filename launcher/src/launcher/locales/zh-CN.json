@@ -1831,5 +1831,11 @@
   "backupRestored": "设置已恢复",
   "backupNow": "立即备份",
   "backupCreated": "设置备份已保存",
-  "presetHardware": "保存于 {0}"
+  "presetHardware": "保存于 {0}",
+  "shaderPrepNav": "着色器准备",
+  "shaderPrepReady": "{1} 个游戏中已有 {0} 个就绪",
+  "shaderPrepShaders": "已准备 {0} / {1} 个着色器",
+  "shaderPrepBusy": "正在准备 {0} 个，排队 {1} 个",
+  "shaderPrepNone": "还没有游戏。请先添加游戏再准备其着色器。",
+  "shaderPrepCount": "{0} / {1} 个着色器"
 }
