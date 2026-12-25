@@ -161,14 +161,21 @@ the upstream "FPS first" and RTX 5090 presets are not offered.
 
 ### Engine build and PGO
 
-- **PGO verified (size-limit override disclosed):** the shipped `engine/pgo/coroq.profdata` was recorded on the frozen final 0.3.1 engine (Coroq 1.5.1
-  base) with the automated six-zone primary and five-zone varied-weather benchmark routes; both completed with zero
-  route errors. Equal-weight merge: 17768608 bytes, SHA-256 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions,
-  7366 covered during training. Upstream `build.sh` gates: 0 functions without profile data, 0
-  mismatched, freshness gate passed. The default 1024 KiB single-function limit refused the build at 1066.2 KiB
-  (`coroq_gpu::submission::draw::State::bind_all`); the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override passed
-  with no function over 1280 KiB. Final engine 48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`; watch
-  233984 bytes, SHA-256 `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`. Details are in `docs/releases.md` in the source repository.
+- **PGO verified (size-limit override disclosed):** the shipped `engine/pgo/coroq.profdata` was recorded on the frozen
+  final engine code `13e12842` (Coroq 1.5.1 base) with the automated six-zone primary and five-zone varied-weather
+  benchmark routes; both completed with zero route errors. Equal-weight merge: 17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions, 7366 covered during training.
+  This same profile was reused unchanged across the PS5 Pro contract/test-only rebuild (no recapture). The original
+  capture gates passed; the default 1024 KiB single-function limit refused the build at 1066.2 KiB
+  (`coroq_gpu::submission::draw::State::bind_all`), accepted with the documented `COROQ_PGO_MAX_FUNCTION_KB=1280`
+  override. The final existing-profile rebuild ran upstream `engine/pgo/build.sh` with `COROQ_PGO_MAX_MISSING=0`,
+  `COROQ_PGO_MAX_MISMATCH=0` and `COROQ_PGO_MAX_FUNCTION_KB=1280`: `PGO-REPORT.txt` (1,152 bytes, SHA-256
+  `28acd2cbff85e95062d09751494da9d3410f9abdacb74f1286689b854ea742c0`) records 0 functions without profile data
+  (limit 0), 0 mismatched (limit 0), freshness gate passed, `.text` 31.06 MiB to 31.06 MiB (+0.0%) against the previous
+  build, largest function 1066.2 KiB and size guard passed (no function over 1280 KiB). Final engine 48,416,256 bytes,
+  SHA-256 `9cb0e3fb5201097d69b3c0238d8d50f0abbfe2c29ac510e660d85b3af3758050`; watch 233,984 bytes, SHA-256
+  `227064aa51130da046341a50d27d92285df7ac9a7ddafba7be6628010ded2bea`. Details are in `docs/releases.md` in the
+  source repository.
 
 ## Known issues and limits
 

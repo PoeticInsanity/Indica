@@ -230,22 +230,25 @@ upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/i
 Indica 0.3.1 engine (engine code frozen at commit `13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base; no engine code edits
 followed). Two unattended automated benchmark captures were run with the instrumented build: the default six-zone
 `virage-reference` route and the five-zone `varied-weather-1` route. Both completed with zero route errors and were
-merged equal-weight (`--weighted-input=1` for each) into `engine/pgo/coroq.profdata`: 17768608 bytes, SHA-256
+merged equal-weight (`--weighted-input=1` for each) into `engine/pgo/coroq.profdata`: 17,768,608 bytes, SHA-256
 `64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`. The merged profile holds 47035 functions, with 7366 functions covered during training
 (primary 7336, weather 7162; 204 and 30 unique to each route; 7132 shared).
 
-The unchanged `engine/pgo/build.sh` then built the non-instrumented profile-use engine with the upstream gates. Its
-report records **0 functions without profile data** (limit 499), **0 mismatched** (limit 5) and
-freshness gate passed. With the default 1024 KiB per-function size limit, the largest function
+The same profile was reused unchanged across the PS5 Pro contract/test-only rebuild (no recapture). The original
+capture gates passed; with the default 1024 KiB per-function size limit, the largest function
 (`coroq_gpu::submission::draw::State::bind_all`, `engine/crates/coroq-gpu/src/submission/draw/bind.rs:213`) measured
 1066.2 KiB and the default size guard refused the build. The upstream build script's documented override
-`COROQ_PGO_MAX_FUNCTION_KB=1280` was used; the size guard then passed with no function over 1280 KiB. The resulting
-non-instrumented engine is 48414208 bytes (46.2 MiB), `.text` 31.06 MiB, 81944 unwind entries,
-largest function 1066.2 KiB. The fresh target folder had no previous build for a `.text` growth comparison. No
-engine code or profile was altered for the size guard; the override is recorded here for audit. Shipped binaries:
+`COROQ_PGO_MAX_FUNCTION_KB=1280` was used. The final existing-profile rebuild ran `engine/pgo/build.sh` with
+`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and `COROQ_PGO_MAX_FUNCTION_KB=1280`; its `PGO-REPORT.txt`
+(1,152 bytes, SHA-256 `28acd2cbff85e95062d09751494da9d3410f9abdacb74f1286689b854ea742c0`) records **0 functions without
+profile data** (limit 0), **0 mismatched** (limit 0), freshness gate passed, `.text` growth 31.06 MiB to 31.06 MiB
+(+0.0%) against the previous build, largest function 1066.2 KiB and size guard passed (no function over 1280 KiB).
+No engine code or profile was altered for the rebuild or size guard; the override is recorded here for audit. The
+resulting non-instrumented engine is 48,416,256 bytes (46.2 MiB), `.text` 31.06 MiB, largest function 1066.2 KiB.
+Shipped binaries:
 
-- `native/coroq-engine.exe` - 48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`
-- `native/coroq-watch.exe` - 233984 bytes, SHA-256 `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`
+- `native/coroq-engine.exe` - 48416256 bytes, SHA-256 `9cb0e3fb5201097d69b3c0238d8d50f0abbfe2c29ac510e660d85b3af3758050`
+- `native/coroq-watch.exe` - 233984 bytes, SHA-256 `227064aa51130da046341a50d27d92285df7ac9a7ddafba7be6628010ded2bea`
 
 No live manual in-game benchmark was run for this release; the profile was recorded by the automated benchmark routes
 above and all engine gates passed (the per-function size-limit override is disclosed above). The Indica 0.3.0 PGO record remains below for the 0.3.0 release.
