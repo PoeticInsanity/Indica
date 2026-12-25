@@ -11,7 +11,7 @@ use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE
 
 use super::*;
 use crate::device::object::This;
-use crate::host::card_as::tests::{is_the_child, of_each_card};
+use crate::host::card_as::tests::{is_the_child, of_cards, of_each_card, that_are};
 
 const MB: u64 = 1 << 20;
 const TARGET: D3D12_RESOURCE_FLAGS = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
@@ -59,15 +59,35 @@ fn title_texture(desc: &D3D12_RESOURCE_DESC, swizzle: Swizzle) -> Texture {
 
 #[test]
 fn the_pool_is_mapped_in_pages_only_where_they_are_asked_for() {
-    for (setting, tier, on) in [
-        (None, 3, false),
-        (Some("1"), 3, true),
-        (Some(" 1 "), 2, true),
-        (Some("1"), 1, false),
-        (Some("0"), 3, false),
-        (Some("words"), 3, false),
+    for (setting, tier, fits, on) in [
+        (None, 3, true, false),
+        (None, 3, false, false),
+        (Some("auto"), 3, true, true),
+        (Some(" auto "), 2, true, true),
+        (Some("auto"), 3, false, false),
+        (Some("auto"), 1, true, false),
+        (Some("1"), 3, false, true),
+        (Some(" 1 "), 2, false, true),
+        (Some("1"), 1, true, false),
+        (Some("0"), 3, true, false),
+        (Some("words"), 3, true, false),
     ] {
-        assert_eq!(on_from(setting, tier), on, "{setting:?} {tier}");
+        let for_this_card = left_to_the_card(setting) && fits;
+        assert_eq!(on_from(setting, tier, for_this_card), on, "{setting:?} {tier} {fits}");
+    }
+}
+
+#[test]
+fn pages_left_to_the_card_serve_a_small_nvidia_card_that_traces_rays() {
+    use crate::host::vendor_profile::{AMD, INTEL};
+    for (vendor, up_to_ten_gb, rays_off, pages) in [
+        (NVIDIA, true, false, true),
+        (NVIDIA, true, true, false),
+        (NVIDIA, false, false, false),
+        (AMD, true, false, false),
+        (INTEL, true, false, false),
+    ] {
+        assert_eq!(small_and_traces(vendor, up_to_ten_gb, rays_off), pages, "{vendor:#x} {up_to_ten_gb} {rays_off}");
     }
 }
 
@@ -182,37 +202,40 @@ fn a_member_is_mapped_only_where_its_tiles_cost_little_more_than_its_bytes() {
     let (one, console) = member(desc, 4 * MB, 64);
     let page = |part: &Option<Part>| part.map(|part| part.page[1]);
 
-    let (asked, kind) = ask(&one, &console, &known(), Some(&tiling));
+    let (asked, kind) = ask(&one, &console, &known(), Some(&tiling), Buffers::Apart);
     assert!(kind == Kind::Exact && asked.whole.is_none() && asked.parts.len() == 64);
     let mut pages: Vec<_> = asked.parts.iter().map(page).collect();
     pages.sort_unstable();
     assert_eq!(pages, (0..64).map(Some).collect::<Vec<_>>());
 
-    let (asked, kind) = ask(&one, &console, &under(None), Some(&tiling));
+    let (asked, kind) = ask(&one, &console, &under(None), Some(&tiling), Buffers::Apart);
     assert!(kind == Kind::Paged && asked.whole.is_none());
     assert!(asked.parts.iter().map(page).eq((0..64).map(Some)));
 
     let few = Under { blocks: (32..64).collect(), ..known() };
     let (_, half) = member(desc, 4 * MB, 32);
-    let (asked, kind) = ask(&one, &half, &few, Some(&tiling));
+    let (asked, kind) = ask(&one, &half, &few, Some(&tiling), Buffers::Apart);
     assert!(kind == Kind::Exact);
     assert_eq!(asked.parts.iter().filter(|part| part.is_none()).count(), 32);
 
     let off_the_page = One { address: 4096, ..one.clone() };
-    assert!(ask(&off_the_page, &console, &known(), Some(&tiling)).1 == Kind::Paged);
+    assert!(ask(&off_the_page, &console, &known(), Some(&tiling), Buffers::Apart).1 == Kind::Paged);
 
     let small = One { size: MB, ..one.clone() };
     let (_, little) = member(desc, MB, 16);
-    let (asked, kind) = ask(&small, &little, &known(), Some(&tiling));
+    let (asked, kind) = ask(&small, &little, &known(), Some(&tiling), Buffers::Apart);
     assert!(kind == Kind::Whole && asked.whole == Some(1) && asked.parts.len() == 16);
 
     let depth = One { alignment: 4 * MB, ..one };
-    let (asked, kind) = ask(&depth, &console, &known(), None);
+    let (asked, kind) = ask(&depth, &console, &known(), None, Buffers::Apart);
     assert!(kind == Kind::Whole && asked.whole == Some(64) && asked.parts.len() == 64);
 
     let (buffer, console) = member(super::super::buffer_desc(3 * TILE), 3 * TILE, 3);
-    let (asked, _) = ask(&buffer, &console, &under(None), None);
-    assert_eq!((asked.class, asked.parts.len()), (BUFFERS, 3));
+    let buffer = One { heap: 0, ..buffer };
+    for (buffers, class) in [(Buffers::Apart, BUFFERS), (Buffers::WhereNoneGoesOn, 0), (Buffers::Everywhere, 0)] {
+        let (asked, _) = ask(&buffer, &console, &under(None), None, buffers);
+        assert_eq!((asked.class, asked.parts.len()), (class, 3));
+    }
 }
 
 #[test]
@@ -451,6 +474,47 @@ impl Card {
     }
 }
 
+struct Words {
+    buffer: ID3D12Resource,
+    count: usize,
+}
+
+impl Words {
+    fn placed(host: &crate::host::Host, (at, bytes): (usize, u64)) -> Self {
+        let (heap, offset) = super::super::buffer(at, bytes).expect("a place in the pool");
+        let buffer = host.uav_buffer_from(&heap, offset, bytes).expect("a buffer in the pool");
+        Self { buffer, count: bytes as usize / 4 }
+    }
+
+    fn copied(&self, host: &crate::host::Host, card: &Card, heap: D3D12_HEAP_TYPE, with: impl FnOnce(&mut [u32])) {
+        let bytes = self.count as u64 * 4;
+        let beside = in_the_pc(host, bytes, heap);
+        let copy = |to: &ID3D12Resource, from: &ID3D12Resource| {
+            card.run(host, |list| unsafe { list.CopyBufferRegion(to, 0, from, 0, bytes) });
+        };
+        if heap == D3D12_HEAP_TYPE_READBACK {
+            copy(&beside, &self.buffer);
+        }
+        let mut data = std::ptr::null_mut();
+        unsafe { beside.Map(0, None, Some(&mut data)) }.expect("the buffer's bytes");
+        with(unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), self.count) });
+        unsafe { beside.Unmap(0, None) };
+        if heap == D3D12_HEAP_TYPE_UPLOAD {
+            copy(&self.buffer, &beside);
+        }
+    }
+
+    fn filled(&self, host: &crate::host::Host, card: &Card, word: u32) {
+        self.copied(host, card, D3D12_HEAP_TYPE_UPLOAD, |words| words.fill(word));
+    }
+
+    fn all(&self, host: &crate::host::Host, card: &Card, word: u32) -> bool {
+        let mut all = false;
+        self.copied(host, card, D3D12_HEAP_TYPE_READBACK, |words| all = words.iter().all(|&read| read == word));
+        all
+    }
+}
+
 fn part_of(texture: &ID3D12Resource, part: u32) -> D3D12_TEXTURE_COPY_LOCATION {
     D3D12_TEXTURE_COPY_LOCATION {
         pResource: unsafe { std::mem::transmute_copy(texture) },
@@ -466,24 +530,27 @@ struct Beside {
     words: usize,
 }
 
+fn in_the_pc(host: &crate::host::Host, bytes: u64, heap: D3D12_HEAP_TYPE) -> ID3D12Resource {
+    let state = if heap == D3D12_HEAP_TYPE_UPLOAD { D3D12_RESOURCE_STATE_GENERIC_READ } else { D3D12_RESOURCE_STATE_COPY_DEST };
+    let desc = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_NONE, ..super::super::buffer_desc(bytes) };
+    let heap = D3D12_HEAP_PROPERTIES { Type: heap, ..Default::default() };
+    let mut made: Option<ID3D12Resource> = None;
+    unsafe { host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }
+        .expect("a buffer in the PC's memory");
+    made.expect("a buffer in the PC's memory")
+}
+
 impl Beside {
     fn new(host: &crate::host::Host, (texture, part): (&ID3D12Resource, u32), heap: D3D12_HEAP_TYPE) -> Self {
         let desc = crate::host::desc_of(texture);
         let mut place = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         let (mut rows, mut row, mut bytes) = (0, 0, 0);
-        let mut made: Option<ID3D12Resource> = None;
-        let state = if heap == D3D12_HEAP_TYPE_UPLOAD { D3D12_RESOURCE_STATE_GENERIC_READ } else { D3D12_RESOURCE_STATE_COPY_DEST };
         unsafe {
             host.device.GetCopyableFootprints(
                 &desc, part, 1, 0, Some(&mut place), Some(&mut rows), Some(&mut row), Some(&mut bytes),
             );
-            let desc = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_NONE, ..super::super::buffer_desc(bytes) };
-            let heap = D3D12_HEAP_PROPERTIES { Type: heap, ..Default::default() };
-            host.device
-                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made)
-                .expect("a buffer beside the texture");
         }
-        Self { buffer: made.expect("a buffer beside the texture"), place, rows: rows as usize, words: row as usize / 4 }
+        Self { buffer: in_the_pc(host, bytes, heap), place, rows: rows as usize, words: row as usize / 4 }
     }
 
     fn in_the_buffer(&self) -> D3D12_TEXTURE_COPY_LOCATION {
@@ -540,7 +607,35 @@ fn every_card_shares_the_pool_page_for_page() {
         println!("card| tiled resources of tier {tier}: blocks");
         return;
     }
+    let layer = host.device.cast::<ID3D12InfoQueue>().ok();
+    let told = || -> Vec<(i32, String)> {
+        let Some(queue) = &layer else { return Vec::new() };
+        let one = |i: u64| unsafe {
+            let mut size = 0;
+            queue.GetMessage(i, None, &mut size).ok()?;
+            let mut buffer = vec![0u64; size.div_ceil(8)];
+            let message = buffer.as_mut_ptr().cast::<D3D12_MESSAGE>();
+            queue.GetMessage(i, Some(message), &mut size).ok()?;
+            let text = std::slice::from_raw_parts((*message).pDescription.cast::<u8>(), (*message).DescriptionByteLength.saturating_sub(1));
+            ((*message).Severity.0 <= D3D12_MESSAGE_SEVERITY_WARNING.0).then(|| ((*message).ID.0, String::from_utf8_lossy(text).into_owned()))
+        };
+        let told = (0..unsafe { queue.GetNumStoredMessages() }).filter_map(one).collect();
+        unsafe { queue.ClearStoredMessages() };
+        told
+    };
+    assert_eq!(told(), [], "the textures made and mapped");
     assert_eq!(pictures_kept(host, &textures), [true; 4], "{KEPT:?}");
+    let of_the_test = told();
+    if layer.is_some() {
+        const CLEARED_IN_ANOTHER_COLOUR: i32 = 820;
+        const READ_AND_NEVER_WRITTEN: i32 = 1422;
+        assert_eq!(
+            of_the_test.iter().map(|one| one.0).collect::<Vec<_>>(),
+            [CLEARED_IN_ANOTHER_COLOUR, READ_AND_NEVER_WRITTEN, CLEARED_IN_ANOTHER_COLOUR, READ_AND_NEVER_WRITTEN],
+            "the two others read at the same place, and nothing else: {of_the_test:?}"
+        );
+    }
+    println!("card| the debug layer is {}", if layer.is_some() { "on" } else { "off" });
 
     {
         let state = super::super::state();
@@ -569,6 +664,66 @@ fn every_card_shares_the_pool_page_for_page() {
     ahead_of(host, true);
     assert!(!HELD.load(Ordering::Relaxed) && lock(&UNDER_WAY).is_empty(), "nothing held once the card has passed");
     assert_eq!(WAITED.load(Ordering::Relaxed), SENT.load(Ordering::Relaxed));
+    assert_eq!(told(), []);
+}
+
+#[test]
+fn a_buffer_lies_on_the_very_pages_of_the_textures_over_it() {
+    if !is_the_child() {
+        let cards = that_are(|card| ["gtx1060", "rtx2060", "rtx4060"].contains(&card.word));
+        for buffers in ["0", "1", "2"] {
+            let set = [("COROQ_ALIAS_SHARE", "1"), ("COROQ_ALIAS_TILES", "1"), ("COROQ_ALIAS_KEEPERS_SHARE", "1")];
+            let set = [set.as_slice(), &[("COROQ_ALIAS_TILES_BUFFERS", buffers)]].concat();
+            of_cards(&cards, module_path!(), "a_buffer_lies_on_the_very_pages_of_the_textures_over_it", &set);
+        }
+        return;
+    }
+    crate::host::install_warp_or_say_why();
+    let host = crate::host::host().expect("the software card");
+    let one_heap = crate::host::card_as::sheet().expect("the card asked for").offer.resource_heaps >= 2;
+    let shared = one_heap && buffers() != Buffers::Apart;
+    let base = one_memory_at_two_addresses();
+    let (second, mb, flags) = (base + HALF, MB as usize, TARGET | UNORDERED);
+    let [over_a_part, over_the_whole] = [(second + mb, MB), (base + 4 * mb, 3 * MB)];
+    for (at, bytes) in [over_a_part, over_the_whole] {
+        title_object(at, &super::super::buffer_desc(bytes), Swizzle::LINEAR);
+    }
+    let [large, wide] = [
+        (base, picture(1024, 1024, 1, DXGI_FORMAT_R8G8B8A8_UNORM, flags)),
+        (second + 4 * mb, picture(512, 512, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, flags)),
+    ]
+    .map(|(at, desc)| (at, title_object(at, &desc, RENDERED)));
+    let textures = [large.1, wide.1].map(host_texture);
+    assert!(textures.iter().all(|texture| unsafe { texture.GetDesc() }.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE));
+    let [part, whole] = [over_a_part, over_the_whole].map(|place| Words::placed(host, place));
+    let held: u64 = {
+        let state = super::super::state();
+        let layout = &state.as_ref().expect("a pool").layouts[0];
+        layout.heaps.iter().map(|heap| super::super::heap_shape(heap).bytes).sum()
+    };
+    assert_eq!(held / MB, if shared { 4 + 3 } else { 4 + 2 + 1 + 3 }, "one tile for one page of the title");
+
+    let card = Card::new(host);
+    let common = D3D12_RESOURCE_STATE_COMMON;
+    let [drawn, other, written, over, again] = [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444, 0x5555_5555];
+    card.filled_in(host, (&textures[0], 0), common, drawn);
+    card.filled_in(host, (&textures[1], 0), common, other);
+    part.filled(host, &card, written);
+    let rows = card.read_in(host, (&textures[0], 0), common);
+    assert_eq!(rows.len(), 1024);
+    for (y, row) in rows.iter().enumerate() {
+        let expected = if shared && (256..512).contains(&y) { written } else { drawn };
+        assert!(row.iter().all(|&word| word == expected), "row {y}: the buffer lies on tiles 16 to 31 and on no other");
+    }
+    assert!(every_word(&card.read_in(host, (&textures[1], 0), common), other));
+    whole.filled(host, &card, over);
+    assert!(every_word(&card.read_in(host, (&textures[1], 0), common), if shared { over } else { other }));
+    card.filled_in(host, (&textures[0], 0), common, again);
+    assert!(part.all(host, &card, if shared { again } else { written }));
+    assert!(whole.all(host, &card, over));
+
+    let goes_on = [large.0, wide.0].map(|at| super::super::seats::lets_a_keeper_in(at, flags.0 as u32));
+    assert_eq!(goes_on, if shared { [false, buffers() == Buffers::Everywhere] } else { [true, true] });
 }
 
 #[test]
@@ -579,6 +734,204 @@ fn this_pcs_card_keeps_the_pictures_of_textures_that_share_the_pool() {
     let kept = pictures_kept(host, &textures);
     println!("{}: {}", if on() { "pages" } else { "blocks" }, std::array::from_fn::<_, 4, _>(|i| format!("{} {}", KEPT[i], kept[i])).join(", "));
     assert!(kept[0] && kept[3]);
+}
+
+const PICTURES: usize = 160;
+const TILES_OF_ONE: u32 = 32;
+
+struct Mapped {
+    heap: ID3D12Heap,
+    pictures: Vec<ID3D12Resource>,
+    allocator: ID3D12CommandAllocator,
+    list: ID3D12GraphicsCommandList,
+    fence: ID3D12Fence,
+    back: ID3D12Resource,
+}
+
+unsafe impl Sync for Mapped {}
+
+impl Mapped {
+    fn new(host: &crate::host::Host) -> Self {
+        let device = &host.device;
+        let picture = reserved(&picture(512, 1024, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TARGET | UNORDERED));
+        let made = || {
+            let mut made: Option<ID3D12Resource> = None;
+            unsafe { device.CreateReservedResource(&picture, D3D12_RESOURCE_STATE_COMMON, None, &mut made) }.expect("a picture");
+            made.expect("a picture")
+        };
+        let pool = D3D12_HEAP_DESC {
+            SizeInBytes: PICTURES as u64 * u64::from(TILES_OF_ONE) * TILE,
+            Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+            ..Default::default()
+        };
+        let back = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
+        let (mut heap, mut rows): (Option<ID3D12Heap>, Option<ID3D12Resource>) = (None, None);
+        unsafe {
+            device.CreateHeap(&pool, &mut heap).expect("a heap");
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: (PICTURES * 8 * 2048) as u64,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                ..Default::default()
+            };
+            device
+                .CreateCommittedResource(&back, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut rows)
+                .expect("a buffer to read");
+            let allocator: ID3D12CommandAllocator =
+                device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
+            let list: ID3D12GraphicsCommandList =
+                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("a list");
+            list.Close().expect("closed");
+            Self {
+                heap: heap.expect("a heap"),
+                pictures: (0..PICTURES).map(|_| made()).collect(),
+                allocator,
+                list,
+                fence: device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
+                back: rows.expect("a buffer to read"),
+            }
+        }
+    }
+
+    fn colour(n: usize, round: u32) -> [f32; 4] {
+        [n as f32 / 255.0, (round % 256) as f32 / 255.0, 0.2, 1.0]
+    }
+
+    fn turned(&self, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) -> Vec<D3D12_RESOURCE_BARRIER> {
+        self.pictures.iter().map(|picture| turned(picture, before, after)).collect()
+    }
+
+    fn mapped(&self, queue: &ID3D12CommandQueue, round: u32) -> std::time::Duration {
+        let start = D3D12_TILED_RESOURCE_COORDINATE::default();
+        let every = D3D12_TILE_REGION_SIZE { NumTiles: TILES_OF_ONE, UseBox: false.into(), ..Default::default() };
+        let began = std::time::Instant::now();
+        for (n, picture) in self.pictures.iter().enumerate() {
+            let at = ((n + round as usize * 7) % PICTURES) as u32 * TILES_OF_ONE;
+            unsafe {
+                queue.UpdateTileMappings(
+                    picture,
+                    1,
+                    Some(&start),
+                    Some(&every),
+                    &self.heap,
+                    1,
+                    Some(&D3D12_TILE_RANGE_FLAG_NONE),
+                    Some(&at),
+                    Some(&TILES_OF_ONE),
+                    D3D12_TILE_MAPPING_FLAG_NONE,
+                );
+            }
+        }
+        began.elapsed()
+    }
+
+    fn drawn(&self, host: &crate::host::Host, queue: &ID3D12CommandQueue, round: u32) {
+        let (common, target, read) =
+            (D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        unsafe {
+            self.allocator.Reset().expect("reset");
+            self.list.Reset(&self.allocator, None).expect("reset");
+            let other_pages = D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_ALIASING, ..Default::default() };
+            self.list.ResourceBarrier(&[other_pages]);
+            self.list.ResourceBarrier(&self.turned(common, target));
+            for (n, picture) in self.pictures.iter().enumerate() {
+                self.list.ClearRenderTargetView(host.rtv(0, Some(picture), None), &Self::colour(n, round), None);
+            }
+            self.list.ResourceBarrier(&self.turned(target, read));
+            for (n, picture) in self.pictures.iter().enumerate() {
+                for row in 0..8u32 {
+                    let to = D3D12_TEXTURE_COPY_LOCATION {
+                        pResource: std::mem::transmute_copy(&self.back),
+                        Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                            PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                                Offset: ((n * 8 + row as usize) * 2048) as u64,
+                                Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                                    Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                                    Width: 512,
+                                    Height: 1,
+                                    Depth: 1,
+                                    RowPitch: 2048,
+                                },
+                            },
+                        },
+                    };
+                    let part = D3D12_BOX { left: 0, top: row * 128 + 64, front: 0, right: 512, bottom: row * 128 + 65, back: 1 };
+                    self.list.CopyTextureRegion(&to, 0, 0, 0, &part_of(picture, 0), Some(&part));
+                }
+            }
+            self.list.ResourceBarrier(&self.turned(read, common));
+            self.list.Close().expect("closed");
+            queue.ExecuteCommandLists(&[Some(self.list.cast().expect("a list"))]);
+            queue.Signal(&self.fence, u64::from(round) + 1).expect("a signal");
+        }
+    }
+
+    fn wrong(&self, round: u32) -> usize {
+        unsafe {
+            self.fence
+                .SetEventOnCompletion(u64::from(round) + 1, windows::Win32::Foundation::HANDLE::default())
+                .expect("the card's work ended");
+            let mut data = std::ptr::null_mut();
+            self.back.Map(0, None, Some(&mut data)).expect("mapped");
+            let rows = std::slice::from_raw_parts(data.cast::<[u8; 4]>(), PICTURES * 8 * 512);
+            let wrong = rows
+                .chunks_exact(8 * 512)
+                .enumerate()
+                .map(|(n, rows)| rows.iter().filter(|&&texel| texel != [n as u8, (round % 256) as u8, 51, 255]).count())
+                .sum();
+            self.back.Unmap(0, None);
+            wrong
+        }
+    }
+}
+
+#[test]
+#[ignore = "maps pages from two threads: on the software card first, then on this PC's card with COROQ_D3D12_DRED=1 (IN_TURN=1: never both at once, ROUNDS)"]
+fn two_threads_map_pages_on_the_graphics_queue() {
+    let asked = |name: &str| std::env::var(name).ok().and_then(|value| value.trim().parse::<u32>().ok());
+    let (in_turn, rounds) = (asked("IN_TURN") == Some(1), asked("ROUNDS").unwrap_or(40));
+    let host = crate::host::host().expect("a Direct3D 12 device");
+    let queue = host.graphics().0;
+    let sides = [Mapped::new(host), Mapped::new(host)];
+    let turn = Mutex::new(());
+    let (mut wrong, mut longest, mut together) = (0, [std::time::Duration::ZERO; 2], 0);
+    for round in 0..rounds {
+        let start = std::sync::Barrier::new(2);
+        let times = std::thread::scope(|threads| {
+            let one = |side: &'static str, of: &Mapped| {
+                start.wait();
+                let began = std::time::Instant::now();
+                let turned = in_turn.then(|| lock(&turn));
+                let took = of.mapped(queue, round);
+                drop(turned);
+                let ended = std::time::Instant::now();
+                of.drawn(host, queue, round);
+                println!("round {round}, {side}: {:.2} ms", took.as_secs_f64() * 1e3);
+                (began, ended, took)
+            };
+            let [first, second] = &sides;
+            let other = threads.spawn(move || one("beside", second));
+            [one("the pool", first), other.join().expect("the other thread")]
+        });
+        together += u32::from(times[0].0 < times[1].1 && times[1].0 < times[0].1);
+        for (longest, &(_, _, took)) in longest.iter_mut().zip(&times) {
+            *longest = took.max(*longest);
+        }
+        wrong += sides.iter().map(|side| side.wrong(round)).sum::<usize>();
+        unsafe { host.device.GetDeviceRemovedReason() }.unwrap_or_else(|e| panic!("round {round}: the card is lost ({e})"));
+    }
+    println!(
+        "{rounds} rounds, {} at once, {wrong} wrong texels, the longest {:.2} and {:.2} ms",
+        if in_turn { 0 } else { together },
+        longest[0].as_secs_f64() * 1e3,
+        longest[1].as_secs_f64() * 1e3
+    );
+    assert_eq!(wrong, 0);
 }
 
 const KEPT: [&str; 4] =

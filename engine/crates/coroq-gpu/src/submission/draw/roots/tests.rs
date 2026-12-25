@@ -152,6 +152,28 @@ fn orders(calls: &[Call]) -> Vec<&Call> {
 }
 
 #[test]
+fn an_argument_of_fixed_data_is_forgotten_once_when_its_epoch_moves() {
+    let mut sent = Sent::default();
+    let known = |sent: &Sent, compute: bool, param: u32| sent.known(compute, param).map(|slot| (slot.kind, slot.value));
+    for (compute, param) in [(false, 0), (false, 7), (true, 7), (true, 63)] {
+        let there = Some((Arg::Srv as u8, 0x1000));
+        for number in 1..4 {
+            sent.note(compute, param, Arg::Srv, 0x1000);
+            sent.note(compute, 20, Arg::Cbv, 0x2000);
+            assert_eq!(known(&sent, compute, param), there);
+            sent.fixed_under(compute, param, number);
+            assert_eq!(known(&sent, compute, param), None, "set under the epoch before");
+            sent.note(compute, param, Arg::Srv, 0x1000);
+            sent.fixed_under(compute, param, number);
+            assert_eq!(known(&sent, compute, param), there, "nothing moved since");
+            assert_eq!(known(&sent, compute, 20), Some((Arg::Cbv as u8, 0x2000)), "another argument");
+        }
+    }
+    sent.fixed_under(true, SENT_PARAMS as u32, 9);
+    assert_eq!(known(&sent, true, SENT_PARAMS as u32), None);
+}
+
+#[test]
 fn arguments_recorded_in_one_go_reach_the_list_as_they_did_one_by_one() {
     if !is_the_child() {
         return in_a_process_of_its_own(

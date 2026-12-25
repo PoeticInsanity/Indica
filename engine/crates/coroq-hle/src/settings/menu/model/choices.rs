@@ -441,7 +441,7 @@ fn switch_row(s: &State, at: usize) -> Choices {
     let sw = &SWITCHES[at];
     let look = match sw.key {
         "tree_distance" => Look::Levels,
-        "fsr_version" | "rr_model" | "rt_tuning" => list_or(Look::Steps),
+        "fsr_version" | "rr_model" | "rt_tuning" | "truekeys" => list_or(Look::Steps),
         _ if sw.words.len() <= 3 => Look::Segments,
         _ => Look::Steps,
     };

@@ -62,7 +62,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `sharpen_xess` | Sharpening | 0 – 1 (step 0.1) or `null` | — | Remembered |
 | `dlss_sharpener` | Sharpening | `nis`, `cas` | `nis` | Live |
 | `fsr_sharpener` | Sharpening | `rcas`, `nis` | `rcas` | Next launch |
-| `frame_rate_cap` | Frame rate limit | `0`, `20`, `30`, `40`, `60`, `120` | `0` | Live |
+| `frame_rate_cap` | Frame rate limit | `0`, `20`, `30`, `40`, `60`, `75`, `90`, `120`, `144` | `0` | Live |
 | `frame_generation` | Frame generation | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | Live |
 | `frame_generation_multiplier` | Frame generation | `2`, `3`, `4`, `5`, `6`, `8` | `2` | Live |
 | `frame_generator` | Frame generator | `dlss`, `fsr`, `xess` | `auto` | Live |
@@ -172,6 +172,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Camera turn speed | `all`, `mouse`, `title` | `all` | Next launch |
+| `truekeys` | Keyboard and mouse handled by, when TrueKeys is in the game’s folder | `truekeys`, `coroq` | `truekeys` | Next launch |
 | `mouse_raw_reclaim` | Recover the mouse after overlays | `on`, `off` | `on` | Next launch |
 | `vehicle_right_click` | Right click free in vehicles | `on`, `off` | `on` | Next launch |
 | `ps5_feel` | PS5 haptics (experimental) | `off`, `auto`, `on` | `off` | Next launch |

@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_READBACK, D3D12_QUERY_HEAP_DESC,
+    D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_READBACK, D3D12_QUERY_HEAP_DESC, D3D12_QUERY_HEAP_TYPE,
     D3D12_QUERY_HEAP_TYPE_TIMESTAMP, D3D12_QUERY_TYPE_TIMESTAMP, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER,
     D3D12_RESOURCE_STATE_COPY_DEST, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, ID3D12GraphicsCommandList, ID3D12GraphicsCommandList7,
     ID3D12QueryHeap, ID3D12Resource,
@@ -16,7 +16,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::{IUnknown, Interface};
 
 #[cfg(test)]
-mod costs;
+pub(crate) mod costs;
 mod drawn;
 mod families;
 mod frequencies;
@@ -162,10 +162,10 @@ pub(crate) fn guest_phase() -> Option<&'static str> {
     GUEST_PHASE.get()
 }
 
-struct TimestampHeap {
-    heap: ID3D12QueryHeap,
-    back: ID3D12Resource,
-    at: *const u64,
+pub(crate) struct QueryHeap {
+    pub(crate) heap: ID3D12QueryHeap,
+    pub(crate) back: ID3D12Resource,
+    pub(crate) at: *const u64,
     count: u32,
 }
 
@@ -185,7 +185,7 @@ impl TimingMark {
 
 #[derive(Default)]
 struct TimingRecord {
-    stamps: Option<TimestampHeap>,
+    stamps: Option<QueryHeap>,
     drawn: Option<drawn::Queries>,
     marks: Vec<TimingMark>,
     on: bool,
@@ -257,7 +257,11 @@ impl ListTiming {
     }
 }
 
-fn stamps(count: u32) -> Option<TimestampHeap> {
+pub(crate) fn stamps(count: u32) -> Option<QueryHeap> {
+    queries(D3D12_QUERY_HEAP_TYPE_TIMESTAMP, count)
+}
+
+pub(crate) fn queries(kind: D3D12_QUERY_HEAP_TYPE, count: u32) -> Option<QueryHeap> {
     let device = &crate::host::host()?.device;
     let mut heap: Option<ID3D12QueryHeap> = None;
     let mut back: Option<ID3D12Resource> = None;
@@ -274,12 +278,7 @@ fn stamps(count: u32) -> Option<TimestampHeap> {
     };
     let mut at = std::ptr::null_mut();
     unsafe {
-        device
-            .CreateQueryHeap(
-                &D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: count, NodeMask: 0 },
-                &mut heap,
-            )
-            .ok()?;
+        device.CreateQueryHeap(&D3D12_QUERY_HEAP_DESC { Type: kind, Count: count, NodeMask: 0 }, &mut heap).ok()?;
         device
             .CreateCommittedResource(&readback, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut back)
             .ok()?;
@@ -287,7 +286,7 @@ fn stamps(count: u32) -> Option<TimestampHeap> {
     }
     crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Diagnostics, &readback, back.as_ref()?);
     crate::memory::host_pools::query_heap(heap.as_ref()?, count);
-    Some(TimestampHeap { heap: heap?, back: back?, at: at.cast(), count })
+    Some(QueryHeap { heap: heap?, back: back?, at: at.cast(), count })
 }
 
 #[inline(always)]
@@ -1022,6 +1021,15 @@ pub(crate) fn profile_report() {
         entries.len(),
         entries.join(" | ")
     );
+    let runs: Vec<(&str, f64, f64)> = pipelines.iter().map(|(name, t)| (name.as_str(), t.ms, t.counts.0[0])).collect();
+    let ours = by_hand_runs(&runs);
+    if !ours.is_empty() {
+        tracing::info!(
+            "the card's time of the programs of our own (COROQ_GPU_PROFILE, by {mode}), over {frames:.0} frames to qpc {qpc}, in \
+             ms for one run, against the title's own where they take turns (COROQ_TURNS=COROQ_BY_HAND:16f): {}",
+            ours.join(" | ")
+        );
+    }
     let (top, count) = heaviest(pipelines, PROFILE_PIPELINES);
     let entries: Vec<String> = top
         .into_iter()
@@ -1342,6 +1350,24 @@ fn log_stood(asked: &str, stood: &[String], frames: f64) {
 }
 
 const DRAWS: &str = "draws: ";
+const BY_HAND: &str = ", by hand";
+
+fn by_hand_runs(all: &[(&str, f64, f64)]) -> Vec<String> {
+    let mut said: Vec<String> = all
+        .iter()
+        .filter(|(name, ..)| name.contains(BY_HAND))
+        .map(|&(name, ms, runs)| {
+            let title = name.replacen(BY_HAND, "", 1);
+            let ours = format!("{title}: ours {:.4} ms ({runs:.2} runs a frame)", ms / runs);
+            match all.iter().find(|(other, ..)| *other == title) {
+                Some(&(_, ms, runs)) => format!("{ours}, the title's {:.4} ({runs:.2})", ms / runs),
+                None => ours,
+            }
+        })
+        .collect();
+    said.sort();
+    said
+}
 
 pub(crate) fn pipeline(p: &crate::pipeline::host::HostPipeline) -> Cow<'static, str> {
     Cow::Borrowed(p.card_name.get_or_init(|| {
@@ -1352,6 +1378,7 @@ pub(crate) fn pipeline(p: &crate::pipeline::host::HostPipeline) -> Cow<'static, 
             (false, true) => "draws".to_owned(),
             (false, false) => format!("{DRAWS}{}", programs.join(" + ")),
         };
+        let text = if p.is_by_hand() { format!("{text}{BY_HAND}") } else { text };
         Box::leak(text.into_boxed_str())
     }))
 }
@@ -1394,5 +1421,19 @@ mod tests {
               average and 0.50 at most"]
         );
         assert!(IdleGaps::default().stood("", 1_000_000, 2.0).is_empty());
+    }
+
+    #[test]
+    fn our_programs_are_told_beside_the_titles() {
+        let all = [
+            ("gather [compute 1]", 0.122, 0.5),
+            ("blur [compute 2]", 0.3, 1.0),
+            ("gather [compute 1], by hand", 0.075, 0.5),
+        ];
+        assert_eq!(
+            by_hand_runs(&all),
+            ["gather [compute 1]: ours 0.1500 ms (0.50 runs a frame), the title's 0.2440 (0.50)"]
+        );
+        assert!(by_hand_runs(&all[..2]).is_empty());
     }
 }

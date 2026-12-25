@@ -80,7 +80,6 @@ pub(crate) struct HostList {
     heap_pass_relied: std::sync::atomic::AtomicU64,
     heap_pass_ran: std::sync::atomic::AtomicU64,
     gather_recovery: std::sync::atomic::AtomicBool,
-    arc_units: std::sync::atomic::AtomicU64,
     touched: std::sync::atomic::AtomicU16,
     _alive: LiveListGuard,
     queries: crate::submission::query::OnList,
@@ -404,7 +403,6 @@ impl Host {
                 heap_pass_relied: std::sync::atomic::AtomicU64::new(0),
                 heap_pass_ran: std::sync::atomic::AtomicU64::new(0),
                 gather_recovery: std::sync::atomic::AtomicBool::new(false),
-                arc_units: std::sync::atomic::AtomicU64::new(0),
                 touched: std::sync::atomic::AtomicU16::new(0),
                 _alive: LiveListGuard::new(),
                 queries: crate::submission::query::OnList::default(),
@@ -526,6 +524,7 @@ impl HostList {
         self.list.park_mesh();
         crate::submission::query::close(self);
         self.card_budget_out();
+        super::arc::commands::closed(self.list.spent().units());
         self.deferred().at_close.run(true);
         self.rest_owned_textures();
         self.list.marked(|| crate::diag::card_time::close(self));
@@ -585,16 +584,20 @@ impl HostList {
         let started = std::time::Instant::now();
         let _releases = super::objects::release::ReleaseScope::enter();
         self.clear(false);
-        if !(late_open::on() && self.open_late()) {
-            self.open();
-        }
+        self.open_where_written();
         #[cfg(feature = "diagnostics")]
         crate::diag::copy_counts::add(crate::diag::copy_counts::C::ResetNs, started.elapsed().as_nanos() as u64);
     }
 
+    pub(crate) fn open_where_written(&self) {
+        if !(late_open::on() && self.open_late()) {
+            self.open();
+        }
+    }
+
     pub(crate) fn open(&self) {
         self.list.settle();
-        self.arc_units.store(0, Ordering::Relaxed);
+        self.list.spent().clear();
         self.fixed_state_lost();
         if let Err(e) = self.open_side(LEASE_OWN, self.list.lifecycle()) {
             fail_hr(e.code(), format_args!("a host command list did not reset ({e})"));
@@ -607,7 +610,7 @@ impl HostList {
             return false;
         }
         self.list.settle();
-        self.arc_units.store(0, Ordering::Relaxed);
+        self.list.spent().clear();
         self.fixed_state_lost();
         let list = self.list.lifecycle().clone();
         crate::diag::frame_chain::list_opened(&list);
@@ -615,14 +618,6 @@ impl HostList {
         self.list.open_late(late_open::opening(std::sync::Arc::clone(&self.leases), list));
         self.markers_opened();
         true
-    }
-
-    pub(crate) fn add_arc_units(&self, units: u64) -> u64 {
-        self.arc_units.fetch_add(units, Ordering::Relaxed) + units
-    }
-
-    pub(crate) fn arc_units(&self) -> u64 {
-        self.arc_units.load(Ordering::Relaxed)
     }
 
     pub(crate) fn release(&self) {

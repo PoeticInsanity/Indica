@@ -47,6 +47,7 @@ pub(crate) enum By {
     Write,
     Draw,
     Drain,
+    Ahead,
 }
 
 pub(crate) fn is_texture_view(view: &View) -> bool {
@@ -164,6 +165,14 @@ pub(crate) static DEVICE_WRITES: [std::sync::atomic::AtomicU64; 2] =
 
 const SAMPLERS: u32 = 2048;
 
+fn marks_views() -> bool {
+    crate::pipeline::intel::table_atomics() || coroq_shader::emit::d16_integer_views()
+}
+
+pub(crate) fn table_sizes() -> [u64; 3] {
+    [4, if marks_views() { 8 } else { 4 }, 8].map(|per_slot| u64::from(coroq_shader::emit::SLOT_STRIDES_COUNT) * per_slot)
+}
+
 impl HostHeap {
     pub(crate) fn new(sampler: bool, count: u32) -> Option<Self> {
         let host = host()?;
@@ -266,15 +275,12 @@ impl HostHeap {
         };
         tracing::debug!(count, sampler, "host descriptor heap: made");
         let gpu = unsafe { heap.GetGPUDescriptorHandleForHeapStart().ptr };
-        let table = |what: &'static str, per_slot: u64| {
+        let [strides, shifts, addresses] = table_sizes();
+        let table = |what: &'static str, bytes: u64| {
             (!sampler)
                 .then(|| {
-                    let bytes = u64::from(coroq_shader::emit::SLOT_STRIDES_COUNT) * per_slot;
                     let pool = crate::memory::host_pools::Pool::Bind;
-                    let (buffer, data) = crate::host::gpu_upload::tables_in_card()
-                        .then(|| host.card_mapped_buffer(pool, bytes))
-                        .flatten()
-                        .or_else(|| host.upload_buffer(pool, bytes))?;
+                    let (buffer, data) = host.table_buffer(bytes).or_else(|| host.upload_buffer(pool, bytes))?;
                     let gpu = unsafe {
                         std::ptr::write_bytes(data, 0, bytes as usize);
                         buffer.GetGPUVirtualAddress()
@@ -284,20 +290,18 @@ impl HostHeap {
                 })
                 .flatten()
         };
-        let strides = table("element strides by view heap slot", 4);
-        let marked = crate::pipeline::intel::table_atomics() || coroq_shader::emit::d16_integer_views();
-        let per_slot = if marked { 8 } else { 4 };
+        let strides = table("element strides by view heap slot", strides);
         let shifts =
-            table("raw view shifts by view heap slot", per_slot).map(|(buffer, gpu, data)| {
+            table("raw view shifts by view heap slot", shifts).map(|(buffer, gpu, data)| {
                 let card = data as *mut u32;
-                let words = if marked {
+                let words = if marks_views() {
                     Shifts::marked(card)
                 } else {
                     Shifts::new(card)
                 };
                 std::sync::Arc::new(Mapped::new(buffer, gpu, words))
             });
-        let addresses = table("view addresses by view heap slot", 8).map(|(buffer, gpu, data)| {
+        let addresses = table("view addresses by view heap slot", addresses).map(|(buffer, gpu, data)| {
             std::sync::Arc::new(Mapped::new(buffer, gpu, Addresses::new(data as *mut u64)))
         });
         let (dynamic, dynamic_base) = if sampler {
@@ -1498,6 +1502,9 @@ impl HostHeap {
         let [tag, i, generation] = super::read_record::<3>(handle);
         let key = u64::from(generation) << 32 | u64::from(i);
         let view = (tag == VIEW_TAG).then(|| view_at(i, generation)).flatten();
+        if by == By::Ahead && !view.as_ref().is_some_and(crate::textures::events::takes) {
+            return None;
+        }
         if by == By::Write && self.stale.cancel(index) {
             made.set(index as usize, STALE_KEY);
         }
@@ -1594,7 +1601,11 @@ impl HostHeap {
             let mut making = None;
             let mut judged = None;
             if event {
-                match crate::textures::events::hold(handle, key, &view, for_draw) {
+                match crate::textures::events::hold(handle, key, &view, for_draw, by == By::Ahead) {
+                    crate::textures::events::Hold::Leave => {
+                        super::written_ahead::left_to_the_submission();
+                        return Some(view);
+                    }
                     crate::textures::events::Hold::Keep => {
                         if again && made.key(index as usize) == key {
                             made.set(index as usize, STALE_KEY);
@@ -1720,6 +1731,11 @@ impl HostHeap {
             );
         }
         Some(view)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bytes_for_test(&self, index: u32) -> Vec<u8> {
+        unsafe { std::slice::from_raw_parts(self.cpu(index).ptr as *const u8, self.step as usize) }.to_vec()
     }
 
     pub(crate) fn slot_shows_now(&self, index: u32, buffer: usize) -> Option<bool> {

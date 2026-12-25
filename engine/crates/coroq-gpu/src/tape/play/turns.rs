@@ -10,10 +10,11 @@ use super::super::methods::{EXECUTE, EXECUTE_X, PLACED_VIEW};
 use super::super::pack::Kind;
 use super::super::pages::{self, PAGE};
 use super::Player;
-use super::memory::{self, Pages, Patches};
+use super::memory::{self, Heap, Own, Pages, Part, Patches};
 use super::steps::{Do, Program, Seen, Step};
 use crate::device::object::{DEVICE, QUEUE};
-use crate::submission::descriptor::recorded::texture_shown;
+use crate::memory::fed_heap;
+use crate::submission::descriptor::recorded::{own_bytes, own_bytes_once_given_back, texture_shown};
 
 const LINE: usize = 64;
 const LINES: usize = PAGE / LINE;
@@ -27,10 +28,18 @@ struct Turn {
 }
 
 impl Turn {
+    fn is_whole(&self) -> bool {
+        self.was.is_empty()
+    }
+
     fn shown(&self) {
+        if self.is_whole() {
+            return memory::put(self.at, &self.now);
+        }
         for (n, (was, now)) in self.was.iter().zip(&self.now).enumerate() {
             if was != now {
                 unsafe { ((self.at + n) as *mut u8).write(*now) };
+                crate::memory::fed_heap::frame_pages::written_again(self.at + n, std::slice::from_ref(now));
             }
         }
     }
@@ -50,6 +59,10 @@ impl Turns {
 
     pub(super) fn taken(&self) -> Duration {
         self.taken
+    }
+
+    pub(super) fn took(&mut self, more: Duration) {
+        self.taken += more;
     }
 
     pub(super) fn before(&mut self, step: usize) {
@@ -94,6 +107,10 @@ fn announced(step: &Step) -> Option<(usize, usize)> {
     }
 }
 
+fn given_back(step: &Step) -> Option<(usize, usize)> {
+    announced(step).filter(|_| matches!(step.what, Do::Hook(Hook::HeapWritten)) && fed_heap::recorded::gives_back(step.words[2]))
+}
+
 fn read_from_now_on(step: &Step) -> Option<(usize, usize)> {
     let [_, resource, desc, ..] = step.words;
     match step.what {
@@ -125,6 +142,14 @@ impl<'a> Readers<'a> {
         let steps = self.by_thread.get(&seen.thread).unwrap_or(&self.sends);
         let before = steps.partition_point(|&n| self.program.steps[n].order <= seen.order);
         steps[..before].last().copied()
+    }
+
+    fn own_in(&self, seen: &Seen) -> Own {
+        let whole = |(at, len): (usize, usize)| at <= seen.at && seen.at + seen.bytes.len() <= at + len;
+        match self.of(seen).and_then(|step| given_back(&self.program.steps[step])) {
+            Some(back) if whole(back) => own_bytes_once_given_back,
+            _ => own_bytes,
+        }
     }
 
     fn sent_from(&self, step: usize) -> Option<usize> {
@@ -259,14 +284,23 @@ pub(super) struct Story<'a> {
     rested: u32,
 }
 
-fn turned(turns: &mut Vec<Turn>, by_the_card: &mut Patches, step: u32, at: usize, was: &mut [u8], now: &[u8]) {
-    by_the_card.forget(at, was, now);
-    match turns.last_mut().filter(|last| last.step == step && last.at + last.now.len() == at) {
+fn shown(parts: Vec<Part>, at: usize, bytes: &[u8]) -> impl Iterator<Item = (Part, &[u8])> {
+    parts.into_iter().map(move |part| (part, &bytes[part.from - at..part.to - at]))
+}
+
+fn turned(turns: &mut Vec<Turn>, by_the_card: &mut Patches, step: u32, at: usize, was: &mut [u8], now: &[u8], whole: bool) {
+    let before: &[u8] = if whole { &[] } else { was };
+    if whole {
+        by_the_card.taken(at, now.len());
+    } else {
+        by_the_card.forget(at, was, now);
+    }
+    match turns.last_mut().filter(|last| last.step == step && last.at + last.now.len() == at && last.is_whole() == whole) {
         Some(last) => {
-            last.was.extend_from_slice(was);
+            last.was.extend_from_slice(before);
             last.now.extend_from_slice(now);
         }
-        None => turns.push(Turn { step, at, was: was.to_vec(), now: now.to_vec() }),
+        None => turns.push(Turn { step, at, was: before.to_vec(), now: now.to_vec() }),
     }
     was.copy_from_slice(now);
 }
@@ -321,54 +355,64 @@ impl<'a> Story<'a> {
         })
     }
 
-    fn followed(&mut self, events: Vec<(u64, Event)>, places: impl Fn(usize, usize) -> Vec<(usize, usize)>) -> Vec<Option<usize>> {
-        let read = |story: &mut Story, by: &Seen, at: usize, bytes: &[u8]| {
-            places(at, bytes.len()).into_iter().fold(None, |_, (from, to)| story.read(by, from, &bytes[from - at..to - at]))
-        };
+    fn followed(&mut self, events: Vec<(u64, Event)>, all_but: impl Fn(Own, usize, &[u8]) -> Vec<Part>) -> Vec<Option<usize>> {
         let mut readers = Vec::new();
         for (_, event) in events {
             match event {
                 Event::Announced { by, told, .. } => {
-                    for (at, bytes) in told {
-                        read(self, &by, at, &bytes);
-                    }
+                    let told = told.iter().flat_map(|(at, bytes)| shown(all_but(own_bytes, *at, bytes), *at, bytes));
+                    self.read(&by, &told.collect::<Vec<_>>());
                 }
                 Event::Landed(runs) => {
                     for (at, bytes) in runs {
-                        places(at, bytes.len()).into_iter().for_each(|(from, to)| self.landed(from, &bytes[from - at..to - at]));
+                        shown(all_but(own_bytes, at, bytes), at, bytes).for_each(|(part, bytes)| self.landed(part.from, bytes));
                     }
                 }
-                Event::Read(seen) => readers.push(read(self, seen, seen.at, &seen.bytes)),
+                Event::Read(seen) => {
+                    let parts = all_but(self.readers.own_in(seen), seen.at, &seen.bytes);
+                    self.read(seen, &shown(parts, seen.at, &seen.bytes).collect::<Vec<_>>());
+                    readers.push(self.readers.of(seen));
+                }
             }
         }
         readers
     }
 
-    fn read(&mut self, seen: &Seen, at: usize, bytes: &[u8]) -> Option<usize> {
+    fn read(&mut self, seen: &Seen, shown: &[(Part, &[u8])]) {
         let of = self.readers.of(seen);
         let by = of.unwrap_or(self.readers.start);
         let until = self.readers.sent_from(by).map_or(AT_THE_END, |sent| sent as u32 + 1);
         let (known, sent_up) = (self.readers.known(seen), of.is_some_and(|step| self.readers.sends_up(step)));
         let (by, kept) = (by as u32, of.map_or(by, |step| step + 1) as u32);
-        if !seen.landing && (self.landed_in(at, bytes.len()) || sent_up && self.overwrites_what_is_used(by, at, bytes)) {
+        let rests = |story: &mut Story, at: usize, bytes: &[u8]| {
+            story.landed_in(at, bytes.len()) || sent_up && story.overwrites_what_is_used(by, at, bytes)
+        };
+        if !seen.landing && shown.iter().any(|(part, bytes)| rests(self, part.from, bytes)) {
             self.rested(by);
         }
-        for (base, part) in parts(at, bytes.len()) {
-            let Some(page) = self.followed.at(self.by_the_card, base) else { continue };
-            page.used |= mask(part.start - base, part.end - base);
-            for (line, inside) in lines(part.start - base, part.end - base) {
-                let wanted = &bytes[base + inside.start - at..base + inside.end - at];
-                let (free, read) = (&mut page.free[line], &mut page.read[line]);
-                let held = &mut page.now[inside.clone()];
-                if held != wanted {
-                    let step = if known { by } else { by.min(*free) }.max(*read);
-                    turned(&mut self.turns, self.by_the_card, step, base + inside.start, held, wanted);
-                    (*free, *read) = (0, step);
+        for &(Part { from: at, in_a_heap, .. }, bytes) in shown {
+            for (base, part) in parts(at, bytes.len()) {
+                let Some(page) = self.followed.at(self.by_the_card, base) else { continue };
+                page.used |= mask(part.start - base, part.end - base);
+                for (line, inside) in lines(part.start - base, part.end - base) {
+                    let wanted = &bytes[base + inside.start - at..base + inside.end - at];
+                    let (free, read) = (&mut page.free[line], &mut page.read[line]);
+                    let held = &mut page.now[inside.clone()];
+                    let whole = in_a_heap && *read <= by && page.landed >> line & 1 == 0;
+                    if whole || held != wanted {
+                        let step = if known || in_a_heap { by } else { by.min(*free) }.max(*read);
+                        turned(&mut self.turns, self.by_the_card, step, base + inside.start, held, wanted, whole);
+                        (*free, *read) = (0, step);
+                    }
                 }
-                (*free, *read) = ((*free).max(until), (*read).max(kept));
             }
         }
-        of
+        for (base, part) in shown.iter().flat_map(|(part, bytes)| parts(part.from, bytes.len())) {
+            let Some(page) = self.followed.at(self.by_the_card, base) else { continue };
+            for (line, _) in lines(part.start - base, part.end - base) {
+                (page.free[line], page.read[line]) = (page.free[line].max(until), page.read[line].max(kept));
+            }
+        }
     }
 
     fn landed(&mut self, at: usize, bytes: &[u8]) {
@@ -388,7 +432,7 @@ impl<'a> Story<'a> {
         self.followed.pages.contains_key(&at) || self.by_the_card.holds(at)
     }
 
-    pub(super) fn ended(self, changed: &Pages, heaps: &[(usize, usize)]) -> Told {
+    pub(super) fn ended(self, changed: &Pages, heaps: &[Heap]) -> Told {
         let Story { by_the_card, mut followed, mut turns, mut rests, .. } = self;
         for &at in changed.keys() {
             followed.at(by_the_card, at);
@@ -402,13 +446,14 @@ impl<'a> Story<'a> {
                     unchanged.insert(at, page.first.to_vec());
                 }
             }
-            for (from, to) in memory::outside(heaps, at, PAGE) {
+            for Part { from, to, in_a_heap } in memory::of_the_title(heaps, at, end) {
                 for (line, inside) in lines(from - at, to - at) {
                     let held = &mut page.now[inside.clone()];
-                    if *held != end[inside.clone()] {
-                        let landed = page.landed >> line & 1 != 0;
-                        let step = if landed { AT_THE_END } else { page.free[line].max(page.read[line]) };
-                        turned(&mut turns, by_the_card, step, at + inside.start, held, &end[inside]);
+                    let landed = page.landed >> line & 1 != 0;
+                    let whole = in_a_heap && !landed;
+                    if whole || *held != end[inside.clone()] {
+                        let step = if landed || in_a_heap { AT_THE_END } else { page.free[line].max(page.read[line]) };
+                        turned(&mut turns, by_the_card, step, at + inside.start, held, &end[inside], whole);
                     }
                 }
             }
@@ -446,20 +491,25 @@ impl Player {
         let n = frame as usize;
         let (window, last) = (self.windows[n - 1].clone(), self.windows.len().min(n + 1));
         let reads = |from: usize, to: usize| &self.program.seen[self.program.seen_at(self.orders[from])..self.program.seen_at(self.orders[to])];
-        let heaps = self.heap_ranges();
+        let heaps = &self.heaps;
         let places = |at: usize, len: usize| -> Vec<(usize, usize)> {
             let end = at.saturating_add(len);
             let first = self.ranges.partition_point(|range| range.1 <= at);
             let ranges = self.ranges[first..].iter().take_while(|range| range.0 < end);
-            ranges.flat_map(|range| memory::outside(&heaps, range.0.max(at), range.1.min(end) - range.0.max(at))).collect()
+            ranges.map(|range| (range.0.max(at), range.1.min(end))).collect()
+        };
+        let all_but = |own: Own, at: usize, bytes: &[u8]| -> Vec<Part> {
+            let places = places(at, bytes.len()).into_iter();
+            places.flat_map(|(from, to)| memory::all_but(own, heaps, from, &bytes[from - at..to - at])).collect()
         };
         let used = (n > 1).then(|| sent_up(&self.program, self.windows[n - 2].clone(), reads(n - 2, n - 1), places));
         let mut events = events(&self.program, window.start..self.windows[last - 1].end, reads(n - 1, last));
         events.truncate(events.partition_point(|event| event.0 <= self.orders[n]));
         let mut story = Story::new(&self.program, window, used, &mut self.by_the_card);
-        let readers = story.followed(events, places);
-        let written = memory::written(&self.reader, Kind::Changed, frame, &heaps, |at| story.holds(at))?;
-        let told = story.ended(&written.held, &heaps);
+        let readers = story.followed(events, all_but);
+        let in_a_heap = |at: usize| heaps.iter().any(|heap| heap.meets(at, PAGE));
+        let written = memory::written(&self.reader, Kind::Changed, frame, |at| in_a_heap(at) || story.holds(at))?;
+        let told = story.ended(&written.held, heaps);
         (self.turns, self.landed, self.readers) = (told.turns, told.unchanged, readers);
         self.touched.extend(told.touched);
         Ok(written)
@@ -469,6 +519,7 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::submission::descriptor::recorded::slot_of_a_view;
 
     const THREAD: u16 = 3;
     const NO_STEP: u16 = 8;
@@ -515,10 +566,17 @@ mod tests {
         page
     }
 
+    fn in_no_heap(own: Own, at: usize, bytes: &[u8]) -> Vec<Part> {
+        memory::all_but(own, &[], at, bytes)
+    }
+
+    fn told_in(heaps: &[Heap], story: &mut Story, reads: &[Seen]) {
+        let events = reads.iter().map(|seen| (seen.order, Event::Read(seen))).collect();
+        story.followed(events, |own, at, bytes| memory::all_but(own, heaps, at, bytes));
+    }
+
     fn told(story: &mut Story, reads: &[Seen]) {
-        for seen in reads {
-            story.read(seen, seen.at, &seen.bytes);
-        }
+        told_in(&[], story, reads);
     }
 
     #[test]
@@ -555,6 +613,59 @@ mod tests {
         told.turns.at_the_end();
         assert_eq!((now(at, 256), now(at + 1024, 256)), (vec![7; 256], vec![5; 256]));
         assert_eq!(told.turns.size(), [0; 3]);
+        drop(memory);
+    }
+
+    #[test]
+    fn what_is_read_in_a_heap_is_put_whatever_was_there_and_its_slots_are_left() {
+        let program = program(&[(10, HEAP), (20, SENT), (30, HEAP), (40, SENT)]);
+        let (memory, at) = two_pages(0);
+        let heaps = [Heap { start: at, end: at + PAGE, step: 32, live: 0 }];
+        let mut by_the_card = Patches::default();
+        let mut story = Story::new(&program, 0..4, Some(Lines::new()), &mut by_the_card);
+        let (mut read, of_the_title) = ([1; 128], [0..32, 76..96, 108..128]);
+        read[32..64].copy_from_slice(&slot_of_a_view(7));
+        [64, 96].into_iter().for_each(|slot| read[slot..slot + 12].copy_from_slice(&slot_of_a_view(8)[..12]));
+        told_in(&heaps, &mut story, &[11, 12, 31].map(|order| seen(order, THREAD, at, &read)));
+        let end = vec![2; PAGE];
+        let mut told = story.ended(&Pages::from([(at, end.clone())]), &heaps);
+        assert_eq!(told.turns.size(), [7, 2 * 72 + PAGE, 0], "once for the two reads of a step");
+        for (step, there) in [(0, 9), (1, 8), (2, 7), (3, 6)] {
+            let of_the_calls = [there; 128];
+            memory::put(at, &of_the_calls);
+            told.turns.before(step);
+            let mut wanted = of_the_calls;
+            if step % 2 == 0 {
+                of_the_title.iter().for_each(|part| wanted[part.clone()].fill(1));
+            }
+            assert_eq!(now(at, 128), wanted, "before step {step}, all that one read shows of a line at once");
+        }
+        told.turns.at_the_end();
+        assert_eq!(now(at, PAGE), end);
+        drop(memory);
+    }
+
+    #[test]
+    fn a_page_given_back_is_put_whole_with_what_was_written_over_its_names() {
+        const GIVEN_BACK: u64 = 2;
+        const KICKED: u64 = 3;
+        let (memory, at) = two_pages(0);
+        let heaps = [Heap { start: at, end: at + PAGE, step: 32, live: 0 }];
+        let mut read = [1; 128];
+        [(0, 32), (32, 32), (64, 4), (96, 4)].into_iter().for_each(|(slot, len)| read[slot..slot + len].copy_from_slice(&slot_of_a_view(7)[..len]));
+        for (event, len, names) in [(KICKED, 128, [9; 12]), (GIVEN_BACK, 64, [9; 12]), (GIVEN_BACK, 128, [1; 12])] {
+            let program = announcing(&[(10, HEAP, [at as u64, len, event, 0]), (20, SENT, [0; 4])]);
+            let mut by_the_card = Patches::default();
+            let mut story = Story::new(&program, 0..2, Some(Lines::new()), &mut by_the_card);
+            told_in(&heaps, &mut story, &[seen(11, THREAD, at, &read)]);
+            let mut told = story.ended(&Pages::new(), &heaps);
+            memory::put(at, &[9; 128]);
+            told.turns.before(0);
+            let there = now(at, 128);
+            assert_eq!([&there[68..76], &there[100..108]], [&names[4..]; 2], "event {event} of {len} bytes");
+            assert_eq!([&there[76..96], &there[108..128]], [&[1; 20]; 2]);
+            assert_eq!(there[..64] == read[..64], names[0] == 1);
+        }
         drop(memory);
     }
 
@@ -630,7 +741,7 @@ mod tests {
         events.truncate(events.partition_point(|event| event.0 <= 62));
         let mut by_the_card = Patches::default();
         let mut story = Story::new(&program, 0..8, Some(Lines::new()), &mut by_the_card);
-        let readers = story.followed(events, |at, len| vec![(at, at + len)]);
+        let readers = story.followed(events, in_no_heap);
         assert_eq!(readers, [Some(2), Some(4), Some(7), Some(7)]);
         let end = Pages::from([(at, now_as(&[(0, 3), (64, 1), (1024, 8)])), (at + PAGE, now_as(&[(0, 4)]))]);
         let mut told = story.ended(&end, &[]);
@@ -660,7 +771,7 @@ mod tests {
         let mut story = Story::new(&program, 0..5, None, &mut by_the_card);
         let events = events(&program, 0..5, &reads);
         assert_eq!(events.iter().map(|event| event.0).collect::<Vec<_>>(), [10, 31, 40, 51], "the view at 20 shows nothing new");
-        let readers = story.followed(events, |at, len| vec![(at, at + len)]);
+        let readers = story.followed(events, in_no_heap);
         assert_eq!(readers, [Some(2), Some(4)]);
         let mut told = story.ended(&Pages::from([(at, now_as(&[(0, 1), (128, 2)]))]), &[]);
         assert_eq!(told.turns.size(), [2, 128, 0]);
@@ -675,16 +786,16 @@ mod tests {
         let (memory, at) = two_pages(3);
         let mut by_the_card = Patches::default();
         let mut story = Story::new(&program, 0..3, None, &mut by_the_card);
-        story.read(&seen(11, THREAD, at, &[3; 128]), at, &[3; 128]);
+        told(&mut story, &[seen(11, THREAD, at, &[3; 128])]);
         story.landed(at + 8, &[6; 4]);
         story.landed(at + PAGE, &[6; 4]);
         let mut read = [3; 128];
         read[8..12].fill(6);
-        story.read(&Seen { landing: true, ..seen(21, NO_STEP, at, &read) }, at, &read);
+        told(&mut story, &[Seen { landing: true, ..seen(21, NO_STEP, at, &read) }]);
         read[64..].fill(2);
-        story.read(&seen(31, THREAD, at, &read), at, &read);
+        told(&mut story, &[seen(31, THREAD, at, &read)]);
         read[10] = 1;
-        story.read(&seen(51, THREAD, at, &read), at, &read);
+        told(&mut story, &[seen(51, THREAD, at, &read)]);
         let mut end = vec![3; PAGE];
         end[..128].copy_from_slice(&read);
         let mut told = story.ended(&Pages::from([(at, end)]), &[]);

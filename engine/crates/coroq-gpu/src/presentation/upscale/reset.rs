@@ -171,6 +171,30 @@ fn parts_first_asked() -> First {
     })
 }
 
+fn others_count() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_CHANGE_BESIDE_OTHERS").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "upscaler: the room for a change of mode is {} (COROQ_CHANGE_BESIDE_OTHERS: on unless 0)",
+            if on {
+                "what every program together leaves of the card, less 512 MB, where that is less than what this one may take"
+            } else {
+                "what this program may take, whatever the others hold"
+            }
+        );
+        on
+    })
+}
+
+const LEFT_FREE: u64 = 512 << 20;
+
+fn beside_the_others(ours: Option<u64>, free: Option<u64>) -> Option<u64> {
+    let free = free.map_or(u64::MAX, |free| free.saturating_sub(LEFT_FREE));
+    ours.map(|ours| ours.min(free))
+}
+
 const NEW_TARGETS: u64 = 512 << 20;
 const AN_OUTPUT_PIXEL: u64 = 256;
 const A_RENDER_PIXEL: u64 = 512;
@@ -207,7 +231,9 @@ pub(super) fn old_parts_go_last() -> bool {
 fn decide_who_goes_first() {
     let new = new_targets(super::dlss::render_size_after_reset(), super::dlss::output_size());
     let former = FORMER_TARGETS.swap(new, Ordering::Relaxed);
-    let room = room_of(crate::memory::card_budget::figures_now().map(|f| (f.target(), f.used)));
+    let ours = room_of(crate::memory::card_budget::figures_now().map(|f| (f.target(), f.used)));
+    let free = others_count().then(crate::memory::card_budget::physical::free_now).flatten();
+    let room = beside_the_others(ours, free);
     let first = goes_first(first_asked(), room, new);
     let parts = held_by_nvidia();
     let parts_last = !goes_first(parts_first_asked(), room, parts + beside_the_parts(first, new, former));
@@ -217,16 +243,19 @@ fn decide_who_goes_first() {
         old_first = first,
         parts_last,
         room_mb = room.map(|room| room >> 20),
+        free_mb = free.map(|free| free >> 20),
         new_mb = new >> 20,
         parts_mb = parts >> 20,
         "upscaler: whether the old targets leave the card before the new ones come (new_mb: what those are taken to need), \
-         and NVIDIA's old parts once the change is over (parts_mb: what they hold)"
+         and NVIDIA's old parts once the change is over (parts_mb: what they hold; free_mb: what every program together \
+         leaves of the card)"
     );
 }
 
 fn held_by_nvidia() -> u64 {
     use crate::memory::card_budget::features::{Feature, held};
-    [Feature::SuperResolution, Feature::Reconstruction, Feature::FrameGeneration].map(held).iter().sum()
+    let generation = (!crate::presentation::framegen::dlssfg::stays_at_a_change()).then_some(Feature::FrameGeneration);
+    [Feature::SuperResolution, Feature::Reconstruction].into_iter().chain(generation).map(held).sum()
 }
 
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
@@ -238,6 +267,7 @@ const MADE_ANEW_FRAMES: u64 = 8;
 pub(super) fn begin(changed: bool, render_hook: bool) {
     let guarded = title_aa_guard();
     if arm(changed, guarded, render_hook) {
+        crate::memory::sparse::gives_way::renderer_reset();
         let frame = crate::submission::frame::current().max(1);
         BEGUN.store(frame, Ordering::Release);
         if held_frames() == 0 {
@@ -440,6 +470,23 @@ fn nvidias_old_parts_stay_only_where_the_card_has_room_for_them_beside_the_new_t
     assert!(stay(1438, 921, true, 2214, 3212), "the old targets make room for the new ones");
     assert!(!stay(1438, 921, true, 3212, 2214), "the new ones need more than the old ones leave");
     assert!(!stay(1438, 921, true, 2214, 0), "at the first change nothing tells what the old ones leave");
+}
+
+#[test]
+fn what_the_other_programs_hold_on_the_card_leaves_less_room_for_a_change() {
+    const MB: u64 = 1 << 20;
+    let room = |ours: u64, free: Option<u64>| {
+        beside_the_others(Some(ours * MB), free.map(|free| free * MB)).map(|room| room / MB)
+    };
+    assert_eq!([room(4336, None), room(4336, Some(9000)), room(4336, Some(300))], [Some(4336), Some(4336), Some(0)]);
+    assert_eq!([beside_the_others(None, None), beside_the_others(None, Some(9000 * MB))], [None; 2]);
+    let stay = |free| {
+        let room = beside_the_others(Some(4336 * MB), free);
+        [0, 873 * MB].map(|parts| !goes_first(First::ShortOfRoom, room, parts + beside_the_parts(false, 3212 * MB, 1610 * MB)))
+    };
+    assert_eq!(stay(None), [true, true], "a card of 16 GB as its budget alone tells it");
+    assert_eq!(stay(Some(4143 * MB)), [true, false], "2 GB of it are the other programs'");
+    assert_eq!(stay(Some(3000 * MB)), [false, false]);
 }
 
 #[test]

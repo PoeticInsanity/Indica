@@ -18,18 +18,21 @@ use crate::host::{root_param_constants, root_param_descriptor, root_signature_fr
 use crate::memory::host_pools::Pool;
 use crate::raytracing::structures;
 
+pub(super) mod compacted;
+
 const PROGRAM: &[u8] = include_bytes!("../../raytracing/structures/trace_preference/trace_both.dxil");
 const ACROSS: u32 = 64;
-const RAYS: u32 = ACROSS * ACROSS;
+const RAYS: usize = (ACROSS * ACROSS) as usize;
 const RAY_BYTES: usize = 32;
 
 struct Tracer {
+    across: u32,
     root: ID3D12RootSignature,
     program: ID3D12PipelineState,
 }
 
 impl Tracer {
-    fn new() -> Tracer {
+    fn new(across: u32) -> Tracer {
         let device = &crate::host::host().expect("a card").device;
         let parts = [
             root_param_constants(0, 4),
@@ -43,23 +46,24 @@ impl Tracer {
             ..Default::default()
         };
         let program = unsafe { device.CreateComputePipelineState(&desc) }.expect("ray queries");
-        Tracer { root, program }
+        Tracer { across, root, program }
     }
 
     fn traced(&self, top: u64) -> Vec<u8> {
         let host = crate::host::host().expect("a card");
-        let len = u64::from(RAYS) * RAY_BYTES as u64;
+        let rays = self.across * self.across;
+        let len = u64::from(rays) * RAY_BYTES as u64;
         let ends = host.uav_buffer(Pool::Diagnostics, len).expect("memory for the rays' ends");
         let list = host.new_list().expect("a list");
         let gpu = structures::recorded::place_of(top).expect("the top level stands");
-        let constants = [ACROSS, 0.5f32.to_bits(), 4.0f32.to_bits(), 0];
+        let constants = [self.across, 0.5f32.to_bits(), 4.0f32.to_bits(), 0];
         unsafe {
             list.list.SetComputeRootSignature(&self.root);
             list.list.SetPipelineState(&self.program);
             list.list.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
             list.list.SetComputeRootShaderResourceView(1, gpu);
             list.list.SetComputeRootUnorderedAccessView(2, ends.GetGPUVirtualAddress());
-            list.list.Dispatch(RAYS.div_ceil(64), 1, 1);
+            list.list.Dispatch(rays.div_ceil(64), 1, 1);
         }
         list.close();
         host.execute(&[&list]);
@@ -305,6 +309,17 @@ fn judged(unlike: &[[End; 2]]) -> Ends {
     }
 }
 
+fn hits(ends: &[u8]) -> usize {
+    ends.as_chunks::<RAY_BYTES>().0.iter().filter(|end| End::read(end).hit).count()
+}
+
+fn unlike(then: &[u8], now: &[u8]) -> (usize, Vec<[End; 2]>) {
+    let [then, now] = [then, now].map(|ends| ends.as_chunks::<RAY_BYTES>().0);
+    let differing = then.iter().zip(now).filter(|(then, now)| then != now).map(|(then, now)| [then, now].map(End::read));
+    let (on_an_edge, elsewhere): (Vec<_>, Vec<_>) = differing.partition(|[then, now]| then.beside(now));
+    (on_an_edge.len(), elsewhere)
+}
+
 #[test]
 fn a_structure_astray_when_recorded_and_one_when_played_are_told_from_the_rest() {
     let on = |instance: u32| End { hit: true, met: true, at: 0.5, instance, geometry: 0, triangle: 6, across: [0.5, 0.25, 0.25] };
@@ -323,19 +338,16 @@ pub(super) struct Again(Tracer);
 
 impl Again {
     pub(super) fn new() -> Again {
-        Again(Tracer::new())
+        Again(Tracer::new(ACROSS))
     }
 
     pub(super) fn ends(&self, folder: &Path, frame: u64) -> Ends {
         let bytes = std::fs::read(kept(folder, frame)).expect("the rays' ends of the recording");
         let now = self.0.traced(top_of(folder, frame));
-        let [then, now] = [&bytes[8..], &now].map(|ends| ends.as_chunks::<RAY_BYTES>().0);
-        let hits = then.iter().filter(|end| End::read(end).hit).count();
-        let mut unlike: Vec<[End; 2]> = then.iter().zip(now).filter(|(then, now)| then != now).map(|(then, now)| [then, now].map(End::read)).collect();
-        let all = unlike.len();
-        unlike.retain(|[then, now]| !then.beside(now));
-        let ends = judged(&unlike);
-        println!("rays of frame {frame}: {all} of {} end elsewhere, {} of them on an edge of two triangles, {hits} hit: {ends:?}", then.len(), all - unlike.len());
+        let hits = hits(&bytes[8..]);
+        let (on_an_edge, unlike) = unlike(&bytes[8..], &now);
+        let (all, ends) = (on_an_edge + unlike.len(), judged(&unlike));
+        println!("rays of frame {frame}: {all} of {RAYS} end elsewhere, {on_an_edge} of them on an edge of two triangles, {hits} hit: {ends:?}");
         unlike.iter().take(4).for_each(|[then, now]| println!("    {then:?} is now {now:?}"));
         ends
     }
@@ -359,14 +371,14 @@ impl Rays {
             left_top: block(),
             instances: Cell::new([[NOWHERE; 4]; APART]),
             begun: Cell::new(false),
-            tracer: Tracer::new(),
+            tracer: Tracer::new(ACROSS),
         }
     }
 
     pub(super) fn kept(&self, folder: &Path, frame: u64) {
         let ends = self.tracer.traced(self.top);
-        let hits = ends.as_chunks::<RAY_BYTES>().0.iter().filter(|end| end[0] == 1).count();
-        assert!((RAYS as usize / 4..RAYS as usize * 3 / 4).contains(&hits), "frame {frame}: {hits} rays hit");
+        let hits = hits(&ends);
+        assert!((RAYS / 4..RAYS * 3 / 4).contains(&hits), "frame {frame}: {hits} rays hit");
         let before = frame.checked_sub(1).and_then(|frame| std::fs::read(kept(folder, frame)).ok());
         assert!(before.is_none_or(|before| before[8..] != ends), "frame {frame} shows the same again");
         std::fs::write(kept(folder, frame), [&self.top.to_le_bytes()[..], &ends].concat()).expect("the rays' ends");

@@ -346,6 +346,7 @@ internal sealed class Preferences {
     public int days { get; set; }
     public string theme { get; set; }
     public string textSize { get; set; }
+    public bool expandSections { get; set; }
     public string startPage { get; set; }
     public bool stayOpenWhilePlaying { get; set; }
     public bool solidPanels { get; set; }
@@ -373,6 +374,7 @@ internal sealed class Preferences {
     public string whatsNewSeen { get; set; }
     public bool whatsNewOff { get; set; }
     public List<string> foreignClosed { get; set; }
+    public bool seriesXKept { get; set; }
     public string dataBefore { get; set; }
     public bool discordHidden { get; set; }
     public bool discordGameTitle { get; set; }

@@ -87,7 +87,7 @@ fn decided(sheet: &Sheet) -> String {
     assert_eq!(host.mesh_shaders(), sheet.offer.features.has(Feature::Mesh), "{}", sheet.word);
     assert_eq!(standing == Standing::On, sheet.offer.ray_tracing >= 11, "{}: {standing:?}", sheet.word);
     assert_eq!(structures::queries(), standing == Standing::On, "{}", sheet.word);
-    let compacts = if vendor == vendor_profile::NVIDIA { tier != Tier::Rtx50 } else { sheet.word == "rx6600" };
+    let compacts = vendor == vendor_profile::NVIDIA && tier != Tier::Rtx50;
     assert_eq!(structures::compacts_prebuilt(), compacts, "{}", sheet.word);
     assert_eq!(offer::video_memory_mb(), Some(sheet.own_mb), "{}", sheet.word);
     let figures = card_budget::figures_now().expect("the card's budget");
@@ -98,6 +98,7 @@ fn decided(sheet: &Sheet) -> String {
     let said = capabilities::said(host);
     let shared = card_budget::share_pool();
     assert_eq!(said.contains("host copies SHARED"), shared, "{}: {said}", sheet.word);
+    assert!(!shared || vendor != vendor_profile::INTEL, "{}: {said}", sheet.word);
 
     println!("\n{SAID}{said}");
     println!("{SAID}{}", vendor_profile::line(vendor_profile::card(), |_| None));

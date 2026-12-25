@@ -279,7 +279,7 @@ mod tests {
     fn the_embedded_model_reads_the_calibrated_figures() {
         let m = model();
         assert_eq!((m.reserve_percent, m.reserve_min, m.reserve_max, m.split), (12, 960, 1600, 10240));
-        assert_eq!((m.series_s, m.series_x, m.fg), ([5650, 6150], [6100, 7200], [290, 340, 390]));
+        assert_eq!((m.series_s, m.series_x, m.fg), ([6400, 6150], [7300, 7200], [290, 340, 390]));
         assert_eq!(m.scale("balanced"), Some([58.0, 100.0]));
         assert_eq!(m.budget(8192, 0, 0), 7209);
         assert_eq!(m.budget(16384, 0, 0), 14784);
@@ -338,11 +338,11 @@ mod tests {
         let card = Adapter { dedicated_bytes: 8 << 30, nvidia: true, ..Adapter::default() };
         let mut s = plain(false, [1920, 1080]);
         s.stream_mib = 3600;
-        assert_eq!(m.costs(&s, 7200, card).total(), 5650);
+        assert_eq!(m.costs(&s, 7200, card).total(), 6400);
         s.stream_mib = 2400;
-        assert_eq!(m.costs(&s, 7200, card).total(), 5650 - 360);
+        assert_eq!(m.costs(&s, 7200, card).total(), 6400 - 360);
         s.stream_mib = 0;
-        assert_eq!(m.costs(&s, 7200, card).total(), 5650 + 113);
+        assert_eq!(m.costs(&s, 7200, card).total(), 6400 + 113);
         let big = Adapter { dedicated_bytes: 16 << 30, nvidia: true, ..Adapter::default() };
         let mut x = plain(true, [1920, 1080]);
         x.stream_mib = 0;

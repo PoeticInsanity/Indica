@@ -189,13 +189,15 @@ pub(super) fn line() -> String {
     let [held, _, reused, cleared] = MAPPED_SLABS.line_counts();
     format!(
         "; written on the card by the processor (COROQ_OBJECT_HEAPS) pieces={pieces} heaps_made={heaps} ({:.1} ms) \
-         ahead={ahead} reusable heaps={held} live_mb={} kept_mb={} reserved_mb={} reused={reused} cleared_kb={} released={}",
+         ahead={ahead} reusable heaps={held} live_mb={} kept_mb={} reserved_mb={} reused={reused} cleared_kb={} \
+         released={}{}",
         micros as f64 / 1e3,
         live >> 20,
         kept >> 20,
         reserved >> 20,
         cleared >> 10,
         super::slabs::released_since(Where::CardMapped),
+        MAPPED_SLABS.waits(),
     )
 }
 

@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
+use crate::diag::lock_waits::{self, Lock};
 use crate::memory::shadow::Shadow;
 
+pub(crate) mod apart;
 pub(crate) mod in_place;
+mod objects;
 pub(crate) mod recorded;
 
 pub(crate) const LARGE: u64 = 256 << 20;
@@ -107,7 +110,8 @@ pub fn open(base: usize, len: usize) {
     let slots = len as u64 / LARGE;
     RANGE[0].store(base as u64, Relaxed);
     RANGE[1].store(slots * LARGE, Relaxed);
-    *SHADOWS.write().unwrap_or_else(|e| e.into_inner()) = (0..slots).map(|_| None).collect();
+    apart::opened(base as u64, slots * LARGE);
+    *lock_waits::write(Lock::PieceCopies, &SHADOWS) = (0..slots).map(|_| None).collect();
     tracing::debug!(
         base = format_args!("{base:#x}"),
         len = format_args!("{:#x}", slots * LARGE),
@@ -129,6 +133,46 @@ pub fn holds(at: u64, len: u64) -> bool {
     let _ = len;
     let (base, size) = (RANGE[0].load(Relaxed), RANGE[1].load(Relaxed));
     at.wrapping_sub(base) < size
+}
+
+pub(crate) fn each_block(at: u64, len: u64, mut each: impl FnMut(u64, u64)) {
+    let (base, block) = (RANGE[0].load(Relaxed), chunk_size());
+    let (mut from, end) = (at - base, at - base + len);
+    while from < end {
+        let start = from / block * block;
+        let next = end.min(start + block);
+        each(base + start, next - from);
+        from = next;
+    }
+}
+
+static NAMED: OnceLock<Box<[AtomicU32]>> = OnceLock::new();
+static NAMED_COUNTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn count_named(counted: bool) {
+    if counted {
+        NAMED.get_or_init(|| (0..RANGE[1].load(Relaxed) / chunk_size()).map(|_| AtomicU32::new(0)).collect());
+    }
+    NAMED_COUNTED.store(counted, Relaxed);
+}
+
+fn named_in(block: u64) -> Option<&'static AtomicU32> {
+    NAMED.get()?.get(((block - RANGE[0].load(Relaxed)) / chunk_size()) as usize)
+}
+
+#[inline]
+pub(crate) fn named(at: u64, len: u64) {
+    if NAMED_COUNTED.load(Relaxed) && holds(at, len) {
+        each_block(at, len.clamp(1, LARGE), |block, bytes| {
+            if let Some(units) = named_in(block) {
+                units.store(units.load(Relaxed).wrapping_add(bytes.div_ceil(UNIT) as u32), Relaxed);
+            }
+        });
+    }
+}
+
+pub(crate) fn named_since(block: u64) -> u64 {
+    named_in(block).map_or(0, |units| u64::from(units.swap(0, Relaxed)) * UNIT)
 }
 
 static CLASSES: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
@@ -171,12 +215,10 @@ struct Piece {
     #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
     kind: Kind,
     sent: bool,
-    written: bool,
-    read: std::cell::Cell<bool>,
-    lately: std::cell::Cell<bool>,
+    marks: Arc<apart::Marks>,
     aside: std::cell::Cell<bool>,
     span: Option<crate::memory::sparse::Span>,
-    in_place: Option<in_place::Name>,
+    in_place: Option<in_place::Window>,
     #[cfg(feature = "diagnostics")]
     bound: bool,
 }
@@ -188,11 +230,6 @@ impl Piece {
 
     fn meets(&self, a: usize, b: usize) -> bool {
         self.system < b && a < self.system + self.used.max(1)
-    }
-
-    fn read_by_the_layer(&self) {
-        self.read.set(true);
-        self.lately.set(true);
     }
 }
 
@@ -270,7 +307,7 @@ impl Space {
 enum Rest {
     Units(u32, u32, u32, Option<crate::memory::sparse::Span>),
     Own(u32),
-    InPlace(in_place::Name),
+    InPlace(in_place::Window, usize),
 }
 
 struct Upload {
@@ -287,7 +324,7 @@ struct State {
     taken: Vec<bool>,
     pieces: BTreeMap<u64, Piece>,
     by_system: HashMap<usize, Vec<u64>>,
-    by_object: HashMap<usize, u64>,
+    objects: objects::Objects,
     resting: VecDeque<(u64, Rest)>,
     upload: Option<Upload>,
     next_id: u64,
@@ -362,8 +399,22 @@ pub(crate) fn session_counts() -> Option<(usize, usize, usize)> {
     Some(state.as_ref().map_or((0, 0, 0), |s| (s.pieces.len(), s.resting.len(), copies)))
 }
 
-fn state() -> std::sync::MutexGuard<'static, Option<State>> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+#[track_caller]
+fn state() -> lock_waits::Held<'static, Option<State>> {
+    lock_waits::hold(Lock::GeometryPieces, &STATE)
+}
+
+#[track_caller]
+fn with_the_piece_of<T>(object: usize, then: impl FnOnce(&mut State, u64) -> T) -> Option<T> {
+    if apart::on() && !objects::may_have_one(object) {
+        apart::has_none();
+        return None;
+    }
+    let mut g = state();
+    let s = g.as_mut()?;
+    let piece = s.objects.piece_of(object);
+    apart::compared_object(object, piece.is_some());
+    Some(then(s, piece?))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -378,7 +429,7 @@ pub(crate) struct Held {
 pub(crate) fn held() -> Vec<Held> {
     let g = state();
     let pieces = g.iter().flat_map(|s| s.pieces.values()).filter(|p| p.sent && p.used != 0);
-    pieces.map(|p| Held { id: p.id, at: p.system, len: p.used, bind: p.bind, read: p.read.get() }).collect()
+    pieces.map(|p| Held { id: p.id, at: p.system, len: p.used, bind: p.bind, read: p.marks.read() }).collect()
 }
 
 pub(super) fn newest() -> u64 {
@@ -394,7 +445,7 @@ pub(super) fn at_rest(from: u64, old: u64, most: usize, mut each: impl FnMut(usi
             return address;
         }
         let aside = p.aside.get();
-        if !aside && (p.id > old || !p.sent || p.used == 0 || p.lately.replace(false)) {
+        if !aside && (p.id > old || !p.sent || p.used == 0 || p.marks.lately_since()) {
             continue;
         }
         p.aside.set(true);
@@ -433,6 +484,15 @@ fn slot_address(slot: u32) -> u64 {
 impl State {
     fn at(&self, address: u64) -> Option<(&u64, &Piece)> {
         self.pieces.range(..=address).next_back().filter(|(a, p)| address < **a + p.len.max(UNIT))
+    }
+
+    fn keep(&mut self, address: u64, piece: Piece) {
+        apart::stands(address, piece.len, piece.system, &piece.marks);
+        for part in piece.system / REACH..=(piece.system + piece.used.max(1) - 1) / REACH {
+            self.by_system.entry(part).or_default().push(address);
+        }
+        self.objects.has(piece.object, address);
+        self.pieces.insert(address, piece);
     }
 
     fn meeting(&self, a: usize, b: usize) -> Vec<u64> {
@@ -474,7 +534,7 @@ impl State {
                 }
                 Rest::Own(slot) => {
                     if let Some(b) = self.buffers.remove(&slot) {
-                        let mut shadows = SHADOWS.write().unwrap_or_else(|e| e.into_inner());
+                        let mut shadows = lock_waits::write(Lock::PieceCopies, &SHADOWS);
                         for s in slot..slot + b.slots {
                             self.taken[s as usize] = false;
                             if let Some(e) = shadows.get_mut(s as usize) {
@@ -486,7 +546,7 @@ impl State {
                         drop(b);
                     }
                 }
-                Rest::InPlace(name) => self.unname(name),
+                Rest::InPlace(window, used) => self.leave(window, used),
             }
         }
     }
@@ -549,7 +609,7 @@ impl State {
         });
         let shadow = Arc::new(Shadow::pieces(resource.clone(), start, size));
         {
-            let mut shadows = SHADOWS.write().unwrap_or_else(|e| e.into_inner());
+            let mut shadows = lock_waits::write(Lock::PieceCopies, &SHADOWS);
             for s in slot..slot + slots {
                 self.taken[s as usize] = true;
                 if let Some(e) = shadows.get_mut(s as usize) {
@@ -557,6 +617,9 @@ impl State {
                 }
             }
             crate::submission::descriptor::stage::changed(start, start + u64::from(slots) * LARGE);
+        }
+        if let Some(sparse) = &sparse {
+            sparse.named_from(start);
         }
         let space = large.then(|| Space::new(chunk));
         self.buffers.insert(slot, Buffer { resource, slots, space, sparse });
@@ -608,23 +671,13 @@ impl State {
         Some((slot, offset, span))
     }
 
-    fn room_off_the_pc(&mut self, len: u64) -> Option<(u32, u64, Option<crate::memory::sparse::Span>)> {
-        let (slot, offset, span) = self.room(len)?;
-        if !span.as_ref().is_some_and(crate::memory::sparse::Span::in_pc) {
-            return Some((slot, offset, span));
-        }
-        if let Some(space) = self.buffers.get_mut(&slot).and_then(|b| b.space.as_mut()) {
-            space.release((offset / UNIT) as u32, (len / UNIT) as u32, 0);
-        }
-        None
-    }
-
     fn still_holds(&self, address: u64, id: u64) -> bool {
         self.pieces.get(&address).is_some_and(|p| p.id == id)
     }
 
     fn release(&mut self, address: u64) {
         let Some(p) = self.pieces.remove(&address) else { return };
+        apart::leaves(address, p.len);
         crate::tape::note(crate::tape::Hook::PieceGone, &[address, p.id], &[]);
         crate::submission::descriptor::stage::left(address, address + p.len.max(1));
         for part in p.system / REACH..=(p.system + p.used.max(1) - 1) / REACH {
@@ -635,14 +688,12 @@ impl State {
                 }
             }
         }
-        if self.by_object.get(&p.object) == Some(&address) {
-            self.by_object.remove(&p.object);
-        }
+        self.objects.loses(p.object, address);
         let started = crate::host::submissions().0;
         let own = self.buffers.get(&p.slot).is_some_and(|b| b.space.is_none());
         let (first, n) = units(p.offset, p.len);
         let rest = match p.in_place {
-            Some(name) => Rest::InPlace(name),
+            Some(window) => Rest::InPlace(window, p.used),
             None if own => Rest::Own(p.slot),
             None => Rest::Units(p.slot, first, n, p.span),
         };
@@ -719,7 +770,7 @@ fn upload(len: u64) -> Option<Cut> {
     Some(cut)
 }
 
-fn take_range(free: &mut BTreeMap<u32, u32>, at: u32, n: u32) {
+pub(crate) fn take_range(free: &mut BTreeMap<u32, u32>, at: u32, n: u32) {
     let Some((&start, &len)) = free.range(..=at).next_back() else { return };
     let end = start + len;
     debug_assert!(at + n <= end);
@@ -824,7 +875,7 @@ fn pick_place<'a>(spaces: impl Iterator<Item = (u32, &'a Space)> + Clone, n: u32
     multi.map(|(_, slot, first)| (slot, first))
 }
 
-fn give(free: &mut BTreeMap<u32, u32>, first: u32, mut n: u32) {
+pub(crate) fn give(free: &mut BTreeMap<u32, u32>, first: u32, mut n: u32) {
     if let Some(right) = free.remove(&(first + n)) {
         n += right;
     }
@@ -864,7 +915,7 @@ fn not_up(new: bool, len: usize) {
 
 enum Stands {
     At { address: u64, id: u64, in_place: bool },
-    InThePc,
+    NotOpen(in_place::Window),
     Nowhere,
 }
 
@@ -882,12 +933,10 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
         return None;
     }
     if !crate::memory::pager::in_arena(system, len.max(1)) {
-        if let Some(s) = state().as_mut()
-            && let Some(old) = s.by_object.get(&object).copied()
-        {
+        with_the_piece_of(object, |s, old| {
             s.release(old);
             add(REMADE, 1);
-        }
+        });
         return None;
     }
     let _zone = coroq_telemetry::zone!("pieces: made");
@@ -895,10 +944,9 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
     let began = std::time::Instant::now();
     let kind = kind_of(vtable);
     let asked = Asked { object, vtable, kind, system, len, bind };
-    let place = in_place::first(len).then(|| in_place::Place::open(system, len)).flatten();
-    let mut stands = asked.stand(place, in_place::rather_than_the_pc(len));
-    if let Stands::InThePc = stands {
-        stands = asked.stand(in_place::Place::open(system, len), false);
+    let mut stands = asked.stand(in_place::window(system, len), true, None);
+    if let Stands::NotOpen(window) = stands {
+        stands = asked.stand(Some(window), false, in_place::Place::open(window));
     }
     let Stands::At { address, id, in_place } = stands else {
         add(REFUSED, 1);
@@ -923,7 +971,7 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
 }
 
 impl Asked {
-    fn stand(&self, place: Option<in_place::Place>, off_the_pc: bool) -> Stands {
+    fn stand(&self, window: Option<in_place::Window>, may_open: bool, place: Option<in_place::Place>) -> Stands {
         let Asked { object, vtable, kind, system, len, bind } = *self;
         #[cfg(not(feature = "diagnostics"))]
         let _ = vtable;
@@ -931,12 +979,12 @@ impl Asked {
         let mut g = state();
         let s = g.get_or_insert_with(State::default);
         s.settle();
-        if let Some(&old) = s.by_object.get(&object) {
+        if let Some(old) = s.objects.piece_of(object) {
             s.release(old);
             add(REMADE, 1);
         }
         #[cfg(feature = "diagnostics")]
-        let meeting = s.meeting(system, system + len.max(1));
+        let meeting = if may_open { s.meeting(system, system + len.max(1)) } else { Vec::new() };
         #[cfg(feature = "diagnostics")]
         if !meeting.is_empty() {
             add(OVER_LIVE, 1);
@@ -953,18 +1001,20 @@ impl Asked {
                 }
             }
         }
-        let in_place = place.and_then(|place| s.name(place));
-        let (slot, offset, span) = match in_place {
-            Some(name) => (name.slot, name.offset, None),
-            None => match if off_the_pc { s.room_off_the_pc(plen) } else { s.room(plen) } {
-                Some(room) => room,
-                None => return if off_the_pc { Stands::InThePc } else { Stands::Nowhere },
+        let in_place = window.and_then(|window| Some((window, s.join(window, place, system, len)?)));
+        let (slot, offset, span, plen) = match (in_place, window) {
+            (Some((_, (slot, offset))), _) => (slot, offset, None, len as u64),
+            (None, Some(window)) if may_open && !s.names.knows(&window) => return Stands::NotOpen(window),
+            _ => match s.room(plen) {
+                Some((slot, offset, span)) => (slot, offset, span, plen),
+                None => return Stands::Nowhere,
             },
         };
+        let in_place = in_place.map(|(window, _)| window);
         let address = slot_address(slot) + offset;
         s.next_id += 1;
         let id = s.next_id;
-        s.pieces.insert(
+        s.keep(
             address,
             Piece {
                 id,
@@ -977,9 +1027,7 @@ impl Asked {
                 bind,
                 kind,
                 sent: len == 0,
-                written: false,
-                read: Default::default(),
-                lately: Default::default(),
+                marks: apart::Marks::new(false),
                 aside: Default::default(),
                 span,
                 in_place,
@@ -987,10 +1035,6 @@ impl Asked {
                 bound: false,
             },
         );
-        for part in system / REACH..=(system + len.max(1) - 1) / REACH {
-            s.by_system.entry(part).or_default().push(address);
-        }
-        s.by_object.insert(object, address);
         Stands::At { address, id, in_place: in_place.is_some() }
     }
 }
@@ -1006,15 +1050,12 @@ pub fn ended(object: usize, system: usize) {
     if RANGE[1].load(Relaxed) == 0 {
         return;
     }
-    let mut g = state();
-    let Some(s) = g.as_mut() else { return };
-    match s.by_object.get(&object).copied() {
-        Some(address) => {
-            s.release(address);
-            add(ENDED, 1);
-        }
-        None if crate::memory::pager::in_arena(system, 1) => add(ENDED_NO_PIECE, 1),
-        None => {}
+    let ended = with_the_piece_of(object, |s, address| {
+        s.release(address);
+        add(ENDED, 1);
+    });
+    if ended.is_none() && crate::memory::pager::in_arena(system, 1) {
+        add(ENDED_NO_PIECE, 1);
     }
 }
 
@@ -1195,7 +1236,7 @@ pub(crate) fn filled(system: usize, len: usize) {
             .into_iter()
             .filter_map(|address| {
                 let p = s.pieces.get_mut(&address)?;
-                p.lately.set(true);
+                p.marks.filled();
                 #[cfg(feature = "diagnostics")]
                 if p.bound {
                     add(FILLED_BOUND, 1);
@@ -1241,7 +1282,7 @@ pub(crate) fn answer(address: u64) -> Option<Arc<Shadow>> {
     if !holds(address, 1) {
         return None;
     }
-    let shadow = SHADOWS.read().unwrap_or_else(|e| e.into_inner()).get(slot_of(address) as usize)?.as_ref()?.of(address).cloned();
+    let shadow = lock_waits::read(Lock::PieceCopies, &SHADOWS).get(slot_of(address) as usize)?.as_ref()?.of(address).cloned();
     #[cfg(feature = "diagnostics")]
     {
         ANSWERED.note(std::panic::Location::caller(), 1);
@@ -1268,9 +1309,7 @@ pub fn system(address: u64) -> Option<u64> {
     if !holds(address, 1) {
         return None;
     }
-    let g = state();
-    let (a, p) = g.as_ref()?.at(address)?;
-    Some(p.system as u64 + (address - a))
+    found(address, |system, _| system)
 }
 
 #[derive(Clone, Copy)]
@@ -1286,42 +1325,59 @@ pub(crate) enum Reader {
 #[cfg(feature = "diagnostics")]
 const READERS: [&str; 6] = ["fills", "constant views", "rectangles", "vertex headers", "packed indices", "maps"];
 
+fn found<T>(at: u64, of: impl FnOnce(u64, &apart::Marks) -> T) -> Option<T> {
+    if apart::on() {
+        return apart::at(at, of);
+    }
+    let g = state();
+    let found = g.as_ref().and_then(|s| s.at(at)).map(|(a, p)| (p.system as u64 + (at - a), &*p.marks));
+    apart::compared(at, found);
+    found.map(|(system, marks)| of(system, marks))
+}
+
 pub(crate) fn readable(at: u64, len: u64, reader: Reader) -> u64 {
     if !holds(at, len) {
         return at;
     }
-    let g = state();
-    let Some((a, p)) = g.as_ref().and_then(|s| s.at(at)) else {
-        add(READ_NO_PIECE, 1);
-        return at;
+    let read = |system, marks: &apart::Marks| {
+        add(READS + reader as usize, 1);
+        marks.read_by_the_layer();
+        if marks.written() {
+            add(READS_WRITTEN + reader as usize, 1);
+        }
+        system
     };
-    add(READS + reader as usize, 1);
-    p.read_by_the_layer();
-    if p.written {
-        add(READS_WRITTEN + reader as usize, 1);
-    }
-    p.system as u64 + (at - a)
+    found(at, read).unwrap_or_else(|| {
+        add(READ_NO_PIECE, 1);
+        at
+    })
 }
 
 pub(crate) fn readable_unwritten(at: u64, len: u64, reader: Reader) -> Option<u64> {
     if !holds(at, len) {
         return Some(at);
     }
-    let g = state();
-    let Some((a, p)) = g.as_ref().and_then(|s| s.at(at)) else {
-        add(READ_NO_PIECE, 1);
-        return Some(at);
+    let read = |system, marks: &apart::Marks| {
+        if marks.written() {
+            return None;
+        }
+        marks.read_by_the_layer();
+        add(READS + reader as usize, 1);
+        Some(system)
     };
-    if p.written {
-        return None;
-    }
-    p.read_by_the_layer();
-    add(READS + reader as usize, 1);
-    Some(p.system as u64 + (at - a))
+    found(at, read).unwrap_or_else(|| {
+        add(READ_NO_PIECE, 1);
+        Some(at)
+    })
 }
 
 #[track_caller]
 pub(crate) fn gpu_written(address: u64, len: u64) {
+    #[cfg(not(feature = "diagnostics"))]
+    if apart::on() {
+        apart::at(address, |_, marks| marks.write());
+        return;
+    }
     let mut g = state();
     let Some(s) = g.as_mut() else { return };
     let Some(a) = s.at(address).map(|(a, _)| *a) else {
@@ -1329,7 +1385,7 @@ pub(crate) fn gpu_written(address: u64, len: u64) {
         return;
     };
     let Some(p) = s.pieces.get_mut(&a) else { return };
-    p.written = true;
+    p.marks.write();
     #[cfg(feature = "diagnostics")]
     {
         WRITERS.note(std::panic::Location::caller(), 1);
@@ -1388,18 +1444,24 @@ pub fn alias_source(object: usize, size: u64) -> Option<u64> {
     if RANGE[1].load(Relaxed) == 0 {
         return None;
     }
-    let g = state();
-    let s = g.as_ref()?;
-    let Some(address) = s.by_object.get(&object).copied().filter(|a| s.pieces.get(a).is_some_and(Piece::can_be_read)) else {
+    let found = with_the_piece_of(object, |s, address| {
+        let piece = s.pieces.get(&address).filter(|piece| piece.can_be_read())?;
+        if size > piece.len {
+            add(ALIAS_PAST_END, 1);
+        }
+        Some(address)
+    });
+    let found = found.flatten();
+    if found.is_none() {
         add(ALIAS_NO_PIECE, 1);
-        return None;
-    };
-    if s.at(address).is_some_and(|(a, p)| address - a + size > p.len) {
-        add(ALIAS_PAST_END, 1);
     }
-    Some(address)
+    found
 }
 
+#[cfg(not(feature = "diagnostics"))]
+pub(crate) fn header(_: u64, _: u64) {}
+
+#[cfg(feature = "diagnostics")]
 pub(crate) fn header(header: u64, vb: u64) {
     if !holds(vb, 1) {
         return;
@@ -1451,6 +1513,7 @@ mod at {
     pub(super) const OURS: usize = 42;
     pub(super) const ALIAS_NO_PIECE: usize = 44;
     pub(super) const ALIAS_PAST_END: usize = 45;
+    #[cfg(feature = "diagnostics")]
     pub(super) const HEADER_OUTSIDE: usize = 46;
     #[cfg(feature = "diagnostics")]
     pub(super) const VERTEX_CONSTANT: usize = 47;

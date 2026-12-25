@@ -10,6 +10,460 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 Nothing yet.
 
+## [1.5.1] - 2026-12-25
+
+An "FPS first" preset, support for the TrueKeys keyboard and mouse mod, a picture that fills 16:10 screens, what should
+be the end of the freezes of 1 to 5 seconds in the first session after the shaders are prepared, lower latency with a
+frame rate limit and generated frames, shorter frames on PCs without Resizable BAR or with a Windows older than 11 24H2,
+lighting that takes the GPU less time on the GeForce RTX and GTX 16, about 2 more FPS on CPUs with 8 cores and ray
+tracing, less CPU work per frame with ray tracing off, about half as much data sent to the graphics card, a picture that
+freezes about a fifth as long when Frame Warp is turned on, a farther world that no longer slows the game down once VRAM
+is full, textures that load on time again on CPUs with 6 cores, and a likely fix for the blurry squares on Arc B cards.
+Shaders prepared with 1.5.0 stay ready. The switches under Experimental are off for everyone.
+
+### Added
+
+- **Game (controls):** Coroq now works with TrueKeys, the keyboard and mouse mod. When it is in the game's folder, the
+  engine finds and loads it, whatever its version, and leaves it the keyboard, the mouse and the key icons; speed,
+  picture, F9, F10 and controllers stay Coroq's, and TrueKeys still draws its trigger pressure in the game. Upscaling
+  works as before: TrueKeys takes the place of the game's FidelityFX loader and passes its calls on. A row then shows at
+  the top of the controls, in the launcher and in F10: "Keyboard and mouse handled by" chooses between TrueKeys, the
+  default, and Coroq, from the next launch. While TrueKeys has them, Coroq's own rows say so, and its shortcuts for
+  sensitivity, the free cursor and the first-person view are off. The pointer is free in the launch window and in F10.
+  F11 is still full screen, and Ctrl+F11 reaches TrueKeys (`COROQ_TRUEKEYS=0`: it stays in the folder and does not run).
+- **Launcher:** The Mods tab of a game says whether TrueKeys is installed, with its version, a link to its page and the
+  same choice. Coroq does not download or install it. The check of the game's files accepts it in place of the
+  FidelityFX loader and never puts a file back; it warns when the game's own loader, which TrueKeys keeps beside it, is
+  gone. The engine's log and the report's `system.txt` also give its version.
+- **Launcher and in-game menu:** On a graphics card with less than 10 GB of VRAM, the page of a game set to Series X now
+  says that Series X exceeds it and that Series S runs smoother there, with a button to switch. The cross removes that
+  line for good, and the Console setting says it too. The VRAM estimate counted too little and could say that Series X
+  fitted: on these cards it now counts 0.75 GB more in Series S and 1.2 GB more in Series X.
+- **Picture:** On a 16:10 screen (2560x1600, 1920x1200, 2880x1800, 3840x2400), Screen (auto) now fills the whole screen.
+  It gave a 16:9 picture between two black bars. The sides show as much as in 16:9, with more above and below, and the
+  interface is laid out at the screen's shape. The picture keeps its width, 2560 pixels at most unless you choose more,
+  so it has 11% more pixels: 1920x1080 becomes 1920x1200. The list of resolutions has the screen's own, up to 2160
+  lines, and a 16:9 one chosen there stays 16:9 (`COROQ_SHAPE_TALL=0`: 16:9, as before).
+- **Launcher and in-game menu:** The frame rate limit can also be 75, 90 or 144 FPS. Nothing came between 60 and 120
+  FPS, nor between 120 and no limit.
+- **Launcher and in-game menu:** A new preset, "FPS first", comes after Performance: more FPS without generated frames.
+  No ray tracing, upscaling in Performance, draw distance at 70%, crowds and traffic at 50%, and the rest as in
+  Performance. A card with less than 7 GB of VRAM keeps ray tracing, because without it the render targets there no
+  longer share their memory. The frame rate limit and Low latency do not change. Ray tracing goes at the next launch,
+  which the bar of the in-game menu says, and Undo puts every setting back. The same settings with upscaling off, on an
+  RTX 5080 and a 16-core CPU, with the engine of 1.5.0: from 67 to 85 FPS in the city and from 65 to 77 on the highway,
+  with ray tracing off before and after. On a simulated 8 GB card (that RTX 5080 held to the memory of an RTX 4060, 8
+  cores, 16 GB of RAM, Series S at 1080p), the whole preset, upscaling included, gives 70 and 63 FPS, against 60 and 55
+  in 1.5.0 with the settings that the launcher gives such a card: a quarter less GPU time, and about 1.7 GB less VRAM.
+  Only the memory is held there, not the speed of the GPU, so a real card may gain another share.
+- **Engine and performance:** Eight of the game's compute shaders, five for the diffuse light, one for the sky, one that
+  denoises the reflections and one that puts the sun's shadows on the picture, have a version of our own, which writes
+  the same picture to the bit with less work. On an RTX 5080, at native 1440p with ray tracing, they and the three below
+  take 0.72 ms of GPU time off a whole frame in the city, 0.59 on the coast and 0.56 on the highway, the sum of two
+  sessions, of which 0.10 to 0.15 for the sun's shadows. Less powerful cards have not been measured yet. On for the
+  GeForce RTX and the GTX 16, with no shader to prepare again. Every other card keeps the game's own, and so does a card
+  whose driver refuses ours, or that was lost in one of the last sessions (`COROQ_BY_HAND=0`: the game's everywhere;
+  `1`: ours on every card; `COROQ_BY_HAND_SUN=0`: only the sun's shadows go back to the game's).
+  `COROQ_TURNS=COROQ_BY_HAND:16f` with `COROQ_GPU_PROFILE=pass` compares the GPU time of each, ours and the game's, in
+  one session.
+- **Engine and performance:** Three more of the game's compute shaders have a version of our own: those that pick, for
+  each point of view, the small pieces of objects that face it, are in view and are not hidden by what is already drawn.
+  They keep the same pieces, in the same lists, with about half the work: 0.05 to 0.06 ms less per frame for the three.
+  Same cards and same switch as the others, with no shader to prepare again (`COROQ_BY_HAND_SORTS=0`: only these three
+  go back to the game's).
+- **Diagnostics:** `COROQ_FRAME_CHAIN` names the pieces of shared loops by what they do (line `step`), gives the CPU
+  cycles that every thread has taken so far (line `worked`, once a frame) and, with `COROQ_LISTS_NOTED`, the work of the
+  threads that carry out what the game recorded and the time a submission waits for them. `COROQ_CPU_SAMPLER_OUT` adds a
+  line `I` for each instruction it found running threads on, with its cycles, phase, thread and functions.
+  `COROQ_LOCK_WAITS=1` also tells how long the locks of the game's file reads, of the ray tracing structures, of their
+  memory, of the streamed geometry, of the table of the copies and of the textures shown are held, by which thread and
+  who waited, and counts the buffers of the ray tracing structures in the memory that the kernel makes.
+- **Diagnostics:** `COROQ_GPU_UPLOAD_HEAPS=small`, for tests, plays as on a card without Resizable BAR.
+  `COROQ_ALIAS_POOL_DUMP=1` logs each picture and buffer of the game that shares memory with others: its size, its
+  pages, how the card cuts it, and which of them get memory of their own and why. `COROQ_SHADOW_CENSUS=1` logs every ten
+  seconds what a frame draws in its shadow maps, by kind, and how long recording it takes.
+  `COROQ_WAIT_SPIN_US=0/5/10/50` with `COROQ_TURNS=COROQ_WAIT_SPIN_US:16f` compares how long the game's threads ask
+  Windows before they sleep; the log now tells all of the time this takes, where it told about a thirteenth. The line
+  about a long frame tells what sending the textures was made of. Every ten seconds, the log says how often the game's
+  thread that brings textures and models in went round, its longest round and its idle time. `COROQ_STREAM_PRIORITY=1`,
+  off, now only raises Coroq's own threads that write the lists of draws; it also raised the game's threads that had
+  mapped memory, as `COROQ_MAPPING_PRIORITY=1` now does.
+- **Diagnostics:** `COROQ_TURNS` can now compare `COROQ_INDIRECT_CLAMP_GROUP`, `COROQ_KEEP_TITLE_SCOPE` and
+  `COROQ_UPLOADS_IN_CALL`, three small switches of the GPU's work that are off.
+- **Engine and performance:** With ray tracing, a frame no longer waits for the thread that loads the world to look up
+  the streamed geometry: it finds each piece in a table apart. On six or eight busy cores, that wait took up to 17 ms,
+  in one late frame out of five. In one session on the highway with 8 cores imitated, the setting changing every second,
+  there were 25 to 40% fewer small stutters, depending on how they are counted; the average frame did not change. Over a
+  whole session on the same road, the final version has as many as 1.5.0: 189 a minute against 188
+  (`COROQ_PIECES_READ_APART=0`: as before).
+- **Memory and streaming:** On a PC without Resizable BAR, or with a Windows older than 11 24H2, where the GPU now
+  fetches the game's graphics heap itself, the game is told that a piece of its work is over only once the engine has
+  seen that the copies made for it are over too. The game writes in the same places again as soon as it is told. The GPU
+  already does one after the other, so nothing should ever have to wait; the log counts the waits
+  (`COROQ_FENCES_AFTER_COPIES=0`: the game is told without that check).
+- **Engine and performance:** Without Resizable BAR, as with a GeForce GTX 10 to RTX 20 or on an older motherboard, and
+  on any Windows before Windows 11 24H2, the GPU now fetches the constants and lists of each frame itself, from where
+  the game writes them, into VRAM. The CPU no longer copies them first: the game's threads only note which 64 bytes they
+  wrote, and the thread that sends the work has nothing left to sort or pack. With both cases simulated on a PC with an
+  RTX 5080 and 6 cores, a frame takes 0.8 ms less in the city and 1.5 ms less on the highway without Resizable BAR, and
+  about 0.6 ms less in both with it on an older Windows (`COROQ_HEAP_FETCHED=0`: as before; `all`, for trials: with
+  Resizable BAR too; `COROQ_HEAP_FETCHED_WATCH=1`, for a short test, counts what the game writes over too soon).
+- **Launcher and in-game menu:** New switch in Settings › General, "Expand all sections", off by default: the sections
+  of a game's settings, the removed mods, the folders of the first start and the details after a stop are open from the
+  start, and so is every section of F10 from the next launch (`COROQ_F10_EXPAND=1`, which wins when set by hand). The
+  preview of a report still waits for a click, since it checks the PC and reads the log again. From an idea and a first
+  version by Thanatosxps (BenchTests4K).
+
+### Changed
+
+- **Upscaling and frame generation:** With a frame rate limit and frames generated by DLSS or FSR, the game answers your
+  controls up to 50 ms sooner: the frame that shows what you did is ready 48 to 54 ms after the start of the game's
+  update instead of 102, with as many frames (RTX 5080, 60 FPS shown, DLSS ×2). Under a limit, the driver's low latency
+  mode could stop making the game wait, and up to three frames were drawn ahead. Each now starts later, so that the GPU
+  is done with it just before its turn; in return, a long update that the frames kept ready used to hide can show.
+  Anti-Lag 2 and XeLL still do the waiting where they are at work (`COROQ_TICK_PACE_LIMIT=0`: as before; `1`: also
+  without generated frames, while low latency is on; `COROQ_TURNS=COROQ_TICK_PACE_LIMIT:10` compares both in one
+  session).
+- **Engine and performance:** On CPUs with 6 cores and 12 threads, while other threads record the lighting, the threads
+  of the game's update now go first until the end of its second long step, then leave the cores to the threads that
+  record the frame. In one session held to 6 cores, turn by turn, frames were 0.9 ms shorter, and those late by 5 ms or
+  more fell from 31 to 5 a minute in the city and from 204 to 127 on the highway. CPUs with 8 cores or more keep the
+  priority for the whole update, which won more there (`COROQ_JOB_OPENING=0`: as before; `1` to `8`: that many steps).
+  It stays off where the thread that brings the world in is not kept on time (`COROQ_WORLD_LOADER_PRIORITY=-1`): alone,
+  it made frames lose up to 24% of their draws on the highway.
+- **Engine and performance:** On CPUs with up to 6 cores, the game's urgent file reads are now served in the order it
+  sent them, and first those whose answer it asks for. The game takes its batches in that order: one read early used to
+  wait for an older one, and what it held back then reached the game all at once. In one drive on the highway with 6
+  cores imitated, the setting changing by turns, 95% of the batches came within a time 24% shorter, and the frames in
+  which 600 textures or more arrive at once went from 7.5 to 1.6 a minute. The average frame did not change
+  (`COROQ_DSTORAGE_FIFO=0`: as before; `1`: on any PC).
+- **Engine and performance:** About half as much data goes up to the GPU for each frame: 45 to 52 MB instead of 84 in
+  the city and 93 on the highway with 1.5.0, on an RTX 5080 with Resizable BAR (counted by the driver, the game held to
+  6 cores). Of the 12.9 MB that the game keeps from one frame to the next, only the pages that changed go up: a thread
+  that no frame waits for compares them with a copy of 13 MB in RAM (`COROQ_LASTING_CHANGED_PAGES=0`: all of them, as
+  before; `2`, for a test: eight pages are also read back each time). Of the buffers that it refills for each frame,
+  only the pages written since the last time go up (`COROQ_TAKEN_CHANGED_PAGES=0`: whole buffers, as before).
+- **Engine and performance:** The rest of that saving is for cards with 8 GB or more and Resizable BAR (GeForce, Radeon
+  or Arc): the game writes its constants straight into VRAM, and the thread that prepares the rendering no longer copies
+  10 MB per frame. On other cards they are copied as before, and the log says why. If the game ever writes or reads them
+  in a way the engine does not know, the engine puts it right at once, logs it, and copies them again from the next
+  start on (`COROQ_FRAME_PAGES_IN_CARD=0`: copied everywhere; `1`: in VRAM wherever the CPU reaches it; `2`, for a short
+  test: also looks for writes and addresses that nothing told the engine of).
+- **Memory and streaming:** Radeon RX 6000 cards with 8 GB of VRAM or less keep the ray tracing structures that come
+  ready in the game's files whole again, as before 1.5.0. Making them smaller has never been checked on a real card of
+  that series. By calculation, these cards take 150 to 300 MB more VRAM with ray tracing on. A row of the in-game menu
+  still turns it on (`COROQ_RT_COMPACT_PREBUILT=1`).
+- **Engine and performance:** On NVIDIA cards, the DLSS library now starts alongside the game, which only waits for it
+  when it makes its upscaler. It held every launch up for about 3 seconds: on an RTX 5080, the window of the game comes
+  2.6 s sooner and its first DLSS frame about 1.5 s. The first launch after an update of Coroq, the driver or the DLSS
+  files waits as before, and so does any launch once two of them stopped while the library was starting. So do those
+  with frame generation on and the upscaler off, and those that load MFG Unlocker: an RTX 40 by default, an RTX 20 or 30
+  with DLSS frame generation (`COROQ_DLSS_START_AHEAD=0`: every launch waits, as before).
+- **Engine and performance:** Without ray tracing, the game no longer goes through its whole scene in each frame to
+  prepare what the rays would hit, since nothing reads it then. With an RTX 5080 on a PC limited to 6 cores, that is 6
+  to 7 ms less CPU work per frame, and a frame takes about half a millisecond less in the city and on the highway. With
+  ray tracing, nothing changes (`COROQ_RT_ABSENT_SCENE=0`: prepared in every frame, as before).
+- **Engine and performance:** On CPUs with 8 cores or fewer, a thread of the game that has to wait now sleeps at once.
+  It first asked again and again for 50 µs, in the place of a thread that had work: 2 to 3 ms of CPU time per frame, on
+  a PC limited to 6, then 8 cores. Frames are 0.1 ms shorter there (`COROQ_WAIT_SPIN_US=50`: as before).
+- **Memory and streaming:** On cards with 10 GB or less, the second copies of the lamps' shadow maps give their memory
+  back eight at a time. After loading and after each change of upscaling mode, some 240 of them gave it back at once: 21
+  to 27 ms, and a frame of 48 ms in one session of two (`COROQ_TWIN_PAGES_BACK`: how many at each submission; `0`: all
+  at once, as before).
+- **Memory and streaming:** When VRAM is full, the blocks of RAM that take the streamed geometry are now made ahead by a
+  thread of their own, 32 MB at most and none on a PC short of RAM. The game waited about 9 ms for each: 46 times in
+  three minutes of fast driving, on a simulated 8 GB card (`COROQ_PC_TILES_AHEAD=0`: as before).
+- **Intel:** On Arc cards, the small passes that prepare the shapes of ray tracing, some 350 in a frame of the city, are
+  now sent so that the GPU can run them side by side, as those that pose the characters already were. Not measured on an
+  Arc yet (`COROQ_ARC_DISPATCH_OVERLAP=skinning`: the characters alone, as before; `0`: neither).
+- **Launcher:** Updates and repairs no longer ask the copy of the releases on GitHub, which is closed: they come from
+  the files of the release's page, then from the `downloads` branch of the same forge. `COROQ_UPDATE_MIRROR` can still
+  name a copy elsewhere, and is empty unless the player sets it.
+- **Releases:** The large files of a release are attached to its page and no longer lie in the repository, where they
+  slowed the forge down: the `downloads` branch went from 3.6 GB to 61 MB. It keeps the checksums, file lists and notes,
+  and the small updates for launchers up to 1.4.2. One of those launchers says that the files of the new version are not
+  online yet when it needs the whole update: from 1.3.0 or older, or once a file of Coroq was changed. `CoroqSetup.exe`
+  then installs the new version over the old one, and keeps saves and settings. The copy of the source on Radicle goes
+  without `bin/`, the prebuilt programs and libraries, from this version on: its history would soon weigh more than the
+  500 MiB that a node takes at once.
+- **Diagnostics:** After a session that ends with the GPU lost, the traces that tell where it stopped stay on until a
+  session as long as that one ends well, for three sessions at most, and no longer for the next one only. Sessions with
+  these traces have fewer FPS (`COROQ_DRED_SESSIONS=0`: the next session only, as before).
+- **Launcher:** After an update or a new graphics driver, the game's page and the window before Play say why the shaders
+  are prepared again for as long as the preparation runs. They said so only until it began, which is at once with
+  **Update and play**.
+- **Shaders:** On a new PC, the reading of the game's shaders that comes before their first preparation is shorter: it
+  ends 1 second, not 10, after the game last asked for a new shader, once the list is as long as at every start of the
+  game. Any other length still waits 10 seconds (`COROQ_PREPARE_BY_COUNT=0`: 10 seconds each time, as before).
+- **Performance panel and in-game menu:** With F10 open, the F9 panel no longer goes away when it is too wide to fit
+  beside the menu, as its advanced view is at 1080p and 1440p: the simple view takes its place until F10 closes
+  (`COROQ_PANEL_SMALL_BESIDE_MENU=0`: as before).
+
+### Removed
+
+- **Engine and performance:** `COROQ_DSTORAGE_SHARE` is gone. It gave the game's normal file queues more readers, for
+  trials, but the game asks for everything on its urgent queues: there was nothing to share.
+
+### Fixed
+
+- **Engine and performance:** On CPUs with fewer than 8 cores, the game's world comes in on time again. The game's
+  thread that brings textures and models in ranks below the others, and in 1.5.0 a busy CPU no longer gave it its turn:
+  in a game held to 6 cores, on the highway, a billboard was still blurry as the car passed it, and frames had 5% fewer
+  draws than with 8 or 16 cores. Once one of its rounds has lasted 33 ms, that thread now has the rank of the others
+  until it has caught up. Over a whole flight, frames have all their draws again, the billboard is sharp, and frames
+  late by 5 ms or more fell from 172 to 76 a minute on the highway. Drawing it all takes about 0.5 ms more per frame
+  there: 43.8 FPS on our PC held to 6 cores, against 44.8 in 1.5.0 (`COROQ_WORLD_LOADER_PRIORITY=-1`: as before; `late`:
+  this rule on any CPU; `0` or `1`: the rank of the others all the time, or the one above).
+- **In-game menu:** When VRAM ran short, F10 advised full texture detail to turn the low-VRAM profile off, even where a
+  lower level was already chosen and that profile changed nothing. Full detail would have filled the card further. That
+  advice now only shows while the profile takes something off the textures.
+- **Upscaling and frame generation:** A change of upscaling mode now counts the VRAM that other programs hold before it
+  keeps NVIDIA's components of the former mode beside the new ones. With 2 GB held by others on a 16 GB card, Windows
+  moved 128 MB of the game to RAM and took them back five seconds later, in one frame of 107 ms
+  (`COROQ_CHANGE_BESIDE_OTHERS=0`: the game's own budget alone, as before).
+- **Upscaling and frame generation:** Turning on Frame Warp in the in-game menu now stops the game for 52 ms instead of
+  261, measured in the game on an RTX 5080. A thread of its own makes its shaders as soon as it is turned on, and frames
+  are shown as drawn until they are ready (`COROQ_FRAME_WARP_AHEAD=0`: made by the thread that shows frames, as before).
+- **Engine and performance:** On CPUs with up to 6 fast cores, frames are shorter and more even while the game brings
+  textures in. A thread of its own now shows the new levels of a texture once the GPU has them, and lets the old ones
+  go. The thread that sends the work to the GPU did it, one texture after the other, and a thousand of them can be ready
+  at once. Until then a texture is shown with its old levels, as before (`COROQ_SLOTS_APART=0`: done by the sending
+  thread; `1`: by a thread of its own on any CPU).
+- **Intel:** With ray tracing on, which the launcher leaves off on these cards, the pictures that the game draws in turn
+  no longer share memory on an Arc with 12 GB or less. On an Arc, such pictures can show clouds of color on floors,
+  metal and glass. Each now has memory of its own, as with ray tracing off: about 400 MB more on an 8 GB card, by
+  calculation. Known from players with an Arc, not tried on one by us (`COROQ_ALIAS_SHARE=1`, or "Shared surface memory"
+  set to On: as before).
+- **Engine and performance:** The first session after the shaders were prepared could freeze for 1 to 5 seconds, a dozen
+  times in its first minute. The engine still compiles big shaders behind the game then, and a shader that was ready on
+  disk could wait for a compile it had nothing to do with: one in 256 was taken for a relative of each. Only shaders
+  that share their code now wait for each other. In the one session played since then, on an RTX 5080 and a PC held to 6
+  cores, the longest frame took 102 ms (`COROQ_SHADER_GATE=striped`: as before; `0`: none waits).
+- **Memory and streaming:** With the world shown farther than on the console, the extra distance is now also given up
+  while VRAM is full, a third at a time: after 10 seconds at 98% of what the card may hold, or 5 seconds over it. It
+  comes back a third at a time, after 30 seconds with room. Until now only the game's own streaming memory counted: on
+  an RTX 5080 with the settings of the `5090-dlaa` preset, a drive through the city lost two thirds of its FPS the
+  second VRAM passed its limit, and did not get them back before its end, nearly two minutes later. The same goes for a
+  farther world set with "Object detail distance" alone (`COROQ_LOD_YIELD_CARD=0`: as before), and when one of the
+  game's reserves of requested objects, or its main heap, is 90% full (`COROQ_LOD_YIELD_RESERVES=0`: as before).
+- **Memory and streaming:** With a large page file, the engine no longer takes the PC for short of memory while it has 4
+  GB or more left. It went by a tenth of all that Windows can promise, 15 GB of 150, and then let go of the pipelines
+  and textures kept for later and made them again during play, with waits on the screen. A PC whose limit is under 40 GB
+  is judged as before (`COROQ_PRESSURE_MOST_MB=0`: the former rule).
+- **Engine and performance:** With the world shown farther than on the console, the game's main heap is 512 MB larger.
+  The game stops when it is full, and it was at 87% on a player's PC with the `5090-dlaa` preset. RAM is only taken as
+  the game fills it (`COROQ_MAIN_HEAP_ROOM=0`: the game's size; `=1`: larger at any distance).
+- **Intel:** On Arc B cards with ray tracing, water, reflections and bounced light could come out in blurry squares.
+  These cards lose most of the counts that 17 of the engine's own shaders added as bytes through a view of whole
+  numbers, so many rays were never lit; they now add through a view of bytes. Not confirmed on a real Arc card yet
+  (`COROQ_ARC_RAW_COUNTERS=0`: as before).
+- **Intel:** On Arc cards, some 400 of the game's pipelines, mostly decals and cut-out materials, leave pixels out
+  beside a color target that they mask. On an Arc B580 with driver 32.0.101.9175, Intel's compiler reads a wrong address
+  on them, and Coroq then went on without what they draw. Such a target is now written with what it already holds, which
+  changes nothing in the picture, and what this driver had made Coroq leave out is made again. Pipelines prepared by
+  1.5.0 load as they were prepared, instead of being compiled again in play. Known from players of an Arc, not tried on
+  one by us (`COROQ_ARC_MASKED_TARGETS=0`: as before).
+- **Engine and performance:** "Shader compiler threads" now only counts during play, as its help says. It also held back
+  loading: the RTX 5090 presets choose 4 threads, and on 8 cores, which can use 14, a first game took over four minutes
+  to load (`COROQ_PIPELINE_SETTING_IN_PLAY=0`: from the start, as before).
+- **Shaders:** The sun shadows of objects that show both their faces are now prepared ahead at every Sun shadow quality:
+  at those where no game had drawn them, each was compiled while you played. The next preparation makes up to 63 more
+  shaders on Series X, 77 on Series S.
+- **Launcher:** The language chosen in F10 is now kept when the game is restarted from F10. F10 came back in its former
+  language, and the launcher kept that one too. The same could happen when the launcher wrote a setting of its own just
+  before the end of a game.
+- **Launcher:** On NVIDIA cards, when Windows has emptied its shader cache, the launcher now sees it when it opens or
+  comes back to the front, counts what is left to prepare, then prepares it in the background and says why. The page
+  still said that the shaders were ready, until Play was pressed (`COROQ_PREP_WINDOWS_CACHE=0`: neither the launcher nor
+  the engine looks).
+- **Launcher:** The time left while shaders are prepared is now close to the actual time. The longest shaders are made
+  first, and the launcher took their pace for that of all the others: three minutes into a first preparation of six, it
+  announced more than twenty. The time announced before a first preparation was too short; it is now 5 to 8 minutes on
+  16 cores and 10 to 16 on 8. It also counts the threads that the card's driver is given, on Radeon and Intel Arc cards
+  too.
+- **Launcher:** Closed just after a game, while it prepares the shaders that game showed, the launcher now closes once
+  the preparation under way stops. It stayed open and went on to another preparation, so it had to be closed a second
+  time.
+- **Launcher:** Pressing Play while the launcher stops a preparation in order to close now keeps it open. The game
+  started, then the launcher closed by itself once a later preparation ended.
+- **Launcher:** Play, pressed while shaders are being prepared, now ends the preparation in about 3 seconds: 3.1 to 3.3
+  in three trials on an RTX 5080, where one took 18.9 before. The preparation waited for every shader under way, and now
+  gives them two seconds. Those it leaves are made at the next preparation, and those already made are kept
+  (`COROQ_PREP_STOP_S=0`: as before).
+- **Launcher:** A benchmark now counts its 90 seconds to load its script, and its 300 to reach the game's world, from
+  the start of the game. They ran from the click: when shaders had to be made first for more than a minute and a half,
+  it was stopped before the game was there, with "The benchmark's hook could not start".
+- **In-game menu:** When some changes wait for the next launch and others for a short pause, the bar of the in-game menu
+  now names the first ones first, and says so, even with no room for all of them. It said "Upscaling, +5" and nothing of
+  ray tracing, the one that waited for the next launch.
+- **Launcher:** In **What's new**, a known issue that both the installed version and an earlier one name is now said
+  once, beside the notes. The page of the earlier version showed it twice.
+- **Diagnostics:** With Resizable BAR, when the GPU is lost and Windows takes its memory away during a write, the report
+  now names the lost GPU, with its reason, and the saves being written are finished. It told of a crash.
+- **Performance panel and in-game menu:** The F9 panel now follows what you change in F10. With the upscaler off and
+  generated frames, it says "DLSS, for generation": DLSS, or FSR, goes on at the game's own render size there, because
+  frame generation needs it, and the panel still said "DLSS Quality, upscaling". Another upscaler is named at the next
+  count, every half-second, and a new frame rate limit shows within a second; it took up to two.
+- **Performance panel and in-game menu:** The F9 panel now says that DLSS generates no frames while F10 is open, which
+  is why the FPS drop.
+- **Launcher:** While the rest of a game's shaders is prepared, its page now says "Ready to play", and that the rest is
+  done after the game if you play. There was only a bar and a time left, as if you had to wait.
+- **Launcher:** Going back to the previous version now waits up to ten seconds for a file that another program holds,
+  such as OneDrive while it syncs the folder, then names it and leaves the button there, instead of refusing at once and
+  hiding the button until the next start. The clean-up at the start of the launcher no longer removes that version, kept
+  for **Go back**, when its list of files is held at that instant. With Coroq in a folder that OneDrive keeps, **Go
+  back** is still offered once OneDrive has taken the folder of the previous version: the launcher took it for a link,
+  and never removed it either.
+- **Launcher:** On an exFAT disk or in a OneDrive folder, a PC that went off just as an update, a repair or a return to
+  the previous version replaced `Coroq.exe` or `coroq-desktop.exe` could be left without that file. The former program
+  is now copied aside first, and the new one takes its place in one step, as on other disks.
+- **Launcher:** The preview channel, which reads the pages of the last twenty releases at once, accepts up to 4 MiB
+  instead of 1. With pages as long as that of 1.5.0, it would have stopped finding updates after about a dozen releases.
+- **Launcher:** `launcher.log` no longer marks as a warning a line that says nothing failed, such as `failed=0`.
+- **Diagnostics:** `dispatched-keys.txt`, the compute shaders a game used, also lists those that take a second or more
+  to compile. The report of a lost GPU gives the state Windows holds for it (hung, faulted, faulted on a page out of its
+  reach, or unknown), and says when the memory pages of the pictures that share memory were last mapped. The lines of
+  `COROQ_FRAME_CHAIN` leave a thread that tells little of what it does and go on with the game's frames.
+  `coroq-engine frame-replay` puts back all the game keeps beside its descriptors, which `--tables` and `--reads` look
+  at too: the constants of its short-lived pages stayed those of the start of the recording, and the frames of a real
+  scene came out wrong.
+- **Low latency:** With NVIDIA Reflex on and no frame rate limit, a loading screen no longer costs 3 to 4 FPS for more
+  than a minute of play, as it could now and then. While the GPU sets the pace, Coroq leaves out the driver's sleep, and
+  gives it back when finished frames wait for the screen. They do on a loading screen, and the sleep then stayed for
+  4,800 frames of the game. It is now left out again as soon as the world is drawn, also after a menu or a loading
+  screen held by V-Sync or by the frame rate limit. When it comes back during play, it stays for 600 frames, then twice
+  as many each time, up to 4,800 (`COROQ_REFLEX_SCREEN_AGAIN=0`: as before).
+- **Launcher:** After an update, the previous version is no longer lost, and **Go back** is still offered, when an
+  antivirus or another program is reading one of its files. The launcher tries again for about three seconds, then takes
+  the files one by one and copies the one being read; `launcher.log` says why when it still cannot. The version being
+  replaced does this work, so it counts from the next update on.
+- **Launcher:** **Start again**, for a starting point, no longer deletes the saves played from it when an antivirus or
+  another program is reading them. It could, all but the copy made just before. The launcher now tries again for a few
+  seconds, puts the played saves back when it cannot go on, and deletes nothing until they are back; if even that fails,
+  `launcher.log` names the folder that keeps them.
+
+### Experimental
+
+- `COROQ_JOB_FRONT=3+1`, on 6 cores: once an update of the game has started, three of its eight main task threads and
+  one of the five others stay in front of the threads that record the frame. On the highway, 175 frames a minute were
+  late by 5 ms or more with it, and 75 without, at the same frame rate. Several values between slashes, such as
+  `0/2+1/3+1`, take turns.
+- `COROQ_WRITTEN_SLOTS_AHEAD=1`: a thread of its own makes the texture slots that the game writes, from the eighth on,
+  while the game writes more of them. In the long frames of the city and the highway, one submission met 1,500 to 6,000
+  of them and stood 7 to 17 ms.
+- `COROQ_SMALL_OBJECTS=<pixels>`: what is smaller than that in a shadow of the sun or a lamp, or in a reflection, is
+  left out of that view and of no other. The picture and the mirrors only lose what is smaller than one pixel of the
+  screen. `COROQ_SMALL_OBJECTS_IN=sun,lamps` keeps it to some views (`picture`, `sun`, `lamps`, `reflections`,
+  `mirrors`), and `COROQ_SMALL_OBJECTS=count` only counts.
+- `COROQ_DEPTH_FIRST=1`: the trees and the grass are drawn twice, their depth first, then their colors, only where a
+  leaf is the one seen. The picture is the same: a pipeline goes twice only once the GPU has counted the same pixels
+  both ways (`auto`: the GPU is timed both ways every ten seconds, and the shorter one stays; `<phase>,<phase>`: other
+  phases of the frame).
+- `COROQ_PRECOMPILE_MORE_PROCS=1`: the shaders are prepared in up to twice as many programs, each with half the threads,
+  as far as the free RAM allows. In a preparation of 10,112 shaders, the wait for NVIDIA's driver took 73 to 125 of the
+  192 seconds.
+- `COROQ_DSTORAGE_AHEAD=1`: as soon as the game sends a batch of file reads, Windows is asked for them, up to 64 MB
+  ahead, so that the bytes are in RAM when a reader gets to them. In a recorded drive replayed as on eight cores, 95% of
+  the batches came within a time about 20% shorter, but the longest frames took up to 1 ms more.
+- `COROQ_STICK_LATE=1`: the sticks are read once more when the camera moves, some 10 ms after the start of the update,
+  for the camera alone.
+- `COROQ_PREP_DRIVER_ABREAST=1`: in a shader preparation that uses every thread, the driver's threads compile beside
+  those of the preparation, so that less is left to wait for at the end (51 to 76 seconds in four preparations). Nothing
+  changes on a Radeon. The log now says how much the driver compiled before that wait and during it, and what it
+  compiled beside the preparation is taken off the five minutes that the wait may last.
+- `COROQ_FG_EVERY_MODE=1`: one DLSS frame generation serves every upscaling mode, instead of another made at each change
+  of mode, some 0.3 s of NVIDIA's work. On an RTX 5080 at 1440p, the picture is the same to the bit, and the game
+  freezes about 0.1 s less on the way to Quality, but not on the way to DLAA. RTX 40, HDR and 4K have not been looked
+  at.
+- `COROQ_LEVEL_LISTS=1`: when the game changes the levels of many textures at once, several threads write the copies, a
+  list for 64 textures or more each, instead of the thread that sends the work to the GPU.
+- `COROQ_NEEDED_FIRST=1`: a game started before its shaders are prepared only waits for the most useful ones, about
+  3,800 instead of 10,100 (another number: that many of the most often met). The rest is made behind the game, 1 to 4 at
+  once (`COROQ_NEEDED_BEHIND`), and Play in the launcher works that way too (`COROQ_BENCH_PLAY_NOW=1`: a benchmark as
+  well). In one first start held to 8 cores, the wait fell from more than 9 minutes to 6, but the game then stopped five
+  times, once for 1.8 s.
+- `COROQ_COMPILE_EIGHT_UP_TO_MB`: up to how much RAM a PC compiles at most eight shaders at once while a game loads
+  (33280; `0`: no such limit).
+- `COROQ_STORAGE_HELPERS=1`: when many of the game's file reads wait, up to four threads of low priority join those that
+  serve them. With 6 cores, these were served no faster.
+- `COROQ_RENDER_PRIORITY=2` or `=15`, for 6 cores: the thread that hands out the frame's work gets the rank of the
+  game's update, or one above it.
+- `COROQ_LISTS_DEMAND_PRIORITY=1`, for 8 cores: a thread that others wait for takes the priority of the highest of them
+  until its list is done.
+- `COROQ_LONG_PHASES_FIRST=4000`, for 8 cores: a phase of the recording expected to take that many microseconds or more
+  goes before the game's other threads.
+- `COROQ_CONSOLE_PACE=1,2`: work that the console does 30 times a second with ray tracing no longer runs in every frame
+  from 45 FPS on: `1` the light probes, `2` the last of the sun's four shadow maps, for what stands more than 44 m away.
+- `COROQ_EVEN_PICTURES=1`, with `COROQ_CONSOLE_PACE`: a frame that is done early is shown up to 1 ms later, so that all
+  of them follow each other at one pace.
+- `COROQ_STREAM_PACE=30`: the game looks for what to load and what to give back 30 times a second, as on the console,
+  and not in every frame.
+- `COROQ_OBJECT_DISTANCES=series-s`, for 6 to 8 cores: on Series X too, terrain, pieces of the environment and grass get
+  simpler, or go out, as near as on Series S.
+- `COROQ_UPDATE_AHEAD=1`: the threads of the game's update ask the memory in advance for the data of up to eight
+  objects, so that the waits pass together.
+- `COROQ_LISTS_ONE_PASS=1`: the lists of textures, buffers and constants that a program reads are written in one pass
+  for each draw, and not kept for the next.
+- `COROQ_COPIES_DURING_CHANGES=1`: a thread finds the copy of a game buffer while another one adds or removes a
+  different copy, instead of waiting for it.
+- `COROQ_PROMOTED_AT_ONCE=1`: the addresses of the constants and small buffers of a draw are computed in one loop, and
+  not kept for the next.
+- `COROQ_SYSTEMS_AHEAD=1`: the memory is asked in advance for what the small tasks of the game's update work on, one
+  group of things after the other.
+- `COROQ_VIEW_MARGIN=<degrees>`, 8 at the most, or four numbers (left, right, up, down): the game looks for the objects
+  of its main view that far beyond the edges of the picture, which stays the same. `auto`, which `COROQ_MIDDLE_IMAGE`
+  asks for by itself: what the camera sees if it goes on turning for half a step; `0`: never. For the plants, lamps and
+  lights it finds by groups too (`COROQ_VIEW_MARGIN_LISTS`: `0`, none of them; `plants`, the plants alone; `lamps`, the
+  lamps and the lights).
+- `COROQ_LASTING_IN_CARD=1`, with Resizable BAR: the 12.9 MB that the game keeps from one frame to the next live in
+  VRAM, where it writes what changes, and nothing is compared, copied or kept twice (`auto`: on cards with 8 GB or more
+  only; `2`, for a short test: also looks for their former addresses).
+- `COROQ_IMAGE_HEAPS_IN_PLACE=1`, with Resizable BAR: what the game writes in the three heaps it fills for each frame
+  goes in place at once, never through the copy queue.
+- `COROQ_TAKEN_DIRECT=1`, with Resizable BAR or shared memory: the buffers that the game refills for each frame are
+  written once, straight into VRAM, instead of twice.
+- `COROQ_ARC_LIST_COST=1`, for Arc B cards and the Arc 140V: the game's long lists are cut by what they really write,
+  not by what the game asks, about a hundred cuts fewer in a frame of the city (`2`: as today, but barriers, copies,
+  clears and ray tracing builds count too).
+- `COROQ_ARC_ONE_STOCK=1`, for the same cards: the memory that the driver writes command lists into comes from one stock
+  shared by all threads, so that the driver is asked for less of it. `COROQ_ARC_PARTS_OPENED_LATE=1`: the parts that a
+  long list is cut into are opened by the engine's threads that write them, not by the game's.
+- `COROQ_ALIAS_TILES=auto`, for NVIDIA cards with 10 GB or less: the pictures that the game draws in turn share VRAM
+  page by page, as on the console, not block by block (`1`: on every card; `COROQ_ALIAS_KEEPERS_SHARE=1`: those it goes
+  on with too). `COROQ_ALIAS_TILES_BUFFERS=1` or `2`: its buffers as well. One thread now maps all these pages.
+- `COROQ_COLD_TARGETS=1`: when VRAM is nearly full, the pictures that the game has not drawn for 10 seconds are the
+  first that Windows may move to RAM.
+- `COROQ_COPY_SLAB_ONE_MAKER=1`: when several threads need a new heap of small buffers in VRAM at once, one makes it for
+  all.
+- `COROQ_HEAP_BY_DRIVER=1`, for Windows 10, Windows 11 before 24H2 and NVIDIA cards without Resizable BAR: the game's
+  graphics heap, and the constants and tables that every draw reads, go in VRAM that the driver lets the CPU write
+  (`COROQ_TABLES_BY_DRIVER=0`: not the tables; `=1`: the tables alone).
+- `COROQ_GRAPHICS_HEAP_IN_PLACE=1`: integrated graphics read the constants and lists of each frame where the game writes
+  them (`all`: any card).
+- `COROQ_GEOMETRY_IN_PLACE=1`: integrated graphics read the game's geometry where it is, 0.7 GB less RAM by calculation,
+  but slower (`all`: any card). Nothing that the game writes meanwhile is lost any more, as it could be in 1.5.0 and
+  still can with `COROQ_DIRECT_READS`.
+- `COROQ_TEXTURES_FIRST=1`: when VRAM is full, streamed geometry goes to RAM before the textures on screen do.
+- `COROQ_EVACUATION_UNLOCKED=1`: emptying a heap of textures no longer holds the lock that the game's texture work waits
+  for.
+- `COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY=1`: once the world shows, the upload heaps made ahead in RAM are of 32 MB, not 128.
+- `COROQ_DLSS_CONTEXT_AHEAD=1`: the game makes its upscaler without waiting for the DLSS library; the first frame that
+  needs DLSS waits instead.
+- `COROQ_MFG_UNLOCKER_BESIDE=1`, for RTX 40 cards: DLSS also starts alongside the game when MFG Unlocker is loaded.
+- `COROQ_TEXTURES_BY_USE=count`: nothing moves; every five seconds, the log says how much of the streamed textures the
+  draws use, in VRAM and in RAM, and what a sort by use would move.
+- `COROQ_GEOMETRY_BY_USE=1`: when VRAM cannot hold all the streamed geometry, the blocks that the draws use the most
+  take the place of those they use the least (`rays`: what ray tracing uses stays; `count`: nothing moves, the log says
+  what would).
+- To compare both in one session, `COROQ_TURNS=` takes `COROQ_JOB_FRONT:16f`, `COROQ_NEEDED_BEHIND:5`,
+  `COROQ_STORAGE_HELPERS:10`, `COROQ_RENDER_PRIORITY:16f`, `COROQ_LISTS_DEMAND_PRIORITY:64f`,
+  `COROQ_LONG_PHASES_FIRST:32f`, `COROQ_CONSOLE_PACE:20`, `COROQ_STREAM_PACE:16f`, `COROQ_OBJECT_DISTANCES:20`,
+  `COROQ_TAKEN_DIRECT:16f`, `COROQ_TABLES_BY_DRIVER:1`, `COROQ_UPDATE_AHEAD:10`, `COROQ_SYSTEMS_AHEAD:16f`,
+  `COROQ_LISTS_ONE_PASS:16f`, `COROQ_PROMOTED_AT_ONCE:32f`, `COROQ_EVEN_PICTURES:10`, `COROQ_VIEW_MARGIN:10`,
+  `COROQ_SMALL_OBJECTS:10`, `COROQ_WRITTEN_SLOTS_AHEAD:4`, `COROQ_DSTORAGE_AHEAD:10`, `COROQ_STICK_LATE:10w`,
+  `COROQ_LEVEL_LISTS:2`, `COROQ_LASTING_IN_CARD:10`, `COROQ_IMAGE_HEAPS_IN_PLACE:8f` or
+  `COROQ_COPIES_DURING_CHANGES:16f`.
+
 ## [1.5.0] - 2026-12-24
 
 More FPS, CPUs with 6 or 8 cores included, cleaner generated frames on RTX 50 cards, loading that no longer gets stuck

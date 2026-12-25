@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use coroq_game::settings::{TakesEffect, Target};
+use coroq_game::settings::{PLAYER_OPTIONS, TakesEffect, Target, unpack_size};
+use coroq_gpu::presentation::display::Config;
 use serde_json::{Map, Value};
 
 use super::graphics_live::{Key, RETIRED, Tally};
@@ -28,22 +29,31 @@ pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>)
 
 pub fn configure_display() {
     coroq_gpu::presentation::display::on_switch(display_switched);
-    let Some(mut fields) = read_fields() else {
-        coroq_gpu::presentation::display::configure(display(Map::new()));
-        return;
-    };
-    match fields.remove("display") {
-        Some(Value::Object(d)) => coroq_gpu::presentation::display::configure(display(d)),
-        Some(v) => {
-            skipped("display", &v);
-            coroq_gpu::presentation::display::configure(display(Map::new()));
-        }
-        None => coroq_gpu::presentation::display::configure(display(Map::new())),
-    }
+    coroq_gpu::presentation::display::configure(display_in(&read_fields().unwrap_or_default()));
 }
 
-pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::display::Config {
-    use coroq_gpu::presentation::display::{Aspect, Config, Mode};
+fn display_in(fields: &Map<String, Value>) -> Config {
+    let block = match fields.get("display") {
+        Some(Value::Object(d)) => d.clone(),
+        Some(v) => {
+            skipped("display", v);
+            Map::new()
+        }
+        None => Map::new(),
+    };
+    let resolution = fields.get("title_settings").and_then(|title| title.get("resolution"));
+    Config { listed: listed(resolution), ..display(block) }
+}
+
+fn listed(resolution: Option<&Value>) -> Option<[u32; 2]> {
+    let def = PLAYER_OPTIONS.iter().find(|def| matches!(def.target, Target::OutputSize { .. }))?;
+    let choice = parse(def, resolution?.as_str()?.trim())??;
+    let (width, height) = unpack_size(def.choices[choice].value);
+    Some([width, height])
+}
+
+pub(super) fn display(mut d: Map<String, Value>) -> Config {
+    use coroq_gpu::presentation::display::{Aspect, Mode};
     let mut config = Config::default();
     if let Some(v) = d.remove("mode") {
         match v.as_str().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
@@ -160,13 +170,9 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
     config
 }
 
-fn next_display(d: Map<String, Value>) {
-    coroq_gpu::presentation::display::set_next(display(d));
-}
-
-pub(super) fn display_quietly(d: Map<String, Value>) -> coroq_gpu::presentation::display::Config {
+pub(super) fn display_quietly(d: Map<String, Value>, resolution: Option<&Value>) -> Config {
     let was = SAYING.replace(Some(Vec::new()));
-    let config = display(d);
+    let config = Config { listed: listed(resolution), ..display(d) };
     SAYING.set(was);
     config
 }
@@ -182,8 +188,8 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
         if let Err(e) = super::editor::display_field(opts, "mode", Value::from(mode.word())) {
             super::menu::mode_not_kept(guard.as_mut(), &e);
         }
-        if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
-            next_display(d);
+        if let Some(fields) = read_fields().filter(|fields| fields.get("display").is_some_and(Value::is_object)) {
+            coroq_gpu::presentation::display::set_next(display_in(&fields));
         }
     });
     if let Err(e) = spawned {
@@ -638,8 +644,8 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
 
-    if changed.iter().any(|key| key.starts_with("display.")) {
-        next_display(fields.get("display").and_then(Value::as_object).cloned().unwrap_or_default());
+    if changed.iter().any(|key| key.starts_with("display.") || key == "title_settings.resolution") {
+        screen::set_next(display_in(fields));
     }
     if has("display.tearing") {
         screen::tearing::set_next(screen::next().tearing.unwrap_or(true));
@@ -892,7 +898,7 @@ fn number(fields: &mut Map<String, Value>, key: &str, choices: &[u64], default: 
 }
 
 fn frame_cap_values(offered: bool) -> &'static [u64] {
-    if offered { &[0, 20, 30, 40, 60, 120] } else { &[0, 30, 40, 60, 120] }
+    if offered { &[0, 20, 30, 40, 60, 75, 90, 120, 144] } else { &[0, 30, 40, 60, 75, 90, 120, 144] }
 }
 
 fn anti_lag(v: Option<&Value>) {

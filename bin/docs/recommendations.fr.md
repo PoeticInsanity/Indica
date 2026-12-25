@@ -53,6 +53,7 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 - Une Radeon RX 6000 ou 7000 demande 16 Go de mémoire vidéo pour la Series X.
 - Les cartes de PC portable, les puces graphiques intégrées, les GeForce RTX 20, les Radeon RX 9060 et RX 9070 GRE et les Intel Arc reçoivent la Series S, qu'elles font tourner avec plus de fluidité.
+- Sous 10 Go de mémoire vidéo, la Series X dépasse la mémoire de la carte : des textures reviennent de la mémoire du PC à chaque image, et le jeu ralentit. La page du jeu le dit, avec **Passer en Series S**. Sa croix enlève la phrase pour de bon.
 - Sans Resizable BAR, la mémoire de streaming et le détail des textures suivent la taille de mémoire vidéo du dessous : 16 Go comptent comme 12, 12 comme 10, 10 comme 8, 8 comme 6. Une carte de 12 Go sans Resizable BAR reçoit 4 000 Mo en Series X.
 - La mémoire est celle installée dans le PC, même quand la puce graphique du processeur en retire jusqu'à 3 Go à Windows, comme sur beaucoup de PC portables. Au-delà de 3 Go, c'est ce que Windows peut utiliser qui compte.
 - Une mémoire de streaming que vous choisissez reste la vôtre. Celle que pose le lanceur suit son choix à chaque démarrage. Les deux se trouvent dans **Paramètres du jeu** › **Graphismes** › **Mémoire**, pour tous vos jeux.

@@ -254,16 +254,38 @@ impl Call {
             Call::CardSent(queue, mark) => host.card_mark_now(queue, mark),
             Call::Detile(job) => job.run(),
             Call::Tiles(send) => {
-                crate::diag::submit_zones::time_engine_call(|| send(&host.queues[crate::submission::queue::host_queues::GRAPHICS]));
+                one_mapping_at_a_time(|| send(&host.queues[crate::submission::queue::host_queues::GRAPHICS]));
             }
             Call::CopyTiles(send) => {
-                crate::diag::submit_zones::time_engine_call(|| crate::host::queue_lock::serial(|| send(&host.copy_queue)));
+                one_mapping_at_a_time(|| crate::host::queue_lock::serial(|| send(&host.copy_queue)));
             }
             Call::Copies { number, send } => host.copies_now(number, send),
             Call::CopyFlush => host.copies_flush_now(),
             Call::Scatter { number, send } => host.scatter_now(number, send),
             Call::HeapExecuted(number) => crate::memory::fed_heap::executed(number),
         }
+    }
+}
+
+fn one_mapping_at_a_time(send: impl FnOnce()) {
+    static MAPPING: Mutex<()> = Mutex::new(());
+    let _alone = MAPPING.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(test)]
+    MAPPED_FROM.lock().unwrap_or_else(|e| e.into_inner()).insert(std::thread::current().name().map(str::to_owned));
+    crate::diag::submit_zones::time_engine_call(send);
+}
+
+#[cfg(test)]
+static MAPPED_FROM: Mutex<std::collections::BTreeSet<Option<String>>> = Mutex::new(std::collections::BTreeSet::new());
+
+pub(super) fn put_from_any_thread(host: &Host, call: Call) {
+    if on() && !RUNNER.get() {
+        started();
+        frame_chain::wakes(frame_chain::key::LINED);
+        LINE.put_at_once(call);
+        LINED.fetch_add(1, Ordering::Relaxed);
+    } else {
+        call.run(host);
     }
 }
 
@@ -305,6 +327,14 @@ pub(super) fn wait(host: &Host, on: &ID3D12CommandQueue, fence: &ID3D12Fence, va
 impl Host {
     pub(crate) fn hold_queue(&self, queue: usize, gate: &ID3D12Fence, value: u64) {
         wait(self, &self.queues[queue], gate, value, "a host queue could not be told to wait for the test's gate");
+    }
+
+    pub(crate) fn makes_each_call_late(&self, us: u64) {
+        SLOW_US.store(us, Ordering::Relaxed);
+    }
+
+    pub(crate) fn mapped_from(&self) -> Vec<Option<String>> {
+        MAPPED_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
 }
 

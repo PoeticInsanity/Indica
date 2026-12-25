@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::super::limiter::Limit;
-use super::super::upscaling::Upscaling;
+use super::super::upscaling::{For, Upscaling};
 use super::rates::rates;
 use super::system::{Info, Sample, Upscaler};
 use super::words::Words;
@@ -221,7 +221,8 @@ fn note_after(s: &Sample, memory: Option<String>) -> Option<Note> {
             Reason::LowBase | Reason::Rearmed => notes.low_base.replace("{0}", &format!("{SUSPEND_UNDER_FPS:.0}")),
         })
     };
-    making.or_else(arc).or_else(suspended).map(|text| Note { warning: false, text })
+    let waits = || s.fg_waits.then(|| notes.paused.clone());
+    making.or_else(arc).or_else(suspended).or_else(waits).map(|text| Note { warning: false, text })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +258,10 @@ fn upscaling(s: &Sample) -> Option<Step> {
     let name = &w.path.upscaling;
     let (up, mode) = match s.upscaling {
         Upscaling::Running(up, mode) => (up, mode),
+        Upscaling::TurnedOff(up, why) => {
+            let name = if why == For::Generation { &w.path.for_generation } else { name };
+            return Some(step(upscaler_name(up, s.fsr.as_deref()), name));
+        }
         Upscaling::TitleAa => return Some(step(w.title_aa.clone(), name)),
         Upscaling::Off => return None,
     };
@@ -496,6 +501,8 @@ mod tests {
     fn one_note_is_said_and_the_most_useful_first() {
         let mut s = Sample { words: sample(State::Limit).words, ..Sample::default() };
         assert_eq!(note(&s), None);
+        s.fg_waits = true;
+        assert_eq!(note(&s).unwrap(), Note { warning: false, text: s.words.notes.paused.clone() });
         s.fg_suspended = Some(Reason::LowBase);
         assert!(!note(&s).unwrap().warning && note(&s).unwrap().text.contains("30"));
         s.arc_limited = true;
@@ -553,6 +560,25 @@ mod tests {
         (s.upscaling, s.render) = (Upscaling::Off, None);
         assert_eq!(said(&s), of(&[("2560 \u{d7} 1440", "output"), ("FSR \u{d7}2", "generation"), ("144 Hz HDR10", "screen")]));
         assert_eq!(path(&Sample::default()), []);
+    }
+
+    #[test]
+    fn an_upscaler_turned_off_is_not_said_to_upscale_while_frames_are_generated() {
+        let said = |upscaling, fsr: Option<&str>| {
+            let s = Sample {
+                words: Words::in_language("en").into(),
+                upscaling,
+                fsr: fsr.map(str::to_owned),
+                custom: Some(77),
+                ..Sample::default()
+            };
+            super::upscaling(&s).map(|step| (step.value, step.name, step.short))
+        };
+        let of = |value: &str, name: &str| Some((value.to_owned(), name.to_owned(), None));
+        assert_eq!(said(Upscaling::TurnedOff(Upscaler::Dlss, For::Generation), None), of("DLSS", "for generation"));
+        assert_eq!(said(Upscaling::TurnedOff(Upscaler::Fsr, For::Generation), Some("4.0.2")), of("FSR 4", "for generation"));
+        assert_eq!(said(Upscaling::TurnedOff(Upscaler::Dlss, For::Console), None), of("DLSS", "upscaling"));
+        assert_eq!(said(Upscaling::Off, None), None);
     }
 
     #[test]

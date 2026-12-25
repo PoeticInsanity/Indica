@@ -8,6 +8,11 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+mod holds;
+
+pub use holds::{Held, hold};
+pub(crate) use holds::{Since, Site, ahead, since, waited_behind};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lock {
     GlobalTables,
@@ -18,9 +23,16 @@ pub enum Lock {
     Mips,
     Storage,
     StorageWorkers,
+    Structures,
+    StructureSlabs,
+    GeometryPieces,
+    PieceCopies,
+    Copies,
+    ShownTextures,
+    PiecePlaces,
 }
 
-const LOCKS: usize = 8;
+const LOCKS: usize = 15;
 
 const NAMES: [&str; LOCKS] = [
     "global tables",
@@ -31,6 +43,13 @@ const NAMES: [&str; LOCKS] = [
     "mips",
     "storage queues",
     "storage queues by their workers",
+    "ray tracing structures",
+    "ray tracing slabs",
+    "geometry pieces",
+    "copies of the geometry pieces",
+    "table of the copies",
+    "textures shown",
+    "geometry pieces by place",
 ];
 
 static TOTALS: [[AtomicU64; 3]; LOCKS] = [const { [const { AtomicU64::new(0) }; 3] }; LOCKS];
@@ -165,6 +184,7 @@ pub(crate) fn line(frames: f64) {
         "lock waits per frame over {f:.0} frames, takes that waited (milliseconds waited): {text}; {}",
         crate::submission::table_binds::said()
     );
+    holds::line(f);
     *s = Summed {
         since: Some(now),
         frames: 0.0,

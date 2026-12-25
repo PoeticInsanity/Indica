@@ -16,6 +16,7 @@ pub(crate) struct Caps {
     pub(crate) share_asked: Option<bool>,
     pub(crate) share_setting: Option<bool>,
     pub(crate) apart: bool,
+    pub(crate) apart_by_maker: bool,
     pub(crate) shader_model: u32,
     pub(crate) wave: Option<(u32, u32)>,
     pub(crate) native_16: bool,
@@ -47,7 +48,7 @@ fn dotted(n: u32, base: u32) -> String {
 }
 
 pub(crate) fn shares(c: &Caps, budget_mb: u64) -> bool {
-    c.share_asked.or(c.share_setting).unwrap_or(!c.apart && budget_mb < c.share_under_mb)
+    c.share_asked.or(c.share_setting).unwrap_or(!c.apart_by_maker && !c.apart && budget_mb < c.share_under_mb)
 }
 
 fn on_off(b: bool) -> &'static str {
@@ -69,6 +70,7 @@ pub(crate) fn line(c: &Caps) -> String {
                 (Some(_), None) => "COROQ_ALIAS_SHARE".to_owned(),
                 (Some(_), Some(set)) => format!("COROQ_ALIAS_SHARE, over the setting alias_share {}", on_off(set)),
                 (None, Some(set)) => format!("the setting alias_share {}", on_off(set)),
+                (None, None) if c.apart_by_maker => "alias_share auto: not shared on a card of this maker".to_owned(),
                 (None, None) if c.apart => "alias_share auto: not shared without ray tracing".to_owned(),
                 (None, None) => format!("alias_share auto by budget: shared under {} MB", c.share_under_mb),
             };
@@ -192,14 +194,18 @@ mod tests {
 
     #[test]
     fn a_card_that_keeps_its_copies_apart_is_not_said_to_share_the_pool() {
-        let said = |apart, share_setting| {
-            line(&Caps { budget_mb: Some(7249), share_under_mb: 12288, apart, share_setting, ..Caps::default() })
+        let said = |(apart, apart_by_maker), share_setting| {
+            let caps = Caps { budget_mb: Some(7249), share_under_mb: 12288, ..Caps::default() };
+            line(&Caps { apart, apart_by_maker, share_setting, ..caps })
         };
         for (apart, setting, pool) in [
-            (false, None, "SHARED (alias_share auto by budget: shared under 12288 MB)"),
-            (true, None, "one each (alias_share auto: not shared without ray tracing)"),
-            (true, Some(true), "SHARED (the setting alias_share on)"),
-            (false, Some(false), "one each (the setting alias_share off)"),
+            ((false, false), None, "SHARED (alias_share auto by budget: shared under 12288 MB)"),
+            ((true, false), None, "one each (alias_share auto: not shared without ray tracing)"),
+            ((false, true), None, "one each (alias_share auto: not shared on a card of this maker)"),
+            ((true, true), None, "one each (alias_share auto: not shared on a card of this maker)"),
+            ((true, false), Some(true), "SHARED (the setting alias_share on)"),
+            ((false, true), Some(true), "SHARED (the setting alias_share on)"),
+            ((false, false), Some(false), "one each (the setting alias_share off)"),
         ] {
             let said = said(apart, setting);
             assert!(said.contains(&format!("alias pool host copies {pool}")), "{said}");

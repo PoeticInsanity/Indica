@@ -261,6 +261,7 @@ internal static class Product {
         start.EnvironmentVariables.Remove(HdrUiWhiteVariable);
         start.EnvironmentVariables["COROQ_LANGUAGE"] = locale.Code;
         start.EnvironmentVariables["COROQ_LAUNCHER_DARK"] = dark ? "1" : "0";
+        if (p.expandSections && String.IsNullOrEmpty(start.EnvironmentVariables["COROQ_F10_EXPAND"])) start.EnvironmentVariables["COROQ_F10_EXPAND"] = "1";
         double text = TextSize.Of(p.textSize);
         if (text > 1) start.EnvironmentVariables["COROQ_LAUNCHER_ZOOM"] = text.ToString(CultureInfo.InvariantCulture); else start.EnvironmentVariables.Remove("COROQ_LAUNCHER_ZOOM");
         start.EnvironmentVariables["COROQ_REDUCE_TRANSPARENCY"] = p.solidPanels || Materials.SystemOpaque ? "1" : "0";

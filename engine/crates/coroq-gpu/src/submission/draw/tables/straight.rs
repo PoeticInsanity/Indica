@@ -46,7 +46,11 @@ pub(in crate::submission::draw) struct OfItsOwn {
 
 impl OfItsOwn {
     pub(super) fn new(k: u32, entry: &Entry, record: [u32; 8]) -> Self {
-        OfItsOwn { k, own: entry.own, word: entry.word, record }
+        Self::of(k, entry.own, entry.word, record)
+    }
+
+    pub(super) fn of(k: u32, own: Own, word: u32, record: [u32; 8]) -> Self {
+        OfItsOwn { k, own, word, record }
     }
 }
 

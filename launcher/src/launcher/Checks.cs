@@ -1193,7 +1193,7 @@ internal static class Checks {
         OutputSelectionChecks.Run();
         Func<int[],int,int,bool> eq = (a,w,h) => a != null && a[0] == w && a[1] == h;
         Check(eq(OutputShapes.ScreenOutput(3440,1440),5160,2160) && eq(OutputShapes.ScreenOutput(2560,1080),5120,2160) && eq(OutputShapes.ScreenOutput(5120,1440),7680,2160));
-        Check(OutputShapes.ScreenOutput(1920,1080) == null && OutputShapes.ScreenOutput(2560,1600) == null && OutputShapes.ScreenOutput(1366,768) == null && OutputShapes.ScreenOutput(0,0) == null);
+        Check(OutputShapes.ScreenOutput(1920,1080) == null && OutputShapes.ScreenOutput(2256,1504) == null && OutputShapes.ScreenOutput(1366,768) == null && OutputShapes.ScreenOutput(0,0) == null);
         Check(eq(OutputShapes.ShapeOutput("21:9",1920,1080),5040,2160) && eq(OutputShapes.ShapeOutput("32:9",1920,1080),7680,2160) && OutputShapes.ShapeOutput("16:9",3440,1440) == null);
         Check(eq(OutputShapes.ImposedOutput(21,9,3440,1440,true),5160,2160) && eq(OutputShapes.ImposedOutput(21,9,2560,1080,true),5120,2160)
             && eq(OutputShapes.ImposedOutput(21,9,3840,1600,true),5184,2160) && eq(OutputShapes.ImposedOutput(21,9,2560,1440,true),5040,2160)
@@ -1238,7 +1238,7 @@ internal static class Checks {
         OutputShapes.SetWideUi(ui,"centered"); ui.DisplayDefaults(true);
         Check(ui.DisplayValue("wide_ui") == null && OutputShapes.WideUiOf(ui) == "edges");
         Check(OutputShapes.WideUiApplies("21:9",3440,1440) && OutputShapes.WideUiApplies("32:9",1920,1080) && OutputShapes.WideUiApplies("screen",3440,1440)
-            && !OutputShapes.WideUiApplies("16:9",3440,1440) && !OutputShapes.WideUiApplies("screen",1920,1080));
+            && !OutputShapes.WideUiApplies("16:9",3440,1440) && !OutputShapes.WideUiApplies("screen",1920,1080) && !OutputShapes.WideUiApplies("screen",2560,1600));
         Check(OutputShapes.WideUis.SequenceEqual(new[]{"edges","centered"}));
         Check(Presets.Refused(new Dictionary<string,object> { {"display",new Dictionary<string,object> { {"wide_ui","centered"} }} }) == null
             && Presets.Refused(new Dictionary<string,object> { {"display",new Dictionary<string,object> { {"wide_ui","center"} }} }) != null);
@@ -2647,7 +2647,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside" || inside == "emptiedCacheInside" || inside == "seriesXStripInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");
@@ -3156,7 +3156,7 @@ internal static class Checks {
         Check(Precompile.HasRecipes(p.cache) && Precompile.HasRecipes(p.cache,"series-x") && !Precompile.HasRecipes(p.cache,"series-s"));
         var g = GraphicsSettings.Defaults();
         Check(g.MenuFrameRate == "0" && g.Cap == 0);
-        g.MenuFrameRate = "120"; Check(g.Cap == 120 && g.TitleFrameRate == null && g.MenuFrameRate == "120");
+        foreach (string ours in new[]{"75","90","120","144"}) { g.MenuFrameRate = ours; Check(g.Cap.ToString() == ours && g.TitleFrameRate == null && g.MenuFrameRate == ours); }
         g.MenuFrameRate = "0"; Check(g.Cap == 0 && g.MenuFrameRate == "0");
         g.MenuFrameRate = "40"; Check(g.Cap == 30 && g.TitleFrameRate == "40" && g.MenuFrameRate == "40");
         g.MenuFrameRate = null; Check(g.Cap == 30 && g.TitleFrameRate == null && g.MenuFrameRate == null);
@@ -4323,7 +4323,7 @@ internal static class Checks {
                 break;
             case "options":
                 var info = new System.Diagnostics.ProcessStartInfo { UseShellExecute = false };
-                foreach (var gone in new[]{"COROQ_LAUNCHER_MONITOR","COROQ_STATS_SHM"}) info.EnvironmentVariables.Remove(gone);
+                foreach (var gone in new[]{"COROQ_LAUNCHER_MONITOR","COROQ_STATS_SHM","COROQ_F10_EXPAND"}) info.EnvironmentVariables.Remove(gone);
                 var game = new Installation { Image = Path.Combine(root,"bin","sample.exe"), Root = root };
                 p.preload = false;
                 Product.Configure(info,game,p,new Locale("en"),true);
@@ -4333,8 +4333,14 @@ internal static class Checks {
                 Check(info.EnvironmentVariables["COROQ_LAUNCHER"] == "1" && info.EnvironmentVariables["COROQ_LANGUAGE"] == "en" &&
                     info.EnvironmentVariables["COROQ_LAUNCHER_DARK"] == "1" && !info.EnvironmentVariables.ContainsKey("COROQ_LAUNCHER_ZOOM"));
                 Check(info.EnvironmentVariables["COROQ_REDUCE_TRANSPARENCY"] == (p.solidPanels || Materials.SystemOpaque ? "1" : "0"));
-                p.solidPanels = true; p.textSize = "large";
+                Check(!info.EnvironmentVariables.ContainsKey("COROQ_F10_EXPAND"));
+                info.EnvironmentVariables["COROQ_F10_EXPAND"] = "0";
+                p.solidPanels = true; p.textSize = "large"; p.expandSections = true;
                 Product.Configure(info,game,p,new Locale("en"),false,null,"series-s");
+                Check(info.EnvironmentVariables["COROQ_F10_EXPAND"] == "0");
+                info.EnvironmentVariables.Remove("COROQ_F10_EXPAND");
+                Product.Configure(info,game,p,new Locale("en"),false,null,"series-s");
+                Check(info.EnvironmentVariables["COROQ_F10_EXPAND"] == "1");
                 Check(info.EnvironmentVariables["COROQ_CACHE_DIR"] == Path.Combine(p.cache,"series-s") && info.EnvironmentVariables["COROQ_LAUNCHER_DARK"] == "0");
                 Check(info.EnvironmentVariables["COROQ_LAUNCHER_ZOOM"] == "1.3");
                 Check(info.EnvironmentVariables["COROQ_REDUCE_TRANSPARENCY"] == "1");
@@ -5181,6 +5187,10 @@ internal static class Checks {
             case "modsTab":
                 Shell.ModsTabChecks(home);
                 break;
+            case "trueKeys":
+                TrueKeysChecks.Run(root);
+                Shell.TrueKeysChecks(home);
+                break;
             case "benchHook":
                 BenchHook(root,home,p);
                 break;
@@ -5268,6 +5278,12 @@ internal static class Checks {
                 break;
             case "warmPause":
                 PlayPackage(root,"warmPauseInside");
+                break;
+            case "playRead":
+                PlayPackage(root,"playReadInside");
+                break;
+            case "playReadInside":
+                Shell.PlayReadChecks(root,home);
                 break;
             case "warmPauseInside":
                 Shell.WarmPauseChecks(root,home);
@@ -5581,8 +5597,20 @@ internal static class Checks {
             case "consolePrepInside":
                 Shell.ConsolePrepChecks(root,home);
                 break;
+            case "emptiedCache":
+                PlayPackage(Path.Combine(root,"prep"),"emptiedCacheInside");
+                break;
+            case "emptiedCacheInside":
+                Shell.EmptiedCacheChecks(root,home);
+                break;
             case "consoleMomentsInside":
                 Shell.ConsoleMomentsChecks(root,home);
+                break;
+            case "seriesXStrip":
+                PlayPackage(root,"seriesXStripInside");
+                break;
+            case "seriesXStripInside":
+                Shell.SeriesXStripChecks(root,home);
                 break;
             case "privacyMore":
                 LauncherBatchChecks.Privacy();

@@ -6,10 +6,10 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, PoisonError};
 
 use super::cpu_bound::Load;
-use super::{API, Api, Calls, LatencyResult, Marker, Mode, SleepMode, UNSET, begin_tick, frame_load, tick_end};
+use super::{API, Api, Calls, LatencyResult, Marker, Mode, SleepMode, UNSET, begin_tick, frame_load, frame_presented, tick_end};
 use crate::presentation::framegen::dlssfg::generated_by_swap_chain as generate;
 use crate::presentation::low_latency;
-use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+use crate::submission::draw::title_for_test::{in_a_process_of_its_own, in_a_process_with, is_the_child};
 
 const LIMIT_US: u64 = 16_667;
 
@@ -52,6 +52,10 @@ struct Played {
 }
 
 fn play(images: u32, load: Load) -> Played {
+    play_with(images, || frame_load(load))
+}
+
+fn play_with(images: u32, present: impl Fn()) -> Played {
     TOLD.lock().unwrap_or_else(PoisonError::into_inner).clear();
     let mut slept_last = false;
     for _ in 0..images {
@@ -59,7 +63,7 @@ fn play(images: u32, load: Load) -> Played {
         begin_tick();
         slept_last = TOLD.lock().unwrap_or_else(PoisonError::into_inner)[before..].contains(&Told::Sleep);
         tick_end();
-        frame_load(load);
+        present();
     }
     let told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
     let modes = told.iter().filter_map(|told| if let Told::Mode { low_latency, boost } = told { Some((*low_latency, *boost)) } else { None });
@@ -145,4 +149,59 @@ fn with_the_former_rule_the_driver_sleeps_as_long_as_frames_are_generated() {
     generate(0);
     let without = play(400, Load { frame_us: 20_000, capped: true, ..Load::default() });
     assert!(!without.slept_last, "none is generated any more");
+}
+
+fn a_loading_screen_then_the_world() -> [(bool, bool); 6] {
+    unsafe {
+        std::env::set_var("COROQ_VENDOR_AS", "nvidia");
+        std::env::set_var("COROQ_OVERLAY_ADAPTER", "0");
+    }
+    let calls = Calls::Nvapi { set_sleep_mode: set_mode, sleep, marker: mark, latency: Some(no_report) };
+    assert!(API.set(Ok(Api { device: 0, calls })).is_ok());
+    low_latency::set_level(Mode::On);
+    let presents = |images, waiting: u32| {
+        let played = play_with(images, || {
+            super::note_queued(1 + waiting);
+            super::note_present(531);
+            super::note_paced(if waiting > 0 { 7_460 } else { 0 });
+            frame_presented(if waiting > 0 { 8_333 } else { 15_600 });
+        });
+        (played.slept_last, played.ours)
+    };
+    assert_eq!(presents(60, 0), ENGINE_S, "the first images of the loading screen");
+    let loading = presents(440, 3);
+    crate::diag::capture::world_drawn_for_test();
+    [loading, presents(60, 0), presents(540, 0), presents(100, 3), presents(500, 0), presents(200, 0)]
+}
+
+const ENGINE_S: (bool, bool) = (false, true);
+const DRIVER_S: (bool, bool) = (true, false);
+
+#[test]
+fn what_a_loading_screen_says_of_the_screen_does_not_hold_for_the_world() {
+    if !is_the_child() {
+        in_a_process_of_its_own(module_path!(), "what_a_loading_screen_says_of_the_screen_does_not_hold_for_the_world", false);
+        return;
+    }
+    let [loading, world, after, held, still, again] = a_loading_screen_then_the_world();
+    assert_eq!(loading, DRIVER_S, "three images of the loading screen wait for the screen");
+    assert_eq!(world, ENGINE_S, "the first images of the world leave the sleep");
+    assert_eq!(after, ENGINE_S);
+    assert_eq!(held, DRIVER_S, "three images of the world wait for the screen");
+    assert_eq!(still, DRIVER_S);
+    assert_eq!(again, ENGINE_S, "600 images later it is left again");
+}
+
+#[test]
+fn with_the_former_rule_the_world_keeps_the_sleep_a_loading_screen_brought_back() {
+    if !is_the_child() {
+        in_a_process_with(
+            module_path!(),
+            "with_the_former_rule_the_world_keeps_the_sleep_a_loading_screen_brought_back",
+            false,
+            &[("COROQ_REFLEX_SCREEN_AGAIN", "0")],
+        );
+        return;
+    }
+    assert_eq!(a_loading_screen_then_the_world(), [DRIVER_S; 6]);
 }

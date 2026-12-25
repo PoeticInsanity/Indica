@@ -35,6 +35,8 @@ mod inputs;
 mod series_s;
 pub mod steps;
 #[cfg(test)]
+mod meanwhile_tests;
+#[cfg(test)]
 mod refused_tests;
 
 pub fn wanted() -> bool {
@@ -2445,8 +2447,10 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         once_unknown("create", header_type(desc));
         return FFX_UNKNOWN_DESCTYPE;
     }
-    if matches!(upscaler_of(taken()), OWN | DLSS) {
-        start::settle();
+    match upscaler_of(taken()) {
+        DLSS if start::goes_on_meanwhile() => {}
+        OWN | DLSS => start::settle(),
+        _ => {}
     }
     let upscaler = match upscaler_of(taken()) {
         _ if SPATIAL.load(Relaxed) => NIS,
@@ -2596,7 +2600,8 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
                 return FFX_PARAMETER;
             }
             let count = inputs::phases(render, display, spatial, dlss, || {
-                crate::presentation::upscale::rr::watching() && crate::presentation::upscale::rr::locked().is_none()
+                use crate::presentation::upscale::rr;
+                (rr::watching() || rr::offered_with_ngx()) && rr::locked().is_none()
             });
             unsafe { out.write(count) };
             FFX_OK

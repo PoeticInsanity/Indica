@@ -20,6 +20,7 @@ pub(crate) mod census;
 #[cfg(test)]
 pub(crate) mod city;
 mod constants;
+pub(crate) mod depth_first;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;
 pub(crate) mod drops;
@@ -55,6 +56,8 @@ mod stale_slots;
 mod state;
 mod tables;
 #[cfg(test)]
+pub(crate) use tables::ray_counters_for_test;
+#[cfg(test)]
 pub(crate) mod title_for_test;
 #[cfg(feature = "diagnostics")]
 mod unordered;
@@ -68,7 +71,7 @@ pub(crate) use self::heap::{
     GateAt, HEAP_BUFFER_MICROS, HEAP_BUFFER_PASSES, HEAP_PASS_VIEWS, HEAP_PASS_WHY, HeapPassWait,
     heap_gate_line, heap_gone, heap_refresh_ahead, heap_watch_index, picks_census,
 };
-pub(crate) use self::tables::{LIST_MOST, ListReads, list_room, lists_as_read};
+pub(crate) use self::tables::{LIST_MOST, ListReads, list_room, reads_wanted};
 #[cfg(feature = "diagnostics")]
 pub(crate) use self::heap::{HEAP_SWEEP_FOUND, HEAP_VIEWS_ELSEWHERE};
 #[cfg(feature = "diagnostics")]
@@ -217,6 +220,7 @@ pub(crate) struct State {
     staged_memo: entries::staged_memo::StagedMemo,
     record_words: entries::by_record::RecordWords,
     kept_lists: tables::kept::KeptLists,
+    own_slots: tables::OwnSlots,
     root_uav_slots: crate::host::FastMap<(usize, u64, u64), RootSlot>,
     table_slots: [Vec<SlotTable>; 2],
     persistent: Vec<Persistent>,
@@ -237,6 +241,7 @@ pub(crate) struct State {
     posed: fixed_states::Posed,
     promoted: promoted::Promoted,
     raw_chains: crate::presentation::upscale::raw_shadows::Chains,
+    marks: depth_first::Marks,
 }
 
 type InputKey = ((u64, u64), u64, u64, u32);

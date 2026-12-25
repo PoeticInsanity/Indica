@@ -127,24 +127,24 @@ fn bench(host: &'static Host) -> Bench {
     }
 }
 
-struct Shot {
-    picture: Vec<u8>,
-    depth: Vec<u8>,
-    vectors: Vec<u8>,
+pub(crate) struct Shot {
+    pub(crate) picture: Vec<u8>,
+    pub(crate) depth: Vec<u8>,
+    pub(crate) vectors: Vec<u8>,
     jitter: [f32; 2],
     world: [[f32; 4]; 4],
 }
 
-struct Scene {
-    picture: [u32; 2],
-    render: [u32; 2],
+pub(crate) struct Scene {
+    pub(crate) picture: [u32; 2],
+    pub(crate) render: [u32; 2],
     vectors: [u32; 2],
     room: Option<[u32; 2]>,
     depth: (DXGI_FORMAT, D3D12_RESOURCE_FLAGS),
     scale: [f32; 2],
     camera: [f32; 4],
     count: u32,
-    shots: [Shot; 2],
+    pub(crate) shots: [Shot; 2],
 }
 
 fn surface([width, height]: [u32; 2], format: DXGI_FORMAT, flags: D3D12_RESOURCE_FLAGS) -> ID3D12Resource {
@@ -171,7 +171,7 @@ fn generated(bench: &mut Bench, scene: &Scene, tried: Option<Try>, ngx: bool) ->
     let copies = copies_for_test(1, [depth, vectors]);
     let mut feature = None;
     if ngx {
-        bench.run(|list| feature = make_ngx(list, key, scene.render));
+        bench.run(|list| feature = make_ngx(list, Made::by_dlss(key, scene.render)));
         assert!(feature.is_some(), "the feature");
     }
     let mut earlier = None;
@@ -292,6 +292,19 @@ fn what_moves_is_one_with_itself_in_a_generated_picture() {
 
 struct Pair<'a>(HashMap<&'a str, &'a str>);
 
+fn listed(folder: &Path) -> String {
+    std::fs::read_to_string(folder.join("pairs.txt")).expect("pairs.txt")
+}
+
+fn pairs(list: &str) -> impl Iterator<Item = Pair<'_>> {
+    let filled = list.lines().filter(|line| !line.trim().is_empty());
+    filled.map(|line| Pair(line.split_whitespace().filter_map(|word| word.split_once('=')).collect()))
+}
+
+pub(crate) fn scenes(folder: &Path) -> Vec<(String, Scene)> {
+    pairs(&listed(folder)).map(|pair| (pair.0["name"].to_owned(), pair.scene(folder))).collect()
+}
+
 impl Pair<'_> {
     fn numbers<const N: usize>(&self, name: &str) -> [f32; N] {
         let all: Vec<f32> = self.0[name].split(',').map(|n| n.parse().expect("a number")).collect();
@@ -346,9 +359,7 @@ fn what_a_title_gave_is_generated_again_in_each_way() {
         crate::presentation::upscale::dlss::prepare().expect("NGX");
     }
     let mut bench = bench(host);
-    let pairs = std::fs::read_to_string(folder.join("pairs.txt")).expect("pairs.txt");
-    for line in pairs.lines().filter(|line| !line.trim().is_empty()) {
-        let pair = Pair(line.split_whitespace().filter_map(|word| word.split_once('=')).collect());
+    for pair in pairs(&listed(&folder)) {
         let scene = pair.scene(&folder);
         for way in pair.0["ways"].split(',') {
             let (made, _) = generated(&mut bench, &scene, Try::named(way), card);
@@ -357,5 +368,54 @@ fn what_a_title_gave_is_generated_again_in_each_way() {
             }
             println!("{} {way}: made", pair.0["name"]);
         }
+    }
+}
+
+const TIMES: usize = 200;
+
+#[test]
+#[ignore = "times, on this machine's card, the correction of the vectors COROQ_FG_REPLAY=<folder> kept of a title, some seconds"]
+fn what_correcting_the_vectors_of_a_title_costs() {
+    let folder = PathBuf::from(std::env::var_os("COROQ_FG_REPLAY").expect("COROQ_FG_REPLAY"));
+    if !on_a_card() {
+        crate::host::install_warp();
+    }
+    let host = crate::host::host().expect("a device");
+    assert!(motion_repair::build(host), "its pipelines");
+    let mut bench = bench(host);
+    let (kind, marks) = (D3D12_QUERY_TYPE_TIMESTAMP, 2 * TIMES as u32);
+    let heap = D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: marks, NodeMask: 0 };
+    let mut clock: Option<ID3D12QueryHeap> = None;
+    unsafe { host.device.CreateQueryHeap(&heap, &mut clock) }.expect("a clock");
+    let clock = clock.expect("a clock");
+    let each_us = 1e6 / unsafe { bench.queue.GetTimestampFrequency() }.expect("its pace") as f64;
+    let said = bench.rows(true, [2 * marks, 1]);
+    for (name, scene) in scenes(&folder) {
+        let guides = [(scene.depth.0, scene.depth.1), (DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_FLAG_NONE)];
+        let copies = copies_for_test(1, guides.map(|(format, flags)| surface(scene.render, format, flags)));
+        let [near, far, fov, aspect] = scene.camera;
+        let shot = &scene.shots[1];
+        bench.written((&copies.depth, INPUT_REST), (DXGI_FORMAT_R32_FLOAT, scene.render), &shot.depth);
+        bench.written((&copies.vectors, INPUT_REST), (DXGI_FORMAT_R16G16_FLOAT, scene.render), &shot.vectors);
+        let inputs = Inputs { planes: [near, far], fov, ..inputs_for_test(copies, scene.render, 0) };
+        let [before, now] = scene.shots.each_ref().map(|shot| {
+            let camera = Camera { matrix: shot.world, near, far, fov_degrees: fov.to_degrees(), aspect };
+            View::of(&camera, &inputs).expect("a view")
+        });
+        bench.run(|list| unsafe {
+            for n in 0..TIMES as u32 {
+                list.EndQuery(&clock, kind, 2 * n);
+                assert!(motion_repair::record_direct(list, &inputs, now, before).is_some(), "it runs");
+                list.EndQuery(&clock, kind, 2 * n + 1);
+            }
+            list.ResolveQueryData(&clock, kind, 0, marks, &said, 0);
+        });
+        let mut data = std::ptr::null_mut();
+        unsafe { said.Map(0, None, Some(&mut data)) }.expect("mapped");
+        let at = unsafe { std::slice::from_raw_parts(data.cast::<u64>(), marks as usize) }.to_vec();
+        unsafe { said.Unmap(0, None) };
+        let mut took: Vec<f64> = at.chunks(2).map(|pair| (pair[1] - pair[0]) as f64 * each_us).collect();
+        took.sort_unstable_by(f64::total_cmp);
+        println!("{name}: {:.0} us in the middle, {:.0} at least", took[TIMES / 2], took[0]);
     }
 }

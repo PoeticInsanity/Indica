@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use crate::diag::stall::Doing;
 
@@ -25,6 +26,12 @@ impl List {
 
     fn change_meets(&self, from: usize, to: usize) -> bool {
         self.changes.iter().any(|c| meet(c.1, c.2, from, to))
+    }
+
+    fn begin(&mut self, id: u64) {
+        if let Some(change) = self.changes.iter_mut().find(|c| c.0 == id) {
+            change.3 = true;
+        }
     }
 }
 
@@ -128,10 +135,23 @@ impl Spans {
         self.list.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(super) fn wait<'a>(&'a self, mut list: MutexGuard<'a, List>, what: Doing, at: usize) -> MutexGuard<'a, List> {
+    pub(super) fn wait<'a>(&'a self, list: MutexGuard<'a, List>, what: Doing, at: usize) -> MutexGuard<'a, List> {
+        self.wait_until(list, what, at, None)
+    }
+
+    fn wait_until<'a>(
+        &'a self,
+        mut list: MutexGuard<'a, List>,
+        what: Doing,
+        at: usize,
+        until: Option<Instant>,
+    ) -> MutexGuard<'a, List> {
         let _noted = crate::diag::stall::doing(what, at as u64);
         list.waiting += 1;
-        let mut list = self.left.wait(list).unwrap_or_else(|e| e.into_inner());
+        let mut list = match until.map(|until| until.saturating_duration_since(Instant::now())) {
+            None => self.left.wait(list).unwrap_or_else(|e| e.into_inner()),
+            Some(left) => self.left.wait_timeout(list, left).unwrap_or_else(|e| e.into_inner()).0,
+        };
         list.waiting -= 1;
         list
     }
@@ -178,20 +198,53 @@ impl Spans {
         (self.changes.0.load(Ordering::SeqCst) == 0).then_some(read)
     }
 
+    fn busy(&self, list: &List, from: usize, to: usize) -> bool {
+        list.reads.iter().any(|r| meet(r.1, r.2, from, to))
+            || self.slots.iter().filter_map(Slot::range).any(|r| meet(r.0, r.1, from, to))
+            || list.changes.iter().any(|c| c.3 && meet(c.1, c.2, from, to))
+    }
+
     pub(super) fn change(&'static self, from: usize, to: usize) -> Entry {
         let entry = self.register(from, to);
         let mut list = self.list();
-        while list.reads.iter().any(|r| meet(r.1, r.2, from, to))
-            || self.slots.iter().filter_map(Slot::range).any(|r| meet(r.0, r.1, from, to))
-            || list.changes.iter().any(|c| c.3 && meet(c.1, c.2, from, to))
-        {
+        while self.busy(&list, from, to) {
             list = self.wait(list, Doing::ChangeWait, from);
         }
-        if let Some(change) = list.changes.iter_mut().find(|c| c.0 == entry.id) {
-            change.3 = true;
-        }
+        list.begin(entry.id);
         drop(list);
         entry
+    }
+
+    pub(super) fn change_within(&'static self, from: usize, to: usize, most: Duration) -> Option<Entry> {
+        let until = Instant::now() + most;
+        let entry = self.register(from, to);
+        let mut list = self.list();
+        while self.busy(&list, from, to) {
+            if Instant::now() >= until {
+                return None;
+            }
+            list = self.wait_until(list, Doing::ChangeWait, from, Some(until));
+        }
+        list.begin(entry.id);
+        drop(list);
+        Some(entry)
+    }
+
+    pub(super) fn changing_over(&self, from: usize, to: usize) -> bool {
+        self.changes.0.load(Ordering::SeqCst) != 0 && self.list().change_meets(from, to)
+    }
+
+    pub(super) fn ended_over(&self, from: usize, to: usize) -> bool {
+        if self.changes.0.load(Ordering::SeqCst) == 0 {
+            return false;
+        }
+        let begun = |list: &List| list.changes.iter().any(|c| c.3 && meet(c.1, c.2, from, to));
+        let mut list = self.list();
+        let waits = begun(&list);
+        while begun(&list) {
+            list = self.wait(list, Doing::ReadingWait, from);
+        }
+        waits
     }
 
     fn register(&'static self, from: usize, to: usize) -> Entry {
@@ -407,6 +460,23 @@ mod tests {
         drop(read);
         at_rest(spans);
         assert!(matches!(spans.read(own, 0x1000, 0x2000), Read::Own(_)));
+    }
+
+    #[test]
+    fn a_change_that_may_not_wait_long_gives_up_and_lets_the_others_read() {
+        let spans = spans();
+        let own = slot(spans, 0);
+        let read = spans.read(own, 0x1000, 0x2000);
+        let began = Instant::now();
+        assert!(spans.change_within(0x1fff, 0x3000, Duration::from_millis(5)).is_none());
+        assert!(began.elapsed() >= Duration::from_millis(5));
+        assert!(!spans.changing_over(0x1000, 0x3000), "no trace of it");
+        assert!(spans.change_within(0x2000, 0x3000, Duration::ZERO).is_some(), "beside it, at once");
+        drop(read);
+        let change = spans.change_within(0x1fff, 0x3000, Duration::ZERO).expect("no one reads any more");
+        assert!(spans.read_now(own, 0x2000, 0x2800).is_none());
+        drop(change);
+        at_rest(spans);
     }
 
     #[test]

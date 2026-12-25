@@ -130,6 +130,7 @@ pub(super) fn steady(logical: usize, most: usize) -> usize {
     (logical * 3 / 4).max(2).min(most.max(1))
 }
 
-pub(super) fn leaves(index: usize, steady: usize, in_world: bool) -> bool {
-    in_world && index >= steady
+pub(super) fn setting_in_play() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| on_unless_zero(std::env::var("COROQ_PIPELINE_SETTING_IN_PLAY").ok().as_deref()))
 }

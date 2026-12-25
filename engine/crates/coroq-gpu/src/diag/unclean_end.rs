@@ -63,6 +63,7 @@ pub(crate) fn replace_mark(dir: &Path, line: &str) -> Option<String> {
 pub fn clean_exit() {
     crate::overlay::live::end();
     crate::diag::gpu_markers::file::finish();
+    crate::host::ended_well();
     if BEFORE.get().is_some_and(|left| left.is_some())
         && let Some(dir) = coroq_base::logging::title_log_dir()
     {

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Threading;
 
@@ -11,6 +12,9 @@ internal sealed partial class Shell {
     bool warmAborted, warmYield, launchAfterWarmNow, launchBegan;
     bool WarmBarren { get { return warmEngine && warmValue.Done == 0; } }
     DispatcherTimer warmLater;
+    readonly HashSet<string> readForPlay = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    bool readThenPlay, readWasQueued;
+    BenchRun readThenPlayRun;
 
     void OpenShaders(GameEntry g) {
         if (g == null) { if (page != "library") Go("library"); return; }
@@ -54,6 +58,7 @@ internal sealed partial class Shell {
     void PrepareThenPlay(GameEntry g,bool essential = false) {
         if (demo || working) return;
         Unhold(g);
+        readThenPlay = false;
         warmThenPlay = g; warmSoon = essential; warmBoth = CompleteChosen && !essential && g.shaders != "ready";
         if (CompleteChosen) RequestComplete(g);
         Guard(Persist);
@@ -67,6 +72,39 @@ internal sealed partial class Shell {
         if (warmGame == null && !warmQueue.Contains(g) && afterEnding == null) warmThenPlay = null;
         else OpenShaders(g);
     }
+    bool ReadsForPlay(GameEntry g) { return readThenPlay && g != null && warmThenPlay == g; }
+    string ReadKey(GameEntry g) { return PrepConsole(g) + "|" + g.path; }
+    void ThenPlayRead(GameEntry g,BenchRun run) {
+        readThenPlay = true; readThenPlayRun = run;
+        warmThenPlay = g; warmSoon = warmBoth = false;
+    }
+    bool ReadThenPlay(GameEntry g,BenchRun run) {
+        string console = PrepConsole(g), next = run != null && run.Console != null ? run.Console : cliConsole ?? g.console;
+        if (!Precompile.NeededFor(run != null) || (CliRun != null && run == null) || next != console || !g.preload || !Product.PreloadAllowed || !Precompile.Available
+            || !ReadsFirst(g,false) || PrepShort() != null || !readForPlay.Add(ReadKey(g))) return false;
+        PlayLog(g,"Play now: the game's shaders are read first, for the most useful ones to be made before the game");
+        readWasQueued = warmQueue.Remove(g);
+        ThenPlayRead(g,run);
+        RunWarmup(g);
+        if (run == null) OpenShaders(g);
+        return true;
+    }
+    bool ReadOnThenPlay(GameEntry g,bool playNow,BenchRun run) {
+        if (!playNow || warmGame != g || !warmReading || warmSkip || autoWarm == g || ReadsForPlay(g) || !Precompile.NeededFor(run != null)) return false;
+        PlayLog(g,"Play now: the reading under way goes on, the most useful shaders are made after it");
+        readWasQueued = false;
+        ThenPlayRead(g,run);
+        RefreshWarm();
+        return true;
+    }
+    bool PlayRead(GameEntry g) {
+        if (closeAfterWarmup || warmQueue.Contains(g)) return false;
+        var run = readThenPlayRun;
+        readThenPlay = false; readThenPlayRun = null; warmThenPlay = null;
+        if (readWasQueued) warmQueue.Insert(0,g);
+        RefreshWarm(); LaunchAfterWarm(g,true,run);
+        return true;
+    }
     void Ahead(GameEntry g) {
         warmQueue.Remove(g); warmQueue.Insert(0,g);
         if (!warmSkip) { warmYield = true; warmSkip = true; }
@@ -74,7 +112,7 @@ internal sealed partial class Shell {
     }
     void GiveWay(GameEntry g,bool playNow,BenchRun run) {
         launchAfterWarm = g; launchAfterWarmNow = playNow; launchAfterWarmRun = run;
-        warmThenPlay = null; warmAgain = null; warmSkip = true;
+        warmThenPlay = null; warmAgain = null; warmSkip = true; closeAfterWarmup = false;
         ShadersLog("The preparation of " + warmGame.Title + " gives way to " + g.Title);
         RefreshWarm(); UpdateWarm();
     }

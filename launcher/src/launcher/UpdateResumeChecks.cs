@@ -30,6 +30,12 @@ internal static class UpdateResumeChecks {
             Dropped(Path.Combine(root,"dropped"));
             Emptied(Path.Combine(root,"emptied"));
             Switched(Path.Combine(root,"switched"));
+            Linkless(() => {
+                Cuts(Path.Combine(root,"cuts-copied"));
+                Undone(Path.Combine(root,"undone-copied"));
+                Switched(Path.Combine(root,"switched-copied"));
+                Console.WriteLine(Suite + ": the same cuts of an update, of a rollback and of a change of version on a disk that makes no hard link");
+            });
             Damaged(Path.Combine(root,"damaged"));
             Refused(Path.Combine(root,"refused"));
             Held(Path.Combine(root,"held"),retries);
@@ -75,6 +81,12 @@ internal static class UpdateResumeChecks {
         Need(Updater.RecoverIfInterrupted(store,after),"legacy behaviour");
         Environment.SetEnvironmentVariable(Feature,null);
         Console.WriteLine(Suite + ": staged, interrupted, confirmed");
+    }
+
+    internal static void Linkless(Action run) {
+        var link = FileSwap.Link;
+        FileSwap.Link = delegate { return false; };
+        try { run(); } finally { FileSwap.Link = link; }
     }
 
     sealed class Cut : Exception {}

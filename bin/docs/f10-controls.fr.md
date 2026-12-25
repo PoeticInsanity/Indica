@@ -4,12 +4,13 @@
 
 Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 
-**Sur cette page :** [L'essentiel](#l-essentiel) · [Touches du clavier](#touches-du-clavier) · [Souris](#souris) · [Véhicules et direction](#véhicules-et-direction) · [Sticks](#sticks) · [DualSense et voyants](#dualsense-et-voyants) · [Boutons de la manette](#boutons-de-la-manette)
+**Sur cette page :** [L'essentiel](#l-essentiel) · [Touches du clavier](#touches-du-clavier) · [Souris](#souris) · [Véhicules et direction](#véhicules-et-direction) · [TrueKeys](#truekeys) · [Sticks](#sticks) · [DualSense et voyants](#dualsense-et-voyants) · [Boutons de la manette](#boutons-de-la-manette)
 
 ## L'essentiel
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
+| **Clavier et souris gérés par** | Affiché quand [TrueKeys](#truekeys) est dans le dossier du jeu. | TrueKeys, Coroq | TrueKeys | prochain lancement |
 | **Disposition des touches** | Jeu d'action : ZQSD, la souris pour la caméra et la visée, Espace pour sauter. Elle active la souris. Personnalisée s'affiche quand vos touches ne correspondent à aucune des deux. | Classique, Jeu d'action | Jeu d'action | tout de suite |
 | **Sensibilité de la souris** | De combien la caméra tourne pour un même mouvement. | 0,25× à 6× | 1× | tout de suite |
 | **Inverser l'axe vertical de la souris** | La souris vers le haut regarde vers le bas. | Désactivé, Activé | Désactivé | tout de suite |
@@ -94,6 +95,19 @@ Ces trois lignes sont communes à tous les véhicules :
 | **Souris à gauche et à droite** | Roulis incline l'appareil, Lacet tourne son nez. | Roulis, Lacet | Roulis | tout de suite |
 | **Inverser le tangage** | Pousser la souris lève le nez. | Désactivé, Activé | Désactivé | tout de suite |
 | **Caméra de l'avion**, **Caméra de l'hélicoptère** | Les choix de **Caméra du véhicule**, pour une seule sorte d'aéronef. | Auto, Libre, Comme sur console | celui de **Caméra du véhicule** | tout de suite |
+
+## TrueKeys
+
+TrueKeys est un mod clavier et souris d'un autre auteur. Coroq ne le télécharge pas et ne l'installe pas ; une fois dans le dossier du jeu, Coroq le reconnaît, quelle que soit sa version, et s'en sert dès le prochain lancement.
+
+- **Il gère** les touches, la souris, la caméra à la souris et les icônes des touches du clavier. Les lignes de Coroq qui les concernent sont grisées et le disent. TrueKeys a ses propres réglages.
+- **Coroq garde** les manettes, le panneau de performances (F9), ce menu (F10) et tout ce qui touche aux performances et aux graphismes.
+- **Coupés avec TrueKeys** : les raccourcis de Coroq pour la sensibilité de la souris, le curseur libre et la vue à la première personne, et **Lacet sur LB et RB**.
+- **F11** reste le plein écran ; **Ctrl+F11** est transmis à TrueKeys.
+- **Pour jouer avec le clavier et la souris de Coroq**, mettez **Clavier et souris gérés par** sur Coroq : TrueKeys reste dans le dossier du jeu et ne tourne pas.
+- Si TrueKeys n'a pas démarré au bout d'une minute, Coroq reprend le clavier et la souris, et ce menu le dit. Un benchmark ne se fait jamais avec TrueKeys.
+
+L'onglet **Mods** de la page du jeu dit si TrueKeys est là, donne sa version et un lien vers sa page.
 
 ## Sticks
 

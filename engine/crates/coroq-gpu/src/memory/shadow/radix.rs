@@ -1,5 +1,8 @@
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock, Weak};
+
+mod beside;
 
 pub(super) const GRANULE_LOG2: u32 = 16;
 #[allow(dead_code)]
@@ -249,11 +252,20 @@ impl SplitShard {
 struct RadixHeader {
     epoch: AtomicU64,
     overflow_entries: AtomicU32,
+    changing_from: AtomicU64,
+    changing_to: AtomicU64,
+    kept_changed: AtomicU64,
 }
 
 impl RadixHeader {
     const fn new() -> Self {
-        Self { epoch: AtomicU64::new(0), overflow_entries: AtomicU32::new(0) }
+        Self {
+            epoch: AtomicU64::new(0),
+            overflow_entries: AtomicU32::new(0),
+            changing_from: AtomicU64::new(u64::MAX),
+            changing_to: AtomicU64::new(0),
+            kept_changed: AtomicU64::new(0),
+        }
     }
 }
 
@@ -348,13 +360,16 @@ impl RadixWriter {
         let g_lo = start >> GRANULE_LOG2;
         let g_hi = (radix_end - 1) >> GRANULE_LOG2;
         if g_hi - g_lo + 1 > MAX_RADIX_SPAN_GRANULES {
+            radix.header.change_all();
             radix.header.overflow_entries.fetch_add(1, Ordering::Release);
             return RadixHandle::Overflow;
         }
         let Some(slot_id) = self.alloc_slot_id() else {
+            radix.header.change_all();
             radix.header.overflow_entries.fetch_add(1, Ordering::Release);
             return RadixHandle::Overflow;
         };
+        radix.header.change(g_lo, g_hi);
         let slot_gen = self.alloc_slot_gen();
         let word = pack_direct(slot_id, slot_gen, shadow.is_some(), fed_kept);
 
@@ -439,10 +454,13 @@ impl RadixWriter {
         match handle {
             RadixHandle::Unindexed => None,
             RadixHandle::Overflow => {
+                radix.header.change_all();
                 radix.header.overflow_entries.fetch_sub(1, Ordering::Release);
                 None
             }
-            RadixHandle::Indexed { slot_id, g_lo, g_hi, .. } => {
+            RadixHandle::Indexed { slot_id, word, g_lo, g_hi } => {
+                radix.header.change(g_lo, g_hi);
+                radix.header.let_go(word);
                 let mut g = g_lo;
                 while g <= g_hi {
                     let top_ix = (g >> LEAF_LOG2) as usize;
@@ -529,6 +547,8 @@ impl RadixWriter {
         let RadixHandle::Indexed { slot_id, word, g_lo, g_hi } = *handle else {
             return None;
         };
+        radix.header.change(g_lo, g_hi);
+        radix.header.let_go(word);
         let slot_gen = self.alloc_slot_gen();
         let new_word = pack_direct(slot_id, slot_gen, true, fed_kept);
 
@@ -590,6 +610,8 @@ impl RadixWriter {
         let RadixHandle::Indexed { slot_id, word, g_lo, g_hi } = *handle else {
             return None;
         };
+        radix.header.change(g_lo, g_hi);
+        radix.header.let_go(word);
         let slot_gen = self.alloc_slot_gen();
         let new_word = pack_direct(slot_id, slot_gen, false, false);
 
@@ -675,11 +697,19 @@ pub(super) struct TlsCache<T> {
     slots: Option<Box<[TlsSlotEntry<T>; TLS_SLOT_CAP]>>,
     split_mask: u16,
     splits: Option<Box<[TlsSplitEntry; TLS_SPLIT_CAP]>>,
+    kept: beside::Kept<T>,
 }
 
 impl<T> TlsCache<T> {
     pub(super) const fn new() -> Self {
-        Self { epoch: 0, slot_mask: [0; 2], slots: None, split_mask: 0, splits: None }
+        Self {
+            epoch: 0,
+            slot_mask: [0; 2],
+            slots: None,
+            split_mask: 0,
+            splits: None,
+            kept: beside::Kept::new(),
+        }
     }
 
     #[cold]
@@ -758,7 +788,6 @@ impl<T> TlsCache<T> {
         Some(entry.granule.as_ref()?.find_holder(address, end))
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     #[inline]
     fn probe_split_ref(&self, split_id: u32, word: u64) -> Option<&SplitGranule> {
         let splits = self.splits.as_ref()?;
@@ -781,13 +810,16 @@ impl<T> TlsCache<T> {
 
 pub(super) enum FastLookup<T> {
     Hit { copy: Arc<T>, has_object: bool },
+    Kept(Rc<Arc<T>>),
     Miss { empty_granule: bool },
     SlowPath,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FastViewExtent {
     Held,
     EmptyGranule,
+    Past(Option<u64>),
     SlowPath,
 }
 
@@ -827,6 +859,7 @@ impl<T> BufferRadix<T> {
 
     #[inline]
     pub(super) fn begin_write(&self) {
+        self.header.change_none();
         let prev = self.header.epoch.fetch_add(1, Ordering::AcqRel);
         debug_assert_eq!(prev & 1, 0, "radix begin_write while epoch already odd");
     }
@@ -1263,6 +1296,8 @@ impl<T> BufferRadix<T> {
 
 #[cfg(test)]
 mod tests {
+    mod beside;
+
     use super::*;
     use std::collections::BTreeMap;
     use std::sync::Barrier;
@@ -1353,6 +1388,7 @@ mod tests {
             let epoch = self.radix.epoch();
             match self.radix.lookup_with_tls(tls, epoch, address, end) {
                 FastLookup::Hit { copy, .. } => Some(Some(copy)),
+                FastLookup::Kept(copy) => Some(Some(Arc::clone(&copy))),
                 FastLookup::Miss { .. } => None,
                 FastLookup::SlowPath => self.reference_lookup(address, end),
             }

@@ -25,7 +25,7 @@ fn enabled() -> bool {
 }
 
 fn lacking(generator: Generator, there: Option<Generator>, picture: (u32, u32, i32), render: [u32; 2]) -> Option<Made> {
-    (generator == Generator::Dlss && there != Some(generator)).then_some(Made { generator, picture, render, flags: 0 })
+    (generator == Generator::Dlss && there != Some(generator)).then(|| Made::by_dlss(picture, render))
 }
 
 impl Presenting {
@@ -60,7 +60,7 @@ impl Presenting {
 #[test]
 fn a_generation_turned_on_in_the_menu_is_made_for_the_pictures_that_come_after_it() {
     let (picture, render) = ((2560, 1440, 28), [1712, 960]);
-    let made = Made { generator: Generator::Dlss, picture, render, flags: 0 };
+    let made = Made::by_dlss(picture, render);
     assert_eq!(lacking(Generator::Dlss, None, picture, render), Some(made));
     let beside = |running| lacking(Generator::Dlss, Some(running), picture, render);
     assert_eq!(beside(Generator::Fsr), Some(made), "the one that runs is AMD's");

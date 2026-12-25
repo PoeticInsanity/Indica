@@ -38,7 +38,7 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card) -> Switch {
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card }
 }
 
-pub(super) const SWITCHES: [Switch; 75] = [
+pub(super) const SWITCHES: [Switch; 76] = [
     Switch {
         key: "dlss_nr",
         env: "COROQ_DLSS_NR",
@@ -315,6 +315,13 @@ pub(super) const SWITCHES: [Switch; 75] = [
     kept_on("fg_motion_blur", "COROQ_FG_MOTION_BLUR", Card::Any),
     kept_on("save_background", "COROQ_SAVE_BACKGROUND", Card::Any),
     kept_on("xma_lead_wait", "COROQ_XMA_LEAD_WAIT", Card::Any),
+    Switch {
+        key: "truekeys",
+        env: "COROQ_TRUEKEYS",
+        words: &["truekeys", "coroq"],
+        values: &[None, Some("0")],
+        card: Card::Any,
+    },
     kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any),
     kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any),
     kept_on("cutscene_bars", "COROQ_CUTSCENE_BARS", Card::Any),

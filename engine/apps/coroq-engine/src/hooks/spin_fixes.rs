@@ -1,6 +1,11 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use coroq_game::hooks::SpinFixes;
+use coroq_hle::modules::input::gameinput::truekeys;
+
 const TTAS_SPINFIX_OPT: &str = "COROQ_TTAS_SPINFIX";
+const READ_BY_TRUEKEYS: usize = 10;
+const DROPS_THE_SAVED_REGISTERS: [u8; 2] = [0xC4, 0x30];
 const CS_FREE_OWNER: u64 = 0xFFFF_FFFF_0000_0000;
 const CS_TTAS_SPIN_CAP_DEFAULT: u32 = 1024;
 const CS_TTAS_SPIN_CAP_INTEL_DEFAULT: u32 = 512;
@@ -466,11 +471,25 @@ pub(crate) fn install(hash: &str, base: usize) {
         Ordering::Release,
     );
 
-    let [lock_ok, mpmc_ok, heap_ok] = unsafe { install_spin_sites(base, &fixes, &FRAMEHEAP_ALLOC_ORIG) };
-    for (site, placed) in [(fixes.critical_lock, &lock_ok), (fixes.mpmc_pop, &mpmc_ok), (fixes.frameheap_alloc, &heap_ok)] {
+    let with_truekeys = truekeys::in_charge();
+    let [lock_ok, mpmc_ok, heap_ok] =
+        unsafe { install_spin_sites(base, &fixes, with_truekeys, &FRAMEHEAP_ALLOC_ORIG) };
+    let lock = lock_code(&fixes, with_truekeys);
+    for (rva, len, placed) in [
+        (fixes.critical_lock.rva, lock.len(), &lock_ok),
+        (fixes.mpmc_pop.rva, fixes.mpmc_pop.entry.len(), &mpmc_ok),
+        (fixes.frameheap_alloc.rva, fixes.frameheap_alloc.entry.len(), &heap_ok),
+    ] {
         if placed.is_ok() {
-            super::fence_wait::title_code_patched(site.rva, site.entry.len());
+            super::fence_wait::title_code_patched(rva, len);
         }
+    }
+    if with_truekeys && lock_ok.is_ok() {
+        tracing::info!(
+            "hook: 0x{:x} keeps the first {READ_BY_TRUEKEYS} bytes of the title's lock: TrueKeys compares them before \
+             it draws its trigger pressure",
+            fixes.critical_lock.rva
+        );
     }
     let (cap, default_cap) = cs_ttas_spin_cap();
     match (&lock_ok, &mpmc_ok, &heap_ok) {
@@ -487,16 +506,26 @@ pub(crate) fn install(hash: &str, base: usize) {
     }
 }
 
+fn lock_code(fixes: &SpinFixes, with_truekeys: bool) -> Vec<u8> {
+    let next = if with_truekeys { fixes.critical_lock_next } else { &[] };
+    [fixes.critical_lock.entry, next].concat()
+}
+
 unsafe fn install_spin_sites(
     base: usize,
-    fixes: &coroq_game::hooks::SpinFixes,
+    fixes: &SpinFixes,
+    with_truekeys: bool,
     original: &AtomicUsize,
 ) -> [Result<(), coroq_loader::DetourError>; 3] {
+    let (kept, before): (usize, &[u8]) =
+        if with_truekeys { (READ_BY_TRUEKEYS, &DROPS_THE_SAVED_REGISTERS) } else { (0, &[]) };
     unsafe {
         [
-            coroq_loader::replace(
+            coroq_loader::replace_behind(
                 base + fixes.critical_lock.rva,
-                fixes.critical_lock.entry,
+                &lock_code(fixes, with_truekeys),
+                kept,
+                before,
                 critical_lock_hook as *const () as usize,
             ),
             coroq_loader::replace(
@@ -567,7 +596,7 @@ mod tests {
                 }
                 *page.add(bad.rva + bad.entry.len() - 1) ^= 1;
                 let original = AtomicUsize::new(0);
-                let results = install_spin_sites(page as usize, &fixes, &original);
+                let results = install_spin_sites(page as usize, &fixes, false, &original);
                 for (site, result) in sites.into_iter().zip(results) {
                     if site.rva == bad.rva {
                         assert!(matches!(result, Err(coroq_loader::DetourError::OtherCode(_))));
@@ -590,6 +619,48 @@ mod tests {
         recursion: u32,
         pad: [u32; 2],
         spin_cap: u32,
+    }
+
+    #[test]
+    fn beside_truekeys_the_lock_is_ours_behind_the_bytes_it_compares() {
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualFree,
+        };
+
+        extern "system" fn get_tid() -> u32 {
+            731
+        }
+        let mut fixes = coroq_game::hooks::find_build_hooks(TITLE_BUILD).unwrap().spin_fixes.unwrap();
+        fixes.critical_lock.rva = 0x100;
+        fixes.mpmc_pop.rva = 0x200;
+        fixes.frameheap_alloc.rva = 0x300;
+        let titles_own = lock_code(&fixes, true);
+        GET_TID.store(get_tid as *const () as usize, Ordering::Relaxed);
+        let mut cs = MockCritSec {
+            owner: AtomicU64::new(CS_FREE_OWNER),
+            wait_sema: 0,
+            recursion: 0,
+            pad: [0; 2],
+            spin_cap: 0,
+        };
+        unsafe {
+            let page =
+                VirtualAlloc(std::ptr::null(), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE).cast::<u8>();
+            assert!(!page.is_null());
+            let lock = page.add(fixes.critical_lock.rva);
+            std::ptr::copy_nonoverlapping(titles_own.as_ptr(), lock, titles_own.len());
+            let [placed, ..] = install_spin_sites(page as usize, &fixes, true, &AtomicUsize::new(0));
+            placed.unwrap();
+            let now = std::slice::from_raw_parts(lock, titles_own.len());
+            assert_eq!(now[..READ_BY_TRUEKEYS], titles_own[..READ_BY_TRUEKEYS]);
+            assert_eq!(now[READ_BY_TRUEKEYS..][..3], [0xC4, 0x30, 0xE9]);
+            let take: extern "system" fn(&mut MockCritSec) = std::mem::transmute(lock);
+            for times in 1..=3 {
+                take(&mut cs);
+                assert_eq!((cs.owner.load(Ordering::Relaxed), cs.recursion), (731 << 32 | 1, times));
+            }
+            VirtualFree(page.cast(), 0, MEM_RELEASE);
+        }
     }
 
     #[test]

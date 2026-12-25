@@ -81,7 +81,8 @@ fn latest(running: Option<&Feature>, ahead: &Option<Ahead>) -> Option<Made> {
 }
 
 fn outgrown(made: Made, generator: Generator, render: [u32; 2]) -> Option<Made> {
-    (made.generator == generator && made.render != render).then_some(Made { render, ..made })
+    let asked = made.for_size(render);
+    (made.generator == generator && made != asked).then_some(asked)
 }
 
 pub(crate) fn make_for(render: [u32; 2]) {

@@ -126,6 +126,7 @@ pub struct TitleHeaps {
     pub least_free_at: usize,
     pub main: usize,
     pub pools: usize,
+    pub main_sizes: [(usize, u64); 2],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -195,6 +196,7 @@ pub(super) const ASSET_REQUESTS: AssetRequests = AssetRequests {
         least_free_at: 0x1248,
         main: 0x71C_1560,
         pools: 0x744_38B0,
+        main_sizes: [(0x618_62A8, 0x4940_0000), (0x618_6258, 0x48A0_0000)],
     },
 };
 

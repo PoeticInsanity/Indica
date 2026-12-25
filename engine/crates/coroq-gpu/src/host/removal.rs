@@ -6,6 +6,9 @@ use super::flights::{line_snapshot, say_reports};
 use super::objects::DROP_COUNTS;
 use super::submit::{FINISHED, STARTED};
 
+mod traced;
+pub(crate) use traced::ended_well;
+
 static RECENT_ACTIONS: Mutex<std::collections::VecDeque<(u64, u32, String)>> = Mutex::new(std::collections::VecDeque::new());
 const RECENT_ACTIONS_CAP: usize = 96;
 
@@ -204,9 +207,9 @@ fn removal_name(code: u32) -> Option<&'static str> {
 pub(crate) fn dred_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let mark = coroq_base::logging::log_dir().and_then(take_dred_mark);
-        LOST_BEFORE.store(mark.is_some(), std::sync::atomic::Ordering::Relaxed);
-        let (after, trouble) = trouble_before(mark.as_deref(), crate::diag::unclean_end::before());
+        let lost = traced::begin();
+        LOST_BEFORE.store(lost.as_ref().is_some_and(traced::Lost::just_before), std::sync::atomic::Ordering::Relaxed);
+        let (after, trouble) = trouble_before(lost, crate::diag::unclean_end::before());
         AFTER_TROUBLE.store(after, std::sync::atomic::Ordering::Relaxed);
         let asked = std::env::var_os("COROQ_D3D12_DRED");
         let by_card = dred_by_card(super::vendor_profile::vendor());
@@ -216,7 +219,8 @@ pub(crate) fn dred_on() -> bool {
             (Some(why), None) if after => tracing::info!(
                 target: "coroq_gpu::host",
                 "DRED on for this session: {why}; the breadcrumbs and the faulting address go into the report if the \
-                 card is lost (COROQ_D3D12_DRED=0 keeps it off)"
+                 card is lost (COROQ_D3D12_DRED=0 keeps it off; COROQ_DRED_SESSIONS: in three sessions at most, 0 for \
+                 the one after the loss alone)"
             ),
             (_, None) if by_card => tracing::info!(
                 target: "coroq_gpu::host",
@@ -226,7 +230,7 @@ pub(crate) fn dred_on() -> bool {
             ),
             (Some(why), None) => tracing::info!(
                 target: "coroq_gpu::host",
-                "DRED off: {why}, and only a lost card turns it on for the next session \
+                "DRED off: {why}, and only a lost card turns it on for the sessions after it \
                  (COROQ_D3D12_DRED=1 turns it on)"
             ),
             (Some(why), Some(_)) => tracing::info!(
@@ -241,15 +245,9 @@ pub(crate) fn dred_on() -> bool {
     })
 }
 
-fn trouble_before(lost: Option<&str>, unclean: bool) -> (bool, Option<String>) {
+fn trouble_before(lost: Option<traced::Lost>, unclean: bool) -> (bool, Option<String>) {
     match (lost, unclean) {
-        (Some(was), _) => (
-            true,
-            Some(format!(
-                "the session before ended with the card lost ({})",
-                was.trim()
-            )),
-        ),
+        (Some(lost), _) => (true, Some(lost.why())),
         (None, true) => (
             false,
             Some("the session before ended without its clean exit".to_owned()),
@@ -309,33 +307,18 @@ pub(crate) fn page_faults_on() -> bool {
             target: "coroq_gpu::host",
             on,
             "DRED page faults: a lost card's report names the faulting address and the allocations under it, with the \
-             breadcrumbs: in the session after a lost card, or with COROQ_D3D12_DRED=1 \
+             breadcrumbs: in the sessions after a lost card, or with COROQ_D3D12_DRED=1 \
              (COROQ_D3D12_DRED_PAGE_FAULTS=1: in every session, =0: never)"
         );
         on
     })
 }
 
-pub(crate) const DRED_NEXT: &str = "dred-next-session.txt";
-
-fn take_dred_mark(dir: &std::path::Path) -> Option<String> {
-    let path = dir.join(DRED_NEXT);
-    let line = std::fs::read_to_string(&path).ok()?;
-    let _ = std::fs::remove_file(&path);
-    Some(line)
-}
-
 pub(super) fn leave_dred_mark() {
     if let Some(dir) = coroq_base::logging::log_dir() {
-        let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        write_dred_mark(dir, &format!("unix time {when}, coroq {}", env!("CARGO_PKG_VERSION")));
+        traced::leave(dir);
         super::arc::traces::after_a_loss(dir, super::vendor_profile::vendor());
-    }
-}
-
-fn write_dred_mark(dir: &std::path::Path, line: &str) {
-    if let Err(e) = std::fs::write(dir.join(DRED_NEXT), format!("{line}\n")) {
-        tracing::warn!(target: "coroq_gpu::host", error = %e, "device removal: the mark that turns DRED on for the next session was not written");
+        crate::memory::alias_pool::tiles::lost::after_a_loss(dir);
     }
 }
 
@@ -343,7 +326,13 @@ impl Host {
     pub(super) fn removal_data(&self, runs: &[&HostList], scope: mesh_trail::Scope<'_>) -> String {
         let mut sections = Vec::new();
         let mut meshes = mesh_trail::enabled().then(mesh_trail::Report::default);
-        let mut text = self.findings(runs, &mut sections, meshes.as_mut());
+        let mut text = String::new();
+        if let Some(state) = super::dred::device_state(&self.device) {
+            let state = format!("Windows says of the card: {state}");
+            text.push_str(&format!("; {state}"));
+            sections.push(state);
+        }
+        text.push_str(&self.findings(runs, &mut sections, meshes.as_mut()));
         if let Some(meshes) = meshes {
             meshes.append(runs, scope, &mut sections);
         }
@@ -429,7 +418,7 @@ impl Host {
                     let none = if dred_on() {
                         format!("no breadcrumbs ({e})")
                     } else {
-                        "no breadcrumbs (on in the session after a lost card, or with COROQ_D3D12_DRED=1)".to_owned()
+                        "no breadcrumbs (on in the sessions after a lost card, or with COROQ_D3D12_DRED=1)".to_owned()
                     };
                     text.push_str(&format!("; {none}"));
                     sections.push(none);

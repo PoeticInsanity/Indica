@@ -49,6 +49,16 @@ fn scaled_with(base: f64, part: Option<f64>, marked: bool) -> Option<f64> {
     })
 }
 
+pub(super) fn held_at(chosen: f64, part: Option<f64>, title: Option<f64>) -> Option<f64> {
+    scaled(chosen, part).or_else(|| farther_than(chosen as f32, title.unwrap_or(0.0) as f32).then_some(chosen))
+}
+
+pub(super) fn farther(chosen: Option<f64>, part: Option<f64>) -> Option<f64> {
+    let own = chosen.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0);
+    let asked = scaled(own, part).unwrap_or(own);
+    (asked > 1.0).then_some(asked)
+}
+
 pub(super) fn hold(value: Option<f64>) {
     let bits = value.map(|v| v as f32).filter(|v| v.is_finite() && *v > 0.0).map_or(0, f32::to_bits);
     HELD.store(bits, Ordering::Relaxed);
@@ -58,6 +68,14 @@ pub(super) fn hold_over(value: Option<f64>, title: Option<f64>) {
     let bits = title.map(|v| v as f32).filter(|v| v.is_finite() && *v > 0.0).map_or(0, f32::to_bits);
     BASE.store(bits, Ordering::Relaxed);
     hold(value);
+}
+
+pub(super) fn held_farther() -> bool {
+    farther_than(f32::from_bits(HELD.load(Ordering::Relaxed)), f32::from_bits(BASE.load(Ordering::Relaxed)))
+}
+
+fn farther_than(held: f32, title: f32) -> bool {
+    held > if title > 0.0 { title } else { 1.0 }
 }
 
 pub(super) fn yielded(full: f32, title: Option<f32>, level: u8) -> f32 {
@@ -106,7 +124,7 @@ pub(super) fn keep() {
     if changed && YIELD_SAID.fetch_add(1, Ordering::Relaxed) < MOST_YIELD_LINES {
         tracing::info!(
             "draw distance: the world's LOD scale {} -> {} ({} of {} thirds of the distance past the title's own given \
-             up for the title's stream pool; the player's choice {})",
+             up to make room; the player's choice {})",
             f32::from_bits(now),
             f32::from_bits(want),
             coroq_gpu::memory::pager::lod_yield::level(),
@@ -121,5 +139,49 @@ pub(super) fn keep() {
             f32::from_bits(now),
             f32::from_bits(want)
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{farther, farther_than, held_at, scaled};
+
+    #[test]
+    fn the_world_is_farther_than_on_the_console_past_its_own_scale_only() {
+        for (chosen, part) in [(None, None), (None, Some(1.0)), (Some(1.0), None), (Some(0.5), Some(2.0)), (None, Some(0.5))] {
+            assert_eq!(farther(chosen, part), None, "{chosen:?} {part:?}");
+        }
+        assert_eq!(farther(Some(f64::NAN), Some(f64::NAN)), None);
+        for (chosen, part, asked) in [
+            (Some(4.0), None, 4.0),
+            (Some(4.0), Some(2.0), 4.0),
+            (Some(1.5), Some(1.0), 1.5),
+            (None, Some(1.25), 1.25),
+            (Some(0.75), Some(2.0), 1.5),
+        ] {
+            let got = farther(chosen, part).expect("farther");
+            assert!((got - asked).abs() < 1e-3, "{chosen:?} {part:?}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_world_held_at_the_title_s_own_scale_or_not_held_is_not_farther() {
+        for (held, title) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0), (0.5, 0.75), (f32::NAN, 1.0)] {
+            assert!(!farther_than(held, title), "{held} {title}");
+        }
+        for (held, title) in [(3.999_999_8, 1.0), (4.0, 0.0), (0.8, 0.75), (1.249_999_9, 1.0)] {
+            assert!(farther_than(held, title), "{held} {title}");
+        }
+    }
+
+    #[test]
+    fn a_farther_world_chosen_without_a_draw_distance_is_held_too() {
+        assert_eq!(held_at(4.0, None, Some(1.0)), Some(4.0));
+        assert_eq!(held_at(4.0, Some(1.0), None), Some(4.0));
+        assert_eq!(held_at(2.0, Some(1.5), Some(1.0)), scaled(2.0, Some(1.5)));
+        assert_eq!(held_at(1.0, Some(0.8), Some(1.0)), scaled(1.0, Some(0.8)));
+        for (chosen, part, title) in [(1.0, None, Some(1.0)), (1.0, Some(1.0), None), (0.5, None, Some(1.0)), (f64::NAN, None, None)] {
+            assert_eq!(held_at(chosen, part, title), None, "{chosen} {part:?} {title:?}");
+        }
     }
 }

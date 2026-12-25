@@ -615,6 +615,7 @@ const SAID: u64 = 16;
 const SAID_MEMBERS: u64 = 256;
 
 pub(crate) fn made(why: Refusal, bytes: u64, offset: usize, what: impl FnOnce() -> String) {
+    super::tiles::dump::kept_out(offset, why.name());
     let at = why.index();
     MADE[at][1].fetch_add(bytes, Relaxed);
     let n = MADE[at][0].fetch_add(1, Relaxed);

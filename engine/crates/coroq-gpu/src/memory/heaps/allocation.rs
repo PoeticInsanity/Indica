@@ -77,6 +77,14 @@ pub(super) fn take_existing(kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, 
     }
 }
 
+pub(super) fn take_ready(kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, u64, Kind)> {
+    let taken = take_existing(kind, len);
+    if taken.is_none() || ahead::cut(&pools()[kind as usize], kind, len) {
+        ahead::want(kind);
+    }
+    taken
+}
+
 pub(super) fn take_on_card(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, u64, Kind)> {
     use crate::memory::card_budget::{ceiling_hold, gate_take, past_target, ungrow};
     match pools()[kind as usize].probe(0, len, ahead::give_back()) {
@@ -305,6 +313,7 @@ pub(super) fn make_heap(
                 ..Default::default()
             },
             Kind::PcTiles => pc_tiles_heap(),
+            Kind::CardWindow => return Err(None),
         },
         Alignment: 0,
         Flags: if kind == Kind::CardTextureTiles {

@@ -55,6 +55,10 @@ pub fn game_window() -> Option<*mut std::ffi::c_void> {
     game().map(|h| h.0)
 }
 
+pub fn launch_window() -> Option<usize> {
+    crate::presentation::splash::window()
+}
+
 pub fn destroyed(raw: *mut std::ffi::c_void) {
     if GAME.lock().unwrap_or_else(|e| e.into_inner()).lost(raw as usize, std::time::Instant::now())
     {

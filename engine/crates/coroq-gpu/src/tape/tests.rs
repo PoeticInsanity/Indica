@@ -4,6 +4,7 @@
 mod calls;
 mod cards;
 mod held;
+mod leaves;
 mod mesh;
 mod prepass;
 mod program;
@@ -23,12 +24,14 @@ use super::pack::{Kind, Reader, Writer};
 use super::record::{Asked, FILE, LEAST_MB, PHOTOGRAPHED, PRESENTED, Start, begin};
 use super::{Hook, Player, on_card, on_software_card};
 use crate::device::object::This;
+use crate::memory::fed_heap::frame_pages;
 use crate::raytracing::structures::recorded::Row;
 use title::*;
 
 const ROLE: &str = "COROQ_TEST_TAPE_ROLE";
 const FOLDER: &str = "COROQ_TEST_TAPE_FOLDER";
 const CARD: &str = "COROQ_TEST_TAPE_CARD";
+const CHECKED: &str = "COROQ_D3D12_DEBUG";
 
 fn role() -> Option<(String, PathBuf)> {
     Some((std::env::var(ROLE).ok()?, std::env::var_os(FOLDER)?.into()))
@@ -38,9 +41,19 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     let replacements = folder.join("no-replacement");
     std::fs::create_dir_all(&replacements).expect("an empty folder of replacements");
     let mut child = std::process::Command::new(std::env::current_exe().expect("test executable"));
-    child.args(["--exact", &format!("tape::tests::{test}"), "--nocapture", "--test-threads=1"]);
-    child.env(ROLE, role).env(FOLDER, folder).env("COROQ_D3D12_DEBUG", "1").env("COROQ_SHADER_REPLACE", &replacements);
+    child.args(["--exact", &format!("tape::tests::{test}"), "--include-ignored", "--nocapture", "--test-threads=1"]);
+    child.env(ROLE, role).env(FOLDER, folder).env("COROQ_SHADER_REPLACE", &replacements);
+    if std::env::var(CHECKED).is_ok_and(|value| value == "0") {
+        child.env_remove(CHECKED);
+    } else {
+        child.env(CHECKED, "1");
+    }
     child.env("COROQ_NV_TARGET_HEAPS", "0");
+    rays::compacted::switched(&mut child, role);
+    if role == PAGES_IN_CARD {
+        child.env("COROQ_SHARED_MEMORY_IN_PLACE", "1").env("COROQ_FRAME_PAGES_IN_CARD", "2");
+        child.env("COROQ_TAKEN_DIRECT", "1").env("COROQ_TAKEN_CHANGED_PAGES", "1");
+    }
     child.env("COROQ_LISTS_NOTED", noted_in(role).map_or("0", |noted| noted.lists));
     if noted_in(role).is_some() {
         child.env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1").env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
@@ -60,6 +73,7 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
 }
 
 const ANOTHER_SOFTWARE_CARD: &str = "COROQ_D3D12_WARP_DLL";
+const PAGES_IN_CARD: &str = "play with the title's pages of constants in the card's own memory";
 
 fn on_windows_own_software_card() -> bool {
     [CARD, ANOTHER_SOFTWARE_CARD].into_iter().all(|other| std::env::var_os(other).is_none())
@@ -73,6 +87,7 @@ fn tries(has: Has) -> u32 {
 }
 
 const WITHOUT_MESH_SHADERS: &str = "play without mesh shaders";
+const NOT_DISPATCHED: &str = "its dispatches are dropped";
 const GROUPS_ARE_VERTICES: &str = "emulation yes (COROQ_MESH_EMULATION";
 
 #[derive(Debug, Default)]
@@ -141,15 +156,15 @@ fn a_card() {
 }
 
 fn texels(resource: This) -> Vec<u8> {
-    let read = std::sync::Mutex::new(Vec::new());
-    let keep = |_: &super::card::Part, _: u64, bytes: &[u8]| {
+    let read = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let keep = |part: &super::card::Part, _: u64, bytes: &[u8]| {
         let (_, data) = super::card::Part::read(bytes).expect("a texture");
-        read.lock().expect("the texels").extend_from_slice(data);
+        read.lock().expect("the texels").insert(part.sub, data.to_vec());
     };
     let copy = crate::textures::resource::host_copy(resource).expect("a texture on the card");
     let taker = super::card::Taker::new(crate::host::host().expect("a card"), 0, &keep).expect("room");
     taker.pictures([&copy].into_iter()).expect("read back");
-    read.into_inner().expect("the texels")
+    read.into_inner().expect("the texels").into_values().flatten().collect()
 }
 
 const PASSES: usize = 3;
@@ -172,6 +187,7 @@ fn noted_in(role: &str) -> Option<Noted> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Has {
     Nothing,
+    Leaves,
     Streams,
     Rays,
 }
@@ -431,6 +447,7 @@ fn sent_nothing(folder: &Path) {
     println!("{taken} MB touched of {offered}");
     assert!(taken < offered, "nothing was spared");
     one_buffer_after_another();
+    let stands_for_another = crate::host::card_as::sheet().is_some();
     let mut calls = Vec::new();
     for pass in 0..PASSES {
         if pass > 0 {
@@ -443,7 +460,12 @@ fn sent_nothing(folder: &Path) {
             println!("pass {pass}, frame {frame}: {} calls, {:?} of {:?}", played.calls, played.cpu, played.whole);
             assert!(played.card.is_none() && played.planes.is_empty(), "something was sent");
             let reads = played.reads.expect("the reads are compared");
-            assert!(reads.same > 0 && (reads.other, reads.not_in_the_recording) == (0, 0), "pass {pass}, frame {frame}: {reads:?}");
+            println!("pass {pass}, frame {frame}: {reads:?}");
+            assert!(reads.same > 0 && reads.other == 0, "pass {pass}, frame {frame}: {reads:?}");
+            assert!(
+                stands_for_another || reads.not_in_the_recording == 0,
+                "pass {pass}, frame {frame}: only a program refused while the frames were recorded reads less than here"
+            );
             calls.push(played.calls);
         }
         let (lists, expected) = (begun() - before, if pass == TURNED_OFF { 0..=0 } else { NO_LIST_SENT.in_a_pass });
@@ -502,6 +524,16 @@ fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
             let noted = noted_in(&role).map_or(0..=0, |noted| noted.in_a_pass);
             let same = play(&folder, has, if role == CUT_SHORT { CUT_AFTER } else { frames(has) }, alike, noted);
             assert_eq!(same.iter().all(|&same| same), alike, "{role}: {same:?}");
+            if role == PAGES_IN_CARD {
+                let told = frame_pages::told_for_test();
+                let without = crate::host::card_as::lacks_upload_heaps();
+                assert_eq!(told.is_none(), without, "without Resizable BAR nothing is handed over");
+                if let Some(told) = told {
+                    println!("{told:?}");
+                    assert!(told.given > 0 && told.compared > 0, "{told:?}");
+                    assert_eq!((told.astray, told.differing), (0, 0), "{told:?}");
+                }
+            }
         }
         None => {
             let folder = std::env::temp_dir().join(format!("coroq-tape-{}-{has:?}", std::process::id()));
@@ -545,12 +577,14 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         let not_told: Vec<Hook> = Hook::ALL.into_iter().filter(|hook| !told.contains(hook) && !OF_RAYS.contains(hook)).collect();
         assert_eq!(not_told, [Hook::Reserved], "what the recorder is told is not all in the scene");
         assert_eq!(never_called(folder), NOT_IN_THIS_SCENE, "what the title calls is not all in the scene");
-        played_by_a_process_of_its_own(TEST, PIPELINES, folder);
+        let all_dispatched = !played_by_a_process_of_its_own(TEST, PIPELINES, folder).contains(NOT_DISPATCHED);
         for noted in [A_PHASE, EVERY_LIST] {
             without_a_fault(&played_by_a_process_of_its_own(TEST, noted.role, folder));
         }
         played_by_a_process_of_its_own(TEST, NO_LIST_SENT.role, folder);
-        for (kind, name) in [(Kind::Held, "buffers"), (Kind::Pieces, "geometry"), (Kind::Card, "textures")] {
+        without_a_fault(&played_by_a_process_of_its_own(TEST, PAGES_IN_CARD, folder));
+        let read_by_a_dispatch = [(Kind::Held, "buffers")].into_iter().filter(|_| all_dispatched);
+        for (kind, name) in read_by_a_dispatch.chain([(Kind::Pieces, "geometry"), (Kind::Card, "textures")]) {
             let without = altered(folder, name, |of, bytes| (of != kind).then_some(bytes));
             played_by_a_process_of_its_own(TEST, &format!("without the card's {name}"), &without);
         }
@@ -561,6 +595,17 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         let told = played_by_a_process_of_its_own(TEST, WITHOUT_MESH_SHADERS, folder);
         assert!(told.contains(GROUPS_ARE_VERTICES), "its groups are not drawn as vertices");
         without_a_fault(&told);
+    });
+}
+
+#[test]
+#[ignore = "for a graphics card of this PC, whose number COROQ_TEST_TAPE_CARD gives (Windows' software card without it)"]
+fn a_card_of_this_pc_draws_the_same_whichever_thread_records() {
+    const TEST: &str = "a_card_of_this_pc_draws_the_same_whichever_thread_records";
+    recorded_and_played(TEST, Has::Streams, |folder| {
+        for noted in [A_PHASE, EVERY_LIST] {
+            without_a_fault(&played_by_a_process_of_its_own(TEST, noted.role, folder));
+        }
     });
 }
 

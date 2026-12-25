@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod residency;
+#[cfg(test)]
+mod tests;
 mod unnamed;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -168,17 +171,34 @@ fn under_way() -> Vec<String> {
     out
 }
 
-fn driver_cache_views() -> (u64, String) {
-    visit_cache_views(None)
+#[derive(Default)]
+struct CacheFile {
+    bytes: u64,
+    written: bool,
 }
 
-fn visit_cache_views(mut sample: Option<&mut residency::Pages>) -> (u64, String) {
-    use windows_sys::Win32::System::Memory::{MEM_FREE, MEM_MAPPED, MEMORY_BASIC_INFORMATION, VirtualQuery};
+fn driver_cache_views() -> (u64, String) {
+    let files = visit_cache_views(None);
+    let said = |(name, file): (&String, &CacheFile)| {
+        format!("{name} {} MB{}", file.bytes >> 20, if file.written { " written" } else { "" })
+    };
+    (files.values().map(|file| file.bytes).sum::<u64>() >> 20, files.iter().map(said).collect::<Vec<_>>().join(", "))
+}
+
+pub fn driver_files() -> Option<String> {
+    let (_, files) = driver_cache_views();
+    (!files.is_empty()).then(|| format!("the files of the driver's own cache open in this process: {files}"))
+}
+
+fn visit_cache_views(mut sample: Option<&mut residency::Pages>) -> BTreeMap<String, CacheFile> {
+    use windows_sys::Win32::System::Memory::{
+        MEM_FREE, MEM_MAPPED, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualQuery,
+    };
     use windows_sys::Win32::System::ProcessStatus::K32GetMappedFileNameW;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    let (mut at, mut base_seen, mut cache, mut bytes) = (0usize, usize::MAX, false, 0u64);
-    let mut files = std::collections::BTreeSet::new();
-    let mut pipeline_file = false;
+    let (mut at, mut base_seen) = (0usize, usize::MAX);
+    let mut files = BTreeMap::<String, CacheFile>::new();
+    let (mut open, mut pipeline_file) = (None, false);
     loop {
         let mut m: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
         if unsafe { VirtualQuery(at as *const _, &mut m, size_of::<MEMORY_BASIC_INFORMATION>()) } == 0 {
@@ -191,17 +211,19 @@ fn visit_cache_views(mut sample: Option<&mut residency::Pages>) -> (u64, String)
                 let mut name = [0u16; 520];
                 let n = unsafe { K32GetMappedFileNameW(GetCurrentProcess(), m.BaseAddress, name.as_mut_ptr(), name.len() as u32) };
                 let name = String::from_utf16_lossy(&name[..n as usize]).to_ascii_lowercase();
-                cache = n != 0
+                let cache = n != 0
                     && ["\\dxcache\\", "\\glcache\\", "\\d3dscache\\", "\\dxccache\\", "\\vkcache\\", "\\shadercache\\", ".nvph"]
                         .iter()
                         .any(|part| name.contains(part));
                 pipeline_file = sample.is_some() && residency::pipeline_file(&name);
-                if cache {
-                    files.insert(name.rsplit('\\').next().unwrap_or("").to_owned());
+                open = cache.then(|| name.rsplit('\\').next().unwrap_or("").to_owned());
+                if let Some(name) = &open {
+                    let writes = m.AllocationProtect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE) != 0;
+                    files.entry(name.clone()).or_default().written |= writes;
                 }
             }
-            if cache {
-                bytes += m.RegionSize as u64;
+            if let Some(file) = open.as_ref().and_then(|name| files.get_mut(name)) {
+                file.bytes += m.RegionSize as u64;
                 if pipeline_file && m.State == windows_sys::Win32::System::Memory::MEM_COMMIT
                     && let Some(pages) = sample.as_deref_mut()
                 {
@@ -214,7 +236,7 @@ fn visit_cache_views(mut sample: Option<&mut residency::Pages>) -> (u64, String)
             _ => break,
         }
     }
-    (bytes >> 20, files.into_iter().collect::<Vec<_>>().join(" "))
+    files
 }
 
 struct Rise {

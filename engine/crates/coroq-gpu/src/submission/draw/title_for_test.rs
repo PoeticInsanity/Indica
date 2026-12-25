@@ -50,7 +50,7 @@ pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
     in_a_process_with(module, name, warp, &[]);
 }
 
-pub(super) fn in_a_process_with(module: &str, name: &str, warp: bool, more: &[(&str, &str)]) {
+pub(crate) fn in_a_process_with(module: &str, name: &str, warp: bool, more: &[(&str, &str)]) {
     let mut test = a_process_for(module, name, warp);
     let output = test.envs(more.iter().copied()).output().expect("run the test in a process of its own");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -291,16 +291,24 @@ pub(super) fn texture_uav() -> D3D12_UNORDERED_ACCESS_VIEW_DESC {
 }
 
 pub(super) fn placed_buffer(dice: &mut Dice, from: u64, bytes: u64, at: u64) {
-    let resource = words(&buffer(bytes));
-    let mut desc = [0; 16];
-    (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
     if dice.one_in(3) {
-        desc[..10].copy_from_slice(&words::<_, 10>(&buffer_uav(dice, bytes)));
-        title::create_placed_uav(NOTHING, &resource, &desc, at);
+        let desc = placed(from, &words(&buffer_uav(dice, bytes)));
+        title::create_placed_uav(NOTHING, &words(&buffer(bytes)), &desc, at);
     } else {
-        desc[..10].copy_from_slice(&words::<_, 10>(&buffer_srv(dice, bytes)));
-        title::create_placed_srv(NOTHING, &resource, &desc, at);
+        placed_buffer_read(dice, from, bytes, at);
     }
+}
+
+pub(super) fn placed_buffer_read(dice: &mut Dice, from: u64, bytes: u64, at: u64) {
+    let desc = placed(from, &words(&buffer_srv(dice, bytes)));
+    title::create_placed_srv(NOTHING, &words(&buffer(bytes)), &desc, at);
+}
+
+fn placed(from: u64, view: &[u32; 10]) -> [u32; 16] {
+    let mut desc = [0; 16];
+    desc[..10].copy_from_slice(view);
+    (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
+    desc
 }
 
 fn fed_buffer(dice: &mut Dice, memory: u64, at: u64) {
@@ -433,15 +441,17 @@ impl Title {
         let mut dice = Dice(seed | 1);
         let (heap, spare) = (view_heap(slots, true), view_heap(slots, false));
         let start = |heap: This| title::heap(heap).end() - u64::from(slots) * 32;
-        let memory =
-            unsafe { VirtualAlloc(MEMORY_AT as *const _, MEMORY as usize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) as u64 };
+        let memory = if fed {
+            crate::memory::fed_heap::title_memory::tests::shown_to_the_layer(MEMORY_AT, MEMORY as usize)
+        } else {
+            unsafe { VirtualAlloc(MEMORY_AT as *const _, MEMORY as usize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) as u64 }
+        };
         assert_ne!(memory, 0);
         let heap_of_graphics = crate::memory::regions::GRAPHICS_HEAP;
         crate::memory::regions::reserved(memory as usize, GRAPHICS_BYTES, MEM_RESERVE, heap_of_graphics, PAGE_READWRITE, false);
         if fed {
             use crate::memory::shadow;
             crate::memory::fed_heap::hooked();
-            crate::textures::views::title_pages::title_memory_view(memory as usize, MEMORY as usize, 1, 0);
             shadow::register(memory as usize, memory, GRAPHICS_BYTES as u64);
             assert!(shadow::find(memory, GRAPHICS_BYTES as u64).is_some_and(|copy| copy.fed()));
         }
@@ -677,12 +687,11 @@ impl Title {
         Some((ledger::written(at)?, shift, address))
     }
 
-    pub(super) fn shows_a_newer(&self, slot: u32, was: u64, is: u64) -> bool {
+    pub(super) fn shown_by_one(&self, slot: u32, one: u64, other: u64) -> bool {
         let Some(View::Placed(false, _, desc)) = self.view(slot) else { return false };
         let shown = SHOWN_BY.lock().unwrap();
         let Some(textures) = shown.get(&handle_of(&desc)) else { return false };
-        let place = |of: u64| textures.iter().position(|&texture| texture == of);
-        place(was).zip(place(is)).is_some_and(|(was, is)| was < is)
+        textures.contains(&one) && textures.contains(&other)
     }
 
     pub(super) fn carries_a_slot(&self, slot: u32) -> bool {

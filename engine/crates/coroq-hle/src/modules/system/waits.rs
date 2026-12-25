@@ -4,7 +4,7 @@
 #![allow(non_snake_case)]
 
 use crate::{HleModule, hle_export, runtime};
-use coroq_gpu::diag::frame_chain;
+use coroq_gpu::diag::{frame_chain, turns::Turns};
 use std::sync::LazyLock;
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Threading;
@@ -13,10 +13,18 @@ mod precise;
 mod probe;
 pub(crate) mod spin_floor;
 
-static BUDGET: LazyLock<u32> = LazyLock::new(|| {
-    let value = std::env::var("COROQ_WAIT_SPIN_US").unwrap_or_default();
-    probe::budget(value.trim(), coroq_gpu::platform::processors::usable)
+const ASKING: &str = "COROQ_WAIT_SPIN_US";
+static TURNS: Turns = Turns::of(ASKING);
+
+static BUDGET: LazyLock<probe::Budget> = LazyLock::new(|| {
+    let value = std::env::var(ASKING).unwrap_or_default();
+    probe::Budget::of(value.trim(), coroq_gpu::platform::processors::usable)
 });
+
+#[inline]
+fn asking_us() -> u32 {
+    BUDGET.us(|| TURNS.turn())
+}
 
 #[unsafe(naked)]
 extern "system" fn Sleep(_ms: u32) {
@@ -49,7 +57,7 @@ fn chained(handle: HANDLE, wait: impl FnOnce() -> u32) -> u32 {
 
 extern "system" fn WaitForSingleObject(handle: HANDLE, ms: u32) -> u32 {
     chained(handle, || {
-        probe::wait(*BUDGET, ms, false, |timeout| unsafe {
+        probe::wait(asking_us(), ms, false, |timeout| unsafe {
             Threading::WaitForSingleObject(handle, timeout)
         })
     })
@@ -57,7 +65,7 @@ extern "system" fn WaitForSingleObject(handle: HANDLE, ms: u32) -> u32 {
 
 extern "system" fn WaitForSingleObjectEx(handle: HANDLE, ms: u32, alertable: i32) -> u32 {
     chained(handle, || {
-        probe::wait(*BUDGET, ms, alertable != 0, |timeout| unsafe {
+        probe::wait(asking_us(), ms, alertable != 0, |timeout| unsafe {
             Threading::WaitForSingleObjectEx(handle, timeout, alertable)
         })
     })
@@ -73,9 +81,9 @@ extern "system" fn ReleaseSemaphore(handle: HANDLE, count: i32, before: *mut i32
     unsafe { Threading::ReleaseSemaphore(handle, count, before) }
 }
 
-fn imports(budget: u32, wakers: bool) -> HleModule {
+fn imports(asks: bool, wakers: bool) -> HleModule {
     let mut exports = vec![hle_export!(Sleep)];
-    if budget != 0 || wakers {
+    if asks || wakers {
         exports.extend([
             hle_export!(WaitForSingleObject),
             hle_export!(WaitForSingleObjectEx),
@@ -100,16 +108,20 @@ pub(crate) fn module() -> HleModule {
     if *precise::SHORT_SLEEPS {
         tracing::info!("guest Sleep: every Sleep(1) and Sleep(2) on a high-resolution timer (COROQ_SHORT_SLEEP_HIRES=1)");
     }
-    if *BUDGET != 0 {
+    let asks = BUDGET.ever(TURNS.takes_turns());
+    if asks {
         coroq_gpu::diag::guest_waits::enable();
         tracing::info!(
-            probe_us = *BUDGET,
-            "guest single-object waits: probed before blocking (COROQ_WAIT_SPIN_US=0: native waits, as before)"
+            budget = ?*BUDGET,
+            "guest single-object waits: probed for the first number of microseconds before blocking \
+             (COROQ_WAIT_SPIN_US=0: native waits), or for each one in turn (COROQ_TURNS=COROQ_WAIT_SPIN_US:16f; \
+             COROQ_WAIT_SPIN_US=0/5/10/50 compares four, one number compares it with the usual one)"
         );
     } else {
         tracing::info!(
-            "guest single-object waits: native imports (COROQ_WAIT_SPIN_US is 0, or auto on fewer than 12 logical processors)"
+            "guest single-object waits: native imports (COROQ_WAIT_SPIN_US is 0, or unset on fewer than {} logical processors)",
+            probe::ROOM_FROM
         );
     }
-    imports(*BUDGET, frame_chain::on())
+    imports(asks, frame_chain::on())
 }

@@ -11,6 +11,10 @@ use super::flights::{
 use super::removal::thread_id;
 use super::*;
 
+mod reached;
+
+pub(super) use reached::card_memory_mapped;
+
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {

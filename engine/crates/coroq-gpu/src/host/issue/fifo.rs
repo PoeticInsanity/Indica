@@ -83,6 +83,15 @@ impl<T> Line<T> {
             state.waiting -= 1;
             waited = began.elapsed();
         }
+        self.push(state, call);
+        waited
+    }
+
+    pub(super) fn put_at_once(&self, call: T) {
+        self.push(self.lock(), call);
+    }
+
+    fn push(&self, mut state: MutexGuard<'_, State<T>>, call: T) {
         state.calls.push_back((call, Instant::now()));
         state.deepest = state.deepest.max(state.calls.len());
         self.put.fetch_add(1, Ordering::Release);
@@ -90,7 +99,6 @@ impl<T> Line<T> {
             state.asleep = false;
             self.moved.notify_one();
         }
-        waited
     }
 
     pub(crate) fn put_count(&self) -> u64 {
@@ -166,4 +174,18 @@ impl<T> Line<T> {
         state.deepest = state.calls.len();
         deepest
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_call_put_at_once_waits_for_no_room_and_keeps_its_turn() {
+    let line = Line::new(1);
+    assert_eq!(line.put("a list"), Duration::ZERO);
+    line.put_at_once("tile mappings");
+    line.put_at_once("a signal");
+    let mut taken = Vec::new();
+    line.take(&mut taken, Duration::ZERO, &mut Idle::new());
+    assert_eq!(taken.iter().map(|&(call, _)| call).collect::<Vec<_>>(), ["a list", "tile mappings", "a signal"]);
+    line.ran(taken.len());
+    assert_eq!((line.put_count(), line.done_count(), line.drain()), (3, 3, None));
 }

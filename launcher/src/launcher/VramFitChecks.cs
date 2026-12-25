@@ -18,7 +18,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable("COROQ_DLSS_RR_UI",null);
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(home,code);
-                shell.hardware.gpus[0].name = "NVIDIA GeForce RTX 3070"; shell.hardware.gpus[0].vram = 8L << 30;
+                shell.hardware.gpus[0].name = "NVIDIA GeForce RTX 3080"; shell.hardware.gpus[0].vram = 10L << 30;
                 var g = GraphicsSettings.Defaults();
                 g.Upscaler = "dlss"; g.DlssMode = "quality"; g.FrameGeneration = "4x"; g.FrameWarp = true; g.Resolution = "3840x2160"; g.ConsoleRequest = "series-x";
                 g.DlssPreset = "m"; g.RayReconstruction = true;

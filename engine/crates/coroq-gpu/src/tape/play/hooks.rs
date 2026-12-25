@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::time::Instant;
+
 use super::super::Hook;
 use super::{Player, released, words};
 use crate::device::object::This;
@@ -20,6 +22,10 @@ pub(super) fn takes_root_arguments(slot: usize) -> bool {
     ROOT_ARGUMENTS.contains(&slot)
 }
 
+pub(super) fn takes_an_address(slot: usize) -> bool {
+    (41..=46).contains(&slot)
+}
+
 impl Player {
     fn hook_bytes(&self, n: usize) -> &'static [u8] {
         let (from, len) = self.program.bytes_of(n);
@@ -32,12 +38,17 @@ impl Player {
         }
     }
 
+    pub(super) fn rings_known(&self) {
+        let rewritten = self.program.steps.iter().filter(|step| matches!(step.what, super::Do::Hook(Hook::TakenWritten)));
+        rewritten.for_each(|step| shadow::taken_ring_made(step.words[0] as usize));
+    }
+
     pub(super) fn before_root_argument(&mut self, thread: u16) {
-        for n in self.fills.remove(&thread).unwrap_or_default() {
+        for (n, layout) in self.fills.remove(&thread).unwrap_or_default() {
             let step = &self.program.steps[n];
             let [a, b, c, ..] = step.words;
             match step.what {
-                super::Do::Hook(Hook::TableFilled) => tablefill::recorded::filled_again(a, b, c as usize, self.hook_bytes(n)),
+                super::Do::Hook(Hook::TableFilled) => tablefill::filled(a, layout),
                 _ => crate::device::root_size::learned(a != 0, b, c),
             }
         }
@@ -49,7 +60,17 @@ impl Player {
         let bytes = self.hook_bytes(n);
         match hook {
             Hook::Reserved => regions::reserved(a as usize, b as usize, c as u32, d, e as u32, f != 0),
-            Hook::TableFilled | Hook::RootLearned => self.fills.entry(step.thread).or_default().push(n),
+            Hook::TableFilled => {
+                let (thread, of_the_title) = (step.thread, Instant::now());
+                let (slots, layout) = bytes.split_at(bytes.len().min(c as usize));
+                if !self.program.is_photographed(n) {
+                    descriptor::recorded::slots_again(a, slots);
+                }
+                let layout = tablefill::recorded::kept(b, layout);
+                self.turns.took(of_the_title.elapsed());
+                self.fills.entry(thread).or_default().push((n, layout));
+            }
+            Hook::RootLearned => self.fills.entry(step.thread).or_default().push((n, 0)),
             Hook::ObjectGone => {
                 if let Some(live) = self.program.gone(n) {
                     released(live as This);

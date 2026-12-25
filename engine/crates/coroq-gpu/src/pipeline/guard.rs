@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod masked;
 mod rules;
 
 use std::cell::Cell;
@@ -86,8 +87,17 @@ pub(crate) unsafe fn graphics(
 ) -> windows::core::Result<ID3D12PipelineState> {
     let entry = Interface::vtable(device).CreateGraphicsPipelineState as *const c_void;
     let with = stood_in::graphics(desc);
-    let asked = std::ptr::from_ref(with.as_deref().unwrap_or(desc));
-    unsafe { call(entry, device.as_raw(), asked.cast(), true) }
+    let asked = with.as_deref().unwrap_or(desc);
+    let make = |desc: &D3D12_GRAPHICS_PIPELINE_STATE_DESC| unsafe {
+        call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), true)
+    };
+    match unsafe { masked::graphics(asked) } {
+        Some(kept) => {
+            let from_blob = !asked.CachedPSO.pCachedBlob.is_null();
+            masked::kept_or_as_asked(from_blob, || make(&kept), || make(asked))
+        }
+        None => make(asked),
+    }
 }
 
 pub(crate) unsafe fn stream(
@@ -96,8 +106,14 @@ pub(crate) unsafe fn stream(
 ) -> windows::core::Result<ID3D12PipelineState> {
     let entry = Interface::vtable(device).CreatePipelineState as *const c_void;
     let with = stood_in::stream(desc);
-    let asked = std::ptr::from_ref(with.as_ref().map_or(desc, |with| &with.desc));
-    unsafe { call(entry, device.as_raw(), asked.cast(), false) }
+    let asked = with.as_ref().map_or(desc, |with| &with.desc);
+    let make = |desc: &D3D12_PIPELINE_STATE_STREAM_DESC| unsafe {
+        call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), false)
+    };
+    match unsafe { masked::stream(asked) } {
+        Some(kept) => masked::kept_or_as_asked(kept.from_blob, || make(&kept.desc), || make(asked)),
+        None => make(asked),
+    }
 }
 
 unsafe fn call(
@@ -277,7 +293,9 @@ fn list() -> &'static Mutex<rules::List> {
             ),
             super::blobs::store().map(|dir| dir.join(LIST_FILE)),
         );
-        let list = rules::List::load(path, &driver, fault_test().is_some());
+        let (driver, before) =
+            if masked::on() { (format!("{driver}-masked-targets"), Some(driver)) } else { (driver, None) };
+        let list = rules::List::load(path, &driver, before.as_deref(), fault_test().is_some());
         if !list.is_empty() {
             tracing::warn!(
                 pipelines = list.len(),

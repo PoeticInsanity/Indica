@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::gpu_upload::by_driver;
 use super::*;
+use crate::memory::host_pools::{Place, place_of};
 
 pub(crate) static MADE: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 
@@ -385,6 +387,14 @@ impl Host {
         self.card_mapped_buffer_flags(pool, size, D3D12_RESOURCE_FLAG_NONE)
     }
 
+    #[track_caller]
+    pub(crate) fn table_buffer(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
+        if !super::gpu_upload::tables_in_card() {
+            return None;
+        }
+        by_driver::tables::table(self, size).or_else(|| self.card_mapped_buffer(Pool::Bind, size))
+    }
+
     pub(crate) fn card_mapped_uav_buffer(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         if let Some((buffer, data)) = crate::memory::heaps::card_mapped_piece(&self.device, pool, size) {
             note_buffer("mapped in the card's memory, a piece of a shared heap", &buffer, size);
@@ -550,9 +560,14 @@ impl Host {
             Alignment: 0,
             Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
         };
-        let mut heap: Option<ID3D12Heap> = None;
-        let made = unsafe { self.device.CreateHeap(&desc, &mut heap) };
-        let Some(heap) = made.ok().and(heap) else {
+        let (heap, place) = if by_driver::chosen() {
+            (by_driver::heap(&self.device, desc.SizeInBytes), Place::Card)
+        } else {
+            let mut heap: Option<ID3D12Heap> = None;
+            let made = unsafe { self.device.CreateHeap(&desc, &mut heap) };
+            (made.ok().and(heap), place_of(&desc.Properties))
+        };
+        let Some(heap) = heap else {
             tracing::warn!(
                 target: "coroq_gpu::host",
                 size,
@@ -571,11 +586,12 @@ impl Host {
             );
             return None;
         }
+        super::fence_state::card_memory_mapped(data as usize, size as usize);
         crate::diag::objects_made::at("card buffer", size);
         MADE[4].fetch_add(1, Ordering::Relaxed);
         MADE[5].fetch_add(size, Ordering::Relaxed);
         crate::memory::card_budget::required_heap(desc.SizeInBytes);
-        crate::memory::host_pools::heap(pool, &heap);
+        crate::memory::host_pools::heap_at(pool, &heap, place);
         note_buffer("unordered access, over a heap of its own the CPU maps", &buffer, size);
         Some((buffer, heap, data.cast()))
     }

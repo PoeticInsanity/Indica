@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.5.0">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.5.1">
   <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">
@@ -16,11 +16,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/EternalEXE/coroq/releases/latest">Download</a> ·
+  <a href="https://git.gtahub.st/InternalEXE/coroq/releases/latest">Download</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://fluxer.gg/ofsm2vQL">Community</a> ·
-  <a href="https://git.gtahub.st/InternalEXE/coroq">GTAHub</a>
+  <a href="https://radicle.network/nodes/iris.radicle.network/rad:z4UZCHMaBaq3yLXwHoG1q5DXVQL5U">Radicle</a>
 </p>
 
 > [!NOTE]
@@ -100,18 +100,16 @@ you have one, [tell us how it runs](#help-and-community).
 
 ## Install
 
-1. Download [**`CoroqSetup.exe`**](https://github.com/EternalEXE/coroq/releases/latest/download/CoroqSetup.exe),
-   the installer of the [latest version](https://github.com/EternalEXE/coroq/releases/latest).
+1. Download [**`CoroqSetup.exe`**](https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe),
+   the installer of the [latest version](https://git.gtahub.st/InternalEXE/coroq/releases/latest).
 2. Run it. Coroq's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
    anyway**. Some Windows 11 PCs also have **Smart App Control** on, which blocks them and allows no exception: Coroq
    only runs there with this protection turned off (**Windows Security › App & browser control › Smart App Control
    settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
-**Slow download?** The same files are on [GTAHub](https://git.gtahub.st/InternalEXE/coroq/releases/latest).
-
 **Without an installer:** the same version is in
-[`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip).
+[`Coroq-windows-x64.zip`](https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip).
 Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`, and start `Coroq.exe`. Keep the folder
 complete: the engine is in `native\`, next to `Coroq.exe`.
 
@@ -131,19 +129,21 @@ The source is on the `main` branch. These commands download about 50 MB and leav
 build does not need:
 
 ```bash
-git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/EternalEXE/coroq.git
+git clone --single-branch --branch main --filter=blob:none --sparse https://git.gtahub.st/InternalEXE/coroq.git
 cd coroq
-git sparse-checkout set .github benchmarks docs engine launcher
+git sparse-checkout set .gitea benchmarks docs engine launcher
 ```
 
 To have everything, `bin/` and its history included, several hundred megabytes:
 
 ```bash
-git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
+git clone --single-branch --branch main https://git.gtahub.st/InternalEXE/coroq.git
 ```
 
-The files of each version are attached to its [release](https://github.com/EternalEXE/coroq/releases). One of them, `nvngx_dlssnr.dll` (DLSS 5), is larger than
-GitHub accepts in a repository: take it there and put it in `bin/native/streamline/`.
+The other branch, `downloads`, holds what the launcher reads there to update itself; it has no source code, and nobody
+commits to it by hand. `--single-branch` leaves it out. The files to download are on the
+[Releases page](https://git.gtahub.st/InternalEXE/coroq/releases), and [Releases and updates](docs/releases.md) has the
+details.
 
 ### Tools
 
@@ -219,7 +219,7 @@ it with `--help` for its options.
 | [`bin/`](bin) | A prebuilt portable package and the third-party runtime files it ships. |
 | [`benchmarks/`](benchmarks) | Anonymized benchmark results shared by testers, one JSON file per release, and their schema. |
 | [`docs/`](docs) | How releases and updates work, and the images of this page. |
-| [`.github/`](.github) | Issue forms and the pull request template. |
+| [`.gitea/`](.gitea) | Issue forms and the pull request template. |
 
 ## Documentation
 
@@ -268,5 +268,5 @@ trademarks of their owners. Coroq is an independent project, not affiliated with
 
 - **A question, or your setup to discuss:** [the Coroq Fluxer server](https://fluxer.gg/ofsm2vQL), with other players.
 - **A bug or an idea:** look at [Troubleshooting](launcher/docs/troubleshooting.md) first, then
-  [fill in a form](https://github.com/EternalEXE/coroq/issues/new/choose). You need a GitHub account.
+  [fill in a form](https://git.gtahub.st/InternalEXE/coroq/issues/new/choose). You need an account on the forge.
 - **Website:** [coroq.app](https://coroq.app)

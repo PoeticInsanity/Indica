@@ -19,6 +19,8 @@ internal sealed class RowsNow {
     internal int Width, Height, Context;
     internal OutputShapes.OutputPlan Plan;
     internal VramFit.Result Fit;
+    internal TrueKeys TrueKeys;
+    internal bool KeysTaken;
     internal bool Hdr { get { return G.DisplayHdr != "off"; } }
     internal RowsNow With(GraphicsSettings g) { var n = (RowsNow)MemberwiseClone(); n.G = g; return n; }
 }
@@ -40,7 +42,7 @@ internal sealed partial class Shell {
         var g = CurrentGraphics();
         string folder = Engine.Folder;
         var n = new RowsNow { Game = game, G = g, Edit = !g.ReadOnly, Caps = EngineCapabilities(), Nvidia = NvidiaCard(), Console = NextConsole(g), Text = OverlayText(),
-            Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g) };
+            Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g), TrueKeys = TrueKeysOf(game) };
         n.Width = n.Screen == null ? 0 : n.Screen.Width; n.Height = n.Screen == null ? 0 : n.Screen.Height;
         n.Dlss = (AdapterSettings.Enabled ? AdapterSettings.Rtx(SettingsGpu,n.Caps) : n.Nvidia) && (demo || Engine.HasDlss(folder));
         n.Fsr = demo || Engine.HasFsr(folder);
@@ -59,6 +61,7 @@ internal sealed partial class Shell {
         n.FsrPicked = FsrSelected(g.Upscaler,n.Automatic);
         n.Generates = g.FrameGeneration != "off";
         n.Traced = g.RayTracingMode != "off" && Traces;
+        n.KeysTaken = n.TrueKeys != null && (SwitchKeys.Forced(SwitchKeys.Find(TrueKeys.Key)) ?? g.SwitchWord(TrueKeys.Key)) != TrueKeys.Ours;
         return n;
     }
     const string AntiLagRow = "anti_lag";
@@ -66,6 +69,7 @@ internal sealed partial class Shell {
 
     SettingRow MakeRow(string id,RowsNow n) {
         var row = RowOfId(id,n);
+        if (row != null && n.KeysTaken) row.Lock = WithTrueKeys(id) ?? row.Lock;
         return row == null || Array.IndexOf(row.Labels,M("off")) < 1 ? row : row.First(M("off"),M("on"));
     }
     SettingRow RowWith(string id,RowsNow n,IEnumerable<KeyValuePair<string,object>> settings) {
@@ -202,6 +206,7 @@ internal sealed partial class Shell {
         Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); if (version) Fsr4Chosen(); SaveGraphics(g); };
         int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
         if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
+        if (s.Key == TrueKeys.Key) return row.Named(labels,now,pick,rest);
         return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : version || order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
     }
     static string[] Rising(SwitchKey s) {
@@ -214,6 +219,7 @@ internal sealed partial class Shell {
         var g = n.G;
         if (key.StartsWith("dlss_nr_",StringComparison.Ordinal)) return g.SwitchWord("dlss_nr") != "off";
         switch (key) {
+            case TrueKeys.Key: return n.TrueKeys != null;
             case "fsr_version": return n.FsrPicked;
             case "rr_raw_shadows": case "rr_reflections": case "rr_model": return n.DlssPicked && n.Traced;
             case "dolby_vision": case "dolby_vision_hold": case "hdr_refresh": return n.Hdr;

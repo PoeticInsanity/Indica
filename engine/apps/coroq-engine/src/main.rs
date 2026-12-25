@@ -239,7 +239,8 @@ enum Command {
         #[arg(long, value_enum, default_value_t = prepare::Mode::RecordOnly)]
         mode: prepare::Mode,
         #[arg(help = "`world`: the pass ends once the world batch's creations go quiet; `menu`: once the title's \
-            first batch is created (no new pipeline for 10 s, 1,000 or more), with no key pressed (no route)")]
+            first batch is created (none new for 1 s once 60,600 are, for 10 s under that), with no key \
+            pressed (no route)")]
         #[arg(long, value_enum, default_value_t = prepare::Stop::World)]
         stop: prepare::Stop,
         #[arg(help = "The pass ends when its standard input does (the launcher closes it, or ends): the run of \

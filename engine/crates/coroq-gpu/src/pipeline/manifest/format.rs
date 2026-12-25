@@ -1011,6 +1011,19 @@ impl Builder {
         Some(fresh)
     }
 
+    pub fn take_keys(&mut self, m: &Manifest) {
+        for &key in &m.quads {
+            if self.quads.insert(key) {
+                self.manifest.quads.push(key);
+            }
+        }
+        for &key in &m.drawn {
+            if self.drawn.insert(key) {
+                self.manifest.drawn.push(key);
+            }
+        }
+    }
+
     pub fn finish(mut self) -> Manifest {
         let mut marks: Vec<Mark> = self.marks.into_values().filter(|m| !m.is_empty()).collect();
         marks.sort_by_key(|m| m.record);

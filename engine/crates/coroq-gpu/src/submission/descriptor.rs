@@ -6,6 +6,7 @@
 use std::time::{Duration, Instant};
 
 use crate::device::object::{self, DESCRIPTOR_HEAP, E_INVALIDARG, HRESULT, Iid, Object, Table, This, guid};
+use crate::memory::fed_heap::frame_pages::{self, Way};
 use crate::textures::resource::{Memory, PAGEABLE_IIDS};
 
 mod dynamic_slots;
@@ -17,6 +18,7 @@ pub(crate) mod hygiene;
 pub(crate) mod mesh_slot;
 pub(crate) mod recorded;
 pub(crate) mod stage;
+pub(crate) mod written_ahead;
 
 pub fn translate_as_host(null_slot: u32) {
     crate::pipeline::translator::set_view_heap_limit(null_slot);
@@ -363,9 +365,11 @@ pub(crate) fn mirror_now(handle: u64) {
 
 pub(crate) fn mirror_batch(handles: &[u64]) {
     let mut batch = host::RemakeBatch::new(handles.len());
+    let began = Instant::now();
     for &handle in handles {
         mirror_in(handle, host::By::Drain, Some(&mut batch));
     }
+    written_ahead::sent(handles.len(), began.elapsed());
 }
 
 pub(crate) fn remake_batch(handles: &[u64], by: host::By) {
@@ -496,6 +500,22 @@ pub(crate) fn unmake_shown(handle: u64, texture: &windows::Win32::Graphics::Dire
         Some(host) => host.unmake_shown(index, handle, texture),
         None => false,
     }
+}
+
+#[cfg(test)]
+pub(crate) fn asked_by_a_draw_for_test(handle: u64) {
+    mirror(handle, host::By::Draw);
+}
+
+#[cfg(test)]
+pub(crate) fn bytes_for_test(handle: u64) -> Vec<u8> {
+    let (heap, index) = shader_slot(handle).expect("a slot of a heap of views");
+    heap.host.get().expect("its heap on the card's side").bytes_for_test(index)
+}
+
+#[cfg(test)]
+pub(crate) fn shows_for_test(handle: u64, texture: usize) -> bool {
+    shader_slot(handle).and_then(|(heap, index)| heap.host.get()?.slot_shows_now(index, texture)).unwrap_or(false)
 }
 
 #[derive(Clone, Copy)]
@@ -1485,6 +1505,11 @@ fn write_words(handle: u64, i: u32, generation: u32, carried: Option<[u32; 5]>) 
         }
         None => unsafe { (handle as *mut [u32; 3]).write_unaligned([VIEW_TAG, i, generation]) },
     }
+    if crate::tape::replaying() {
+        let words = if carried.is_some() { 8 } else { 3 };
+        let written = unsafe { std::slice::from_raw_parts(handle as *const u8, words * size_of::<u32>()) };
+        frame_pages::written_again(handle as usize, written);
+    }
     crate::submission::tablefill::written(handle, 1);
 }
 
@@ -1893,6 +1918,18 @@ pub(crate) fn recorded_view(&[tag, i, generation, ..]: &[u32; 8]) -> Option<View
     if tag == VIEW_TAG { view_at(i, generation) } else { None }
 }
 
+pub(crate) fn mip_named([tag, i, generation]: [u32; 3]) -> Option<u64> {
+    (tag == VIEW_TAG && generation >> KIND_SHIFT == MIP).then(|| payload(i, generation) & ((1 << PLACED_ADDRESS_BITS) - 1))
+}
+
+pub(crate) fn constants_named([tag, i, generation]: [u32; 3]) -> Option<(u64, u32)> {
+    (tag == VIEW_TAG && generation >> KIND_SHIFT == CONSTANT).then(|| constants_of(i, generation))
+}
+
+pub(crate) fn views_from(handle: u64) -> u32 {
+    shader_slot(handle).filter(|(heap, _)| !heap.samplers()).map_or(0, |(heap, index)| heap.desc.count - index)
+}
+
 pub(crate) fn placed_address(i: u32, generation: u32) -> Option<u64> {
     (generation >> KIND_SHIFT == PLACED).then(|| payload(i, generation) & ((1 << PLACED_ADDRESS_BITS) - 1))
 }
@@ -1952,7 +1989,7 @@ fn words<const N: usize>(desc: *const [u32; N]) -> Option<[u32; N]> {
 pub(crate) extern "system" fn create_cbv(_: This, desc: *const [u32; 4], handle: u64) {
     let _zone = coroq_telemetry::zone_fine!("views: the title creates a view");
     if let Some([lo, hi, size, _]) = words(desc) {
-        let address = u64::from(lo) | u64::from(hi) << 32;
+        let address = frame_pages::given(u64::from(lo) | u64::from(hi) << 32, Way::Constants);
         record(handle, View::Constant(address, size));
     }
 }
@@ -1987,7 +2024,7 @@ pub(crate) extern "system" fn create_placed_srv(
 ) {
     let _zone = coroq_telemetry::zone_fine!("views: the title creates a view");
     if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
-        let (resource, desc) = placed_read(false, resource, desc);
+        let (resource, desc) = placed_read(false, resource, frame_pages::placed_given(desc));
         if crate::textures::mips::is_handle(u64::from(desc[10]) | u64::from(desc[11]) << 32) {
             crate::textures::mips::view_of(&resource, &desc, handle, true);
             return;
@@ -2053,7 +2090,7 @@ pub(crate) extern "system" fn create_placed_uav(
 ) {
     let _zone = coroq_telemetry::zone_fine!("views: the title creates a view");
     if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
-        let (resource, desc) = placed_read(true, resource, desc);
+        let (resource, desc) = placed_read(true, resource, frame_pages::placed_given(desc));
         placed_record(handle, &View::Placed(true, resource, desc));
     }
 }

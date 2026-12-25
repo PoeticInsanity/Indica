@@ -60,6 +60,7 @@ impl AtClose {
         }
         let _zone = coroq_telemetry::zone!("list: fills of table constant views at the close");
         let _census = crate::memory::census_paths::closing(closed);
+        let mut card = crate::memory::fed_heap::frame_pages::read_together();
         #[cfg(feature = "diagnostics")]
         {
             let started = std::time::Instant::now();
@@ -67,7 +68,10 @@ impl AtClose {
                 let read = crate::memory::safe_copy::step();
                 let offset = self.kept.len();
                 self.kept.resize(offset + len, 0);
-                crate::host::copy_mapped(self.kept[offset..].as_mut_ptr(), src as *const u8, len, false);
+                let kept = self.kept[offset..].as_mut_ptr();
+                if !card.as_mut().is_some_and(|card| card.read(src, kept, len)) {
+                    crate::host::copy_mapped(kept, src as *const u8, len, false);
+                }
                 unsafe { std::ptr::copy_nonoverlapping(self.kept[offset..].as_ptr(), dst as *mut u8, len) };
                 self.copied.push((src, len, offset));
                 crate::memory::safe_copy::count_step(crate::host::StepFrom::FillTable, read.how(), len);
@@ -87,6 +91,9 @@ impl AtClose {
         #[cfg(not(feature = "diagnostics"))]
         {
             let _ = closed;
+            if let Some(card) = &mut card {
+                card.read_all(&mut self.fills);
+            }
             self.copy_batched();
         }
         self.fills.clear();

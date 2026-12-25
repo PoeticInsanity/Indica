@@ -166,6 +166,9 @@ impl Judge {
         self.recent.rotate_left(1);
         self.recent[WINDOW - 1] = limit;
         self.filled = (self.filled + 1).min(WINDOW);
+        if self.filled == 1 && limit == Limit::FrameCap {
+            self.shown = limit;
+        }
         if self.filled == WINDOW {
             let held = |l: Limit| self.recent.iter().filter(|&&r| r == l).count();
             let majority = [
@@ -261,8 +264,25 @@ pub(crate) fn world(in_world: bool) {
     WORLD.store(in_world, Relaxed);
 }
 
+struct Caps {
+    judged: Option<u32>,
+    last: Option<u32>,
+}
+
+impl Caps {
+    const fn new() -> Caps {
+        Caps { judged: None, last: None }
+    }
+
+    fn changed(&mut self, cap: Option<u32>) -> bool {
+        let steady = std::mem::replace(&mut self.last, cap) == cap;
+        steady && std::mem::replace(&mut self.judged, cap) != cap
+    }
+}
+
 struct Live {
     judge: Judge,
+    caps: Caps,
     since: Option<Instant>,
     frames: u32,
     held: Held,
@@ -270,6 +290,7 @@ struct Live {
 
 static LIVE: Mutex<Live> = Mutex::new(Live {
     judge: Judge::new(),
+    caps: Caps::new(),
     since: None,
     frames: 0,
     held: Held::NONE,
@@ -278,6 +299,13 @@ static LIVE: Mutex<Live> = Mutex::new(Live {
 impl Live {
     fn begin(&mut self, now: Instant) {
         (self.since, self.frames, self.held) = (Some(now), 0, Held::now());
+    }
+
+    fn judge_anew(&mut self, now: Instant) {
+        self.judge = Judge::new();
+        self.begin(now);
+        SHOWN.store(0, Relaxed);
+        BUSY.store(f32::NAN.to_bits(), Relaxed);
     }
 }
 
@@ -325,16 +353,17 @@ pub(super) fn tick() {
         live.begin(now);
         return;
     };
+    if live.caps.changed(cap().map(|c| c.shown)) {
+        live.judge_anew(now);
+        return;
+    }
     live.frames += 1;
     let elapsed = now.duration_since(since);
     if elapsed < ROUND {
         return;
     }
     if elapsed > 3 * ROUND {
-        live.judge = Judge::new();
-        live.begin(now);
-        SHOWN.store(0, Relaxed);
-        BUSY.store(f32::NAN.to_bits(), Relaxed);
+        live.judge_anew(now);
         return;
     }
     let seconds = elapsed.as_secs_f32();
@@ -440,6 +469,21 @@ mod tests {
         assert_eq!(judge.push_with(&between, true), Limit::Unknown);
         (0..WINDOW).for_each(|_| _ = judge.push_with(&processor, true));
         assert_eq!(judge.push_with(&Round { busy: None, ..processor }, true), Limit::Unknown);
+    }
+
+    #[test]
+    fn a_new_limit_is_said_from_its_first_round() {
+        let held = round(60.0, Some(60.0), 0);
+        let by_the_card = Round { busy: Some(0.98), ..round(50.0, Some(60.0), 0) };
+        assert_eq!(Judge::new().push_with(&held, true), Limit::FrameCap);
+        let mut judge = Judge::new();
+        assert_eq!(judge.push_with(&by_the_card, true), Limit::Unknown);
+        assert_eq!(judge.push_with(&held, true), Limit::Unknown);
+        let mut caps = Caps::new();
+        let mut looks = |caps_seen: &[Option<u32>]| caps_seen.iter().map(|&cap| caps.changed(cap)).collect::<Vec<_>>();
+        assert_eq!(looks(&[None, Some(60), Some(60), Some(60)]), [false, false, true, false]);
+        assert_eq!(looks(&[Some(120), Some(60), Some(60)]), [false; 3]);
+        assert_eq!(looks(&[Some(30), Some(30), None, None]), [false, true, false, true]);
     }
 
     #[test]

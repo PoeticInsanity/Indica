@@ -24,6 +24,7 @@ mod leaves;
 mod meetings;
 mod network;
 mod objects;
+mod pages;
 mod places;
 mod programs;
 mod rays;
@@ -136,11 +137,11 @@ const WRITTEN: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL, SYNC_ALL], access: [ACCESS_COMMON, ACCESS_COMMON] };
 
-fn chosen() -> u32 {
+pub(crate) fn chosen() -> u32 {
     std::env::var(CARD).map_or(0, |place| place.parse().expect("COROQ_COST_CARD is a card's place"))
 }
 
-fn watched() {
+pub(crate) fn watched() {
     if std::env::var_os("COROQ_D3D12_DRED").is_some_and(|v| v == "1") {
         let mut settings: Option<ID3D12DeviceRemovedExtendedDataSettings> = None;
         unsafe {
@@ -152,7 +153,7 @@ fn watched() {
     }
 }
 
-fn last_words(device: &ID3D12Device) -> String {
+pub(crate) fn last_words(device: &ID3D12Device) -> String {
     let mut words = String::new();
     let Ok(told) = device.cast::<ID3D12DeviceRemovedExtendedData>() else { return words };
     unsafe {

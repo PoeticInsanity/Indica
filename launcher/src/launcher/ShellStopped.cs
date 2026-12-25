@@ -80,7 +80,7 @@ internal sealed partial class Shell {
         return note;
     }
     void StopDetails(Panel body,Crash crash,Action report,Button tell) {
-        var fold = Fold(body,T("details"),false,null);
+        var fold = Fold(body,T("details"),prefs.expandSections,null);
         ((FrameworkElement)body.Children[body.Children.Count - 1]).Margin = new Thickness(-RowReach,16,-RowReach,0);
         var facts = new StackPanel { Margin = new Thickness(0,0,0,10) }; fold.Children.Add(facts);
         Action<string> fact = text => facts.Children.Add(Words(text,13,19,P("Muted"),400,true));

@@ -25,6 +25,7 @@ mod again;
 pub use again::ReadAgain;
 use again::{Parked, Want};
 mod apart;
+pub mod by_use;
 pub(in crate::textures) mod evacuation;
 mod given_back;
 pub use given_back::{TitleAtWork, given_back};
@@ -76,6 +77,10 @@ pub(crate) fn to_record(value: u64) -> u64 {
 
 pub(crate) fn from_record(bits: u64) -> u64 {
     HANDLE | bits & RECORD_MASK
+}
+
+fn index_and_generation(bits: u64) -> (usize, u16) {
+    ((bits & ((1 << INDEX_BITS) - 1)) as usize, (bits >> INDEX_BITS) as u16)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2019,6 +2024,10 @@ impl Store {
         true
     }
 
+    fn shown_once(&self, name: Name) -> bool {
+        self.by_name.get(&name).is_none_or(|s| s.users <= 1)
+    }
+
     fn release(&mut self, name: Name, hosted: &Arc<Hosted>) {
         self.release_with(
             name,
@@ -2657,18 +2666,22 @@ fn evacuate_due() -> bool {
 }
 
 fn evacuate(m: &mut Mips) {
+    if evacuation_begins() {
+        evacuation::run(m);
+    }
+}
+
+fn evacuation_begins() -> bool {
     if !evacuate_on() || !crate::textures::heap::tracked() || !evacuate_now() {
-        return;
+        return false;
     }
-    {
-        let resumed = evacuation::resume_due(crate::submission::frame::current());
-        let mut at = EVACUATED_AT.lock().unwrap_or_else(|e| e.into_inner());
-        if !resumed && at.is_some_and(|t| t.elapsed() < evacuation::every()) {
-            return;
-        }
-        *at = Some(std::time::Instant::now());
+    let resumed = evacuation::resume_due(crate::submission::frame::current());
+    let mut at = EVACUATED_AT.lock().unwrap_or_else(|e| e.into_inner());
+    if !resumed && at.is_some_and(|t| t.elapsed() < evacuation::every()) {
+        return false;
     }
-    evacuation::run(m);
+    *at = Some(std::time::Instant::now());
+    true
 }
 
 pub(crate) fn copy_refused(handle: u64, new: &Arc<Hosted>, old: &Arc<Hosted>) {

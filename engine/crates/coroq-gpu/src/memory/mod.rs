@@ -26,6 +26,7 @@ pub(crate) mod safe_copy;
 pub(crate) mod shadow;
 pub(crate) mod sparse;
 pub(crate) mod staging;
+pub mod unified;
 pub(crate) mod watch;
 pub mod streamed;
 pub mod wc_heap;

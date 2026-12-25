@@ -12,7 +12,7 @@ use super::super::pack::{Chunk, Kind, Reader};
 use super::super::pages::{self, BLOCK, PAGE};
 use super::touched;
 use crate::memory::commit::{page_file, room_now};
-use crate::submission::descriptor::recorded::uncarried;
+use crate::submission::descriptor::recorded::{own_bytes, uncarried};
 
 const GRAIN: usize = 64 << 10;
 
@@ -44,6 +44,54 @@ pub(super) fn outside(taken: &[Range], at: usize, len: usize) -> Vec<Range> {
         left.push((from, end));
     }
     left
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Heap {
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) step: usize,
+    pub(super) live: u64,
+}
+
+pub(super) type Own = fn(usize, &[u8]) -> usize;
+
+impl Heap {
+    pub(super) fn meets(&self, at: usize, len: usize) -> bool {
+        self.start < at + len && at < self.end
+    }
+
+    fn own<'a>(&'a self, at: usize, bytes: &'a [u8], own_bytes: Own) -> impl Iterator<Item = Range> + 'a {
+        let (first, end) = (at.max(self.start) - self.start, self.end.min(at + bytes.len()) - self.start);
+        (first.next_multiple_of(self.step)..end).step_by(self.step).filter_map(move |slot| {
+            let (from, to) = (self.start + slot, self.start + (slot + self.step).min(end));
+            let own = own_bytes(self.step, &bytes[from - at..to - at]);
+            (own > 0).then_some((from, from + own))
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Part {
+    pub(super) from: usize,
+    pub(super) to: usize,
+    pub(super) in_a_heap: bool,
+}
+
+pub(super) fn of_the_title(heaps: &[Heap], at: usize, bytes: &[u8]) -> Vec<Part> {
+    all_but(own_bytes, heaps, at, bytes)
+}
+
+pub(super) fn all_but(own_bytes: Own, heaps: &[Heap], at: usize, bytes: &[u8]) -> Vec<Part> {
+    let part = |in_a_heap: bool| move |(from, to): Range| Part { from, to, in_a_heap };
+    let met: Vec<&Heap> = heaps.iter().filter(|heap| heap.meets(at, bytes.len())).collect();
+    let within = joined(met.iter().map(|heap| (heap.start.max(at), heap.end.min(at + bytes.len()))), true);
+    let mut parts: Vec<Part> = outside(&within, at, bytes.len()).into_iter().map(part(false)).collect();
+    if !within.is_empty() {
+        let own = joined(met.iter().flat_map(|heap| heap.own(at, bytes, own_bytes)), true);
+        parts.extend(within.into_iter().flat_map(|(from, to)| outside(&own, from, to - from)).map(part(true)));
+    }
+    parts
 }
 
 fn grained((start, len): Range) -> Range {
@@ -310,6 +358,7 @@ pub(super) fn put(at: usize, page: &[u8]) {
         let to = (at + n * LINE) as *mut u8;
         if unsafe { std::slice::from_raw_parts(to, line.len()) } != line {
             unsafe { std::ptr::copy_nonoverlapping(line.as_ptr(), to, line.len()) };
+            crate::memory::fed_heap::frame_pages::written_again(to as usize, line);
         }
     }
 }
@@ -342,12 +391,11 @@ pub(super) fn as_changed<T: Send>(reader: &Reader, frame: u64, each: impl Fn(usi
 
 #[derive(Default)]
 pub(super) struct Written {
-    pub(super) of_heaps: Pages,
     pub(super) seen: BTreeSet<usize>,
     pub(super) held: Pages,
 }
 
-pub(super) fn written(reader: &Reader, kind: Kind, frame: u64, but: &[Range], held: impl Fn(usize) -> bool + Sync) -> Result<Written> {
+pub(super) fn written(reader: &Reader, kind: Kind, frame: u64, held: impl Fn(usize) -> bool + Sync) -> Result<Written> {
     let chunks: Vec<Chunk> = reader.of(kind).filter(|chunk| chunk.b == frame).copied().collect();
     let read = reader.each(&chunks, |_, bytes| {
         let bytes = as_read(bytes);
@@ -357,20 +405,15 @@ pub(super) fn written(reader: &Reader, kind: Kind, frame: u64, but: &[Range], he
         }
         for (at, page) in pages::pages(&bytes) {
             found.seen.insert(at);
-            let parts = outside(but, at, page.len());
-            if parts != [(at, at + page.len())] {
-                found.of_heaps.insert(at, page.to_vec());
-            }
             if held(at) {
                 found.held.insert(at, page.to_vec());
             } else {
-                parts.into_iter().for_each(|(from, to)| put(from, &page[from - at..to - at]));
+                put(at, page);
             }
         }
         Ok(found)
     })?;
     Ok(read.into_iter().fold(Written::default(), |mut all, found| {
-        all.of_heaps.extend(found.of_heaps);
         all.seen.extend(found.seen);
         all.held.extend(found.held);
         all
@@ -380,6 +423,7 @@ pub(super) fn written(reader: &Reader, kind: Kind, frame: u64, but: &[Range], he
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::submission::descriptor::recorded::{own_bytes_once_given_back, slot_of_a_view};
 
     #[test]
     fn ranges_join_where_they_meet() {
@@ -443,6 +487,37 @@ mod tests {
         assert_eq!(outside(&heaps, 0x1000, 0x1000), [(0x1800, 0x1900), (0x1b00, 0x2000)]);
         assert_eq!(outside(&heaps, 0x2000, 0x1000), [(0x2000, 0x3000)]);
         assert!(outside(&heaps, 0x1000, 0x800).is_empty());
+    }
+
+    #[test]
+    fn what_the_title_keeps_among_the_slots_of_a_heap_is_told_from_them() {
+        let slot = slot_of_a_view(7);
+        let heap = |start: usize, end: usize, step: usize| Heap { start, end, step, live: 0 };
+        let heaps = [heap(0x1000, 0x1100, 32), heap(0x1800, 0x1820, 16)];
+        let mut memory = vec![1; 0x2000];
+        for (at, len) in [(0x1020, 32), (0x1040, 12), (0x1810, 12), (0x1908, 32)] {
+            memory[at..at + len].copy_from_slice(&slot[..len]);
+        }
+        let told = |from: usize, to: usize| {
+            let parts = of_the_title(&heaps, from, &memory[from..to]);
+            let of = |inside: bool| parts.iter().filter(|part| part.in_a_heap == inside).map(|part| (part.from, part.to)).collect::<Vec<_>>();
+            [of(false), of(true)]
+        };
+        let in_the_samplers = (0x181c, 0x1820);
+        assert_eq!(
+            told(0xff0, 0x1a00),
+            [
+                vec![(0xff0, 0x1000), (0x1100, 0x1800), (0x1820, 0x1a00)],
+                vec![(0x1000, 0x1020), (0x104c, 0x1100), (0x1800, 0x1810), in_the_samplers],
+            ],
+            "the words after a name are the title's once it wrote over them"
+        );
+        assert_eq!(told(0x1010, 0x1030), [vec![], vec![(0x1010, 0x1020)]], "a slot cut short is left as it is");
+        assert_eq!(told(0x1028, 0x1048), [vec![], vec![(0x1028, 0x1040)]], "and so is what no slot begins");
+        assert_eq!(told(0x1900, 0x1a00), [vec![(0x1900, 0x1a00)], vec![]]);
+        assert!(of_the_title(&heaps, 0x1000, &[]).is_empty());
+        let whole = |from: usize, to: usize| vec![Part { from, to, in_a_heap: true }];
+        assert_eq!(all_but(own_bytes_once_given_back, &heaps, 0x1000, &memory[0x1000..0x1100]), whole(0x1000, 0x1100));
     }
 
     #[test]

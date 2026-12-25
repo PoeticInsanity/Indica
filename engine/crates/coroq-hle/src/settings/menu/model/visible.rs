@@ -4,6 +4,7 @@
 use super::super::placement;
 use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, tell, wanted, word};
 use crate::framewarp;
+use crate::modules::input::gameinput::truekeys;
 use crate::settings::bindings::{self, Context};
 use crate::settings::switches::{self, Card, SWITCHES};
 use crate::settings::{State, padmap, profile, profile_text};
@@ -185,6 +186,7 @@ fn switch(s: &State, at: usize) -> bool {
     let sw = &SWITCHES[at];
     let applies = match sw.key {
         "rr_raw_shadows" => reconstruction_offered(s) && regeneration::provider().is_none(),
+        "truekeys" => truekeys::found(),
         key if shapes_the_rays(key) => traced(false, structures::device_tier()),
         _ => true,
     };

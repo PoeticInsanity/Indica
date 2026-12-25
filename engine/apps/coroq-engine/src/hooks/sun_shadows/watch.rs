@@ -63,6 +63,12 @@ struct Made {
     day: f32,
 }
 
+pub(in crate::hooks) unsafe fn points(base: usize) -> [f32; 4] {
+    let number = |rva: usize| unsafe { ((base + rva) as *const u32).read_volatile() };
+    let points = FRAMES + FRAME * (number(WHICH_FRAME) & 1) as usize + POINTS;
+    std::array::from_fn(|k| f32::from_bits(number(points + 4 * k)))
+}
+
 impl Picked {
     unsafe fn of(object: usize, map: Map, reach: Reach) -> Self {
         let tier = unsafe { ((object + TIER) as *const i32).read_volatile() };
@@ -72,10 +78,8 @@ impl Picked {
 
 impl Made {
     unsafe fn of(base: usize) -> Self {
-        let int = |rva: usize| unsafe { ((base + rva) as *const i32).read_volatile() };
-        let float = |rva: usize| f32::from_bits(int(rva) as u32);
-        let points = FRAMES + FRAME * (int(WHICH_FRAME) & 1) as usize + POINTS;
-        Self { filtered: int(FILTERED), points: std::array::from_fn(|k| float(points + 4 * k)), day: float(DAY) }
+        let number = |rva: usize| unsafe { ((base + rva) as *const u32).read_volatile() };
+        Self { filtered: number(FILTERED) as i32, points: unsafe { points(base) }, day: f32::from_bits(number(DAY)) }
     }
 }
 

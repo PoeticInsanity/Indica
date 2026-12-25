@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -228,6 +229,42 @@ internal sealed partial class Shell {
         }
         need(moved > 0,"no fold opened at the end of a page");
     }
+    static void SectionsLeftOpenSeen(string home,Action<bool,string> need) {
+        var shell = SettingsWindow(home,"en");
+        var games = shell.prefs.library.ToList();
+        var general = new StackPanel(); shell.BuildSection("general",general);
+        var choice = LogicalAll<CheckBox>(general).Single(b => NameOf(b) == shell.T("expandSections"));
+        Func<FrameworkElement,string,bool> opened = (part,title) => LogicalAll<ToggleButton>(part).Single(b => NameOf(b) == shell.T(title)).IsChecked == true;
+        foreach (bool open in new[]{ false,true,false }) {
+            string where = open ? "every section open, " : "sections closed, ";
+            Press(choice,open);
+            need(shell.prefs.expandSections == open,where + "not kept");
+            shell.page = "details"; shell.detailsTab = "settings";
+            foreach (var page in MenuMap.Pages) {
+                shell.settingPage = page.Id; shell.RenderPage(false);
+                foreach (var shown in shell.pane.Parts.Where(p => p.Head != null && p.Frame.Visibility == Visibility.Visible))
+                    need(shown.Open == open && shown.Rows.Children.Count == (open ? shown.Models.Count : 0),where + page.Id + ": " + shown.Part.Id);
+            }
+            shell.detailsTab = "mods"; shell.RenderPage(false);
+            need(opened(shell.stage,"modsRemovedTitle") == open,where + "the mods taken out");
+            shell.prefs.library.Clear(); shell.OpenSetup(); shell.setupStep = SetupIndex("shaders"); shell.RenderPage(false);
+            need(opened(shell.stage,"setupFolders") == open,where + "the folders of the setup");
+            shell.prefs.library.AddRange(games); shell.current = games[0];
+            shell.overlay.Children.Clear();
+            shell.BuildStopped(new Crash { Game = games[0], Code = 1, EngineCode = 4, Cause = "crash", Summary = "the game crashed", Duration = TimeSpan.FromMinutes(3), Detail = "a line" });
+            need(opened(shell.overlay,"details") == open,where + "the details after a stop");
+            shell.overlay.Children.Clear();
+            shell.BuildReport(null,Diagnostics.Parts.Names.ToDictionary(n => n,n => 1),true);
+            need(!opened(shell.overlay,"reportPreview"),where + "the preview of a report, read before anyone asks for it");
+            shell.overlay.Children.Clear();
+        }
+        string folder = Path.Combine(home,"sections"); Directory.CreateDirectory(folder);
+        foreach (bool open in new[]{ true,false }) {
+            new Preferences { expandSections = open }.Write(folder);
+            var kept = Preferences.Load(folder);
+            need(kept.expandSections == open && new Shell(home,kept,true).settingFolds.Count > 0 == open,"sections " + (open ? "open" : "closed") + ", lost by the next start");
+        }
+    }
     internal static void SettingsLayoutChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -272,7 +309,8 @@ internal sealed partial class Shell {
             need(((ScrollViewer)LogicalTreeHelper.GetParent(shell.pane.Pages)).ScrollableHeight < 0.5,code + ": the list of the pages scrolls at 960 x 620");
             if (code == "en") shell.OpenedFoldsSeen(need);
         }
-        Console.WriteLine("settingsLayout: F10's " + MenuMap.Pages.Count + " pages in its order, their groups and folds closed at first, the help on the first row, every name and value said, Off first, in " + Locale.Codes.Length + " languages");
+        SectionsLeftOpenSeen(home,need);
+        Console.WriteLine("settingsLayout: F10's " + MenuMap.Pages.Count + " pages in its order, their groups and folds closed at first, the help on the first row, every name and value said, Off first, in " + Locale.Codes.Length + " languages; every section open at first when asked, but the preview of a report");
     }
 }
 }

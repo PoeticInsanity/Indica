@@ -13,6 +13,7 @@ const STOCK_FIRST_SHIFT: u32 = 2;
 const STOCK_LAST_SHIFT: u32 = 1;
 const TRIM_AT_ONCE: u64 = 128 << 20;
 const TAILS_AT_ONCE: u32 = (2 << 20) / PAGE as u32;
+const LEAVING: Duration = Duration::from_millis(500);
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -222,8 +223,7 @@ fn prepare_one(order: usize, goal: u64) -> Step {
 }
 
 fn commit_ahead(at: usize, len: usize) -> bool {
-    use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
-    if unsafe { VirtualAlloc(at as *const _, len, MEM_COMMIT, PAGE_READWRITE) }.is_null() {
+    if crate::memory::unified::committed(at, len).is_null() {
         let n = REFUSED.fetch_add(1, Relaxed) + 1;
         if n.is_power_of_two() {
             tracing::warn!(
@@ -258,12 +258,14 @@ fn trim(cap: u64) {
             let most = warm::tails_most(cap, crate::memory::commit::compact::tails_back());
             TRIMMED.fetch_add(st.trim_tails(most, TAILS_AT_ONCE), Relaxed);
         }
+        let left = st.let_go(LEAVING);
         let before = st.warm.bytes();
-        if before <= limit {
+        if before > limit {
+            st.warm.evict_over(trim_goal(limit, before, warm::keeps()), &mut st.pending);
+            TRIMMED.fetch_add(before - st.warm.bytes(), Relaxed);
+        } else if !left {
             return;
         }
-        st.warm.evict_over(trim_goal(limit, before, warm::keeps()), &mut st.pending);
-        TRIMMED.fetch_add(before - st.warm.bytes(), Relaxed);
         st.take_pending()
     };
     finish(batch);

@@ -17,6 +17,10 @@ pub(super) mod retention;
 
 mod busy;
 
+pub(in crate::pipeline) mod by_hand;
+
+pub(crate) mod depth_first;
+
 mod preload_card;
 
 pub(super) mod retry;
@@ -40,6 +44,8 @@ mod listed_ahead;
 
 mod world_load;
 
+pub(super) mod needed;
+
 mod phases_leave;
 
 mod undispatched;
@@ -52,6 +58,8 @@ pub(super) mod quad_prewarm;
 #[cfg(test)]
 mod cards;
 #[cfg(test)]
+mod dispatched_tests;
+#[cfg(test)]
 mod this_pc;
 #[cfg(test)]
 mod twins;
@@ -63,6 +71,7 @@ pub(crate) struct Pending {
     made: OnceLock<Option<HostPipeline>>,
     zones: OnceLock<Box<zones::Track>>,
     retried: OnceLock<Box<HostPipeline>>,
+    titles: OnceLock<Option<Box<HostPipeline>>>,
     key: String,
     asked: AtomicU64,
     warmed: AtomicBool,
@@ -86,6 +95,7 @@ pub(crate) struct Pending {
     bakes: OnceLock<bool>,
     expired: AtomicBool,
     slow: AtomicBool,
+    later: AtomicU64,
     live: bool,
 }
 
@@ -121,6 +131,7 @@ impl Pending {
             made: OnceLock::new(),
             zones: OnceLock::new(),
             retried: OnceLock::new(),
+            titles: OnceLock::new(),
             key,
             asked: AtomicU64::new(u64::MAX),
             warmed: AtomicBool::new(false),
@@ -144,6 +155,7 @@ impl Pending {
             bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
+            later: needed::not_later(),
             live: false,
         }
     }
@@ -161,6 +173,7 @@ impl Pending {
             made: OnceLock::new(),
             zones: OnceLock::new(),
             retried: OnceLock::new(),
+            titles: OnceLock::new(),
             key: quad_key(&base.key),
             asked: AtomicU64::new(u64::MAX),
             warmed: AtomicBool::new(false),
@@ -184,6 +197,7 @@ impl Pending {
             bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
+            later: needed::not_later(),
             live: base.live,
         }
     }
@@ -305,6 +319,9 @@ impl Pending {
         }
         if made.is_some() && !self.computes() && !noted && !self.live {
             warm_skip::note(&self.key, blob.as_deref());
+        }
+        if let Some(made) = &made {
+            by_hand::was_made(self, made, took);
         }
         let refused = made.is_none();
         if refused {
@@ -428,6 +445,10 @@ impl Pending {
 
     fn feeds_calls(&self) -> bool {
         self.computes() && !self.shaders.iter().any(|s| unwritten::writes_none(&s.hash))
+    }
+
+    fn shades_hits(&self) -> bool {
+        self.computes() && self.shaders.iter().any(|s| crate::raytracing::absent::shades_a_hit(&s.hash))
     }
 
     fn lasting(&self) -> bool {
@@ -638,6 +659,10 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     let [first_met, first_asked] = p.met_by_a_draw(frame);
     if first_met && !p.live {
         recent::noted(p);
+        if p.computes() {
+            dispatched::note(p);
+            super::manifest::session::asked(&p.key, None);
+        }
         if p.world.load(Ordering::Relaxed) {
             drawn::note(p);
             super::manifest::session::asked(&p.key, None);
@@ -652,7 +677,6 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if first_asked {
         if !p.live {
             drawn::note(p);
-            dispatched::note(p);
             super::manifest::session::asked(&p.key, p.base.as_ref().map(|b| b.key.as_str()));
             if let Some(base) = &p.base {
                 super::created::note_quad(&base.key);
@@ -660,6 +684,10 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             ahead::first_ask(p);
         }
         placement::lift(p);
+    }
+    if !p.finished() && needed::does_without(p) {
+        crate::tape::went_without_its_program();
+        return None;
     }
     let _waited = (!p.finished() && p.feeds_calls()).then(unwritten::Hold::begun);
     if !p.finished() {
@@ -694,7 +722,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if made.is_none() {
         goes_without(p);
     }
-    made
+    made.map(|made| by_hand::of_this_turn(p, made))
 }
 
 fn waits_for_all() -> bool {
@@ -1241,7 +1269,7 @@ fn busy_line() {
         let others = queue.ahead.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
         let slow = queue.ahead_slow.values().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
         let behind = queue.behind.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == AHEAD).count();
-        (others + slow + behind) as u64
+        (others + slow + behind + queue.left_later()) as u64
     };
     let report = busy::Report {
         over,
@@ -1407,7 +1435,7 @@ fn queue(p: &Arc<Pending>) {
     if p.warmed.load(Ordering::Relaxed) && !p.world.load(Ordering::Relaxed) {
         return;
     }
-    if super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
+    if super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() && !needed::later(p) {
         start(p, QUEUED);
     }
 }
@@ -1433,6 +1461,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     if zones::route(&p) {
         return p;
     }
+    needed::created(&p);
     if p.computes() || !zones::trained() {
         slow::first(&p);
     }
@@ -1602,6 +1631,9 @@ mod background {
     pub(super) fn takes(p: &Arc<Pending>) -> bool {
         if !super::workers() || p.shaders.is_empty() || super::super::skipped_shader(&p.shaders).is_some() {
             return false;
+        }
+        if super::needed::later(p) {
+            return true;
         }
         let noted = super::slow::noted_ms(&p.key);
         let queued = {
@@ -1882,6 +1914,7 @@ pub fn wait_until_all_made() {
     let mut left_to_the_load = 0;
     while (WAITING.load(Ordering::Relaxed) > 0 || listed_ahead::feeding() || drawn::still_made())
         && !pressure::background_expired()
+        && !needed::leave_the_rest()
     {
         if let Some(within) = within {
             let left = WAITING.load(Ordering::Relaxed);
@@ -2130,6 +2163,7 @@ struct Queue {
     ahead: VecDeque<Arc<Pending>>,
     nearby: VecDeque<Arc<Pending>>,
     behind: VecDeque<Arc<Pending>>,
+    later: std::collections::BTreeMap<(u64, u64), Arc<Pending>>,
     ahead_now: usize,
     ahead_slow: std::collections::BTreeMap<(std::cmp::Reverse<u64>, u64), Arc<Pending>>,
     translating: std::collections::BTreeMap<usize, u32>,
@@ -2174,6 +2208,7 @@ impl Queue {
             ahead: VecDeque::new(),
             nearby: VecDeque::new(),
             behind: VecDeque::new(),
+            later: std::collections::BTreeMap::new(),
             ahead_now: 0,
             ahead_slow: std::collections::BTreeMap::new(),
             translating: std::collections::BTreeMap::new(),
@@ -2277,6 +2312,65 @@ impl Queue {
         true
     }
 
+    fn push_later(&mut self, p: &Arc<Pending>, at: u64) -> bool {
+        if p.queue_state.load(Ordering::Relaxed) != NOT_QUEUED || p.finished() {
+            return false;
+        }
+        p.queue_state.store(AHEAD, Ordering::Relaxed);
+        self.place_later(p, at);
+        true
+    }
+
+    fn place_later(&mut self, p: &Arc<Pending>, at: u64) {
+        p.later.store(at, Ordering::Relaxed);
+        self.slow_seq += 1;
+        self.later.insert((at, self.slow_seq), p.clone());
+    }
+
+    fn bring_forward(&mut self, p: &Arc<Pending>, at: u64) {
+        if p.queue_state.load(Ordering::Relaxed) == AHEAD {
+            self.place_later(p, at);
+        }
+    }
+
+    fn waited_for(&self) -> Vec<Arc<Pending>> {
+        let waits = |p: &&Arc<Pending>| matches!(p.queue_state.load(Ordering::Relaxed), QUEUED | NOTED_SLOW);
+        self.queued.iter().chain(self.slow.values()).filter(waits).cloned().collect()
+    }
+
+    fn leave(&mut self, p: &Arc<Pending>, at: u64) -> bool {
+        if !matches!(p.queue_state.load(Ordering::Relaxed), QUEUED | NOTED_SLOW) || p.finished() {
+            return false;
+        }
+        p.queue_state.store(AHEAD, Ordering::Relaxed);
+        p.slow.store(false, Ordering::Relaxed);
+        self.place_later(p, at);
+        true
+    }
+
+    fn left_later(&self) -> usize {
+        self.later
+            .iter()
+            .filter(|((at, _), p)| {
+                p.queue_state.load(Ordering::Relaxed) == AHEAD && p.later.load(Ordering::Relaxed) == *at
+            })
+            .count()
+    }
+
+    fn take_later(&mut self, at_once: impl FnOnce(u64) -> usize) -> Option<(Arc<Pending>, bool)> {
+        while self.later.first_key_value().is_some_and(|(_, p)| p.queue_state.load(Ordering::Relaxed) != AHEAD) {
+            self.later.pop_first();
+        }
+        let (&(first, _), _) = self.later.first_key_value()?;
+        if self.ahead_now >= at_once(first) {
+            return None;
+        }
+        let (_, p) = self.later.pop_first()?;
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        self.ahead_now += 1;
+        Some((p, true))
+    }
+
     fn has_work(&self) -> bool {
         !(self.requested.is_empty()
             && self.slow.is_empty()
@@ -2284,7 +2378,8 @@ impl Queue {
             && self.nearby.is_empty()
             && self.ahead.is_empty()
             && self.ahead_slow.is_empty()
-            && self.behind.is_empty())
+            && self.behind.is_empty()
+            && self.later.is_empty())
     }
 
     fn holds_one_asked_or_slow(&self) -> bool {
@@ -2293,7 +2388,7 @@ impl Queue {
     }
 
     fn pop(&mut self) -> Option<(Arc<Pending>, bool)> {
-        self.pop_within(background::at_once, background::behind_at_once)
+        self.pop_within(background::at_once, background::behind_at_once).or_else(|| self.take_later(needed::at_once))
     }
 
     fn pop_within(
@@ -2370,6 +2465,11 @@ impl Queue {
             self.ahead_now -= 1;
         }
         let asked = p.asked.load(Ordering::Relaxed) != u64::MAX;
+        if ahead && needed::is_later(p) && !p.wanted_now() {
+            p.queue_state.store(AHEAD, Ordering::Relaxed);
+            self.place_later(p, p.later.load(Ordering::Relaxed));
+            return false;
+        }
         if ahead && p.kept_unseen() && (p.world.load(Ordering::Relaxed) || drawn::in_hold()) {
             p.queue_state.store(AHEAD, Ordering::Relaxed);
             self.behind.push_back(p.clone());
@@ -2500,19 +2600,16 @@ fn next(worker: usize) -> Next {
 }
 
 fn leaving(worker: usize) -> bool {
-    let plan = worker_plan();
-    !plan.forced
-        && background::phases_were_built()
-        && workers::world_exit_on()
-        && workers::leaves(worker, workers::steady(logical(), plan.most), true)
+    worker >= staying(worker_plan())
 }
 
-fn world_most(plan: Workers) -> usize {
-    if !plan.forced && background::phases_were_built() && workers::world_exit_on() {
-        workers::steady(logical(), plan.most)
-    } else {
-        plan.most
-    }
+fn staying(plan: Workers) -> usize {
+    plan.staying(
+        logical(),
+        background::phases_were_built(),
+        workers::world_exit_on,
+        crate::diag::capture::world_shown,
+    )
 }
 
 fn memory_floor(seen: Option<headroom::Sample>) -> bool {
@@ -2558,6 +2655,23 @@ pub(super) struct Workers {
     pub most: usize,
     pub start: usize,
     pub forced: bool,
+    pub in_play: usize,
+}
+
+impl Workers {
+    fn staying(
+        self,
+        logical: usize,
+        phases_built: bool,
+        world_exit: impl FnOnce() -> bool,
+        world_shown: impl FnOnce() -> bool,
+    ) -> usize {
+        if self.forced {
+            return self.most;
+        }
+        let steady = if phases_built && world_exit() { workers::steady(logical, self.most) } else { self.most };
+        if self.in_play > 0 && (phases_built || world_shown()) { steady.min(self.in_play) } else { steady }
+    }
 }
 
 pub(super) fn worker_plan() -> Workers {
@@ -2579,7 +2693,7 @@ pub(super) fn worker_plan() -> Workers {
                 card_cap_reason = card.map_or("none", |c| c.reason()),
                 "host pipeline workers: forced (COROQ_PIPELINE_WORKERS), whatever the free memory"
             );
-            return Workers { most: workers, start: workers, forced: true };
+            return Workers { most: workers, start: workers, forced: true, in_play: 0 };
         }
         let available = workers_available_mb();
         let kept = workers_kept_mb();
@@ -2591,15 +2705,18 @@ pub(super) fn worker_plan() -> Workers {
             most,
             start: within_commit(by_memory, commit_bound(IN_GAME, budget)).min(most),
             forced: false,
+            in_play: 0,
         };
         let ceiling = if env_workers(asked.as_deref()).is_some() { 0 } else { WORKER_SETTING.load(Ordering::Relaxed) };
-        let plan = capped(automatic, ceiling);
+        let plan = capped(automatic, ceiling, workers::setting_in_play());
         if plan != automatic {
             tracing::info!(
                 ceiling,
                 automatic_most = automatic.most,
                 automatic_start = automatic.start,
-                "host pipeline workers: held to graphics.json's pipeline_workers (the in-game shader compilers)"
+                from_the_start = plan.in_play == 0,
+                "host pipeline workers: held to graphics.json's pipeline_workers (the in-game shader compilers) once \
+                 the world runs; its loading has them all (COROQ_PIPELINE_SETTING_IN_PLAY, =0 from the start)"
             );
         }
         let card = super::guard::card_cap();
@@ -2711,7 +2828,7 @@ pub fn set_worker_setting(n: usize) {
     WORKER_SETTING.store(n, Ordering::Relaxed);
     if let Some(plan) = PLAN.get()
         && !plan.forced
-        && capped(*plan, n) != *plan
+        && capped(*plan, n, workers::setting_in_play()) != *plan
     {
         tracing::info!(asked = n, most = plan.most, "host pipeline workers: started already; pipeline_workers waits for the next start");
     }
@@ -2721,11 +2838,14 @@ pub fn workers_forced() -> Option<usize> {
     env_workers(std::env::var("COROQ_PIPELINE_WORKERS").ok().as_deref())
 }
 
-fn capped(plan: Workers, ceiling: usize) -> Workers {
+fn capped(plan: Workers, ceiling: usize, in_play: bool) -> Workers {
     if ceiling == 0 || plan.forced {
         return plan;
     }
-    Workers { most: plan.most.min(ceiling), start: plan.start.min(ceiling), forced: false }
+    if in_play {
+        return Workers { in_play: ceiling, ..plan };
+    }
+    Workers { most: plan.most.min(ceiling), start: plan.start.min(ceiling), ..plan }
 }
 
 pub(super) fn workers_of(logical: usize, available: Option<u64>) -> usize {
@@ -2766,7 +2886,7 @@ fn measure_allowed_workers() -> usize {
     if plan.forced {
         return admission.forced(plan.most, floor);
     }
-    let world = world_most(plan);
+    let world = staying(plan);
     let before = admission.allowed();
     let free = || seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
     let held = |allowed| {
@@ -3017,6 +3137,7 @@ fn workers() -> bool {
                         CLASS_N[class].fetch_add(1, Ordering::Relaxed);
                         crate::diag::hitch::note_us(crate::diag::hitch::Activity::WorkerMakings, began.elapsed().as_micros() as u64);
                         if made_ahead {
+                            needed::made(&p, began.elapsed());
                             ahead::made();
                         } else {
                             start_made(&p, began.elapsed());
@@ -3041,11 +3162,11 @@ fn worker_ends(index: usize) {
     if !SAID.swap(true, Ordering::Relaxed) {
         tracing::info!(
             index,
-            staying = workers::steady(logical(), worker_plan().most),
+            staying = staying(worker_plan()),
             started = worker_plan().most,
             left_now = left,
-            "host pipeline workers: the world runs; those past three quarters of the logical processors end \
-             (COROQ_PIPELINE_WORLD_EXIT)"
+            "host pipeline workers: the world runs; those past three quarters of the logical processors \
+             (COROQ_PIPELINE_WORLD_EXIT), or past graphics.json's pipeline_workers, end"
         );
     }
 }
@@ -3091,6 +3212,8 @@ pub mod skip {
     use windows::Win32::System::Threading::{CreateEventW, EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject};
     use windows::core::PCWSTR;
 
+    const BEFORE_THE_START: &str = "COROQ_SKIP_SHADERS";
+
     pub fn event_name(pid: u32) -> String {
         format!("Local\\Coroq-SkipShaders-{pid}")
     }
@@ -3114,7 +3237,22 @@ pub mod skip {
     }
 
     pub(crate) fn asked() -> bool {
-        event().is_some_and(|h| unsafe { WaitForSingleObject(h, 0) } == WAIT_OBJECT_0)
+        asked_before_the_start() || event().is_some_and(|h| unsafe { WaitForSingleObject(h, 0) } == WAIT_OBJECT_0)
+    }
+
+    pub(super) fn passed_over(needed_first: bool, said: Option<&str>) -> bool {
+        needed_first && said.is_some_and(|v| v.trim() == "1")
+    }
+
+    fn asked_before_the_start() -> bool {
+        static ASKED: OnceLock<bool> = OnceLock::new();
+        *ASKED.get_or_init(|| {
+            let asked = passed_over(super::needed::on(), std::env::var(BEFORE_THE_START).ok().as_deref());
+            if asked {
+                tracing::info!("pipelines: the player passed over the preparation, nothing it left is waited for ({BEFORE_THE_START}=1)");
+            }
+            asked
+        })
     }
 
     pub fn signal(pid: u32) -> std::io::Result<bool> {
@@ -3271,6 +3409,12 @@ mod drawn {
             } else {
                 local
             };
+            let local = if let Some(needed) = super::needed::in_play() {
+                needed.sort(&mut order, |key| key);
+                order.len()
+            } else {
+                local
+            };
             History { order, local, set, mine }
         })
     }
@@ -3352,13 +3496,23 @@ mod drawn {
         QUADS.get_or_init(super::quads_known)
     }
 
+    fn with_a_quad(p: &Pending) -> bool {
+        p.base.is_none() && (quads().contains(&p.key) || super::quad_prewarm::for_drawn(p))
+    }
+
     fn keep(p: &Arc<Pending>) {
         if !keeps(QUEUED.load(Ordering::Relaxed), most_kept()) {
             LEFT_TO_DRAW.fetch_add(1, Ordering::Relaxed);
+            if super::needed::on() {
+                super::needed::made_and_let_go(p);
+                if with_a_quad(p) {
+                    super::needed::made_and_let_go(&super::shared(Pending::quad_of(p)));
+                }
+            }
             return;
         }
         keep_one(p);
-        if p.base.is_none() && (quads().contains(&p.key) || super::quad_prewarm::for_drawn(p)) {
+        if with_a_quad(p) {
             let quad = super::shared(Pending::quad_of(p));
             if keep_one(&quad) {
                 QUADS_QUEUED.fetch_add(1, Ordering::Relaxed);
@@ -3378,6 +3532,9 @@ mod drawn {
         }
         p.kept_drawn.store(true, Ordering::Relaxed);
         KEPT.lock().unwrap_or_else(|e| e.into_inner()).push(p.clone());
+        if super::needed::later(p) {
+            return true;
+        }
         let behind = in_hold() && super::background::takes_behind(p);
         if !(behind && in_hold()) && super::super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
             super::start(p, super::QUEUED);
@@ -3438,7 +3595,10 @@ mod drawn {
     }
 
     fn in_state(pipelines: &[Arc<Pending>], state: u8) -> Vec<Arc<Pending>> {
-        pipelines.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == state && !p.finished()).cloned().collect()
+        let is_in = |p: &&Arc<Pending>| {
+            p.queue_state.load(Ordering::Relaxed) == state && !p.finished() && !super::needed::is_later(p)
+        };
+        pipelines.iter().filter(is_in).cloned().collect()
     }
 
     static BEING_MADE: Mutex<Vec<Arc<Pending>>> = Mutex::new(Vec::new());
@@ -4021,6 +4181,7 @@ mod boost {
 pub(crate) fn first_draw_line() {
     drawn::line();
     world_load::line();
+    needed::line();
     ahead::line();
     boost::line();
     busy_line();
@@ -4488,6 +4649,51 @@ mod decoration_tests {
             assert!(!drawn_by("pixel", name).bakes(), "{name}");
         }
         assert!(!drawn_by("mesh", "MSNC_VS_BakeDecorations_b1e4d949").bakes());
+    }
+}
+
+#[cfg(test)]
+mod worker_setting_tests {
+    use super::{Workers, capped};
+
+    const EIGHT_CORES: Workers = Workers { most: 14, start: 14, forced: false, in_play: 0 };
+
+    #[test]
+    fn the_players_setting_counts_once_the_world_runs() {
+        let held = capped(EIGHT_CORES, 4, true);
+        assert_eq!((held.most, held.start), (14, 14));
+        let at = |phases, shown| held.staying(16, phases, || true, || shown);
+        assert_eq!([at(false, false), at(true, false), at(false, true), at(true, true)], [14, 4, 4, 4]);
+        assert_eq!(held.staying(16, true, || false, || false), 4);
+    }
+
+    #[test]
+    fn nothing_asked_leaves_the_automatic_number() {
+        let plan = capped(EIGHT_CORES, 0, true);
+        assert_eq!(plan, EIGHT_CORES);
+        assert_eq!(plan.staying(16, false, || true, || true), 14);
+        assert_eq!(plan.staying(16, true, || true, || true), 12);
+        assert_eq!(plan.staying(16, true, || false, || true), 14);
+    }
+
+    #[test]
+    fn a_setting_never_adds_a_worker() {
+        let two = Workers { most: 2, start: 2, ..EIGHT_CORES };
+        assert_eq!(capped(two, 4, true).staying(4, true, || true, || true), 2);
+    }
+
+    #[test]
+    fn turned_off_it_holds_the_loading_too() {
+        let held = capped(EIGHT_CORES, 4, false);
+        assert_eq!((held.most, held.start, held.in_play), (4, 4, 0));
+        assert_eq!(held.staying(16, false, || true, || false), 4);
+    }
+
+    #[test]
+    fn a_forced_number_stays_whole() {
+        let forced = Workers { forced: true, ..EIGHT_CORES };
+        assert_eq!(capped(forced, 4, true), forced);
+        assert_eq!(forced.staying(16, true, || true, || true), 14);
     }
 }
 

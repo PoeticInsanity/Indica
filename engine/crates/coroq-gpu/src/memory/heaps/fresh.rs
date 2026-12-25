@@ -180,7 +180,8 @@ fn fresh_slot(kind: Kind) -> Option<usize> {
         | Kind::PcTiles
         | Kind::CardTilesFixed
         | Kind::CardGeometryTiles
-        | Kind::CardTextureTiles => None,
+        | Kind::CardTextureTiles
+        | Kind::CardWindow => None,
     }
 }
 
@@ -701,6 +702,7 @@ fn slab_line() -> String {
             cleared >> 10,
             released_since(lies),
         );
+        line += &slabs.waits();
     }
     line + &super::mapped::line()
 }

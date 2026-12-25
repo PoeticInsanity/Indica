@@ -7,6 +7,7 @@ use std::sync::atomic::{
     Ordering::{AcqRel, Acquire, Relaxed, Release},
 };
 
+use super::super::late;
 use super::table::MOST;
 
 pub(crate) const STALL: u64 = 100_000;
@@ -277,6 +278,7 @@ pub(crate) unsafe extern "win64" fn value_now(state: *const u8, row: u32, flags:
         .get()
         .expect("the readers are replaced only once known");
     let own = unsafe { row_value(state, row, ROW_NOW, r.no_row) };
+    let own = if row == 0 { late::instead(state as u64, own) } else { own };
     let value = ours_now(state as u64).map_or(own, |v| further(own, v));
     unsafe { (r.filter)(state, value, flags) }
 }

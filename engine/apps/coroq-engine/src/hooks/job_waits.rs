@@ -1,9 +1,11 @@
 mod door;
 #[cfg(test)]
 mod imitation;
+pub(super) mod opening;
 mod place;
 mod policy;
 mod seat;
+mod systems;
 mod worker_events;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -16,6 +18,7 @@ static EVENT_WAIT: AtomicUsize = AtomicUsize::new(0);
 static ORIG_SYSDEP_WAKE: AtomicUsize = AtomicUsize::new(0);
 static SYSDEP_FUTEX_READY: AtomicBool = AtomicBool::new(false);
 static TITLE: AtomicUsize = AtomicUsize::new(0);
+static LOOP_PIECE: AtomicUsize = AtomicUsize::new(0);
 const SYSDEP_WAIT_TIMEOUT_MS: u32 = 50;
 const ROOM_FROM: usize = 16;
 
@@ -197,13 +200,29 @@ extern "system" fn run_job(job: usize) -> usize {
     result
 }
 
+type Step = extern "system" fn(usize, usize) -> usize;
+
 extern "system" fn run_step(state: usize, step: usize, function: *const usize) -> usize {
-    type Run = extern "system" fn(usize, usize) -> usize;
+    timed(state, function, |run| unsafe { std::mem::transmute::<usize, Step>(run) }(state, step))
+}
+
+extern "system" fn run_system(state: usize, step: usize, function: *const usize) -> usize {
+    timed(state, function, |run| {
+        systems::run(run, state, step, || unsafe { std::mem::transmute::<usize, Step>(run) }(state, step))
+    })
+}
+
+fn timed(state: usize, function: *const usize, run_it: impl FnOnce(usize) -> usize) -> usize {
     let run = unsafe { function.read() };
+    let named = unsafe { what_runs(run, state, LOOP_PIECE.load(Ordering::Relaxed)) };
     let from = frame_chain::mark();
-    let result = unsafe { std::mem::transmute::<usize, Run>(run) }(state, step);
-    frame_chain::step_ran(from, in_title(run));
+    let result = run_it(run);
+    frame_chain::step_ran(from, in_title(named));
     result
+}
+
+unsafe fn what_runs(run: usize, state: usize, loop_piece: usize) -> usize {
+    if run == loop_piece { unsafe { (state as *const [usize; 2]).read()[1] } } else { run }
 }
 
 fn in_title(function: usize) -> u32 {
@@ -222,7 +241,7 @@ fn step_stub(step: &JobStep, to: *const ()) -> Vec<u8> {
     jump(&[step.arguments, &function_in_r8].concat(), to)
 }
 
-pub(crate) fn install(hash: &str, base: usize) {
+pub(crate) fn install(hash: &str, base: usize, image: &coroq_image::Image) {
     let Some(sites) = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.job_waits) else {
         tracing::warn!("hook: none for this build (SysDependency waits): the title's events stay");
         return;
@@ -249,9 +268,7 @@ pub(crate) fn install(hash: &str, base: usize) {
         }
         super::fence_wait::title_code_patched(sites.sleep_rva, sites.sleep.len());
     }
-    if let Some(us) = frame_chain::least_job_named_us() {
-        name_jobs(base, &sites, us);
-    }
+    place_steps(base, &sites, image);
     SYSDEP_FUTEX_READY.store(true, Ordering::Release);
     tracing::info!(
         enabled = job_futex_enabled(),
@@ -259,24 +276,34 @@ pub(crate) fn install(hash: &str, base: usize) {
     );
 }
 
-fn name_jobs(base: usize, sites: &JobWaits, us: u32) {
+fn place_steps(base: usize, sites: &JobWaits, image: &coroq_image::Image) {
     TITLE.store(base, Ordering::Release);
+    LOOP_PIECE.store(base + sites.loop_piece, Ordering::Release);
     let place = |rva: usize, code: &[u8], stub: &[u8]| {
         unsafe { coroq_loader::call_stub(base + rva, code, stub) }
             .inspect(|()| super::fence_wait::title_code_patched(rva, code.len()))
-            .inspect_err(|e| tracing::warn!("frame chain: jobs of the title have no name in the file (title+{rva:#x}): {e}"))
+            .inspect_err(|e| tracing::warn!("hook: the title's own code runs its jobs (title+{rva:#x}): {e}"))
             .is_ok()
     };
+    let place_step = |step: &JobStep, to: *const ()| {
+        place(step.rva, &[step.arguments, step.call].concat(), &step_stub(step, to))
+    };
+    let ahead = systems::asked() && place_step(&sites.steps[sites.system_step], run_system as *const ());
+    if let (true, Some(code)) = (ahead, image.sections.iter().find(|section| section.name == ".text")) {
+        let start = base + code.rva as usize;
+        systems::start(start..start + code.virtual_size as usize);
+    }
+    let Some(us) = frame_chain::least_job_named_us() else { return };
     if !place(sites.run_rva, sites.run, &jump(&[0x48, 0x89, 0xD9], run_job as *const ())) {
         return;
     }
-    let steps = sites.steps.iter().filter(|step| {
-        place(step.rva, &[step.arguments, step.call].concat(), &step_stub(step, run_step as *const ()))
-    });
+    let placed = |k: usize| ahead && k == sites.system_step;
+    let steps = sites.steps.iter().enumerate().filter(|(k, step)| placed(*k) || place_step(step, run_step as *const ()));
     tracing::info!(
         steps = steps.count(),
         "frame chain: the file names each of the title's jobs of {us} us or more by its function, and counts the others; \
-         a line \"step\" names each system and each piece of a loop they run (COROQ_FRAME_CHAIN_JOBS_US, 0: no job)"
+         a line \"step\" names each system and each piece of a loop they run, by what the loop does \
+         (COROQ_FRAME_CHAIN_JOBS_US, 0: no job)"
     );
 }
 
@@ -309,6 +336,14 @@ mod tests {
         assert_eq!(stub, [0x48, 0x89, 0xD9, 0xFF, 0x25, 0, 0, 0, 0, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]);
     }
 
+    #[test]
+    fn a_piece_of_a_loop_is_named_by_what_the_loop_does() {
+        let state = [0x1000usize, 0x2000];
+        let named = |run| unsafe { what_runs(run, state.as_ptr() as usize, 0x3000) };
+        assert_eq!([0x3000, 0x3001, 0].map(named), [0x2000, 0x3001, 0]);
+        assert_eq!(unsafe { what_runs(0x4000, 0, 0x3000) }, 0x4000, "the state of the others is not read");
+    }
+
     static SEEN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 
     extern "system" fn tells_its_arguments(state: usize, step: usize) -> usize {
@@ -331,14 +366,22 @@ mod tests {
         const TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI: &[u8] =
             &[0x53, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCB, 0x48, 0x89, 0xCE, 0x48, 0x89, 0xD7];
         const BACK: &[u8] = &[0x48, 0x83, 0xC4, 0x20, 0x5F, 0x5E, 0x5B, 0xC3];
-        let steps = coroq_game::hooks::find_build_hooks(IMAGE).and_then(|h| h.job_waits).unwrap().steps;
+        let sites = coroq_game::hooks::find_build_hooks(IMAGE).and_then(|h| h.job_waits).unwrap();
+        let steps = sites.steps;
         assert_eq!(steps.len(), 4);
         let mut object = [0usize; 32];
         for function in [0x30, 0x50, 0xB0] {
             object[function / 8] = tells_its_arguments as *const () as usize;
         }
         let object = object.as_ptr() as usize;
-        for step in steps {
+        let through: [(&JobStep, *const ()); 5] = [
+            (&steps[0], run_step as *const ()),
+            (&steps[1], run_step as *const ()),
+            (&steps[2], run_step as *const ()),
+            (&steps[3], run_step as *const ()),
+            (&steps[sites.system_step], run_system as *const ()),
+        ];
+        for (step, to) in through {
             let site = [step.arguments, step.call].concat();
             let code = a_page_of_code(&[TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI, &site, BACK].concat());
             let run = || {
@@ -347,7 +390,7 @@ mod tests {
             };
             let title_alone = run();
             let at = code + TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI.len();
-            unsafe { coroq_loader::call_stub(at, &site, &step_stub(step, run_step as *const ())) }.unwrap();
+            unsafe { coroq_loader::call_stub(at, &site, &step_stub(step, to)) }.unwrap();
             assert_eq!(unsafe { (at as *const u8).read() }, 0xE8);
             assert_eq!(run(), title_alone, "title+{:#x}", step.rva);
             assert!(title_alone.1[0] - object < 0x30 && title_alone.1[0] % 16 == 0 && title_alone.1[1] != 0);

@@ -23,7 +23,7 @@ pub(super) fn noted(table: u64, layout: u64) {
     crate::tape::note(crate::tape::Hook::TableFilled, &[table, layout, count as u64 * 32], &[(0, &bytes)]);
 }
 
-fn kept(layout: u64, bytes: &[u8]) -> u64 {
+pub(crate) fn kept(layout: u64, bytes: &[u8]) -> u64 {
     static KEPT: Mutex<Option<HashMap<(u64, Vec<u8>), u64>>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     *kept.get_or_insert_default().entry((layout, bytes.to_vec())).or_insert_with(|| {
@@ -31,12 +31,6 @@ fn kept(layout: u64, bytes: &[u8]) -> u64 {
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), words.as_mut_ptr().cast(), bytes.len()) };
         words.leak().as_ptr() as u64
     })
-}
-
-pub(crate) fn filled_again(table: u64, layout: u64, slots: usize, bytes: &[u8]) {
-    let (slots, layout_bytes) = bytes.split_at(slots.min(bytes.len()));
-    unsafe { std::ptr::copy_nonoverlapping(slots.as_ptr(), table as *mut u8, slots.len()) };
-    filled(table, kept(layout, layout_bytes));
 }
 
 pub(crate) fn persistent() -> Vec<u8> {

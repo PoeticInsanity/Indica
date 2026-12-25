@@ -26,9 +26,9 @@ internal sealed partial class Shell {
         new FaceCase("game-rebuild",PlayLook.Flame,"play") { Pane = true },
         new FaceCase("game-counting",PlayLook.Work) { Pane = true, Now = true },
         new FaceCase("game-reading",PlayLook.Work) { Pane = true, Now = true },
-        new FaceCase("game-preparing",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-preparing",PlayLook.Flame,"play","readyToPlay","Ok") { Pane = true },
         new FaceCase("game-preparing-then-play",PlayLook.Work) { Pane = true, Now = true },
-        new FaceCase("game-finalizing",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-finalizing",PlayLook.Flame,"play","readyToPlay","Ok") { Pane = true },
         new FaceCase("game-handover",PlayLook.Live,"phaseStarting") { Pane = true, Bare = true },
         new FaceCase("game-paused",PlayLook.Held,"resume") { Pane = true, Now = true },
         new FaceCase("game-stalled",PlayLook.Work,"shadersRetry") { Pane = true, Now = true },
@@ -80,7 +80,7 @@ internal sealed partial class Shell {
                     var face = splits[0].Face;
                     need(face.Look == c.Look,"looks " + face.Look);
                     need(c.Label == null || face.Label == shell.T(c.Label),"says " + face.Label);
-                    need(c.Pane || c.Status == "" ? face.Status == null : c.Status == null || face.Status == shell.T(c.Status),"under the title: " + face.Status);
+                    need(c.Status == "" || (c.Pane && c.Status == null) ? face.Status == null : c.Status == null || face.Status == shell.T(c.Status),"under the title: " + face.Status);
                     need(c.Pane || face.Tone == c.Tone,"tone " + face.Tone);
                     var now = Below<Button>(shell.stage).FirstOrDefault(b => NameOf(b).StartsWith(shell.T("playNow"),StringComparison.Ordinal) && b.Visibility == Visibility.Visible);
                     need((now != null) == c.Now && (face.Now != null) == c.Now,"Play now beside it: " + !c.Now);
@@ -134,6 +134,8 @@ internal sealed partial class Shell {
         File.WriteAllText(path,"stand-in");
         ProcessStartInfo play = null;
         bool quiet = NoWindowsNotice;
+        string needed = Environment.GetEnvironmentVariable(Precompile.NeededVariable);
+        Environment.SetEnvironmentVariable(Precompile.NeededVariable,null);
         LaunchProbe = start => play = start; EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
         try {
             Func<UpdatePlay,Shell> open = asked => {
@@ -181,11 +183,16 @@ internal sealed partial class Shell {
             need(updated.prefs.library[0].fullWanted,"the rest is made afterwards");
             Pump(TimeSpan.FromMilliseconds(400));
             need(!card(updated) && updated.prefs.whatsNewSeen != Product.Version,"no card over a game that starts");
+            Environment.SetEnvironmentVariable(Precompile.NeededVariable,"1");
+            var soon = begin(wish(path,Product.Version,TimeSpan.FromMinutes(1))); Pump(() => play != null,30000);
+            need(play != null && atPlay == 0 && soon.warmThenPlay == null && play.EnvironmentVariables[Precompile.ScopeVariable] == Precompile.Needed,"the most useful ones, then the game: " + atPlay);
+            Environment.SetEnvironmentVariable(Precompile.NeededVariable,null);
             var ordinary = begin(null); Pump(TimeSpan.FromMilliseconds(800));
             need(play == null && card(ordinary),"an ordinary start shows what is new: " + String.Join(" | ",LogicalTexts(ordinary.overlay)));
         } finally {
             LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet;
             Precompile.ReadProbe = null; Precompile.ScopeProbe = null; Precompile.CheckProbe = null; Precompile.RunProbe = null;
+            Environment.SetEnvironmentVariable(Precompile.NeededVariable,needed);
         }
         Console.WriteLine("playUpdate: Update and play starts the game once, in the version asked, within ten minutes; shaders of another engine are prepared first");
     }
@@ -237,6 +244,7 @@ internal sealed partial class Shell {
     internal static void PlayGateChecks(string home) {
         UiContext();
         bool still = Motion.Still;
+        string needed = Environment.GetEnvironmentVariable(Precompile.NeededVariable);
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playGate: " + what); };
         var shell = KitWindow(home,"en");
@@ -244,17 +252,22 @@ internal sealed partial class Shell {
             shell.FrameShot("game-prepare",false); shell.Draw(); Settle();
             var play = Below<PlaySplit>(shell.stage).Single();
             play.Main.Focus(); Settle();
-            shell.ShowGate(shell.current); Settle();
-            var labels = shell.TopLayer == null ? new List<string>() : Below<Button>(shell.TopLayer.Face).Select(NameOf).Where(n => n.Length > 0).ToList();
-            need(labels.SequenceEqual(new[]{ shell.T("cancel"),shell.T("playNow"),shell.T("prepareThenPlay") }),"its three ways out: " + String.Join(" / ",labels));
+            foreach (string first in new[]{ "1", null }) {
+                Environment.SetEnvironmentVariable(Precompile.NeededVariable,first);
+                shell.ShowGate(shell.current); Settle();
+                var ways = shell.TopLayer == null ? new List<Button>() : Below<Button>(shell.TopLayer.Face).Where(b => NameOf(b).Length > 0).ToList();
+                string main = shell.T(first == null ? "prepareThenPlay" : "playNow"), other = shell.T(first == null ? "playNow" : "prepareThenPlay");
+                need(ways.Select(NameOf).SequenceEqual(new[]{ shell.T("cancel"),other,main }) && ways.Single(b => b.Style == shell.S("Primary")) == ways[2],"its three ways out: " + String.Join(" / ",ways.Select(NameOf)));
+                if (first != null) shell.CloseTop();
+            }
             PressKey(shell,Key.Escape);
             need(shell.TopLayer == null && shell.pageHeld == 0,"Escape leaves it");
             need(play.Main.IsKeyboardFocused,"and the focus is back on Play");
             shell.ShowGate(shell.current); Settle();
             Below<Button>(shell.TopLayer.Face).First(b => NameOf(b) == shell.T("prepareThenPlay")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle();
             need(shell.TopLayer == null,"a choice closes it");
-        } finally { shell.Close(); Motion.Still = still; }
-        Console.WriteLine("playGate: three ways out, Escape cancels, the focus goes back to Play");
+        } finally { shell.Close(); Motion.Still = still; Environment.SetEnvironmentVariable(Precompile.NeededVariable,needed); }
+        Console.WriteLine("playGate: three ways out, the main one with and without the useful ones first, Escape cancels, the focus goes back to Play");
     }
 
     internal static void PlayQuestionChecks(string root,string home) {

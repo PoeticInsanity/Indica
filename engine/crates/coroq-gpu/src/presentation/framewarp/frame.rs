@@ -218,6 +218,11 @@ impl State {
             self.retire();
         }
         if self.context.is_none() {
+            if !super::ahead::ready() {
+                self.earlier = None;
+                super::stand(Standing::Ready);
+                return None;
+            }
             match Context::new(host, size, format, depth_format, super::backend() == super::Backend::Ngx) {
                 Ok(made) => {
                     tracing::info!(
@@ -549,6 +554,7 @@ mod tests {
     fn refused_then_asked_again() {
         crate::host::install_warp();
         let host = crate::host::host().expect("the software card");
+        super::super::warp::pipelines(&host.device).map(|_| ()).expect("its passes");
         let mut s = State::default();
         let asks = |s: &mut State, format| s.context_for(host, [64, 64], format, DXGI_FORMAT_R32_FLOAT).is_some();
         assert!(!asks(&mut s, DXGI_FORMAT(9_999)), "a format Direct3D does not know");
@@ -561,6 +567,51 @@ mod tests {
         if asked_again::on() {
             assert!(since.elapsed() >= Duration::from_millis(190));
             assert!(asks(&mut s, DXGI_FORMAT_R8G8B8A8_UNORM) && s.refused.is_none(), "made at last");
+        }
+    }
+
+    fn turned_on_in_play() {
+        crate::host::install_warp();
+        let host = crate::host::host().expect("the software card");
+        let apart = std::env::var(AHEAD).as_deref() != Ok("0");
+        let asks = |s: &mut State| s.context_for(host, [2560, 1440], DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R32_FLOAT).is_some();
+        let mut s = State::default();
+        let since = Instant::now();
+        crate::presentation::framewarp::set_setting(true);
+        let (mut shown_as_drawn, mut longest) = (0, Duration::ZERO);
+        loop {
+            let began = Instant::now();
+            let ready = asks(&mut s);
+            longest = longest.max(began.elapsed());
+            if ready {
+                break;
+            }
+            shown_as_drawn += 1;
+            assert!(s.refusal().is_none(), "not ready yet, not refused");
+            assert!(since.elapsed() < Duration::from_secs(60), "never ready");
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        println!("ahead {apart}: ready after {:?}, {shown_as_drawn} pictures as drawn, the longest wait of one {longest:?}", since.elapsed());
+        let here = crate::presentation::framewarp::warp::MADE_BY.get() == Some(&std::thread::current().id());
+        assert_eq!(here, !apart, "who makes its passes");
+        assert!(apart || shown_as_drawn == 0, "without the switch the first picture waits for them");
+        assert!(asks(&mut s), "they stay");
+    }
+
+    const AHEAD: &str = "COROQ_FRAME_WARP_AHEAD";
+
+    #[test]
+    fn turned_on_in_play_its_passes_are_made_by_a_thread_of_their_own() {
+        use crate::submission::draw::title_for_test::{a_process_for, is_the_child};
+        if is_the_child() {
+            return turned_on_in_play();
+        }
+        for ahead in ["1", "0"] {
+            let name = "turned_on_in_play_its_passes_are_made_by_a_thread_of_their_own";
+            let output = a_process_for(module_path!(), name, true).env(AHEAD, ahead).output().expect("a process of its own");
+            let [said, failed] = [&output.stdout, &output.stderr].map(|s| String::from_utf8_lossy(s).into_owned());
+            assert!(output.status.success() && said.contains("1 passed"), "{ahead}: {said}{failed}");
+            said.lines().filter(|line| line.contains("ahead ")).for_each(|line| println!("{line}"));
         }
     }
 

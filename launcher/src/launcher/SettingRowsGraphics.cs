@@ -38,11 +38,11 @@ internal sealed partial class Shell {
         return !started && Dlss5.Unlocked(SettingsGpu,n.Caps);
     }
 
-    SettingRow Costs(RowsNow n,SettingRow row,string part) {
+    SettingRow Costs(RowsNow n,SettingRow row,string part,bool said = false) {
         if (row == null || n.Fit == null) return row;
         int at = Array.IndexOf(n.Fit.Parts.ToArray(),part);
         if (at >= 0 && n.Fit.Costs[at] > 0) row.Fact(M("menu.part.memory"),T("gigabytes",FitGb(n.Fit.Costs[at] / 1024.0)));
-        if (n.Fit.Flagged.Contains(part)) row.Warns(locale.Sentences(FitWords(n.Fit)));
+        if (!said && n.Fit.Flagged.Contains(part)) row.Warns(locale.Sentences(FitWords(n.Fit)));
         return row;
     }
 

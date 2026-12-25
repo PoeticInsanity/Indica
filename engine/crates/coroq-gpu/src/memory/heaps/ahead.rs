@@ -10,12 +10,13 @@ use windows::core::Interface;
 
 use super::allocation::{heap_size, make_heap, upload_heap_size};
 use super::pool::Pool;
-use super::demand::uploads_small;
+use super::demand::{small_in_play, uploads_small};
 use super::{
     HEAP, KINDS, Kind, MOST, activity, full_card, join_uploads, let_go, pools, retire, spare_let_go, spare_pressed,
     stock,
 };
 use crate::memory::card_budget::Hold;
+use crate::memory::commit::Instead;
 use crate::memory::host_pools::Place;
 
 pub(super) fn on() -> bool {
@@ -59,6 +60,29 @@ pub(super) fn give_back() -> bool {
     })
 }
 
+fn tiles_ahead() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on() && switch_on(std::env::var("COROQ_PC_TILES_AHEAD").ok().as_deref());
+        tracing::info!(
+            on,
+            ahead_mb = TILES_AHEAD >> 20,
+            "PC heaps: those of the geometry's tiles that find no room on the card are {} (COROQ_PC_TILES_AHEAD=0: made \
+             while the game waits)",
+            if on {
+                "made ahead on a thread of their own from the first one on, and until ten seconds pass without one"
+            } else {
+                "made while the game waits for each"
+            }
+        );
+        on
+    })
+}
+
+fn tiles_short(empty: usize, heap: u64) -> bool {
+    (empty as u64).saturating_mul(heap) < TILES_AHEAD
+}
+
 fn switch_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
@@ -71,6 +95,7 @@ const TURN_WAIT: Duration = Duration::from_secs(1);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LINE_EVERY: Duration = Duration::from_secs(5);
 const GRACE_MS: u64 = 10_000;
+const TILES_AHEAD: u64 = 32 << 20;
 const PAST_SAY_MS: u64 = 60_000;
 const NEAR_PCT: u64 = 90;
 
@@ -194,6 +219,9 @@ fn short_of_room(pool: &Pool, kind: Kind) -> bool {
 }
 
 pub(super) fn cut(pool: &Pool, kind: Kind, len: u64) -> bool {
+    if kind == Kind::PcTiles {
+        return tiles_ahead() && tiles_short(pool.held().2, super::demand::tiles(0)[0]);
+    }
     if !turns(kind) {
         return false;
     }
@@ -302,6 +330,9 @@ pub(super) fn demand_ends(kind: Kind, began: Option<Instant>, made: bool) {
             PC_WAITED_NS.fetch_add(ns, Relaxed);
             PC_LONGEST_NS.fetch_max(ns, Relaxed);
         }
+    }
+    if made && kind == Kind::PcTiles && tiles_ahead() {
+        want(kind);
     }
     if made && give_back() && in_card(kind) && near() {
         made_past_budget(kind);
@@ -415,6 +446,13 @@ fn run() {
             continue;
         }
         super::mapped::make_ahead();
+        if WANT[Kind::PcTiles as usize].swap(false, Relaxed) || grew_within(Kind::PcTiles, GRACE_MS) {
+            for _ in 0..4 {
+                if !make_tiles_ahead() {
+                    break;
+                }
+            }
+        }
         for kind in AHEAD_KINDS {
             let asked = WANT[kind as usize].swap(false, Relaxed);
             if asked || CUT[kind as usize].load(Relaxed) != 0 {
@@ -494,8 +532,13 @@ fn install(kind: Kind, key: usize, heap: windows::Win32::Graphics::Direct3D12::I
     }
 }
 
-fn uploads_ahead(held: u64, size: u64, small: bool) -> Option<u64> {
-    if held.saturating_add(size) <= UPLOAD_BOUND { Some(size) } else { small.then(|| size.min(MOST)) }
+fn uploads_ahead(held: u64, size: u64, small: bool, in_play: bool) -> Option<u64> {
+    let whole = held.saturating_add(size) <= UPLOAD_BOUND && !(small && in_play);
+    if whole { Some(size) } else { small.then(|| size.min(MOST)) }
+}
+
+fn in_play() -> bool {
+    small_in_play() && crate::diag::capture::world_drawn_for().is_some()
 }
 
 fn make_ahead(kind: Kind) -> bool {
@@ -513,13 +556,34 @@ fn make_ahead(kind: Kind) -> bool {
             return false;
         }
         if kind == Kind::Upload {
-            let Some(fits) = uploads_ahead(pool.held().1, size, uploads_small(kind)) else { return false };
+            let Some(fits) = uploads_ahead(pool.held().1, size, uploads_small(kind), in_play()) else { return false };
             size = fits;
         }
     }
     let Some(_hold) = room_for(kind, size) else { return false };
     let Some(_turn) = making_try(kind) else { return false };
     note_grown(kind);
+    made_ahead(device, kind, key, size)
+}
+
+fn make_tiles_ahead() -> bool {
+    const KIND: Kind = Kind::PcTiles;
+    let Some(host) = crate::host::made().filter(|_| tiles_ahead()) else { return false };
+    let [wanted, least] = super::demand::tiles(0);
+    {
+        let mut pools = pools();
+        let pool = &mut pools[KIND as usize];
+        if pool.creation(0).refused(Instant::now) || !tiles_short(pool.held().2, wanted) {
+            return false;
+        }
+    }
+    let Some(_hold) = room_for(KIND, wanted) else { return false };
+    let Some(size) = crate::memory::commit::room().pc_block(wanted, least, Instead::Nothing) else { return false };
+    let Some(_turn) = making_try(KIND) else { return false };
+    made_ahead(&host.device, KIND, 0, size)
+}
+
+fn made_ahead(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device, kind: Kind, key: usize, size: u64) -> bool {
     let began = Instant::now();
     let tracked = activity::tracking().then(|| activity::of(kind));
     let Ok(heap) = make_heap(device, kind, size, tracked, "a heap of placed buffers (made ahead)") else {
@@ -686,6 +750,8 @@ mod tests {
     const ALL_MADE: &str = "the_heaps_of_the_start_are_all_made_while_the_game_makes_the_first";
     const FIRST_SENT: &str = "the_first_thing_sent_leaves_the_heaps_of_the_start_behind_it";
     const PC_SHORT: &str = "a_pc_short_of_memory_gets_no_heap_at_the_start";
+    const NO_ROOM: &str = "geometry_that_finds_no_room_on_the_card_finds_its_next_heaps_made";
+    const IN_PLAY: &str = "the_upload_heaps_made_ahead_of_the_game_grow_small_when_the_world_is_drawn";
 
     fn on_the_software_card(name: &str) -> Option<&'static crate::host::Host> {
         use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
@@ -745,6 +811,37 @@ mod tests {
         assert!(crate::memory::commit::room().pressed());
         assert_eq!(stock_uploads(), Some(Stocked::NoRoom));
         assert_eq!(uploads_held(), 0);
+        assert!(!make_tiles_ahead());
+        assert_eq!(pools()[Kind::PcTiles as usize].held().0, 0);
+    }
+
+    #[test]
+    fn geometry_that_finds_no_room_on_the_card_finds_its_next_heaps_made() {
+        let Some(host) = on_the_software_card(NO_ROOM) else { return };
+        let len = crate::memory::streamed::card_pieces::chunk_size();
+        let geometry = crate::memory::host_pools::Pool::Geometry;
+        let chunk = || super::super::tiles(&host.device, Kind::PcTiles, geometry, len).expect("memory in the PC");
+        let ready = || !tiles_short(pools()[Kind::PcTiles as usize].held().2, super::super::demand::tiles(0)[0]);
+        let mut held = vec![chunk()];
+        assert_eq!(pc_made().waited, 1, "the first one");
+        for burst in 0..3 {
+            let began = Instant::now();
+            while !ready() && began.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(ready(), "burst {burst}");
+            held.extend((0..TILES_AHEAD / len).map(|_| chunk()));
+            assert_eq!(pc_made().waited, 0, "burst {burst}");
+        }
+        println!("{} chunks of {} MB, {} heaps", held.len(), len >> 20, pools()[Kind::PcTiles as usize].held().0);
+    }
+
+    #[test]
+    fn thirty_two_megabytes_of_tiles_are_ready_whatever_the_size_of_a_heap() {
+        const MB: u64 = 1 << 20;
+        for (heap, ready) in [(4 * MB, 8), (8 * MB, 4), (16 * MB, 2), (128 * MB, 1)] {
+            assert!(tiles_short(ready - 1, heap) && !tiles_short(ready, heap), "{} MB", heap >> 20);
+        }
     }
 
     #[test]
@@ -759,13 +856,66 @@ mod tests {
     fn past_the_bound_the_upload_heaps_made_ahead_are_small() {
         let under = UPLOAD_BOUND - HEAP;
         for small in [true, false] {
-            assert_eq!([uploads_ahead(0, HEAP, small), uploads_ahead(under, HEAP, small)], [Some(HEAP); 2]);
+            assert_eq!([0, under].map(|held| uploads_ahead(held, HEAP, small, false)), [Some(HEAP); 2]);
         }
         for held in [under + 1, UPLOAD_BOUND, 4 * UPLOAD_BOUND, u64::MAX] {
-            assert_eq!(uploads_ahead(held, HEAP, true), Some(MOST));
-            assert_eq!(uploads_ahead(held, HEAP, false), None, "the game waits for each");
+            assert_eq!(uploads_ahead(held, HEAP, true, false), Some(MOST));
+            assert_eq!(uploads_ahead(held, HEAP, false, false), None, "the game waits for each");
         }
-        assert_eq!(uploads_ahead(UPLOAD_BOUND, 16 << 20, true), Some(16 << 20));
+        assert_eq!(uploads_ahead(UPLOAD_BOUND, 16 << 20, true, false), Some(16 << 20));
+    }
+
+    #[test]
+    fn once_the_world_is_drawn_the_upload_heaps_made_ahead_are_small_only_in_the_pc() {
+        let under = UPLOAD_BOUND - HEAP;
+        for held in [0, under, under + 1, u64::MAX] {
+            assert_eq!(uploads_ahead(held, HEAP, true, true), Some(MOST));
+            assert_eq!(uploads_ahead(held, HEAP, false, true), uploads_ahead(held, HEAP, false, false), "those of the card");
+        }
+        assert!(!in_play(), "unless asked, they stay as large as while it loads");
+    }
+
+    fn uploads_settled() -> (usize, u64) {
+        let held = || {
+            let (heaps, bytes, ..) = pools()[Kind::Upload as usize].held();
+            (heaps, bytes)
+        };
+        let (mut last, mut since) = (held(), Instant::now());
+        while since.elapsed() < 3 * LOOK_EVERY {
+            std::thread::sleep(Duration::from_millis(5));
+            let now = held();
+            if now != last {
+                (last, since) = (now, Instant::now());
+            }
+        }
+        last
+    }
+
+    #[test]
+    fn the_upload_heaps_made_ahead_of_the_game_grow_small_when_the_world_is_drawn() {
+        if crate::submission::draw::title_for_test::is_the_child() {
+            for (name, value) in [("COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY", "1"), (stock::SWITCH, "1")] {
+                unsafe { std::env::set_var(name, value) };
+            }
+        }
+        let Some(host) = on_the_software_card(IN_PLAY) else { return };
+        let mut sent = Vec::new();
+        let mut next_heap = || {
+            let mut before = uploads_settled();
+            loop {
+                assert!(sent.len() < 64, "{before:?} held, and none made ahead");
+                sent.push(host.upload_buffer(crate::memory::host_pools::Pool::Upload, 16 << 20).expect("upload memory"));
+                let now = uploads_settled();
+                if before.0 > 0 && now.0 > before.0 {
+                    return (now.1 - before.1) / (now.0 - before.0) as u64;
+                }
+                before = now;
+            }
+        };
+        assert_eq!(next_heap(), HEAP, "while it loads");
+        crate::diag::capture::world_drawn_for_test();
+        assert_eq!(next_heap(), MOST);
+        assert_eq!(next_heap(), MOST);
     }
 
     #[test]

@@ -31,6 +31,13 @@ internal sealed partial class Shell {
                     shell.NewsVersions(file,code,need);
                 } finally { shell.Close(); }
             }
+            var same = Changelog.Packaged(false);
+            same.releases[0].notes["en"].known = new List<string> { "Still there" };
+            same.releases[1].notes["en"].known = new List<string> { "Still there","Gone since" };
+            File.WriteAllText(coming,ChangelogText("stable",null,same.releases));
+            Changelog.PackagedForTests = coming;
+            var kept = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { hardware = Hardware.Sample(), page = "news", current = null };
+            try { kept.LayPage(new Size(1280,800)); kept.NewsVersions(same,"en",(ok,what) => need(ok,"a known issue of two versions: " + what)); } finally { kept.Close(); }
             File.WriteAllText(coming,ChangelogText("stable",null,new[]{ ChangelogNote("9.9.9","What comes") }.Concat(file.releases)));
             Changelog.PackagedForTests = coming;
             var next = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { hardware = Hardware.Sample(), page = "news", current = null };
@@ -44,7 +51,7 @@ internal sealed partial class Shell {
             } finally { next.Close(); }
         } finally { Changelog.PackagedForTests = before; Changelog.ChannelForTests = channel; }
         Console.WriteLine("newsPage: " + NewsButtons.Count + " states of the update at 853 x 485, 960 x 620, 1280 x 800 and 2560 x 1400 in " + Locale.Codes.Length + " languages (" + pages + " pages), nothing cut, one main button at most;"
-            + " each version opens in the card with all its notes and goes back, the known issues of this version stay beside it");
+            + " each version opens in the card with all its notes and goes back, the known issues of this version stay beside it and are said once");
     }
     Button NewsButton(string key) { return Logical(stage).OfType<Button>().SingleOrDefault(b => b.Visibility == Visibility.Visible && NameOf(b) == T(key)); }
     List<string> NewsActs() {

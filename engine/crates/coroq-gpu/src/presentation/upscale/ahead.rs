@@ -42,10 +42,14 @@ impl<T: Send + 'static> Ahead<T> {
     }
 
     pub(super) fn ends_within(&self, patience: Duration) -> bool {
+        self.ends_within_from(None, patience)
+    }
+
+    pub(super) fn ends_within_from(&self, from: Option<Instant>, patience: Duration) -> bool {
         loop {
             match &*self.maker() {
                 Some(maker) if !maker.thread.is_finished() => {
-                    if maker.began.elapsed() >= patience {
+                    if from.map_or(maker.began, |from| from.max(maker.began)).elapsed() >= patience {
                         return false;
                     }
                 }
@@ -92,6 +96,9 @@ mod tests {
         ahead.begin(move |_| ended.recv().map(|()| vec![1, 2]).unwrap());
         assert!(!ahead.ends_within(Duration::from_millis(5)));
         assert!(!ahead.ends_within(Duration::from_millis(5)), "the patience counts from the start of the making");
+        let from = Instant::now();
+        assert!(!ahead.ends_within_from(Some(from), Duration::from_millis(30)));
+        assert!(from.elapsed() >= Duration::from_millis(30), "or from the end of what the making waited for");
         end.send(()).unwrap();
         assert!(ahead.ends_within(LONG));
         assert_eq!(ahead.take(), [1, 2]);

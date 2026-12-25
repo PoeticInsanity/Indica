@@ -397,7 +397,7 @@ fn keep_in_stalls_log<'a>(head: &str, lines: impl Iterator<Item = &'a str>) {
     }
 }
 
-fn query_thread_name(thread: u32) -> String {
+pub(super) fn query_thread_name(thread: u32) -> String {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetThreadDescription, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
     unsafe {

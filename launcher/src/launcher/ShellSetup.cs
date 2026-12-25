@@ -50,7 +50,7 @@ internal sealed partial class Shell {
     bool SetupOpens(int step) { return step < SetupIndex("pc") || prefs.library.Count > 0; }
 
     void OpenSetup() {
-        setupStep = setupReached = 0; setupError = setupPicked = null; setupFolders = false;
+        setupStep = setupReached = 0; setupError = setupPicked = null; setupFolders = prefs.expandSections;
         setupGame = current != null && prefs.library.Contains(current) ? current : Library.Recent(prefs.library) ?? prefs.library.FirstOrDefault();
         Go("setup");
     }
@@ -213,7 +213,7 @@ internal sealed partial class Shell {
         var where = Words(demo ? Demo.Folder(g.Title) : Product.Shown(Path.GetDirectoryName(g.path)),12.5,18,P("Muted"),400,true); where.FontFamily = Mono; where.Margin = new Thickness(0,10,0,0);
         body.Children.Add(where);
         var list = new StackPanel { Margin = new Thickness(0,22,0,0) };
-        foreach (var row in ChecksOf(g).Where(r => r.Key == "gameFiles" || r.Key == "gameBuild")) SetupCheck(list,row,g);
+        foreach (var row in ChecksOf(g).Where(r => r.Key == "gameFiles" || r.Key == "gameBuild" || r.Key == TrueKeys.Key)) SetupCheck(list,row,g);
         body.Children.Add(list);
         int more = prefs.library.Count - 1;
         if (more > 0) { var rest = Words(T("setupOthers",more),13.5,19,P("Muted"),400,true); rest.Margin = new Thickness(0,4,0,0); body.Children.Add(rest); }

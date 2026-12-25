@@ -6,7 +6,7 @@ use super::{
     Item, Look, card, fg_reason, number, option, placement, render_size, sentences, size_words, tell, tr, visible, wanted, words,
 };
 use crate::framewarp;
-use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status};
+use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status, truekeys};
 use crate::modules::media::audio_start;
 use crate::settings::switches::SWITCHES;
 use crate::settings::{Opt, State, lang, output_unchosen, retail_caps};
@@ -48,7 +48,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
                 said.extend(without_dlss(s, i));
             }
             Target::UpscalerScale | Target::RenderScale => said.extend(held()),
-            Target::TextureDetail => said.extend(small_card(small_profile::step())),
+            Target::TextureDetail => said.extend(small_card(small_profile::lowering())),
             Target::Reflex if reflex::xell_takes_over_with_xess() => said.push(tr("menu.xell.with_xess")),
             Target::Reflex if card::reflex_held_on(s) => said.push(tr("menu.reflex.with_fg")),
             Target::Reflex => {
@@ -71,6 +71,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             let expected = dlss::expected_default_preset().filter(|_| table);
             said.extend(expected.map(|expected| tell("panel.help.dlss_preset_expected", &[&expected.to_string()])));
         }
+        Item::Console => said.extend(card::under_ten_gb().then(|| tr("panel.help.console_small_card"))),
         Item::Vram => said.extend(budget()),
         Item::Shape => said.push(shape(s, display::next_shape())),
         Item::Hdr => screen(display::output_space(), hdr::screen_hdr(), hdr::output_refused(), &mut said),
@@ -110,6 +111,9 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             said.extend(unofficial.then(|| tr("menu.sw.dlss_nr.rtx40")));
         }
         Item::Switch(at) if SWITCHES[usize::from(at)].key == "fsr_version" => said.extend(fsr4_advice(&fsr::fsr4())),
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == "truekeys" => {
+            said.extend(truekeys::silent().then(|| tr("menu.sw.truekeys.silent")));
+        }
         _ => {}
     }
     said
@@ -222,9 +226,9 @@ fn held() -> Option<String> {
     Some(tell("upscaler.status.held", &[&size_words([w as u32, h as u32]), &format!("{:.0}", most * 100.)]))
 }
 
-fn small_card(levels: u8) -> Option<String> {
-    let step = format!("{levels}/{}", small_profile::most());
-    (levels != 0).then(|| tell("texture.status.small_profile", &[&step, &tr("choice.full")]))
+fn small_card(step: Option<u8>) -> Option<String> {
+    let step = format!("{}/{}", step?, small_profile::most());
+    Some(tell("texture.status.small_profile", &[&step, &tr("choice.full")]))
 }
 
 fn anti_lag() -> Vec<String> {
@@ -453,8 +457,8 @@ fn shape(s: &State, shape: Shape) -> String {
     let (size, pool) = match display::output_of(&display::next(), shape) {
         Output::Wide { stage, scene } => {
             let layout = match display::next_wide_ui() {
-                WideUi::Centred => coroq_game::output::plan_centred_pool(stage, scene),
-                WideUi::Edges => coroq_game::output::plan_wide_pool(stage, scene),
+                WideUi::Centred if !display::taller(stage) => coroq_game::output::plan_centred_pool(stage, scene),
+                _ => coroq_game::output::plan_wide_pool(stage, scene),
             };
             (layout.output, layout.pool)
         }
@@ -602,8 +606,8 @@ mod tests {
 
     #[test]
     fn a_small_card_says_its_step_and_only_then() {
-        assert_eq!(small_card(0), None);
-        assert!(small_card(1).is_some_and(|said| said.contains("1/")));
+        assert_eq!(small_card(None), None);
+        assert!(small_card(Some(1)).is_some_and(|said| said.contains("1/")));
     }
 
     #[test]

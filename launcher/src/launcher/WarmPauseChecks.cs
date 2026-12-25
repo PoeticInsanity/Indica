@@ -124,12 +124,36 @@ internal sealed partial class Shell {
             var last = seen();
             need(last.SequenceEqual(new[]{ "check", "run", "check" }),"resumed: the engine's steps " + String.Join(", ",last));
             need(made == essential && g.shaders == "ready" && !g.autoPrepare && started.Count == 0,"resumed: not to its end (" + made + ", " + g.shaders + ")");
+
+            bool closed = false; shell.Closed += delegate { closed = true; };
+            Action<Action> after = look => {
+                made = 0; g.shaders = "needed"; g.prepared = 0; g.autoPrepare = g.prepPaused = false; shell.bgHeld.Clear();
+                shell.autoWarm = g;
+                run("run",() => shell.RunWarmup(g),false,() => {
+                    shell.Close(); pausedByButton = true;
+                    need(!closed && shell.warmSkip,"closed after a game: the preparation is not asked to stop first");
+                    if (look != null) look();
+                });
+            };
+            after(() => {
+                shell.GiveWay(g,true,null);
+                need(!shell.closeAfterWarmup,"closed, then Play: the launcher still means to close, after the game");
+                shell.launchAfterWarm = null;
+            });
+            need(!closed && started.Count == 0,"closed, then Play: the launcher closes");
+            after(() => { shell.working = true; });
+            shell.working = false;
+            need(!closed && !shell.closeAfterWarmup,"a close refused during other work: the launcher would close by itself later");
+            after(null);
+            pump(() => closed,"closed after a game: the launcher stays open");
+            need(started.Count == 0,"closed after a game: another preparation starts instead (" + started.Count + ")");
+            need(g.autoPrepare && made == madeBeforePause,"closed after a game: the next start does not take up what is left (" + g.autoPrepare + ", " + made + ")");
         } finally {
             Precompile.ReadProbe = null; Precompile.CheckProbe = null; Precompile.ScopeProbe = null; Precompile.RunProbe = null;
             BackgroundProbe = null; EngineRunningProbe = null; EnginePidsProbe = null;
             Motion.Still = still; NoWindowsNotice = quiet; pausedByButton = false;
         }
-        Console.WriteLine("warmPause: Pause while estimating (reading, counting, compiling) pauses there, nothing taken up by itself; Resume goes on from what was made");
+        Console.WriteLine("warmPause: Pause while estimating (reading, counting, compiling) pauses there, nothing taken up by itself; Resume goes on from what was made; the launcher closed after a game closes");
     }
     static bool pausedByButton;
 }

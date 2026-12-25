@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use smallvec::SmallVec;
 
+use super::screen_again;
 use super::sleep_cost::{REST_MOST, SleepCost};
 use super::worth::{Rate, WORTH_US};
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
@@ -247,6 +248,9 @@ pub(super) struct CpuBound {
     presents: [u64; WINDOW],
     at: usize,
     queued: u32,
+    screens: u32,
+    world: bool,
+    before_it: bool,
     calm: u32,
     useful_us: u64,
     pub(super) need: u32,
@@ -283,6 +287,9 @@ impl CpuBound {
             presents: [0; WINDOW],
             at: 0,
             queued: 0,
+            screens: 0,
+            world: true,
+            before_it: false,
             calm: 0,
             useful_us: 0,
             need: CALM_FRAMES,
@@ -292,6 +299,16 @@ impl CpuBound {
             kept: [0; 8],
             cost: SleepCost::new(),
         }
+    }
+
+    pub(super) fn world(&mut self, drawn: bool) {
+        if drawn && !self.world {
+            self.queued = 0;
+            if std::mem::take(&mut self.before_it) {
+                self.need = CALM_FRAMES;
+            }
+        }
+        self.world = drawn;
     }
 
     pub(super) fn present_us(&self) -> u64 {
@@ -391,11 +408,16 @@ impl CpuBound {
             if frames >= SHORT_STRETCH {
                 self.need = CALM_FRAMES;
             }
+            if frames >= REST_MOST {
+                self.screens = 0;
+            }
             return None;
         };
         let (counts, most) = if self.own { (why != Keeps::Pacing, REST_MOST) } else { (why.card(), CALM_MOST) };
+        self.before_it |= self.own && counts && !self.world;
         if why == Keeps::Screen {
-            self.need = REST_MOST;
+            self.need = screen_again::rest(self.screens, self.world && screen_again::on());
+            self.screens = self.screens.saturating_add(u32::from(self.world));
         } else if counts && frames < SHORT_STRETCH {
             self.need = (self.need * 2).min(most);
         }
@@ -1141,8 +1163,63 @@ mod tests {
             let name = format!("{images_a_second} a second, {ahead} ahead, read: {read}; {asleep} with the sleep, {changes:?}");
             assert_eq!(changes[0], (CALM_FRAMES - 1, Change::Begins), "{name}");
             assert!(changes[1].0 < CALM_FRAMES + soon && changes[1].1 == Change::Ends(Keeps::Screen), "{name}");
-            assert!(changes.len() <= 14 && asleep > 29_000, "{name}");
+            assert!(changes.len() <= 20 && asleep > 28_800, "{name}");
+            let left: Vec<u32> = changes.iter().filter(|(_, change)| *change == Change::Begins).map(|&(at, _)| at).collect();
+            let back = changes.iter().filter(|(_, change)| *change != Change::Begins).map(|&(at, _)| at);
+            let rests: Vec<u32> = back.zip(&left[1..]).map(|(at, left)| left - at).collect();
+            let near = |(rest, expected): (&u32, u32)| (expected..expected + 4).contains(rest);
+            assert!(rests.iter().zip([600, 1_200, 2_400, REST_MOST, REST_MOST]).all(near) && rests.len() > 5, "{name}");
         }
+    }
+
+    #[test]
+    fn a_screen_that_held_images_once_is_forgotten_after_a_long_time_without_the_sleep() {
+        let held = Load { queued: Some(3), ..FREE };
+        let free = Load { queued: Some(0), ..FREE };
+        let rest = |s: &mut CpuBound| {
+            assert!(matches!(until(s, held, 90, 40), Some((_, Change::Ends(Keeps::Screen)))));
+            until(s, free, 90, 10_000).map(|(images, _)| images)
+        };
+        let mut s = left();
+        assert_eq!([rest(&mut s), rest(&mut s)], [Some(600), Some(1_200)]);
+        assert_eq!(until(&mut s, free, 90, REST_MOST), None);
+        assert_eq!(rest(&mut s), Some(600));
+    }
+
+    #[test]
+    fn what_a_menu_tells_is_asked_as_seldom_as_before_and_ends_with_the_menu() {
+        let held = Load { queued: Some(3), ..FREE };
+        let blocked = Load { present_us: 9_000, ..FREE };
+        let capped = Load { paced_us: 4_000, ..LIMITED };
+        let free = Load { queued: Some(0), ..FREE };
+        let brought_back = |s: &mut CpuBound, load: Load, why: Keeps| {
+            assert!(matches!(until(s, load, 90, 40), Some((_, Change::Ends(ended))) if ended == why), "{why:?}");
+        };
+        for (menu, why, rests) in [
+            (held, Keeps::Screen, [REST_MOST; 4]),
+            (blocked, Keeps::Present, [64, 128, 256, 512]),
+            (capped, Keeps::Cap, [64, 128, 256, 512]),
+        ] {
+            let mut s = left();
+            s.world(false);
+            for rest in rests {
+                brought_back(&mut s, menu, why);
+                let left = until(&mut s, free, 90, 2 * REST_MOST);
+                let near = matches!(left, Some((images, Change::Begins)) if images.abs_diff(rest) < 8);
+                assert!(near, "{why:?}, {rest}: {left:?}");
+            }
+            brought_back(&mut s, menu, why);
+            s.world(true);
+            let left = until(&mut s, free, 90, 2 * REST_MOST);
+            let soon = matches!(left, Some((images, Change::Begins)) if images < CALM_FRAMES + 8);
+            assert!(soon, "{why:?}: {left:?}");
+        }
+        let mut s = left();
+        brought_back(&mut s, held, Keeps::Screen);
+        s.world(false);
+        assert_eq!(until(&mut s, free, 90, 100), None);
+        s.world(true);
+        assert_eq!(until(&mut s, free, 90, REST_MOST), Some((500, Change::Begins)), "a menu that tells nothing changes nothing");
     }
 
     #[test]

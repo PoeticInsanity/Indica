@@ -618,6 +618,7 @@ fn line(built: Built, now: &Fields, pc: &Machine) -> String {
     let there = match built.id() {
         "quality" => pc.traces && !off("ray_tracing_mode"),
         "performance" => !off("frame_generation"),
+        "fps" => pc.traces && off("ray_tracing_mode"),
         "balanced" => latency.is_some(),
         _ => true,
     };
@@ -1121,6 +1122,50 @@ mod tests {
         assert_eq!(generates(&amd), Some(json!("off")));
         assert_eq!(generates(&small), Some(json!("off")));
         assert_eq!(picked("performance", &Fields::new(), &rtx).get("frame_generation_auto"), Some(&json!(true)));
+    }
+
+    #[test]
+    fn fps_first_asks_less_of_the_pc_than_performance() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let [fps, performance] = ["fps", "performance"].map(|id| picked(id, &Fields::new(), &pc));
+        for path in ["draw_distance", "crowd_density", "traffic_density"] {
+            let [less, more] = [&fps, &performance].map(|fields| fields.get(path).and_then(Value::as_f64).unwrap());
+            assert!(less < more, "{path}: {less}, {more}");
+        }
+        for (path, value) in performance.iter().filter(|(path, _)| path.starts_with("title_settings.")) {
+            assert_eq!(fps.get(path), Some(value), "{path}");
+        }
+        assert_eq!(fps.get("frame_generation"), Some(&json!("off")));
+        assert!(!built("fps").settings(&pc).contains_key("reflex"));
+    }
+
+    #[test]
+    fn fps_first_turns_ray_tracing_off_but_on_a_card_under_seven_gigabytes() {
+        for card in super::super::cards::that_start() {
+            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
+            let after = picked("fps", &Fields::new(), &pc);
+            let small = card.gib < 7.;
+            let mode = if small { card.rays.then(|| json!("dxr")) } else { Some(json!("off")) };
+            assert_eq!(after.get("ray_tracing_mode"), mode.as_ref(), "{}", card.word);
+            let said = if card.rays && !small { "preset.fps.line" } else { "preset.fps.line.plain" };
+            let scaling = described(&after, &pc);
+            assert!(scaling.ends_with(&tr("choice.performance")), "{}: {scaling}", card.word);
+            let line = line(built("fps"), &Fields::new(), &pc);
+            assert!(line == tell(said, &[&scaling]) && line.starts_with(&scaling), "{}: {line}", card.word);
+        }
+    }
+
+    #[test]
+    fn ray_tracing_comes_back_when_fps_first_is_left() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let start = picked("balanced", &Fields::new(), &pc);
+        let fps = picked("fps", &start, &pc);
+        assert_eq!(effective(&fps, "ray_tracing_mode", &pc), json!("off"));
+        for id in ["balanced", "quality", "performance"] {
+            let after = picked(id, &fps, &pc);
+            assert_eq!(effective(&after, "ray_tracing_mode", &pc), json!("dxr"), "{id}");
+            assert_eq!(in_use_of(&after, &pc, &[]).changed, 0, "{id}");
+        }
     }
 
     #[test]

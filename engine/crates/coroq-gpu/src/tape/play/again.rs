@@ -78,6 +78,7 @@ impl Player {
 
     fn back_at_the_start(&mut self, whole: bool) -> Result<Again> {
         let mut done = Again::default();
+        self.rings_known();
         let start = self.windows.first().map_or(0, |window| window.start);
         ensure!(crate::host::idle(), "the card did not end its work");
         self.closed_but(&BTreeSet::new());
@@ -145,10 +146,10 @@ impl Player {
         if !wanted.is_empty() {
             known.extend(memory::photographed(&self.reader, &wanted)?);
         }
-        let (heaps, mut ranges) = (self.heap_ranges(), Vec::<(usize, usize)>::new());
+        let mut ranges = Vec::<(usize, usize)>::new();
         for (&at, page) in self.photographed.iter().flatten() {
-            for (from, to) in memory::outside(&heaps, at, page.len()) {
-                memory::put(from, &page[from - at..to - at]);
+            for part in memory::of_the_title(&self.heaps, at, page) {
+                memory::put(part.from, &page[part.from - at..part.to - at]);
             }
             match ranges.last_mut() {
                 Some(last) if last.0 + last.1 == at => last.1 += PAGE,

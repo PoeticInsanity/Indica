@@ -9,7 +9,7 @@ use coroq_shader::emit::HostShader;
 
 use super::content_cache::retained;
 use super::{KEPT, Shader, Translated, guard, host, shader_cache, translator};
-use crate::submission::draw::{ListReads, lists_as_read, takes_listed_words};
+use crate::submission::draw::{ListReads, reads_wanted, takes_listed_words};
 
 #[cfg(test)]
 mod for_test;
@@ -254,7 +254,7 @@ impl Leases {
         };
         for (shader, quad, lean) in stages {
             let bytes = shader.code(quad, lean).ok_or(shader)?;
-            if lists_as_read()
+            if reads_wanted()
                 && !takes_listed_words(&shader.hash)
                 && let Some(t) = host::translation(shader, quad, lean)
                 && let Slot::Apart(code) = &t.code

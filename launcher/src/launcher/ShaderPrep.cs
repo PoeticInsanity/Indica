@@ -76,7 +76,7 @@ internal sealed partial class Shell {
         warmAgain = null; warmYield = true; warmSkip = true;
         UpdateWarm();
     }
-    void AfterConsole() { if (ShaderPrep.PerConsole && !GoOnPreparing()) RefreshWarm(); }
+    void AfterConsole() { if (ShaderPrep.PerConsole && !GoOnPreparing()) RefreshWarm(); LookForEmptied(true); }
     void TakeAskedConsole(GameEntry g) {
         if (!ShaderPrep.PerConsole) return;
         try {

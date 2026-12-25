@@ -13,6 +13,7 @@ use crate::submission::tablefill::{self, N};
 use super::State;
 use super::roots::Arg;
 
+mod at_once;
 mod by_place;
 mod from_staged;
 mod roots;
@@ -22,6 +23,8 @@ mod stage_cache;
 mod tests;
 mod views;
 
+#[cfg(test)]
+pub(super) use at_once::GIVEN_AT_ONCE;
 use by_place::ByPlace;
 use stage_cache::{
     PROMOTED_STAGE_MAX_ARGS, PendingStage, PromotedStageArg, PromotedStageCache,
@@ -105,10 +108,23 @@ pub(super) struct Promoted {
     run: crate::submission::descriptor::host::promoted::Run,
     written: super::readable::WrittenViews,
     static_epoch: StaticEpoch,
-    static_set: [Vec<StaticEpoch>; 2],
+    static_number: u32,
 }
 
 type StaticEpoch = (u64, u64, u64, u64);
+
+#[derive(Clone, Copy)]
+struct Keys {
+    refresh: (u64, u64),
+    indirect_epoch: u64,
+    stage_seq: u64,
+    buffer_seq: u64,
+}
+
+#[inline]
+fn reads_fixed_data(kind: Arg, reads_volatile: bool) -> bool {
+    !reads_volatile || kind == Arg::Cbv
+}
 
 impl Promoted {
     pub(super) fn clear(&mut self) {
@@ -142,7 +158,6 @@ impl Promoted {
         self.by_place.clear();
         self.written.reuse();
         self.static_epoch = Default::default();
-        self.static_set.iter_mut().for_each(Reuse::reuse);
     }
 
     pub(super) fn transient_filled(&mut self) {
@@ -153,15 +168,12 @@ impl Promoted {
         self.shifts
     }
 
-    fn fixed_data_lapsed(&mut self, compute: bool, param: u32, kind: Arg, reads_volatile: bool) -> bool {
-        if reads_volatile && kind != Arg::Cbv {
-            return false;
+    #[inline]
+    fn data_is_fixed_since(&mut self, epoch: StaticEpoch) {
+        if self.static_epoch != epoch {
+            self.static_epoch = epoch;
+            self.static_number = self.static_number.wrapping_add(1).max(1);
         }
-        let set = &mut self.static_set[usize::from(compute)];
-        if set.len() <= param as usize {
-            set.resize(param as usize + 1, StaticEpoch::default());
-        }
-        std::mem::replace(&mut set[param as usize], self.static_epoch) != self.static_epoch
     }
 
     fn begin_list(&mut self, list_id: u64) {
@@ -205,6 +217,12 @@ fn shift_bits(shift_idx: u8, bias: u32) -> u32 {
     if shift_idx == 0xFF { 0 } else { ((bias >> 2) & 3) << (2 * u32::from(shift_idx)) }
 }
 
+fn keep(pending: &mut Option<PendingStage>, (value, param, kind): (u64, u32, Arg), steady: bool) {
+    if let Some(pending) = pending {
+        pending.push(PromotedStageArg { value, param, kind }, steady);
+    }
+}
+
 impl State {
     pub(super) fn bind_promoted(&mut self, list: &HostList, stage: &Stage, compute: bool) -> bool {
         self.promoted.shifts = 0;
@@ -218,14 +236,15 @@ impl State {
         let indirect_epoch = list.indirect_epoch();
         let stage_seq = crate::submission::descriptor::stage::seq();
         let buffer_seq = crate::submission::descriptor::stage::buffer_seq();
-        self.promoted.static_epoch = (refresh_key.0, refresh_key.1, indirect_epoch, list.texture_writes());
+        self.promoted.data_is_fixed_since((refresh_key.0, refresh_key.1, indirect_epoch, list.texture_writes()));
         self.seen.refreshes_now(list);
         self.seen.textures_now(list);
         self.seen.objects_now();
-        if !stage.promoted_srvs.is_empty() {
-            self.prepare_srv_cache(refresh_key, indirect_epoch, buffer_seq);
+        let keys = Keys { refresh: refresh_key, indirect_epoch, stage_seq, buffer_seq };
+        let at_once = at_once::on_now();
+        if !at_once {
+            self.prepare_buffer_caches(keys);
         }
-        self.prepare_cbv_cache(refresh_key, indirect_epoch, buffer_seq);
         let ctx = if views {
             let Some(ctx) = self.view_ctx(list) else {
                 once!("draw: dropped, a stage binds promoted table views without a bound view heap");
@@ -235,6 +254,11 @@ impl State {
         } else {
             None
         };
+        if at_once {
+            let Some(shifts) = self.promoted_at_once(list, stage, compute, ctx, keys) else { return false };
+            self.promoted.shifts = shifts;
+            return self.bind_promoted_samplers(list, stage, compute);
+        }
         let read_only = stage.promoted_table_uavs.is_empty() && stage.promoted_uav_bundle.is_none();
         let total_args = stage.promoted_srvs.len()
             + stage.promoted_table_srvs.len()
@@ -280,18 +304,13 @@ impl State {
             if let Some(ctx) = ctx {
                 self.places_now(list, ctx, compute, stage.promoted_slots());
             }
-            let Some(resolved) = self.resolve_promoted(list, stage, compute, ctx, (refresh_key, stage_seq), &mut pending)
-            else {
+            let Some(resolved) = self.resolve_promoted(list, stage, compute, ctx, keys, &mut pending) else {
                 return false;
             };
             shifts = resolved;
         }
-        for &(table_slot, first, count, param) in &stage.promoted_samplers {
-            let Some(handle) = self.promoted_sampler_table_gpu(compute, table_slot, first, count) else {
-                once!("draw: dropped, a stage binds a promoted sampler table without a bound sampler heap");
-                return false;
-            };
-            unsafe { self.sent.set(list, compute, param, Arg::Table, handle) };
+        if !self.bind_promoted_samplers(list, stage, compute) {
+            return false;
         }
         if let Some(pending) = &pending {
             let refreshed = list.refresh_key();
@@ -313,76 +332,36 @@ impl State {
         true
     }
 
+    fn bind_promoted_samplers(&mut self, list: &HostList, stage: &Stage, compute: bool) -> bool {
+        for &(table_slot, first, count, param) in &stage.promoted_samplers {
+            let Some(handle) = self.promoted_sampler_table_gpu(compute, table_slot, first, count) else {
+                once!("draw: dropped, a stage binds a promoted sampler table without a bound sampler heap");
+                return false;
+            };
+            unsafe { self.sent.set(list, compute, param, Arg::Table, handle) };
+        }
+        true
+    }
+
     fn resolve_promoted(
         &mut self,
         list: &HostList,
         stage: &Stage,
         compute: bool,
         ctx: Option<ViewCtx>,
-        (refresh_key, stage_seq): ((u64, u64), u64),
+        keys: Keys,
         pending: &mut Option<PendingStage>,
     ) -> Option<u32> {
         let mut shifts = 0u32;
-        let push = |pending: &mut Option<PendingStage>, value: u64, param: u32, kind: Arg, steady: bool| {
-            if let Some(p) = pending {
-                p.push(PromotedStageArg { value, param, kind }, steady);
-            }
-        };
         for &(srv_idx, table_slot, entry, max_bytes, param) in &stage.promoted_srvs {
             let mut steady = true;
             let (gpu, bias) = self.promoted_srv_gpu(list, compute, table_slot, entry, max_bytes, &mut steady)?;
             shifts |= shift_bits(srv_idx, bias);
-            push(pending, gpu, param, Arg::Srv, steady);
+            keep(pending, (gpu, param, Arg::Srv), steady);
             self.set_read(list, compute, stage, (param, Arg::Srv, gpu));
         }
         if let Some(ctx) = ctx {
-            self.prepare_table_srv_cache(refresh_key, stage_seq, crate::submission::descriptor::stage::moved());
-            for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_srvs {
-                let mut steady = true;
-                let Some((slot, bias)) = self.promoted_table_view_slot(
-                    list, ctx, compute, (table_slot, entry, shape), ResourceType::Srv, &mut steady,
-                ) else {
-                    once!("draw: dropped, no free dynamic descriptor slot for a promoted table SRV");
-                    return None;
-                };
-                shifts |= shift_bits(shift_idx, bias);
-                let handle = ctx.host.gpu_handle(slot).ptr;
-                push(pending, handle, param, Arg::Table, steady);
-                self.set_read(list, compute, stage, (param, Arg::Table, handle));
-            }
-            if let Some(bundle) = &stage.promoted_bundle {
-                let mut steady = true;
-                let Some(first) =
-                    self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Srv, &mut shifts, &mut steady)
-                else {
-                    once!("draw: dropped, no free dynamic descriptor slots for a bundle of promoted table SRVs");
-                    return None;
-                };
-                let handle = ctx.host.gpu_handle(first).ptr;
-                push(pending, handle, bundle.param, Arg::Table, steady);
-                self.set_read(list, compute, stage, (bundle.param, Arg::Table, handle));
-            }
-            for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_uavs {
-                let mut steady = false;
-                let Some((slot, bias)) = self.promoted_table_view_slot(
-                    list, ctx, compute, (table_slot, entry, shape), ResourceType::Uav, &mut steady,
-                ) else {
-                    once!("draw: dropped, no free dynamic descriptor slot for a promoted table UAV");
-                    return None;
-                };
-                shifts |= shift_bits(shift_idx, bias);
-                unsafe { self.sent.set(list, compute, param, Arg::Table, ctx.host.gpu_handle(slot).ptr) };
-            }
-            if let Some(bundle) = &stage.promoted_uav_bundle {
-                let mut steady = false;
-                let Some(first) =
-                    self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Uav, &mut shifts, &mut steady)
-                else {
-                    once!("draw: dropped, no free dynamic descriptor slots for a bundle of promoted table UAVs");
-                    return None;
-                };
-                unsafe { self.sent.set(list, compute, bundle.param, Arg::Table, ctx.host.gpu_handle(first).ptr) };
-            }
+            self.resolve_promoted_views(list, stage, compute, ctx, keys, pending, &mut shifts)?;
         }
         for (k, &(table_slot, entry, param)) in stage.promoted_cbvs.iter().enumerate() {
             let mut steady = true;
@@ -391,15 +370,77 @@ impl State {
                 once!("draw: dropped, a promoted constant view found no zero buffer to read");
                 return None;
             };
-            push(pending, gpu, param, Arg::Cbv, steady);
+            keep(pending, (gpu, param, Arg::Cbv), steady);
             self.set_read(list, compute, stage, (param, Arg::Cbv, gpu));
         }
         Some(shifts)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_promoted_views(
+        &mut self,
+        list: &HostList,
+        stage: &Stage,
+        compute: bool,
+        ctx: ViewCtx,
+        keys: Keys,
+        pending: &mut Option<PendingStage>,
+        shifts: &mut u32,
+    ) -> Option<()> {
+        self.prepare_table_srv_cache(keys.refresh, keys.stage_seq, crate::submission::descriptor::stage::moved());
+        for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_srvs {
+            let mut steady = true;
+            let Some((slot, bias)) = self.promoted_table_view_slot(
+                list, ctx, compute, (table_slot, entry, shape), ResourceType::Srv, &mut steady,
+            ) else {
+                once!("draw: dropped, no free dynamic descriptor slot for a promoted table SRV");
+                return None;
+            };
+            *shifts |= shift_bits(shift_idx, bias);
+            let handle = ctx.host.gpu_handle(slot).ptr;
+            keep(pending, (handle, param, Arg::Table), steady);
+            self.set_read(list, compute, stage, (param, Arg::Table, handle));
+        }
+        if let Some(bundle) = &stage.promoted_bundle {
+            let mut steady = true;
+            let Some(first) =
+                self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Srv, shifts, &mut steady)
+            else {
+                once!("draw: dropped, no free dynamic descriptor slots for a bundle of promoted table SRVs");
+                return None;
+            };
+            let handle = ctx.host.gpu_handle(first).ptr;
+            keep(pending, (handle, bundle.param, Arg::Table), steady);
+            self.set_read(list, compute, stage, (bundle.param, Arg::Table, handle));
+        }
+        for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_uavs {
+            let mut steady = false;
+            let Some((slot, bias)) = self.promoted_table_view_slot(
+                list, ctx, compute, (table_slot, entry, shape), ResourceType::Uav, &mut steady,
+            ) else {
+                once!("draw: dropped, no free dynamic descriptor slot for a promoted table UAV");
+                return None;
+            };
+            *shifts |= shift_bits(shift_idx, bias);
+            unsafe { self.sent.set(list, compute, param, Arg::Table, ctx.host.gpu_handle(slot).ptr) };
+        }
+        if let Some(bundle) = &stage.promoted_uav_bundle {
+            let mut steady = false;
+            let Some(first) =
+                self.promoted_bundle_slot(list, ctx, compute, bundle, ResourceType::Uav, shifts, &mut steady)
+            else {
+                once!("draw: dropped, no free dynamic descriptor slots for a bundle of promoted table UAVs");
+                return None;
+            };
+            unsafe { self.sent.set(list, compute, bundle.param, Arg::Table, ctx.host.gpu_handle(first).ptr) };
+        }
+        Some(())
+    }
+
+    #[inline]
     fn set_read(&mut self, list: &HostList, compute: bool, stage: &Stage, (param, kind, value): (u32, Arg, u64)) {
-        if self.promoted.fixed_data_lapsed(compute, param, kind, stage.reads_volatile) {
-            self.sent.forget(compute, param);
+        if reads_fixed_data(kind, stage.reads_volatile) {
+            self.sent.fixed_under(compute, param, self.promoted.static_number);
         }
         unsafe { self.sent.set(list, compute, param, kind, value) };
     }
@@ -415,6 +456,11 @@ impl State {
         let live = self.live.begin();
         self.seen.begin(list, live);
         Some(ViewCtx { heap, host, heap_key: std::ptr::from_ref(heap) as usize, staged_here })
+    }
+
+    fn prepare_buffer_caches(&mut self, Keys { refresh, indirect_epoch, buffer_seq, .. }: Keys) {
+        self.prepare_srv_cache(refresh, indirect_epoch, buffer_seq);
+        self.prepare_cbv_cache(refresh, indirect_epoch, buffer_seq);
     }
 
     fn prepare_srv_cache(&mut self, refresh: (u64, u64), indirect_epoch: u64, seq: u64) {

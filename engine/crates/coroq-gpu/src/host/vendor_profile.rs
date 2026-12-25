@@ -73,6 +73,7 @@ pub(crate) enum Lever {
     ArcExposureWait,
     ArcDispatchOverlap,
     ArcTableAtomics,
+    ArcRawCounters,
     ArcRtUpdates,
     RtDropUnbuilt,
     BarrierMerge,
@@ -90,6 +91,8 @@ pub(crate) enum Lever {
     ArcPermBytes,
     ArcMedianBits,
     ArcTexelMax,
+    ArcMaskedTargets,
+    AliasShare,
     DriverBackgroundAlways,
     PrepPerExe,
     PrepRtBuilds,
@@ -163,7 +166,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 51] = [
+pub(crate) const TABLE: [Row; 54] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     by_chip(Lever::AmdFadeMask, "COROQ_AMD_FADE_MASK", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
@@ -187,6 +190,7 @@ pub(crate) const TABLE: [Row; 51] = [
     row(Lever::ArcExposureWait, "COROQ_ARC_EXPOSURE_WAIT", [Off, On, Off, Off]),
     row(Lever::ArcDispatchOverlap, "COROQ_ARC_DISPATCH_OVERLAP", [Off, On, Off, Off]),
     row(Lever::ArcTableAtomics, "COROQ_ARC_TABLE_ATOMICS", [Off, On, Off, Off]),
+    row(Lever::ArcRawCounters, "COROQ_ARC_RAW_COUNTERS", [Off, On, Off, Off]),
     row(Lever::ArcRtUpdates, "COROQ_ARC_RT_UPDATES", [Off, On, Off, Off]),
     row(Lever::RtDropUnbuilt, "COROQ_RT_DROP_UNBUILT", [On, On, Off, Off]),
     row(Lever::BarrierMerge, "COROQ_BARRIER_MERGE", [On, On, On, On]),
@@ -196,7 +200,7 @@ pub(crate) const TABLE: [Row; 51] = [
     row(Lever::QueueLayerBarriers, "COROQ_QUEUE_LAYER_BARRIERS", [On, On, On, On]),
     row(Lever::CoalesceMixedBarriers, "COROQ_COALESCE_MIXED_BARRIERS", [On, On, On, On]),
     row(Lever::CoalesceRepeatBarriers, "COROQ_COALESCE_REPEAT_BARRIERS", [On, On, On, On]),
-    by_chip(Lever::RtCompactPrebuilt, "COROQ_RT_COMPACT_PREBUILT", [Off, Off, On, Off], &[(Chip::Rdna2, Auto), (Chip::Blackwell, Off)]),
+    by_chip(Lever::RtCompactPrebuilt, "COROQ_RT_COMPACT_PREBUILT", [Off, Off, On, Off], &[(Chip::Blackwell, Off)]),
     row(Lever::GiUltraWater, "COROQ_GI_ULTRA_WATER", [On, On, On, On]),
     row(Lever::RtParallelBlas, "COROQ_RT_PARALLEL_BLAS", [On, On, On, On]),
     row(Lever::FoldBarriers, "COROQ_FOLD_BARRIERS", [On, On, On, On]),
@@ -204,6 +208,8 @@ pub(crate) const TABLE: [Row; 51] = [
     row(Lever::ArcPermBytes, "COROQ_ARC_PERM_BYTES", [Off, On, Off, Off]),
     row(Lever::ArcMedianBits, "COROQ_ARC_MEDIAN_BITS", [Off, On, Off, Off]),
     row(Lever::ArcTexelMax, "COROQ_ARC_TEXEL_MAX", [Off, Auto, Off, Off]),
+    row(Lever::ArcMaskedTargets, "COROQ_ARC_MASKED_TARGETS", [Off, On, Off, Off]),
+    row(Lever::AliasShare, "COROQ_ALIAS_SHARE", [Auto, Off, Auto, Auto]),
     row(Lever::DriverBackgroundAlways, "COROQ_DRIVER_BACKGROUND_ALWAYS", [Off, On, Off, Off]),
     row(Lever::PrepPerExe, "COROQ_PREP_PER_EXE", [Off, Off, On, Off]),
     row(Lever::PrepRtBuilds, "COROQ_PREP_RT_BUILDS", [On, Off, Off, Off]),
@@ -480,7 +486,7 @@ fn chip_columns_win_over_the_maker_column() {
     assert_eq!(on(Lever::RtCompactPrebuilt, (NVIDIA, 0x2c02)), Some(false));
     assert_eq!(on(Lever::RtCompactPrebuilt, (NVIDIA, 0)), Some(true));
     assert_eq!(on(Lever::RtCompactPrebuilt, (AMD, 0x7550)), Some(false));
-    assert_eq!(on(Lever::RtCompactPrebuilt, (AMD, 0x73ff)), None);
+    assert_eq!(on(Lever::RtCompactPrebuilt, (AMD, 0x73ff)), Some(false));
     assert_eq!(on(Lever::RtCompactPrebuilt, (AMD, 0x7480)), Some(false));
     assert_eq!(state_in(Lever::RtCompactPrebuilt, Some(" 1 "), (NVIDIA, 0x2c02), None), Some(true));
     let shown = line((NVIDIA, 0x2c02), |_| None);

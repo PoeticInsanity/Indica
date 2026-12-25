@@ -98,6 +98,9 @@ internal sealed partial class Shell {
         SettingLine(look,T("reduceMotion"),Switch(T("reduceMotion"),prefs.reduceMotion || calm,!calm,on => {
             prefs.reduceMotion = on; if (!demo) Persist(); KeepFocus(Draw);
         }),calm ? T("setByWindows") : null);
+        SettingLine(look,T("expandSections"),Switch(T("expandSections"),prefs.expandSections,true,on => {
+            prefs.expandSections = on; SetFolds(); if (!demo) Persist();
+        }),T("expandSectionsHint"));
 
         var start = RowGroup(panel);
         SettingLine(start,T("onStart"),Segmented(T("onStart"),new[]{ T("library"), T("lastPlayedGame") },Array.IndexOf(Preferences.StartPages,prefs.startPage),

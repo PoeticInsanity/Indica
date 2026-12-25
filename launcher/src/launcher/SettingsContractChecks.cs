@@ -29,7 +29,7 @@ internal static class SettingsContractChecks {
                     && GameMenu.Label(setting,code,true) == words["panel.help.title.1"],suite,"displayed rate in " + code);
             }
             foreach (string generation in new[]{"off","2x","3x","4x"}) {
-                foreach (string rate in new[]{"30","60","120","unlocked"}) {
+                foreach (string rate in new[]{"30","60","75","90","120","144","unlocked"}) {
                     var g = GraphicsSettings.Load(dir);
                     g.FrameGeneration = generation;
                     GameMenu.Choose(g,setting,rate);
@@ -37,11 +37,11 @@ internal static class SettingsContractChecks {
                     var saved = GraphicsSettings.Load(dir);
                     bool delegated = rate == "30" || rate == "60";
                     Need(GameMenu.Chosen(saved,setting) == rate && saved.FrameGeneration == generation
-                        && saved.Cap == (delegated ? 30 : rate == "120" ? 120 : 0)
+                        && saved.Cap == (delegated ? 30 : rate == "unlocked" ? 0 : Int32.Parse(rate,CultureInfo.InvariantCulture))
                         && saved.TitleFrameRate == (delegated ? rate : null),suite,rate + " at " + generation);
                 }
             }
-            Console.WriteLine("displayedCap: 16 round trips, unlocked default, named after the displayed rate");
+            Console.WriteLine("displayedCap: 28 round trips, unlocked default, named after the displayed rate");
             Environment.SetEnvironmentVariable(CapFrames.ChoiceEnv,"0");
             foreach (string mode in new[]{"0","1"}) {
                 Environment.SetEnvironmentVariable(variable,mode);

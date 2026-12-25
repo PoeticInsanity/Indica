@@ -214,6 +214,7 @@ fn a_variable_that_matters_has_the_shaders_checked_again() {
     assert!(with(&|_| {}));
     assert!(with(&|a| drop(a.variables.insert("COROQ_LANGUAGE".into(), "de".into()))));
     assert!(with(&|a| drop(a.variables.insert("COROQ_LAUNCHER_DARK".into(), "0".into()))));
+    assert!(with(&|a| drop(a.variables.insert("COROQ_F10_EXPAND".into(), "1".into()))));
     assert!(!with(&|a| drop(a.variables.insert("COROQ_NEW".into(), "1".into()))));
     assert!(!with(&|a| drop(a.variables.insert("COROQ_RELEASE".into(), "1.4.3".into()))));
     assert!(!with(&|a| drop(a.variables.remove("COROQ_PRECOMPILE_SCOPE"))));
@@ -242,6 +243,10 @@ fn the_answer_is_looked_for_where_the_engine_keeps_it() {
     let mut asked = tree.asked();
     let folder = Path::new("the cache").join("pipelines").join("series-x");
     assert_eq!(asked.place().unwrap(), folder.join("check-answer-essential.txt"));
+    asked.variables.insert("COROQ_PRECOMPILE_SCOPE".into(), " needed ".into());
+    assert_eq!(asked.place().unwrap(), folder.join("check-answer-needed.txt"));
+    asked.variables.insert("COROQ_PRECOMPILE_SCOPE".into(), "other".into());
+    assert_eq!(asked.place().unwrap(), folder.join("check-answer.txt"));
     asked.variables.remove("COROQ_PRECOMPILE_SCOPE");
     assert_eq!(asked.place().unwrap(), folder.join("check-answer.txt"));
     asked.variables.remove("COROQ_CACHE_DIR");

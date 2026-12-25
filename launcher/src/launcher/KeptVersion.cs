@@ -26,7 +26,7 @@ internal sealed class Kept {
 internal static class KeptVersion {
     internal const string Switch = "COROQ_KEEP_PREVIOUS";
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
-    internal const string Prefix = ".coroq-previous-", FilesFolder = "files", RecordName = "kept.json";
+    internal const string Prefix = ".coroq-previous-", FilesFolder = "files", RecordName = "kept.json", HeldFile = "repairLocked";
     internal const string InstalledName = "installed-channel.json", StagedName = "channel.json", LeftName = "left-version.txt";
 
     internal static string FolderOf(string install,string version) { return Path.Combine(install,Prefix + version); }
@@ -99,7 +99,18 @@ internal static class KeptVersion {
         return s != null && s.state == "confirmed" && Updater.Alive(s.helper);
     }
 
-    internal static bool Keep(UpdateRecord r,UpdateStore store) {
+    static void SetAside(string from,string to) {
+        try { Updater.Retry(Path.GetFileName(from),() => Directory.Move(from,to),Updater.JournalTries); return; } catch (Updater.LockedFile) {}
+        foreach (string name in Relative(from).ToList()) {
+            string file = Path.Combine(from,name), aside = Path.Combine(to,name);
+            Directory.CreateDirectory(Path.GetDirectoryName(aside));
+            try { File.Move(file,aside); } catch (Exception e) {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                File.Copy(file,aside,true);
+            }
+        }
+    }
+    internal static bool Keep(UpdateRecord r,UpdateStore store,Action<string> say = null) {
         if (!Enabled || r == null || r.Legacy || r.installer != null || r.backup == null) return false;
         var older = ReleaseNumber.Parse(r.from);
         var newer = Release.Number(r.tag);
@@ -112,9 +123,10 @@ internal static class KeptVersion {
         try {
             if (Directory.Exists(folder)) Files.RemoveTree(folder);
             Files.WriteAtomic(Path.Combine(folder,RecordName),Files.Json.Serialize(new KeptRecord { format = 1, version = r.from, channel = channel }));
-            Directory.Move(r.backup,Path.Combine(folder,FilesFolder));
+            SetAside(r.backup,Path.Combine(folder,FilesFolder));
         } catch (Exception e) {
             if (!Expected(e)) throw;
+            (say ?? Updater.Say)("Coroq " + r.from + " could not be kept beside this version (" + Files.Reason(e) + ")");
             try { Files.RemoveTree(folder); } catch (Exception again) { if (!Expected(again)) throw; }
             return false;
         }
@@ -131,34 +143,35 @@ internal static class KeptVersion {
         var found = new List<string>();
         if (String.IsNullOrEmpty(install) || !Directory.Exists(install)) return found;
         foreach (string folder in Directory.EnumerateDirectories(install,ProductNames.MarkerPattern("previous-")))
-            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) == 0) found.Add(folder);
+            if (!FolderPath.Linked(folder,File.GetAttributes(folder))) found.Add(folder);
         return found;
     }
 
-    internal static Kept Open(string folder) {
+    internal static Kept Open(string folder,bool waits = false) {
         try {
             string version = ProductNames.Marked(Path.GetFileName(folder),"previous-");
             if (version == null) return null;
             var number = ReleaseNumber.Parse(version);
             if (number == null || number.ToString() != version) return null;
             Files.NoLinks(folder);
-            string file = Path.Combine(folder,RecordName);
+            string file = Path.Combine(folder,RecordName), text = null;
             if (!File.Exists(file)) return null;
-            var record = Files.Json.Deserialize<KeptRecord>(File.ReadAllText(file,Encoding.UTF8));
+            Updater.Retry(Path.Combine(Path.GetFileName(folder),RecordName),() => text = File.ReadAllText(file,Encoding.UTF8),waits ? Int32.MaxValue : 1);
+            var record = Files.Json.Deserialize<KeptRecord>(text);
             if (record == null || record.format != 1 || record.version != version || record.channel == null) return null;
             return new Kept { Version = version, Folder = folder, Channel = record.channel, Manifest = UpdateManifest.Open(record.channel,version) };
-        } catch (Exception e) { if (Expected(e) || e is InvalidOperationException) return null; throw; }
+        } catch (Exception e) { if (!(waits && e is Updater.LockedFile) && (Expected(e) || e is InvalidOperationException)) return null; throw; }
     }
-    internal static Kept Find(string install,string current) {
+    internal static Kept Find(string install,string current,bool waits = false) {
         if (!Enabled || ReleaseNumber.Parse(current) == null) return null;
         try {
             Files.NoLinks(install);
             foreach (string folder in Folders(install)) {
-                var kept = Open(folder);
+                var kept = Open(folder,waits);
                 if (kept == null || kept.Version == current || !Present(kept,install)) continue;
                 return Updater.Writable(install) ? kept : null;
             }
-        } catch (Exception e) { if (!(Expected(e) || e is InvalidOperationException)) throw; }
+        } catch (Exception e) { if (waits && e is Updater.LockedFile || !(Expected(e) || e is InvalidOperationException)) throw; }
         return null;
     }
     static bool Present(Kept kept,string install) {
@@ -182,12 +195,17 @@ internal static class KeptVersion {
         return Files.Tree(folder).Where(File.Exists).Select(f => Path.GetFullPath(f).Substring(root.Length));
     }
     internal static Kept Verify(Kept kept,string install,string current) {
-        var again = kept == null ? null : Open(kept.Folder);
-        if (again == null) throw new Problem("rollbackUntrusted",kept == null ? "?" : kept.Version);
-        if (again.Version == current || !Present(again,install)) throw new Problem("rollbackDamaged",again.Version);
-        foreach (var f in again.Manifest.files)
-            if (!Matches(Source(again,install,f),f,again.Manifest)) throw new Problem("rollbackDamaged",again.Version);
-        return again;
+        try {
+            var again = kept == null ? null : Open(kept.Folder,true);
+            if (again == null) throw new Problem("rollbackUntrusted",kept == null ? "?" : kept.Version);
+            if (again.Version == current || !Present(again,install)) throw new Problem("rollbackDamaged",again.Version);
+            foreach (var f in again.Manifest.files) {
+                bool same = false;
+                Updater.Retry(UpdateManifest.Local(f.path),() => same = Matches(Source(again,install,f),f,again.Manifest));
+                if (!same) throw new Problem("rollbackDamaged",again.Version);
+            }
+            return again;
+        } catch (Updater.LockedFile e) { throw new Problem(HeldFile,e.File); }
     }
     static bool Matches(string file,UpdateFile f,UpdateManifest m) {
         if (file == null) return false;

@@ -9,7 +9,7 @@ mod arc_updates;
 mod broken_shapes;
 mod build_overlap;
 pub(crate) mod built;
-mod compaction;
+pub(crate) mod compaction;
 pub(super) mod fast_read;
 pub(crate) mod first_builds;
 mod full_tops;
@@ -53,6 +53,7 @@ use crate::diag::picked_slots::read_guest_value;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::structure_access::Underlying;
 use crate::host::{HostList, host, transition};
+use crate::memory::fed_heap::frame_pages::{Way, given};
 use crate::memory::sparse::{Class, Span, Sparse};
 use crate::submission::barriers::structure_chain;
 
@@ -994,8 +995,14 @@ pub(crate) fn size_copied(l: &HostList, to: usize, from: usize, len: u64) -> boo
     true
 }
 
-fn lock_records() -> std::sync::MutexGuard<'static, Option<BTreeMap<u64, StructureRecord>>> {
-    RECORDS.lock().unwrap_or_else(|e| e.into_inner())
+#[track_caller]
+fn lock_records() -> crate::diag::lock_waits::Held<'static, Option<BTreeMap<u64, StructureRecord>>> {
+    crate::diag::lock_waits::hold(crate::diag::lock_waits::Lock::Structures, &RECORDS)
+}
+
+pub(crate) fn standing_among(names: Vec<u64>) -> BTreeSet<u64> {
+    let records = lock_records();
+    names.into_iter().filter(|at| records.as_ref().is_some_and(|m| m.contains_key(at))).collect()
 }
 
 static BLAS_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -1345,8 +1352,9 @@ pub(crate) fn trim_spare_slabs(all: bool) {
     }
 }
 
-fn lock_slabs() -> std::sync::MutexGuard<'static, SlabTable> {
-    SLAB_TABLE.lock().unwrap_or_else(|e| e.into_inner())
+#[track_caller]
+fn lock_slabs() -> crate::diag::lock_waits::Held<'static, SlabTable> {
+    crate::diag::lock_waits::hold(crate::diag::lock_waits::Lock::StructureSlabs, &SLAB_TABLE)
 }
 
 static COMPACTED_TOTAL: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
@@ -1420,8 +1428,11 @@ unsafe impl Send for SlabRange {}
 impl SlabRange {
     fn take(size: u64, title: bool, compacted: bool) -> Option<SlabRange> {
         Self::take_with(size, title, compacted, slab_size::segregated(), slab_size::regular(), |whole, own| {
-            let (resource, _) =
-                create_structure_buffer(whole, "ray tracing prebuilt structures", Backing::Slab { own })?;
+            use crate::host::create_times::{self, Kind};
+            let started = create_times::start();
+            let made = create_structure_buffer(whole, "ray tracing prebuilt structures", Backing::Slab { own });
+            create_times::end(if own { Kind::StructureOwn } else { Kind::StructureShared }, started);
+            let (resource, _) = made?;
             crate::host::name(&resource, || "host ray tracing: prebuilt structures".into());
             Some(resource)
         })
@@ -2592,6 +2603,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
             },
         );
         EVENTS[EV_COPIES].fetch_add(1, Ordering::Relaxed);
+        crate::memory::sparse::by_use::structure_copied(source, dest);
         #[cfg(feature = "diagnostics")]
         if top {
             with_diag_map(&RECENT_TLAS_INSTANCES, |m| {
@@ -2959,6 +2971,7 @@ fn plan_inputs(dest: u64, inputs: u64) -> Option<BuildPlan> {
             Err(r) => return refuse(r),
         }
     }
+    crate::memory::sparse::by_use::structure_built(dest, copies.iter().map(|&(_, at, len)| (at, len)));
     PENDING_MIRRORS.with(|c| c.borrow_mut().extend(copies));
     Some(job)
 }
@@ -3034,7 +3047,7 @@ struct BuildInputs {
 fn read_build_inputs(at: u64) -> Result<BuildInputs, SkipReason> {
     let _window = guest_reads::window(at, 24);
     let [kind, flags, count, layout, low, high] = read_guest::<[u32; 6]>(at).ok_or(SkipReason::Unreadable)?;
-    let descs = u64::from(low) | (u64::from(high) << 32);
+    let descs = given(u64::from(low) | (u64::from(high) << 32), Way::View);
     if count > 0 && layout != 0 {
         return Err(SkipReason::Layout);
     }
@@ -3062,10 +3075,10 @@ fn translate_geometry(g: u64, stand_in: u64) -> Result<TranslatedGeometry, SkipR
         return Err(SkipReason::Procedural);
     }
     let flags = r(g + 4)?;
-    let transform = r64(g + 8)?;
+    let transform = given(r64(g + 8)?, Way::View);
     let (index_format, vertex_format) = (r(g + 16)?, r(g + 20)?);
     let (indices, vertices) = (r(g + 24)?, r(g + 28)?);
-    let (ib, vb) = (r64(g + 32)?, r64(g + 40)?);
+    let (ib, vb) = (given(r64(g + 32)?, Way::View), given(r64(g + 40)?, Way::View));
     let stride_word = r64(g + 48)?;
     let stride = stride_word & 0x7FFF;
     let swap = stride_word & 0x8000 != 0;
@@ -3568,6 +3581,7 @@ fn record_builds(
     if jobs.is_empty() {
         return false;
     }
+    l.list.spend_besides(crate::host::arc::commands::WORK * jobs.len() as u64);
     let decoded: u64 = jobs
         .iter()
         .flat_map(|j| {

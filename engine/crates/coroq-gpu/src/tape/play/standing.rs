@@ -11,6 +11,7 @@ use super::super::pack::{Chunk, Kind};
 use super::super::record::{
     COPIES, FENCES, FINALS, HANDLES, HEAP, LAYER, LENT, PERSISTENT, PIECES, PLACED, RAYS, SHAPES, STRUCTURES, TEXTURES, VIEWS,
 };
+use super::memory::Heap;
 use super::steps::Do;
 use super::{Player, memory, touched, words};
 use crate::device::object::{COMMAND_SIGNATURE, DESCRIPTOR_HEAP, PIPELINE, ROOT_SIGNATURE, This};
@@ -51,6 +52,7 @@ impl Player {
 
     pub(super) fn stand(&mut self) -> Result<()> {
         self.made_device()?;
+        self.rings_known();
         self.photographed_there()?;
         self.layer()?;
         let start = self.windows.first().map_or(0, |w| w.start);
@@ -94,7 +96,7 @@ impl Player {
 
     fn photographed_there(&self) -> Result<()> {
         if !crate::tape::nothing_sent() {
-            memory::written(&self.reader, Kind::Memory, 0, &[], |_| false)?;
+            memory::written(&self.reader, Kind::Memory, 0, |_| false)?;
             return Ok(());
         }
         touched::photographed_by(&self.reader);
@@ -212,10 +214,10 @@ impl Player {
             let [given, lost] = recorded::targets_given(heap as This, |address| self.program.live_at(address));
             shown = [shown[0] + again, shown[1] + left];
             targets = [targets[0] + given, targets[1] + lost];
-            let (at, len) = recorded::heap_memory(heap as This);
-            heaps.push((at, at + len, heap));
+            let [start, len, step] = recorded::heap_memory(heap as This);
+            heaps.push(Heap { start, end: start + len, step, live: heap });
         }
-        heaps.sort_unstable();
+        heaps.sort_unstable_by_key(|heap| (heap.start, heap.end));
         self.heaps = heaps;
         tracing::info!(
             views = read.views,
@@ -371,7 +373,8 @@ impl Player {
 
     pub(super) fn window_begun(&mut self, frame: u64) -> Result<()> {
         let written = self.memory_told(frame)?;
-        self.waiting = written.of_heaps;
+        self.waiting = written.held;
+        self.waiting.retain(|&at, page| self.heaps.iter().any(|heap| heap.meets(at, page.len())));
         self.touched.extend(written.seen);
         let [used_again, used_again_bytes, waits_for_the_card] = self.turns.size();
         let (tracked, handed) = (self.rows(TEXTURES, frame)?, self.rows(HANDLES, frame)?);
@@ -411,15 +414,12 @@ impl Player {
         Ok(self.slots_as_in(&waiting))
     }
 
-    pub(super) fn heap_ranges(&self) -> Vec<(usize, usize)> {
-        self.heaps.iter().map(|&(start, end, _)| (start, end)).collect()
-    }
-
     pub(super) fn slots_as_in(&self, pages: &memory::Pages) -> [usize; 2] {
         let mut slots = [0; 2];
         for (&at, page) in pages {
-            for &(.., heap) in self.heaps.iter().filter(|(start, end, _)| *start < at + page.len() && at < *end) {
-                let [compared, different] = recorded::page_compared(heap as This, at, page, |address| self.program.live_at(address));
+            for heap in self.heaps.iter().filter(|heap| heap.meets(at, page.len())) {
+                let live = |address| self.program.live_at(address);
+                let [compared, different] = recorded::page_compared(heap.live as This, at, page, live);
                 slots = [slots[0] + compared, slots[1] + different];
             }
         }

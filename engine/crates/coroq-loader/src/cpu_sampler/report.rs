@@ -340,7 +340,30 @@ pub(crate) fn text(s: &Samples, sym: &mut Symbols) -> (String, String) {
         }
         raw.push('\n');
     }
+    raw.push_str(&instructions(&stacks, &s.modules, &s.groups));
     (out, raw)
+}
+
+fn instructions(stacks: &[Stack], modules: &[Module], groups: &[String]) -> String {
+    let mut held: HashMap<(u64, u8, u16), (Weight, &Place)> = HashMap::new();
+    for st in stacks.iter().filter(|st| !st.blocked) {
+        let (w, _) = held.entry((st.leaf_address, st.phase, st.group)).or_insert((Weight::default(), &st.leaf));
+        w.cycles += st.weight.cycles;
+        w.samples += st.weight.samples;
+    }
+    let mut rows: Vec<_> = held.into_iter().collect();
+    rows.sort_unstable_by_key(|&(at, (w, _))| (std::cmp::Reverse(w.cycles), at));
+    let mut out = String::new();
+    for ((at, phase, group), (w, place)) in rows {
+        let Some(m) = find_module(modules, at) else { continue };
+        let group = groups.get(group as usize).map_or("?", String::as_str).replace(' ', "_");
+        let _ = write!(out, "I {} {} {phase} {group} {}+{:x}", w.cycles, w.samples, short_module(&m.path), at as usize - m.base);
+        for f in &place.functions {
+            let _ = write!(out, " {f}");
+        }
+        out.push('\n');
+    }
+    out
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -575,4 +598,42 @@ fn clip(name: &str) -> String {
     }
     let head: String = name.chars().take(NAME_CHARS * 2).collect();
     format!("{head}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_instruction_is_told_once_a_zone_and_a_thread_with_the_functions_it_is_in() {
+        let module = |base: usize, path: &str| Module { base, end: base + 0x1000, table: null(), count: 0, path: path.into() };
+        let modules = [module(0x10000, "D:\\images\\title.dll"), module(0x40000, "driver.dll")];
+        let place = |functions: &[u32]| Rc::new(Place { module: 0, functions: functions.to_vec(), line: String::new() });
+        let (title, driver) = (place(&[4, 9]), place(&[7]));
+        let look = |at: u64, phase: u8, group: u16, cycles: u64, blocked: bool| Stack {
+            group,
+            phase,
+            leaf: if at < 0x40000 { title.clone() } else { driver.clone() },
+            leaf_address: at,
+            chain: Vec::new(),
+            weight: Weight { cycles, samples: 1 },
+            blocked,
+        };
+        let stacks = [
+            look(0x10123, 2, 0, 50, false),
+            look(0x10123, 2, 0, 30, false),
+            look(0x10123, 2, 1, 20, false),
+            look(0x10123, 6, 0, 500, false),
+            look(0x40008, 2, 0, 60, false),
+            look(0x40008, 2, 0, 9_000, true),
+            look(0x90000, 2, 0, 700, false),
+        ];
+        assert_eq!(
+            instructions(&stacks, &modules, &["game thread".into(), "render".into()]),
+            "I 500 1 6 game_thread title.dll+123 4 9\n\
+             I 80 2 2 game_thread title.dll+123 4 9\n\
+             I 60 1 2 game_thread driver.dll+8 7\n\
+             I 20 1 2 render title.dll+123 4 9\n"
+        );
+    }
 }

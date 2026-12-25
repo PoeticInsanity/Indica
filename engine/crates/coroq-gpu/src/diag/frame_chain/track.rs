@@ -20,11 +20,12 @@ pub(super) enum What {
     Card,
     Job,
     Step,
+    Worked,
 }
 
 impl What {
     pub(super) fn only_in_the_file(self) -> bool {
-        matches!(self, What::Job | What::Step)
+        matches!(self, What::Job | What::Step | What::Worked)
     }
 }
 

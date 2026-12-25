@@ -11,6 +11,7 @@ mod sharper;
 mod watch;
 
 use watch::Map;
+pub(in crate::hooks) use watch::points;
 
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 const LOG: &str = "COROQ_SUN_SHADOW_LOG";

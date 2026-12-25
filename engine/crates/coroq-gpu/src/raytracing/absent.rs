@@ -166,6 +166,10 @@ pub(crate) fn may_skip_walks() -> bool {
     walks_skipped_by_switch() && on() && light_level().is_some()
 }
 
+pub(crate) fn shades_a_hit(hash: &str) -> bool {
+    shading::listed(hash)
+}
+
 pub(crate) fn walk_skipped(hash: &str) -> bool {
     walks_left_out() && unused(hash, keeps_own_light())
 }

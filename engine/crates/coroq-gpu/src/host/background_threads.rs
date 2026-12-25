@@ -19,6 +19,7 @@ const PERIOD: Duration = Duration::from_secs(2);
 pub(super) enum Mode {
     Low,
     Off,
+    Abreast,
 }
 
 pub(super) fn mode_of(value: Option<&str>) -> Mode {
@@ -32,11 +33,13 @@ fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
         let value = std::env::var("COROQ_DRIVER_BG_THREADS").ok();
-        mode_in(
-            PREPARATION.load(Relaxed) && freed_in_preparation(),
-            value.as_deref(),
-        )
+        mode_in(preparing() && freed(), value.as_deref())
     })
+}
+
+pub(crate) fn freed() -> bool {
+    static FREED: OnceLock<bool> = OnceLock::new();
+    *FREED.get_or_init(freed_in_preparation)
 }
 
 fn freed_in_preparation() -> bool {
@@ -65,6 +68,10 @@ pub(crate) fn for_preparation() {
     PREPARATION.store(true, Relaxed);
 }
 
+pub(super) fn preparing() -> bool {
+    PREPARATION.load(Relaxed)
+}
+
 fn mode_in(preparation: bool, value: Option<&str>) -> Mode {
     if preparation {
         Mode::Off
@@ -84,12 +91,34 @@ fn game_rule() -> Mode {
     *RULE.get_or_init(|| mode_of(std::env::var("COROQ_DRIVER_BG_THREADS").ok().as_deref()))
 }
 
-fn placement() -> Mode {
-    placement_in(QUIET.load(Relaxed), mode(), game_rule())
+pub(crate) fn beside_the_workers() -> bool {
+    placement() == Mode::Abreast
 }
 
-fn placement_in(quiet: bool, own: Mode, rule: Mode) -> Mode {
-    if quiet { rule } else { own }
+fn placement() -> Mode {
+    let abreast = || abreast_on() && preparing() && freed() && crate::pipeline::offline::maximum();
+    placement_in(QUIET.load(Relaxed), mode(), game_rule(), abreast)
+}
+
+fn placement_in(quiet: bool, own: Mode, rule: Mode, abreast: impl FnOnce() -> bool) -> Mode {
+    if quiet {
+        rule
+    } else if own == Mode::Off && abreast() {
+        Mode::Abreast
+    } else {
+        own
+    }
+}
+
+const ABREAST: &str = "COROQ_PREP_DRIVER_ABREAST";
+
+fn abreast_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| abreast_of(std::env::var(ABREAST).ok().as_deref()))
+}
+
+fn abreast_of(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
 }
 
 pub(super) fn is_background(name: &str) -> bool {
@@ -142,6 +171,7 @@ static SET: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn said() -> String {
     match placement() {
         Mode::Off => "left as they are (COROQ_DRIVER_BG_THREADS: off by default, low places them)".to_owned(),
+        Mode::Abreast => format!("{} set to the priority of the workers since the start ({ABREAST}=0: left idle)", SET.load(Relaxed)),
         Mode::Low => format!(
             "{} set to the idle priority on the last logical processors since the start (COROQ_DRIVER_BG_THREADS=low)",
             SET.load(Relaxed)
@@ -176,7 +206,7 @@ pub(super) fn start() {
             .spawn(move || {
                 let mut speed = if PREPARATION.load(Relaxed) { None } else { Speed::watch() };
                 loop {
-                    watch.pass(placement() == Mode::Low, minute_due(), our_threads, load::read);
+                    watch.pass(placement(), minute_due(), our_threads, load::read);
                     if let Some(speed) = &mut speed {
                         speed.pass();
                     }
@@ -219,6 +249,7 @@ fn minute_pass(threads: &[u32]) {
 
 struct Watch {
     done: Option<HashMap<u32, i32>>,
+    done_as: Mode,
     sampler: Option<load::Sampler>,
 }
 
@@ -230,24 +261,32 @@ impl Watch {
         let sampled = load::enabled(std::env::var("COROQ_DRIVER_BG_LOAD").ok().as_deref());
         Some(Self {
             done: (placement == Mode::Low).then(HashMap::new),
+            done_as: placement,
             sampler: sampled.then(load::Sampler::default),
         })
     }
 
-    fn reads_the_list(&self, low: bool, minute: bool) -> bool {
-        minute || self.sampler.is_some() || (low && self.done.is_some())
+    fn reads_the_list(&self, placed: bool, minute: bool) -> bool {
+        minute || self.sampler.is_some() || (placed && self.done.is_some())
     }
 
     fn pass(
         &mut self,
-        low: bool,
+        placement: Mode,
         minute: bool,
         list: impl FnOnce() -> Vec<u32>,
         read: impl FnMut(u32) -> Option<load::Times>,
     ) -> usize {
-        let threads = if self.reads_the_list(low, minute) { list() } else { Vec::new() };
+        let threads = if self.reads_the_list(placement != Mode::Off, minute) { list() } else { Vec::new() };
+        if placement != self.done_as {
+            if let Some(done) = self.done.as_mut() {
+                give_back(done);
+            }
+            self.done_as = placement;
+        }
         let placed = match self.done.as_mut() {
-            Some(done) if low => place(done, &threads),
+            Some(done) if placement == Mode::Low => place(done, &threads),
+            Some(done) if placement == Mode::Abreast => abreast(done, &threads),
             Some(done) => {
                 give_back(done);
                 0
@@ -273,7 +312,7 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
         if done.contains_key(&thread) {
             continue;
         }
-        if let Some(before) = set(thread, &sets) {
+        if let Some(before) = set(thread, windows_sys::Win32::System::Threading::THREAD_PRIORITY_IDLE, &sets) {
             done.insert(thread, before);
             now += 1;
         }
@@ -294,6 +333,30 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
         } else {
             tracing::debug!(target: "coroq_gpu::host", threads = now, "driver background threads: more set");
         }
+    }
+    now
+}
+
+fn abreast(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
+    use windows_sys::Win32::System::Threading::THREAD_PRIORITY_NORMAL;
+    done.retain(|t, _| threads.contains(t));
+    let mut now = 0;
+    for &thread in threads {
+        if done.contains_key(&thread) {
+            continue;
+        }
+        if let Some(before) = set(thread, THREAD_PRIORITY_NORMAL, &[]) {
+            done.insert(thread, before);
+            now += 1;
+        }
+    }
+    if now > 0 && SET.fetch_add(now as u64, Relaxed) == 0 {
+        tracing::info!(
+            target: coroq_base::logging::PRECOMPILE,
+            threads = now,
+            "precompile: at every thread, the driver's own compiles in the background go beside the workers instead of \
+             behind them, so that few are left to wait for at the end ({ABREAST}=0: at the idle priority, as before)"
+        );
     }
     now
 }
@@ -386,12 +449,11 @@ fn read_cpu_sets() -> Vec<Logical> {
     sets
 }
 
-fn set(thread: u32, sets: &[u32]) -> Option<i32> {
+fn set(thread: u32, priority: i32, sets: &[u32]) -> Option<i32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
-        GetThreadPriority, OpenThread, SetThreadPriority, SetThreadSelectedCpuSets,
-        THREAD_PRIORITY_IDLE, THREAD_PRIORITY_NORMAL, THREAD_QUERY_LIMITED_INFORMATION,
-        THREAD_SET_LIMITED_INFORMATION,
+        GetThreadPriority, OpenThread, SetThreadPriority, SetThreadSelectedCpuSets, THREAD_PRIORITY_NORMAL,
+        THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION,
     };
     unsafe {
         let handle = OpenThread(THREAD_QUERY_LIMITED_INFORMATION | THREAD_SET_LIMITED_INFORMATION, 0, thread);
@@ -403,7 +465,7 @@ fn set(thread: u32, sets: &[u32]) -> Option<i32> {
             p => p,
         });
         if before.is_some() {
-            SetThreadPriority(handle, THREAD_PRIORITY_IDLE);
+            SetThreadPriority(handle, priority);
             if !sets.is_empty() {
                 SetThreadSelectedCpuSets(handle, sets.as_ptr(), sets.len() as u32);
             }
@@ -465,7 +527,7 @@ unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, Watch, last_cores, last_processors, load, mode_of};
+    use super::{Mode, Watch, abreast_of, last_cores, last_processors, load, mode_of, placement_in};
     use std::collections::HashMap;
 
     #[test]
@@ -481,23 +543,74 @@ mod tests {
     fn the_threads_of_the_pc_are_listed_only_when_something_reads_them() {
         let watch = |placed: bool, sampled: bool| Watch {
             done: placed.then(HashMap::new),
+            done_as: Mode::Off,
             sampler: sampled.then(load::Sampler::default),
         };
-        let listed = |mut watch: Watch, low: bool, minute: bool| {
+        let listed = |mut watch: Watch, placement: Mode, minute: bool| {
             let mut asked = 0;
             let list = || {
                 asked += 1;
                 Vec::new()
             };
-            assert_eq!(watch.pass(low, minute, list, |_| None), 0);
+            assert_eq!(watch.pass(placement, minute, list, |_| None), 0);
             asked
         };
-        assert_eq!(listed(watch(false, false), false, false), 0);
-        assert_eq!(listed(watch(true, false), false, false), 0);
-        assert_eq!(listed(watch(false, false), false, true), 1);
-        assert_eq!(listed(watch(false, true), false, false), 1);
-        assert_eq!(listed(watch(true, false), true, false), 1);
-        assert_eq!(listed(watch(true, true), true, true), 1);
+        assert_eq!(listed(watch(false, false), Mode::Off, false), 0);
+        assert_eq!(listed(watch(true, false), Mode::Off, false), 0);
+        assert_eq!(listed(watch(false, false), Mode::Off, true), 1);
+        assert_eq!(listed(watch(false, true), Mode::Off, false), 1);
+        for placement in [Mode::Low, Mode::Abreast] {
+            assert_eq!(listed(watch(true, false), placement, false), 1);
+            assert_eq!(listed(watch(true, true), placement, true), 1);
+        }
+    }
+
+    #[test]
+    fn a_preparation_at_every_thread_puts_the_driver_beside_the_workers_and_a_discreet_one_never() {
+        let at = |quiet, own, every_thread: bool| placement_in(quiet, own, Mode::Off, move || every_thread);
+        assert!(at(false, Mode::Off, true) == Mode::Abreast);
+        assert!(at(false, Mode::Off, false) == Mode::Off);
+        assert!(at(false, Mode::Low, true) == Mode::Low);
+        assert!(at(true, Mode::Off, true) == Mode::Off);
+        assert!(placement_in(true, Mode::Off, Mode::Low, || true) == Mode::Low);
+        assert!(abreast_of(Some(" 1 ")) && !abreast_of(None) && !abreast_of(Some("0")));
+    }
+
+    #[test]
+    fn the_drivers_threads_go_up_and_get_their_priority_back() {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, GetCurrentThreadId, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_IDLE,
+            THREAD_PRIORITY_NORMAL,
+        };
+        let (tell, told) = std::sync::mpsc::channel();
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let (look, looked) = std::sync::mpsc::channel::<std::sync::mpsc::Sender<i32>>();
+        let driver = std::thread::Builder::new()
+            .name(format!("{} 7", super::PREFIX))
+            .spawn(move || {
+                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE) };
+                tell.send(unsafe { GetCurrentThreadId() }).unwrap();
+                while let Ok(answer) = looked.recv() {
+                    answer.send(unsafe { GetThreadPriority(GetCurrentThread()) }).unwrap();
+                }
+                let _ = ended.recv();
+            })
+            .unwrap();
+        let thread = told.recv().unwrap();
+        let priority = || {
+            let (answer, answered) = std::sync::mpsc::channel();
+            look.send(answer).unwrap();
+            answered.recv().unwrap()
+        };
+        let mut watch = Watch { done: Some(HashMap::new()), done_as: Mode::Low, sampler: None };
+        let other = unsafe { GetCurrentThreadId() };
+        assert_eq!(watch.pass(Mode::Abreast, false, || vec![thread, other], |_| None), 1);
+        assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+        assert_eq!(watch.pass(Mode::Abreast, false, || vec![thread, other], |_| None), 0);
+        assert_eq!(watch.pass(Mode::Off, false, Vec::new, |_| None), 0);
+        assert_eq!(priority(), THREAD_PRIORITY_IDLE);
+        drop((look, end));
+        driver.join().unwrap();
     }
 
     #[test]

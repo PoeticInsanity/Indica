@@ -176,6 +176,10 @@ impl Stock {
         fed_heap::written(at as usize, len, [WriteBack, TransientKick, Material, Flip][frame as usize % 4]);
     }
 
+    pub(super) fn given_back(&self, at: u64, len: usize) {
+        fed_heap::written(at as usize, len, fed_heap::Event::TransientRelease);
+    }
+
     pub(super) fn sent(&self, frame: u64) {
         let beside = self.graphics as usize + 0xc_0000;
         let more = [self.owned, Calls::by_the_card(self.graphics), (beside, beside + 0x1_0000)];

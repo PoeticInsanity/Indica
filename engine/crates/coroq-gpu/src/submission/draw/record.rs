@@ -638,7 +638,8 @@ impl State {
                 once!(slot, "rectangles: vertices at a piece's address with no piece, not drawn");
                 return false;
             }
-            let system_copy = from != address;
+            let in_card = crate::memory::fed_heap::frame_pages::holds(from, rects * 3 * stride);
+            let system_copy = from != address || in_card;
             let (from, to, stride) = (from as usize, to as usize, stride as usize);
             let n = rects as usize;
             list.defer_host_read(from as *const u8, n * 3 * stride, move || {

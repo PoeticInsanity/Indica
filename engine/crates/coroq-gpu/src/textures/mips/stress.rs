@@ -14,25 +14,47 @@ use crate::submission::descriptor as title;
 use crate::submission::draw::city::Said;
 use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
 
+mod written_slots;
+
 const CONTENTS: usize = 6_000;
 const PLACES: usize = 700;
 const MOST_A_JOB: usize = 256;
 const STORAGE: usize = 3;
+const FEW_COPIES: usize = 4;
 
 const APART: &str = "COROQ_MIP_RELEASE_APART";
 const LEAN: &str = "COROQ_MIP_SCAN_LEAN";
 const TURNS: &str = "COROQ_TURNS";
 const CHECKED: &str = "COROQ_D3D12_DEBUG";
-const A_SMALL_STORE_MOVED_OFTEN: [(&str, &str); 4] = [
+const UNLOCKED: &str = "COROQ_EVACUATION_UNLOCKED";
+const LISTS: &str = "COROQ_LEVEL_LISTS";
+const SLOTS: &str = "COROQ_SLOTS_APART";
+const AHEAD: &str = "COROQ_WRITTEN_SLOTS_AHEAD";
+const A_SMALL_STORE_MOVED_OFTEN: [(&str, &str); 5] = [
+    (SLOTS, "0"),
     ("COROQ_MIP_KEPT_HIGH", "0"),
     ("COROQ_CARD_EVACUATE", "1"),
     ("COROQ_EVACUATION_EVERY_MS", "50"),
     ("COROQ_EVACUATION_APART", "1"),
 ];
-const SET_UPS: [(&str, &[(&str, &str)]); 4] = [
+const SET_UPS: [(&str, &[(&str, &str)]); 13] = [
     ("by default", &[]),
     ("under Direct3D's debug layer", &[(CHECKED, "1")]),
+    ("moved without the lock", &[(UNLOCKED, "1")]),
+    ("moved without the lock, under Direct3D's debug layer", &[(UNLOCKED, "1"), (CHECKED, "1")]),
     ("in turns", &[(TURNS, "COROQ_MIP_RELEASE_APART:40f,COROQ_MIP_SCAN_LEAN:28f")]),
+    ("copied by several threads", &[(LISTS, "1")]),
+    ("copied by several threads, under Direct3D's debug layer", &[(LISTS, "1"), (CHECKED, "1")]),
+    ("shown by a thread of their own", &[(SLOTS, "1")]),
+    ("shown by a thread of their own, in turns", &[(SLOTS, "1"), (TURNS, "COROQ_SLOTS_APART:40f")]),
+    ("their slots made ahead", &[(AHEAD, "1")]),
+    ("their slots made ahead, under Direct3D's debug layer", &[(AHEAD, "1"), (CHECKED, "1")]),
+    ("their slots made ahead, copied by several threads and shown by a thread of their own, in turns", &[
+        (AHEAD, "1"),
+        (LISTS, "1"),
+        (SLOTS, "1"),
+        (TURNS, "COROQ_WRITTEN_SLOTS_AHEAD:20f,COROQ_LEVEL_LISTS:40f,COROQ_SLOTS_APART:80f"),
+    ]),
     ("as in 1.4.2", &[(APART, "0"), (LEAN, "1")]),
 ];
 
@@ -241,6 +263,13 @@ impl Title<'_> {
     }
 }
 
+fn shows_its_texture(slot: u64, handle: u64) -> bool {
+    use windows::core::Interface;
+    let hosted = with_mips_read(|m| Some(record_ref(m, handle).ok()?.shown.as_ref()?.2.clone()));
+    let made = hosted.and_then(|hosted| hosted.made().map(|made| made.as_raw() as usize));
+    made.is_some_and(|made| title::shows_for_test(slot, made))
+}
+
 fn agrees(m: &Mips) -> usize {
     let s = &m.store;
     let mut users: HashMap<Name, (u32, *const Hosted)> = HashMap::default();
@@ -326,14 +355,14 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-fn heap_of_views() -> u64 {
+fn heap_of_views(places: usize) -> u64 {
     let mut heap: *const () = std::ptr::null();
-    let words = [0u32, PLACES as u32, 1, 0, 0, 0, 0, 0];
+    let words = [0u32, places as u32, 1, 0, 0, 0, 0, 0];
     let iid = &crate::textures::resource::PAGEABLE_IIDS[0];
     assert_eq!(title::create_heap(std::ptr::null(), words.as_ptr().cast(), iid, (&raw mut heap).cast()), 0);
     let heap = title::heap(heap.cast());
     assert!(heap.host().is_some(), "no heap of views on the card's side");
-    heap.end() - 32 * PLACES as u64
+    heap.end() - 32 * places as u64
 }
 
 fn number(name: &str, otherwise: u64) -> u64 {
@@ -345,7 +374,9 @@ fn all_at_once(seconds: u64, seed: u64) {
     crate::host::install_warp_or_say_why();
     crate::host::host().expect("a device");
     crate::overlay::bench::a_flight_for_test();
-    let first_slot = heap_of_views();
+    crate::host::LEAST_FOR_TEST.store(FEW_COPIES, Relaxed);
+    title::written_ahead::WORTH_FOR_TEST.store(FEW_COPIES, Relaxed);
+    let first_slot = heap_of_views(PLACES);
     let ranges: Vec<Range> = (0..CONTENTS).map(range_of).collect();
     let stop = AtomicBool::new(false);
     let (reads, wanted) = mpsc::channel();
@@ -392,6 +423,7 @@ fn all_at_once(seconds: u64, seed: u64) {
             until("a texture sent", || t.looks(place));
             let (handle, slot) = (t.places[place].0, first_slot + 32 * place as u64);
             until("a view bound to its texture", || crate::textures::events::slots_showing(handle) == [slot]);
+            until("the card's view of it", || shows_its_texture(slot, handle));
         }
         let last: Vec<u64> = t.places.iter().map(|place| place.0).filter(|&handle| handle != 0).collect();
         until("the textures given back", || live() == last.len());
@@ -405,7 +437,8 @@ fn all_at_once(seconds: u64, seed: u64) {
     });
     with_mips(|m| agrees(m));
     assert!(crate::host::idle());
-    let (released_apart, takes_turns) = (std::env::var(APART).is_err(), std::env::var(TURNS).is_ok());
+    let takes_turns = std::env::var(TURNS).is_ok_and(|turns| turns.contains(APART));
+    let released_apart = std::env::var(APART).is_err();
     until("as many let go by the thread of their own as the switch asks", || {
         let apart = let_go_by_its_thread();
         match (released_apart, takes_turns) {
@@ -415,10 +448,11 @@ fn all_at_once(seconds: u64, seed: u64) {
         }
     });
     let apart = let_go_by_its_thread();
+    let moved = super::evacuation::MOVED.load(Relaxed);
     println!(
         "{sent} submissions; {} textures handed out, {} of them read, {} given back ({apart} let go by the thread of \
          their own), {} looked at; {} times all of them at once; {} heaps trimmed, {} of the oldest kept dropped, \
-         {most} kept at most; evacuated {:?}",
+         {most} kept at most; {moved} moved to another heap; evacuated {:?}",
         counts.handed_out,
         counts.read,
         counts.given_back,
@@ -428,6 +462,14 @@ fn all_at_once(seconds: u64, seed: u64) {
         gone[1],
         EVACUATED.each_ref().map(|n| n.load(Relaxed)),
     );
+    assert!(std::env::var(UNLOCKED).is_err() || moved != 0, "no texture moved without the lock");
+    let lists = crate::host::LISTS_FOR_TEST.load(Relaxed);
+    assert_eq!(std::env::var(LISTS).is_ok(), lists != 0, "{lists} lists of copies by several threads");
+    let shown = crate::host::SHOWN_APART_FOR_TEST.load(Relaxed);
+    let apart = std::env::var(SLOTS).is_ok_and(|asked| asked == "1");
+    assert_eq!(apart, shown != 0, "{shown} slots shown by a thread of their own");
+    let ahead = title::written_ahead::SEEN_FOR_TEST.load(Relaxed);
+    assert_eq!(std::env::var(AHEAD).is_ok(), ahead != 0, "{ahead} written slots seen ahead of a submission");
     let wrong: Vec<_> = PREMISE_NAMES.iter().zip(&WRONG).filter(|(_, n)| n.load(Relaxed) != 0).collect();
     assert!(wrong.is_empty(), "{wrong:?}");
     assert_eq!(crate::host::debug_layer::messages(), 0, "messages of Direct3D's debug layer");
@@ -443,7 +485,7 @@ fn textures_come_and_go_on_every_thread_at_once() {
     }
     for (name, set_up) in SET_UPS {
         println!("{name}, seed {seed}:");
-        for name in [APART, LEAN, TURNS, CHECKED] {
+        for name in [APART, LEAN, TURNS, CHECKED, UNLOCKED, LISTS, SLOTS, AHEAD] {
             unsafe { std::env::remove_var(name) };
         }
         for (name, value) in A_SMALL_STORE_MOVED_OFTEN.iter().chain(set_up) {
@@ -451,6 +493,169 @@ fn textures_come_and_go_on_every_thread_at_once() {
         }
         in_a_process_of_its_own(module_path!(), "textures_come_and_go_on_every_thread_at_once", true);
     }
+}
+
+const CHANGED: usize = 1_300;
+const SHOWN_APART: usize = 24;
+const OUT_OF_THE_CACHES: usize = 192 << 20;
+const TWO_IMAGES_OF_SUBMISSIONS: u64 = 6;
+
+fn slot_at(first_slot: u64, place: usize) -> u64 {
+    first_slot + 32 * (SHOWN_APART * place) as u64
+}
+
+fn others_shown(first_slot: u64) {
+    let others = (0..CHANGED * SHOWN_APART).filter(|slot| slot % SHOWN_APART != 0);
+    let mixed: Vec<usize> = others.collect();
+    let count = mixed.len();
+    crate::textures::events::a_crowd_for_test((0..count).map(|i| {
+        let slot = mixed[i * 7_919 % count];
+        let generation = (slot * 40_503 % (1 << GENERATION_BITS)) as u64;
+        (HANDLE | generation << INDEX_BITS | (1 << (INDEX_BITS - 1)) | slot as u64, first_slot + 32 * slot as u64)
+    }));
+}
+
+struct Away(Vec<u64>);
+
+impl Away {
+    fn new() -> Self {
+        Self(vec![1; OUT_OF_THE_CACHES / 8])
+    }
+
+    fn caches_emptied(&mut self) {
+        self.0.iter_mut().step_by(8).for_each(|word| *word = word.wrapping_add(1));
+    }
+}
+
+fn title_changes(places: &mut [(u64, usize)], first_slot: u64, content_of: impl Fn(usize) -> usize) -> usize {
+    let mut reads = 0;
+    let mut coming = Vec::with_capacity(places.len());
+    for place in 0..places.len() {
+        let content = content_of(place);
+        let range = range_of(content);
+        let handle = hand_out(&range);
+        if wants_reads(handle) {
+            let at = read_into(handle, 0, range.size).expect("memory for the read") as usize;
+            issued(handle);
+            unsafe { std::slice::from_raw_parts_mut(at as *mut u32, range.size as usize / 4) }.fill(word_of(content));
+            landed(destination(at, range.size as usize), Ok(()), None);
+            reads += 1;
+        } else {
+            issued(handle);
+        }
+        coming.push((handle, content));
+    }
+    for (place, (handle, content)) in coming.into_iter().enumerate() {
+        let desc = desc_of(content);
+        let (old, _) = std::mem::replace(&mut places[place], (handle, content));
+        unsafe { view(&desc, &view_of_all(&desc, handle), slot_at(first_slot, place)) };
+        if old != 0 {
+            given_back(old);
+        }
+    }
+    reads
+}
+
+fn images_after(what: &str, reads: usize, away: &mut Away) {
+    use crate::diag::hitch::{Activity, counted};
+    const PARTS: [(&str, Activity); 4] = [
+        ("new levels", Activity::NewLevels),
+        ("written slots", Activity::WrittenSlots),
+        ("held slots", Activity::HeldSlots),
+        ("ended slots", Activity::EndedSlots),
+    ];
+    let host = crate::host::host().unwrap();
+    println!("{what}, {reads} of them read:");
+    for image in 0..8 {
+        crate::submission::frame::pass_for_test(1);
+        for submission in 0..3 {
+            away.caches_emptied();
+            let before = PARTS.map(|(_, part)| counted(part));
+            let began = Instant::now();
+            host.execute(&[]);
+            let took = began.elapsed().as_secs_f64() * 1e3;
+            let parts: Vec<String> = PARTS
+                .iter()
+                .zip(before)
+                .filter_map(|(&(name, part), before)| {
+                    let after = counted(part);
+                    let [events, micros, amount] = std::array::from_fn(|i| after[i] - before[i]);
+                    (events != 0).then(|| {
+                        format!("{name} {amount} in {:.2} ms ({:.1} us each)", micros as f64 / 1e3, micros as f64 / amount.max(1) as f64)
+                    })
+                })
+                .collect();
+            if took >= 0.3 || !parts.is_empty() {
+                println!("  image {image}, submission {submission}: {took:.2} ms; {}", parts.join(", "));
+            }
+            std::thread::sleep(Duration::from_millis(6));
+        }
+    }
+}
+
+#[test]
+#[ignore = "a measure of what the submitting thread does for a burst of changed textures, on the software card, run alone \
+            with --ignored --nocapture"]
+fn what_a_burst_of_changed_textures_takes() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_a_burst_of_changed_textures_takes", true);
+    }
+    Said::aloud();
+    crate::host::install_warp_or_say_why();
+    crate::host::host().expect("a device");
+    crate::overlay::bench::a_flight_for_test();
+    crate::diag::capture::show_the_scene();
+    let first_slot = heap_of_views(CHANGED * SHOWN_APART);
+    others_shown(first_slot);
+    let mut away = Away::new();
+    crate::host::SAID_LATE_FOR_TEST.store(TWO_IMAGES_OF_SUBMISSIONS, Relaxed);
+    let mut places = vec![(0, 0); CHANGED];
+    let same_kind = |place: usize, turn: usize| place % 64 + 64 * (place / 64 + turn * CHANGED.div_ceil(64));
+    for (what, turn) in [("shown for the first time", 0), ("changed", 1), ("changed again", 2), ("changed back", 1), ("and back again", 2)] {
+        let reads = title_changes(&mut places, first_slot, |place| same_kind(place, turn));
+        images_after(what, reads, &mut away);
+        for (place, &(handle, _)) in places.iter().enumerate() {
+            let slot = slot_at(first_slot, place);
+            assert_eq!(crate::textures::events::slots_showing(handle), [slot], "{what}: place {place}");
+            assert!(shows_its_texture(slot, handle), "{what}: place {place} shows another texture");
+        }
+    }
+    let wrong: Vec<_> = PREMISE_NAMES.iter().zip(&WRONG).filter(|(_, n)| n.load(Relaxed) != 0).collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+#[ignore = "one texture at a time on the software card, run alone with --ignored --nocapture"]
+fn a_texture_is_first_shown_by_the_submission_that_brings_it_and_its_new_levels_soon_after() {
+    if !is_the_child() {
+        unsafe { std::env::set_var(SLOTS, "1") };
+        let name = "a_texture_is_first_shown_by_the_submission_that_brings_it_and_its_new_levels_soon_after";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    Said::aloud();
+    crate::host::install_warp_or_say_why();
+    let host = crate::host::host().expect("a device");
+    crate::overlay::bench::a_flight_for_test();
+    let first_slot = heap_of_views(PLACES);
+    for place in 0..10 {
+        let slot = first_slot + 32 * place;
+        let mut shown = [(0, 0); 1];
+        for change in 0..4 {
+            until("the card at rest", crate::host::idle);
+            crate::submission::frame::pass_for_test(1);
+            title_changes(&mut shown, slot, |_| 64 * (4 * place as usize + change));
+            let handle = shown[0].0;
+            title::asked_by_a_draw_for_test(slot);
+            assert!(!shows_its_texture(slot, handle), "place {place}, change {change}: shown before its copy is sent");
+            host.execute(&[]);
+            if change == 0 {
+                assert!(shows_its_texture(slot, handle), "place {place}: not shown by the submission that brings it");
+            }
+            until("the new levels shown", || shows_its_texture(slot, handle));
+        }
+    }
+    let apart = crate::host::SHOWN_APART_FOR_TEST.load(Relaxed);
+    assert!(apart >= 30, "{apart} shown by the thread of their own");
 }
 
 const QUIT_CODE: i32 = 77;

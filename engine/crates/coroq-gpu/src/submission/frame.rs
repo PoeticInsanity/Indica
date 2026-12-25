@@ -469,13 +469,17 @@ fn reselect() {
     lock_pacer().reselect(enabled);
 }
 
+const HELD_BY_US: [u32; 5] = [20, 75, 90, 120, 144];
+
+pub fn held_by_us(rate: f64) -> Option<Duration> {
+    HELD_BY_US.iter().find(|&&fps| rate == f64::from(fps)).map(|&fps| Duration::from_nanos(1_000_000_000 / u64::from(fps)))
+}
+
 fn clock_cap(rate: Option<f64>, forced: bool, hold: bool) -> Option<Duration> {
-    match rate {
-        Some(20.0) => Some(Duration::from_millis(50)),
-        Some(40.0) if hold => Some(Duration::from_millis(25)),
-        Some(120.0) => Some(Duration::from_nanos(1_000_000_000 / 120)),
-        Some(1000.0) if !forced => Some(Duration::ZERO),
-        _ => None,
+    match rate? {
+        40.0 if hold => Some(Duration::from_millis(25)),
+        1000.0 if !forced => Some(Duration::ZERO),
+        rate => held_by_us(rate),
     }
 }
 
@@ -927,6 +931,19 @@ mod tests {
         assert_eq!(allowed(&c), [None; 3]);
         c.screen = displayed::screen_limit(60, 1, false);
         assert_eq!(allowed(&c), [Some(60), Some(30), Some(20)]);
+    }
+
+    #[test]
+    fn each_limit_of_the_menu_is_kept_whatever_the_title_asks_for() {
+        for fps in [20_u32, 30, 40, 60, 75, 90, 120, 144] {
+            let asked = Duration::from_micros(1_000_000 / u64::from(fps.clamp(30, 60)));
+            for displayed in [true, false] {
+                let mut c = pacer_at(Instant::now(), asked);
+                c.select_rate(Some(f64::from(fps)), false, true, displayed);
+                let kept = c.allows(0).unwrap();
+                assert!((kept - f64::from(fps)).abs() < 0.01, "{fps} counted as displayed {displayed}: {kept}");
+            }
+        }
     }
 
     #[test]

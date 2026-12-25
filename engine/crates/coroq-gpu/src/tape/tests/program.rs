@@ -280,6 +280,14 @@ pub(super) mod code {
         vop2(0x25, to, a, b)
     }
 
+    pub(in crate::tape::tests) fn v_fract(to: u32, from: u32) -> Vec<u32> {
+        vop1(0x20, to, v(from))
+    }
+
+    pub(in crate::tape::tests) fn v_only_above(value: u32, least: u32) -> Vec<u32> {
+        vec![0x7C22_0000 | value << 9 | least]
+    }
+
     pub(in crate::tape::tests) fn v_shift_left(to: u32, from: u32, by: u32) -> Vec<u32> {
         vop2(0x1a, to, number(by), from)
     }

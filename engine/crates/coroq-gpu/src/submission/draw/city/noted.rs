@@ -15,6 +15,8 @@ use windows::core::Interface;
 use windows_sys::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE};
 
+use super::super::promoted::GIVEN_AT_ONCE;
+use super::super::tables::{IN_ONE_PASS, MADE_IN_ONE_PASS};
 use super::super::title_for_test::ledger::{self, Written};
 use super::super::title_for_test::{
     BUFFER_BYTES, Dice, Differences, NOTHING, PLANE, buffer, in_a_process_of_its_own, is_the_child, made, object, release, texture, words,
@@ -790,7 +792,7 @@ fn lists_whose_calls_are_noted_ask_the_card_for_the_same() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "lists_whose_calls_are_noted_ask_the_card_for_the_same", false);
     }
-    ask_the_card_for_the_same(false);
+    ask_the_card_for_the_same(Compared::Noted);
 }
 
 #[test]
@@ -798,10 +800,47 @@ fn noted_lists_recorded_by_the_stream_threads_ask_the_card_for_the_same() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "noted_lists_recorded_by_the_stream_threads_ask_the_card_for_the_same", false);
     }
-    ask_the_card_for_the_same(true);
+    ask_the_card_for_the_same(Compared::NotedByTheStreams);
 }
 
-fn ask_the_card_for_the_same(by_the_streams: bool) {
+#[test]
+fn draws_whose_tables_lists_are_made_in_one_pass_ask_the_card_for_the_same() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "draws_whose_tables_lists_are_made_in_one_pass_ask_the_card_for_the_same",
+            false,
+        );
+    }
+    ask_the_card_for_the_same(Compared::InOnePass);
+    println!("{} programs' lists made in one pass", MADE_IN_ONE_PASS.get());
+    assert!(MADE_IN_ONE_PASS.get() > 20 * ROUNDS as u64);
+}
+
+#[test]
+fn draws_given_their_constants_and_bytes_at_once_ask_the_card_for_the_same() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "draws_given_their_constants_and_bytes_at_once_ask_the_card_for_the_same",
+            false,
+        );
+    }
+    ask_the_card_for_the_same(Compared::GivenAtOnce);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compared {
+    Noted,
+    NotedByTheStreams,
+    InOnePass,
+    GivenAtOnce,
+}
+
+fn ask_the_card_for_the_same(compared: Compared) {
+    let (by_the_streams, in_one_pass) = (compared == Compared::NotedByTheStreams, compared == Compared::InOnePass);
+    let given_at_once = compared == Compared::GivenAtOnce;
+    let none_noted = in_one_pass || given_at_once;
     let settings = [
         ("COROQ_D3D12_WARP", "1"),
         ("COROQ_GPU_UPLOAD_HEAPS", "1"),
@@ -838,7 +877,8 @@ fn ask_the_card_for_the_same(by_the_streams: bool) {
     heard::keep(Box::new(slot), Box::new(view), programs(&world));
     let ways: Vec<(bool, Vec<This>)> = [false, false, true, false]
         .into_iter()
-        .map(|noted| {
+        .map(|other| {
+            let noted = other && !none_noted;
             let lists = (0..LISTS).map(|_| {
                 let list = notes::made_as(noted, || {
                     made(|out| list::create_list(NOTHING, 0, 0, script.allocator as This, NOTHING, &PAGEABLE_IIDS[1], out))
@@ -869,6 +909,8 @@ fn ask_the_card_for_the_same(by_the_streams: bool) {
         let mut sizes_of: [Vec<Vec<(u32, u64)>>; 4] = Default::default();
         for way in std::iter::once(0).chain(order) {
             let (noted, lists) = &ways[way];
+            IN_ONE_PASS.set(in_one_pass && way == 2);
+            GIVEN_AT_ONCE.set(given_at_once && way == 2);
             let mut hand = Hand::new(&world, &script, &mut own, 0, round as u64);
             hand.dice = Dice(seed);
             let mut actor = Actor { world: &world, script: &script, extra: &extra, hand, window: round * 37, waits: round % 4 == 3 };
@@ -923,17 +965,19 @@ fn ask_the_card_for_the_same(by_the_streams: bool) {
             }
         }
     }
-    let changed = notes::changed();
-    let hand = Hand::new(&world, &script, &mut own, 0, ROUNDS as u64);
-    rewrites_what_it_showed(&mut Actor { world: &world, script: &script, extra: &extra, hand, window: 0, waits: false }, ways[2].1[0]);
-    let told = notes::changed();
-    println!("{changed:?} tables, and constants, changed before the end of their list, {told:?} once they are changed on purpose");
-    assert!(changed == [0; 2] && told.iter().all(|&told| told > 0), "what changes is not told, or what does not is");
-    println!("{calls} calls of noted lists as those of lists recorded at once; {contents:?} contents read, their length, the same");
-    println!("{lists_read:?} entries of the tables' lists read by the draws, the same in two lists recorded at once, in a noted one");
+    if !none_noted {
+        let changed = notes::changed();
+        let hand = Hand::new(&world, &script, &mut own, 0, ROUNDS as u64);
+        rewrites_what_it_showed(&mut Actor { world: &world, script: &script, extra: &extra, hand, window: 0, waits: false }, ways[2].1[0]);
+        let told = notes::changed();
+        println!("{changed:?} tables, and constants, changed before the end of their list, {told:?} once they are changed on purpose");
+        assert!(changed == [0; 2] && told.iter().all(|&told| told > 0), "what changes is not told, or what does not is");
+    }
+    println!("{calls} calls of the other lists as those of lists recorded at once; {contents:?} contents read, their length, the same");
+    println!("{lists_read:?} entries of the tables' lists read by the draws, the same in two lists recorded at once, in the other one");
     println!("{sized} root views of a size the title gave, the same");
     let each = (0..KINDS).map(|k| format!("{} {} of {}", FAMILIES[k].name, reached[k], asked[k])).collect::<Vec<_>>();
-    println!("draws and dispatches of the noted lists that reached the card: {}", each.join("; "));
+    println!("draws and dispatches of the other lists that reached the card: {}", each.join("; "));
     let [waited, later] = notes::ends();
     let ends = waited + later;
     println!(
@@ -946,12 +990,15 @@ fn ask_the_card_for_the_same(by_the_streams: bool) {
     println!("{streams} calls to the card made by the threads that record the lists later");
     assert_eq!(streams > calls as u64, by_the_streams, "the lists were not recorded by the threads they should be");
     control.told("two lists recorded at once");
-    noted_ones.told("a noted list");
+    noted_ones.told("the other list");
     assert!(control.none() && noted_ones.none(), "the lists did not ask for the same");
     assert!(calls > 50 * ROUNDS && sized > ROUNDS && contents[0] > 10 * ROUNDS as u64 && contents[2] * 10 > contents[1] * 9);
     let tenths = |k: usize| if matches!(FAMILIES[k].call, Call::Vertices) { 6 } else { 9 };
     let few: Vec<_> = (0..KINDS).filter(|&k| reached[k] < ROUNDS || reached[k] * 10 < asked[k] * tenths(k)).map(|k| FAMILIES[k].name).collect();
     assert!(few.is_empty(), "draws of these kinds are left out before they reach the card: {few:?}");
-    assert!(shown_a_while > ROUNDS && ends > ROUNDS as u64, "no object ends while calls that use it are still to be carried out");
+    assert!(
+        shown_a_while > ROUNDS && (none_noted || ends > ROUNDS as u64),
+        "no object ends while calls that use it are still to be carried out"
+    );
     assert!(lists_read[0] > 100 * ROUNDS as u64 && lists_read[1] * 100 > lists_read[0] * 95 && lists_read[2] * 100 > lists_read[0] * 95);
 }

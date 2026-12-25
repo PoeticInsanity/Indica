@@ -188,7 +188,9 @@ internal static class VramFit {
         long process = processBytes.HasValue && processBytes.Value > 0 ? processBytes.Value >> 20 : m.Budget(dedicated,0,0);
         bool small = card > 0 && card < 10240;
         string mode = textureBudget ?? (automatic ? "auto" : "game");
-        long rule = mode == "reduced" || (mode == "auto" && small) ? Math.Min(card,process) / 3 : 0;
+        long available = Math.Min(card,process), rule = mode == "reduced" || (mode == "auto" && small) ? available / 3 : 0;
+        if (mode == "auto" && small && third && GraphicsSettings.SwitchValue("COROQ_STREAM_HALF") != "0")
+            rule = Math.Min(Math.Max(available / m.StreamDivisor,Math.Min(card / 4,1536)),m.StreamCapMib);
         long target = asked > 0 && (third || (automatic && small)) ? (rule > 0 ? Math.Min(asked,rule) : asked) : asked > 0 ? asked : rule;
         if (target > 0 && target < own) return target;
         bool raise = x && GraphicsSettings.SwitchValue("COROQ_STREAM_POOL_12G") != "0" && dedicated >= 14336 && (!ram.HasValue || ram.Value == 0 || ram.Value >= (24L << 30))
@@ -197,6 +199,16 @@ internal static class VramFit {
         long pool = asked > own ? Math.Min(Math.Min(asked,16384),dedicated * 3 / 4) : Math.Min(12288,dedicated * 3 / 5);
         if (GraphicsSettings.SwitchValue("COROQ_STREAM_POOL_16G_CAP") != "0" && dedicated < 19968) pool = Math.Min(pool,8192);
         return pool > own ? pool : 0;
+    }
+
+    internal static Card CardOf(Gpu gpu,GraphicsSettings g,string console,int[] output,long cardBudget,long asked,long? ram) {
+        if (gpu == null || gpu.uma == true || gpu.vram < (2L << 30) || output == null) return null;
+        var render = OutputShapes.RenderOf(output,g,console);
+        var card = new Card { Vram = gpu.vram, Rtx = gpu.Rtx, Vendor = gpu.vendor, Arch = GpuFamily.Architecture(gpu.name), Console = console,
+            Width = output[0], Height = output[1], RenderWidth = render == null ? 0 : render[0], RenderHeight = render == null ? 0 : render[1],
+            CardBudget = cardBudget > 0 ? cardBudget : g.VramLimit };
+        card.StreamMib = StreamTarget(Calibrated,card,g.Field("texture_budget") as string,asked,gpu.budget,ram);
+        return card;
     }
 
     static Result Estimate(Card c,Choice g) {
@@ -378,16 +390,10 @@ internal sealed partial class Shell {
     long StreamBudgetFor(string console) { return Tuning.Floored(prefs.streamBudget,console); }
     VramFit.Card FitCard(GraphicsSettings g,GameEntry game = null) {
         var gpu = SettingsGpu;
-        if (gpu == null || gpu.uma == true || gpu.vram < (2L << 30)) return null;
-        var output = OutputOf(g);
-        if (output == null) return null;
         string console = NextConsole(g);
-        var render = OutputShapes.RenderOf(output,g,console);
-        var card = new VramFit.Card { Vram = gpu.vram, Rtx = gpu.Rtx, Vendor = gpu.vendor, Arch = GpuFamily.Architecture(gpu.name), Console = console,
-            Width = output[0], Height = output[1], RenderWidth = render == null ? 0 : render[0], RenderHeight = render == null ? 0 : render[1],
-            CardBudget = prefs.cardBudget > 0 ? prefs.cardBudget : g.VramLimit };
         long asked = StreamBudgetFor(console);
-        card.StreamMib = VramFit.StreamTarget(VramFit.Calibrated,card,g.Field("texture_budget") as string,asked,gpu.budget,hardware == null ? null : hardware.ram);
+        var card = VramFit.CardOf(gpu,g,console,OutputOf(g),prefs.cardBudget,asked,hardware == null ? null : hardware.ram);
+        if (card == null) return null;
         var seen = SeenIn(game ?? current);
         if (seen != null && seen.Gpu == gpu.name && seen.Driver == gpu.driver) {
             card.ObservedBudget = seen.MedianBudgetMb;
@@ -466,6 +472,9 @@ internal sealed partial class Shell {
         if (vramTrim != null && (vramTrim.Game != game || vramTrim.Signature != signature)) vramTrim = null;
         var trimmed = vramTrim;
         if (vramClosed.Contains(game + "|" + signature) || (trimmed == null && fit.Verdict != "over")) return null;
+        var least = choice.Copy();
+        var trims = VramFit.Reduce(card,least);
+        if (trimmed == null && prefs.seriesXKept && card.Console != "series-s" && SeriesXPast(SettingsGpu) && VramFit.Measure(card,least).Verdict == "over") return null;
         string title = trimmed != null ? T("vramFitReduced") : T("vramFitOver",FitRange(fit),FitGb(fit.Budget / 1024.0));
         string detail = trimmed != null ? TrimWords(trimmed.Before.Trims) : fit.BelowMinimum ? T("vramFitMinimum",M("choice.performance")) : LastRunWords(fit);
         bool free = !Held(g) && !settings.ReadOnly;
@@ -483,7 +492,6 @@ internal sealed partial class Shell {
             vramTrim = null; RenderPage(false);
         },close,"Ok");
         else {
-            var trims = VramFit.Reduce(card,choice.Copy());
             strip = Warning(title,free && trims.Count > 0 ? T("vramFitReduce") : null,delegate {
                 Guard(delegate {
                     var now = GraphicsFor(g);

@@ -100,6 +100,7 @@ internal static class SwitchKeys {
         Make("fg_motion_blur","COROQ_FG_MOTION_BLUR",OnOff,null,3,true,Troubleshooting),
         Make("save_background","COROQ_SAVE_BACKGROUND",OnOff,null,3,true,Troubleshooting),
         Make("xma_lead_wait","COROQ_XMA_LEAD_WAIT",OnOff,null,3,true,Troubleshooting),
+        Make(TrueKeys.Key,"COROQ_TRUEKEYS",new[]{TrueKeys.Key,TrueKeys.Ours},null,5,false,null),
         Make("mouse_raw_reclaim","COROQ_MOUSE_RAW_RECLAIM",OnOff,null,3,true,Troubleshooting),
         Make("vehicle_right_click","COROQ_VEHICLE_RIGHT_CLICK_FREE",OnOff,null,3,true,Troubleshooting),
         Make("storm_rain","COROQ_STORM_RAIN",OnOff,null,3,true,Troubleshooting),
@@ -110,6 +111,7 @@ internal static class SwitchKeys {
     internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
     internal static string Forced(SwitchKey s) {
         string v = (Environment.GetEnvironmentVariable(s.Env) ?? "").Trim().ToLowerInvariant();
+        if (s.Key == TrueKeys.Key) return TrueKeys.Forced(v);
         if (!s.Words.Contains(v)) v = v == "1" || v == "true" || v == "yes" ? "on" : v == "0" || v == "false" || v == "no" ? "off" : null;
         return s.Words.Contains(v) ? v : null;
     }

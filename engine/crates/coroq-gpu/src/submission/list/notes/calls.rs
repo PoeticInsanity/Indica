@@ -10,6 +10,7 @@ use super::super::{self as list, Barrier, CopyLocation, Rect, state};
 use super::tape::{all, one, read, read_long};
 use super::{Notes, again, float_mode, of, playing, set_float_mode};
 use crate::device::object::{E_INVALIDARG, HRESULT, S_OK, Table, This};
+use crate::memory::fed_heap::frame_pages::{self, Way};
 use crate::submission::descriptor::RtvRecord;
 use crate::submission::draw::{IndexView, VertexView};
 use crate::submission::tablefill;
@@ -180,6 +181,8 @@ extern "system" fn clear_rtv(this: This, handle: u64, color: *const [f32; 4], co
 }
 
 extern "system" fn clear_dsv(this: This, handle: u64, flags: u32, depth: f32, stencil: u8, count: u32, rects: *const Rect) {
+    let part = list::part_to_clear(handle, count);
+    let (count, rects) = part.as_ref().map_or((count, rects), |part| (1, std::ptr::from_ref(part)));
     later_clear_dsv(this, handle as *const RtvRecord, flags, depth, stencil, count, rects);
 }
 
@@ -279,6 +282,7 @@ unsafe fn play_view(this: This, at: *const u8) -> usize {
 macro_rules! sized_views {
     ($($name:ident $compute:literal $uav:literal;)*) => {$(
         extern "system" fn $name(this: This, slot: u32, address: u64) {
+            let address = frame_pages::given(address, Way::RootView);
             match taking(this) {
                 Some(notes) => {
                     let size = state::root_size($compute, $uav, slot, address);
@@ -459,8 +463,10 @@ extern "system" fn close(this: This) -> HRESULT {
         playing().player.closed.set(true);
         0
     }
+    list::recorded(this).closed();
     match taking(this) {
         Some(notes) => {
+            frame_pages::landed();
             notes.tape.write(play, ());
             notes.closed();
             S_OK

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Pacer, clock_cap, lock_pacer};
+use super::{Pacer, clock_cap, held_by_us, lock_pacer};
 use crate::diag::turns::Turns;
 use crate::presentation::framegen::{automatic, dlssfg};
 use std::sync::LazyLock;
@@ -153,6 +153,10 @@ pub(super) struct Asked {
     hold: bool,
 }
 
+fn counted(fps: f64, hold: bool) -> bool {
+    matches!(fps, 30.0 | 60.0) || (fps == 40.0 && hold) || held_by_us(fps).is_some()
+}
+
 impl Pacer {
     pub(super) fn select_rate(
         &mut self,
@@ -164,11 +168,7 @@ impl Pacer {
         self.asked = Some(Asked { rate, forced, hold });
         self.displayed = match (self.vrr, rate) {
             (Some(millihertz), _) if !forced => Some(Limit(millihertz)),
-            (_, Some(fps @ (20.0 | 30.0 | 40.0 | 60.0 | 120.0)))
-                if enabled && !forced && (fps != 40.0 || hold) =>
-            {
-                Some(Limit::fps(fps as u32))
-            }
+            (_, Some(fps)) if enabled && !forced && counted(fps, hold) => Some(Limit::fps(fps as u32)),
             _ => None,
         };
         if self.displayed.is_some() {

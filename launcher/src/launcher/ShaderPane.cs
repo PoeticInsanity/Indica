@@ -79,6 +79,8 @@ internal sealed partial class Shell {
         }
         made = Words("",13,18,P("Muted"),400,true); time = Words("",13,18,P("Muted"));
         body.Children.Add(new SideRow(made,time) { Below = 2, Least = 200, Margin = new Thickness(0,9,0,0) });
+        string why = s.Phase == ShaderPhase.Rebuild ? null : WhyAgain(g);
+        if (why != null) { var line = Words(why,13,18,P("Muted"),400,true); line.Margin = new Thickness(0,4,0,0); body.Children.Add(line); }
     }
     IEnumerable<Button> PaneButtons(GameEntry g,ShaderState s) {
         Func<ShaderAct,string,Button> act = (what,label) => Small(Btn(label ?? ShaderActWord(what),delegate { DoShaders(g,what); },"Button",Icons.Of(ActIcon(what))));
@@ -93,7 +95,7 @@ internal sealed partial class Shell {
         else if (open(ShaderAct.Prepare)) yield return act(ShaderAct.Prepare,T("warmUp"));
     }
     string PaneMade(ShaderState s) {
-        string count = s.Total > 0 ? T(s.EssentialReady && s.Complete ? "shaderPaneEssential" : s.Complete ? "shaderPaneOf" : "shaderPanePart",Grouped(s.Done),Grouped(s.Total)) : "";
+        string count = s.Total > 0 ? T(!s.Complete ? "shaderPanePart" : !s.EssentialReady ? "shaderPaneOf" : s.CanWait ? "shaderPaneMeanwhile" : "shaderPaneEssential",Grouped(s.Done),Grouped(s.Total)) : "";
         switch (s.Phase) {
             case ShaderPhase.Preparing:
                 if (s.Stopping && launchAfterWarm == s.Game) return count;
@@ -105,10 +107,14 @@ internal sealed partial class Shell {
             case ShaderPhase.World: return T("shaderPaneWorld",Grouped(s.World));
             case ShaderPhase.Partial: return T("shaderPaneFailed",Grouped(Math.Max(1,s.Failed)));
             case ShaderPhase.Rest: return T("shaderPaneRest",Grouped(s.Rest > 0 ? s.Rest : ShaderPace.RestOf(s.Game)));
-            case ShaderPhase.Rebuild: return T(s.Cause == "driver" ? "playNewDriver" : s.Cause == "folder" ? "playNewFolder" : "playNewEngine");
+            case ShaderPhase.Rebuild: return WhyAgain(s.Game);
             case ShaderPhase.Queued: return warmGame != null && warmGame != s.Game ? T("playAfterGame",warmGame.Title) : T("shaderPaneFirst");
             default: return count.Length > 0 && s.Done > 0 ? count : T("shaderPaneFirst");
         }
+    }
+    string WhyAgain(GameEntry g) {
+        if (g.shaders == "ready" || g.staleBy == null) return null;
+        return T(g.staleBy == "driver" ? "playNewDriver" : g.staleBy == "folder" ? "playNewFolder" : g.staleBy == WindowsCache.Cause ? "playEmptied" : "playNewEngine");
     }
     string PaneTime(ShaderState s) {
         if (s.Stopping || s.Phase == ShaderPhase.Stalled || s.Phase == ShaderPhase.Partial) return "";
@@ -206,16 +212,23 @@ internal sealed partial class Shell {
     }
     const double GateWidth = 520;
     void GateChoice(GameEntry g,string choice) { PlayLog(g,"the gate: " + choice); }
+    string GateText(string all,string first,ShaderTime needed) {
+        if (!Precompile.NeededFirst) return all == null ? T("gateBody") : first == all ? T("gateBodyTime",all) : T("gateBodyTwo",all,first);
+        string now = needed.Known ? T("gateNeededSoon",ShaderTimeText(needed)) : T("gateNeededNow");
+        return all == null ? now : Follow(now,first == all ? T("gateAll",all) : T("gateAllTwo",all,first));
+    }
     void ShowGate(GameEntry g) {
         var s = ShadersOf(g);
         string all = s.Wait.Known ? ShaderTimeText(s.Wait) : null, first = s.UntilPlay.Known ? ShaderTimeText(s.UntilPlay) : all;
-        var sheet = OpenSheet(T("gateTitle"),all == null ? T("gateBody") : first == all ? T("gateBodyTime",all) : T("gateBodyTwo",all,first),GateWidth);
+        var sheet = OpenSheet(T("gateTitle"),GateText(all,first,NeededTimeFor(g)),GateWidth);
+        if (WhyAgain(g) != null) { var why = Words(WhyAgain(g),13.5,20,P("Muted"),400,true); why.Margin = new Thickness(0,12,0,0); sheet.Body.Children.Add(why); }
         string choice = "cancelled";
         Action then = null;
         Func<string,string,Action,string,Button> way = (label,said,act,style) => Btn(label,delegate { choice = said; then = act; sheet.Close(); },style);
         sheet.Closed = delegate { GateChoice(g,choice); if (then != null) then(); };
-        sheet.Foot(Btn(T("cancel"),delegate { sheet.Close(); },"Ghost"),way(T("playNow"),"play now",delegate { Launch(g,true); },"Button"),
-            way(T("prepareThenPlay"),"prepare, then play",delegate { PrepareThenPlay(g); },"Primary"));
+        Func<string,Button> now = style => way(T("playNow"),"play now",delegate { Launch(g,true); },style), whole = style => way(T("prepareThenPlay"),"prepare, then play",delegate { PrepareThenPlay(g); },style);
+        var cancel = Btn(T("cancel"),delegate { sheet.Close(); },"Ghost");
+        if (Precompile.NeededFirst) sheet.Foot(cancel,whole("Button"),now("Primary")); else sheet.Foot(cancel,now("Button"),whole("Primary"));
     }
 }
 }

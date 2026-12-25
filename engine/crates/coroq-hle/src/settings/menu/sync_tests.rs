@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use super::super::contract_tests::{accepts, offers};
 use super::super::lang::{self, Lang};
 use super::super::{Opt, addons, bindings, editor, effects, first, graphics, profile, profile_text, put_in_force};
+use crate::modules::input::gameinput::truekeys::{self, Phase};
 use crate::modules::media::{audio, audio_endpoint, session};
 use super::model::{self, card};
 use super::placement::{contract, items_of, table};
@@ -81,10 +82,11 @@ struct Scene {
     graphics: Value,
     panel: &'static str,
     own_wait: bool,
+    truekeys: bool,
 }
 
 fn scene(name: &'static str, card: Tier, graphics: Value) -> Scene {
-    Scene { name, card, graphics, panel: "", own_wait: false }
+    Scene { name, card, graphics, panel: "", own_wait: false, truekeys: false }
 }
 
 fn scenes() -> Vec<Scene> {
@@ -148,6 +150,11 @@ fn scenes() -> Vec<Scene> {
         scene("intel own wait", Tier::Intel, json!({ "upscaler": "auto" })),
     ];
     all.extend(own_wait.map(|scene| Scene { own_wait: true, ..scene }));
+    let truekeys = [
+        scene("rtx50 truekeys", Tier::Rtx50, json!({})),
+        scene("rtx50 truekeys set aside", Tier::Rtx50, json!({ "truekeys": "coroq" })),
+    ];
+    all.extend(truekeys.map(|scene| Scene { truekeys: true, ..scene }));
     all
 }
 
@@ -329,6 +336,8 @@ impl Bench {
     fn put(&mut self, scene: &Scene) {
         card::shown_as(Some(scene.card));
         card::own_wait_as(Some(scene.own_wait));
+        let runs = if scene.graphics["truekeys"] == "coroq" { Phase::Aside } else { Phase::Running };
+        truekeys::found_as(scene.truekeys.then_some(runs));
         self.graphics = json_text(&starts_as(scene));
         self.panel = scene.panel.to_owned();
         let (graphics, panel) = (self.graphics.clone(), self.panel.clone());
@@ -555,6 +564,9 @@ fn rows_of_every_scene() {
         });
         if scene.own_wait {
             told["own_wait"] = json!(true);
+        }
+        if scene.truekeys {
+            told["truekeys"] = json!(true);
         }
         if all.is_empty() {
             let (names, labels) = keys();

@@ -488,6 +488,9 @@ fn lay_out(
     if contents::watched() {
         contents::laid_out(&there);
     }
+    if tiles::dump::on() {
+        tiles::dump::laid_out(&there, range);
+    }
     if tiles::on()
         && let Some(layout) = tiles::lay_out(&there, range, placement, aside, released, policy)
     {
@@ -521,6 +524,55 @@ struct Gathered {
     one_heap: bool,
 }
 
+struct Seen {
+    address: usize,
+    end: usize,
+    desc: D3D12_RESOURCE_DESC,
+    size: u64,
+    alignment: u64,
+    pages: Vec<(usize, [usize; 2])>,
+    title: Option<Arc<coroq_formats::texture::Texture>>,
+    casts: Box<[u32]>,
+}
+
+impl Gathered {
+    fn of(seen: Vec<Seen>, crowded: &HashSet<usize>, one_heap: bool, members: usize) -> Self {
+        let (mut ones, mut all_pages, mut whole_pages) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut console, mut under) = (Vec::new(), Vec::new());
+        for one in seen {
+            let (address, end, first) = (one.address, one.end, one.address & !(PAGE - 1));
+            let (mut all, mut alone) = (Vec::new(), Vec::new());
+            let (mut on_pages, mut blocks) = (Vec::new(), Vec::new());
+            for &(page_at, page) in &one.pages {
+                all.push(page);
+                if !crowded.contains(&page_at) {
+                    alone.push(page);
+                }
+                on_pages.push((page, address.max(page_at) - page_at, end.min(page_at + PAGE) - page_at));
+                blocks.push(((page_at - first) / PAGE) as u32);
+            }
+            for list in [&mut all, &mut alone] {
+                list.sort_unstable();
+                list.dedup();
+            }
+            all_pages.push(all);
+            whole_pages.push(alone);
+            console.push(Console { on_pages, bytes: (end - address) as u64 });
+            under.push(tiles::Under { blocks, title: one.title, casts: one.casts });
+            ones.push(One {
+                address,
+                desc: one.desc,
+                size: one.size,
+                alignment: one.alignment,
+                heap: if one_heap { 0 } else { kind(&one.desc) },
+                start: one.pages.first().filter(|p| p.0 == first).map(|p| (p.1, address % PAGE)),
+            });
+        }
+        let table = rule_table(&ones, &all_pages, &whole_pages);
+        Self { ones, all: all_pages, console, under, table, members, one_heap }
+    }
+}
+
 fn gather(members: &BTreeMap<usize, Member>, range: (usize, usize)) -> Result<Gathered, Why> {
     let host = crate::host::host().ok_or(Why::NoHeap)?;
     let pages = crate::memory::regions::pool_pages(range.0, range.1).ok_or(Why::Busy)?;
@@ -544,24 +596,10 @@ fn gather(members: &BTreeMap<usize, Member>, range: (usize, usize)) -> Result<Ga
     } else {
         HashSet::new()
     };
-    let mut ones: Vec<One> = Vec::new();
-    let mut all_pages: Vec<Vec<[usize; 2]>> = Vec::new();
-    let mut whole_pages: Vec<Vec<[usize; 2]>> = Vec::new();
-    let mut console: Vec<Console> = Vec::new();
-    let mut under: Vec<tiles::Under> = Vec::new();
+    let mut seen: Vec<Seen> = Vec::new();
     for (&address, m) in members.range(range.0..range.1) {
-        let (mut all, mut alone) = (Vec::new(), Vec::new());
-        let (mut on_pages, mut blocks) = (Vec::new(), Vec::new());
-        let start = under_at(address, m.end).next().filter(|p| p.0 == address & !(PAGE - 1)).map(|p| (p.1, address % PAGE));
-        for &(page_at, page) in under_at(address, m.end) {
-            all.push(page);
-            if !crowded.contains(&page_at) {
-                alone.push(page);
-            }
-            on_pages.push((page, address.max(page_at) - page_at, m.end.min(page_at + PAGE) - page_at));
-            blocks.push(((page_at - (address & !(PAGE - 1))) / PAGE) as u32);
-        }
-        if all.is_empty() {
+        let pages: Vec<(usize, [usize; 2])> = under_at(address, m.end).copied().collect();
+        if pages.is_empty() {
             continue;
         }
         let (size, alignment) = if m.desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER {
@@ -577,19 +615,10 @@ fn gather(members: &BTreeMap<usize, Member>, range: (usize, usize)) -> Result<Ga
                 info.Alignment.max(castable.map_or(0, |c| c.1)).max(PAGE as u64),
             )
         };
-        for list in [&mut all, &mut alone] {
-            list.sort_unstable();
-            list.dedup();
-        }
-        all_pages.push(all);
-        whole_pages.push(alone);
-        console.push(Console { on_pages, bytes: (m.end - address) as u64 });
-        under.push(tiles::Under { blocks, title: m.title.clone(), casts: m.casts.clone() });
-        ones.push(One { address, desc: m.desc, size, alignment, heap: if one_heap { 0 } else { kind(&m.desc) }, start });
+        let (title, casts) = (m.title.clone(), m.casts.clone());
+        seen.push(Seen { address, end: m.end, desc: m.desc, size, alignment, pages, title, casts });
     }
-    let table = rule_table(&ones, &all_pages, &whole_pages);
-    let members = members.range(range.0..range.1).count();
-    Ok(Gathered { ones, all: all_pages, console, under, table, members, one_heap })
+    Ok(Gathered::of(seen, &crowded, one_heap, members.range(range.0..range.1).count()))
 }
 
 fn heap_flags(one_heap: bool) -> [D3D12_HEAP_FLAGS; 3] {

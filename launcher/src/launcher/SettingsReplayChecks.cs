@@ -14,7 +14,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     sealed class MenuScene {
         internal string Name, Card, Panel;
-        internal bool OwnWait;
+        internal bool OwnWait, TrueKeys;
         internal Dictionary<string,object> Graphics;
         internal readonly List<string> Order = new List<string>();
         internal readonly HashSet<string> Listed = new HashSet<string>();
@@ -68,7 +68,8 @@ internal sealed partial class Shell {
         var scenes = new List<MenuScene>();
         foreach (var said in read) {
             var scene = new MenuScene { Name = (string)said["scene"], Card = (string)said["card"], Panel = (string)said["panel"], Graphics = (Dictionary<string,object>)said["graphics"],
-                Hidden = (Dictionary<string,object>)said["hidden"], OwnWait = Object.Equals(said.Get("own_wait"),true) };
+                Hidden = (Dictionary<string,object>)said["hidden"], OwnWait = Object.Equals(said.Get("own_wait"),true),
+                TrueKeys = Object.Equals(said.Get("truekeys"),true) };
             var gone = new HashSet<string>(MenuMap.List(said["gone"]));
             if (scenes.Count > 0) foreach (string id in scenes[0].Order.Where(id => !gone.Contains(id))) { scene.Order.Add(id); scene.Rows[id] = scenes[0].Rows[id]; }
             foreach (Dictionary<string,object> row in (ArrayList)said["rows"]) {
@@ -283,7 +284,7 @@ internal sealed partial class Shell {
         try {
             foreach (var part in new Action[]{() => SyncSizesChecks(home),() => SyncPresetsChecks(home),() => SyncRowsChecks(home,chosen),() => SyncHereChecks(chosen)})
                 try { part(); } catch (InvalidOperationException e) { wrong.Add(e.Message); }
-        } finally { GameMenu.KeyOnThisKeyboard = keyboard; LowLatency.OwnWaitForTests = null; }
+        } finally { GameMenu.KeyOnThisKeyboard = keyboard; LowLatency.OwnWaitForTests = null; TrueKeys.ForTests = null; }
         if (wrong.Count > 0) throw new InvalidOperationException(String.Join(Environment.NewLine,wrong));
     }
 
@@ -317,6 +318,7 @@ internal sealed partial class Shell {
                 shell.CardIs((string)card[0],(int)card[1],SyncGib,null,null);
                 shell.hardware.ram = 0;
                 LowLatency.OwnWaitForTests = scene.OwnWait;
+                TrueKeys.ForTests = scene.TrueKeys ? new TrueKeys() : null;
                 var n = shell.SyncPut(scene.Graphics,scene.Panel);
                 foreach (string id in scene.Order) shell.SyncRow(scene,id,i,n,scene.Rows[id],told);
                 shell.SyncHidden(scene,i,n,inMenu,told);

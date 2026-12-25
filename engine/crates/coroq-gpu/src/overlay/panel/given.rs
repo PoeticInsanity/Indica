@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::super::limiter::Limit;
 use super::super::perf::Timing;
-use super::super::upscaling::Upscaling;
+use super::super::upscaling::{For, Upscaling};
 use super::pacing::Summary;
 use super::system::{Info, Sample, Upscaler};
 pub(crate) use super::ui::View;
@@ -26,21 +26,25 @@ pub enum State {
     Processor,
     Shaders,
     Suspended,
+    Paused,
     Full,
     Unknown,
     Wide,
+    TurnedOff,
 }
 
 impl State {
-    pub const ALL: [State; 8] = [
+    pub const ALL: [State; 10] = [
         State::Generation,
         State::Limit,
         State::Processor,
         State::Shaders,
         State::Suspended,
+        State::Paused,
         State::Full,
         State::Unknown,
         State::Wide,
+        State::TurnedOff,
     ];
 
     pub const fn word(self) -> &'static str {
@@ -50,9 +54,11 @@ impl State {
             State::Processor => "processor",
             State::Shaders => "shaders",
             State::Suspended => "suspended",
+            State::Paused => "paused",
             State::Full => "full",
             State::Unknown => "unknown",
             State::Wide => "wide",
+            State::TurnedOff => "turned-off",
         }
     }
 
@@ -190,6 +196,13 @@ pub(crate) fn sample(state: State, words: Words) -> Sample {
             fg_suspended: Some(Reason::LowBase),
             ..s
         },
+        State::Paused => Sample {
+            timing: timing(47.0, 21.3, 9.8, 20.4),
+            pacing: pacing([41.0, 36.0], 27.4, 0),
+            generating: None,
+            fg_waits: true,
+            ..s
+        },
         State::Unknown => Sample {
             timing: Timing { gpu_ms: None, ..timing(60.0, 16.7, 7.1, 0.0) },
             pacing: pacing([58.0, 55.0], 18.9, 0),
@@ -232,6 +245,15 @@ pub(crate) fn sample(state: State, words: Words) -> Sample {
             low_latency: Some(InUse { by: By::Maker(Row::Reflex), boost: true }),
             ray_tracing: false,
             played: Duration::from_secs((12 * 60 + 34) * 60),
+            ..s
+        },
+        State::TurnedOff => Sample {
+            timing: Timing { displayed: 99.6, generation_ms: Some(1.9), ..timing(49.8, 20.1, 6.4, 19.8) },
+            pacing: pacing([41.0, 33.0], 25.2, 0),
+            upscaling: Upscaling::TurnedOff(Upscaler::Dlss, For::Generation),
+            render: Some(([1712, 960, 2560, 1440], false)),
+            dlss5: None,
+            generating: Some((Generator::Dlss, 1)),
             ..s
         },
     }

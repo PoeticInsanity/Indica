@@ -41,7 +41,7 @@ impl Shader {
     }
 }
 
-type Created<T> = Result<T, Option<Refusal>>;
+pub(super) type Created<T> = Result<T, Option<Refusal>>;
 
 fn link_check() -> bool {
     static ON: LazyLock<bool> = LazyLock::new(|| {
@@ -69,7 +69,7 @@ fn unlinked(shaders: &[Arc<Shader>]) -> bool {
     !super::shader_replace::stages_link(&made, &read, producer.stage == "mesh")
 }
 
-fn retry<T>(
+pub(super) fn retry<T>(
     shaders: &[Arc<Shader>],
     mut create: impl FnMut(&[Arc<Shader>], bool) -> Created<T>,
 ) -> Created<T> {
@@ -99,7 +99,7 @@ fn retry<T>(
             error.code(),
             E_FAIL | E_INVALIDARG | DXGI_ERROR_INVALID_CALL | DXGI_ERROR_UNSUPPORTED
         )
-        || (*what != "root signature" && super::guard::stopped())
+        || (*what != "root signature" && super::guard::stopped() && !super::make::by_hand::among(shaders))
         || !shaders.iter().any(|s| s.original.get().is_some())
     {
         return first;
@@ -113,6 +113,10 @@ fn retry<T>(
 }
 
 impl HostPipeline {
+    pub(crate) fn is_by_hand(&self) -> bool {
+        super::make::by_hand::runs(self)
+    }
+
     pub(in crate::pipeline) fn with_replacements(
         shaders: &[Arc<Shader>],
         graphics: Option<&GraphicsState>,
@@ -124,6 +128,8 @@ impl HostPipeline {
             )));
         }
         let _scope = super::shader_gate::scope(shaders);
+        let ours = super::make::by_hand::in_place_of(shaders);
+        let shaders = ours.as_ref().map_or(shaders, |ours| &ours[..]);
         let kept = super::direct_guard::kept_on_lists(shaders);
         let shaders = kept.as_deref().unwrap_or(shaders);
         super::host::emulated::pipeline(shaders, graphics, quad)

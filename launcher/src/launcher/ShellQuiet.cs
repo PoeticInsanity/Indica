@@ -74,10 +74,10 @@ internal sealed partial class Shell {
     }
     void EndSessionView(bool again) {
         sessionTimer.Stop();
-        string played = PlayedText, where = played == null ? null : TitleFolder(playGame);
+        string where = demo || !playing || playGame == null ? null : TitleFolder(playGame);
         playing = false; playGame = null; sessionConsole = null; benchSaid = null;
         QuietEnd(again);
-        if (where != null && played != playedSeen) Adopted(LanguageAt(where));
+        if (where != null && LanguagePicked(where)) { SettingsChangedOutside(); Adopted(LanguageAt(where)); }
     }
 
     void QuietEnd(bool again) {

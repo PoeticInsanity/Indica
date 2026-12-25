@@ -58,15 +58,21 @@ internal static partial class OutputShapes {
         var near = snap && w > 0 && h > 0 && Within(w,h,a,b,SnapTolerance) ? ScreenOutput(w,h) : null;
         return near ?? ScreenOutput(a,b);
     }
+    internal const string TallVariable = "COROQ_SHAPE_TALL";
+    internal static bool TallWanted() { return (Environment.GetEnvironmentVariable(TallVariable) ?? "").Trim() != "0"; }
+    const int TallLinesLeast = 800, TallLinesDefault = 1600;
+    internal static bool Taller(int[] size) { return size != null && size[0] > 0 && (long)size[0] * 9 < (long)size[1] * 16 && !SameShape(size[0],size[1],16,9); }
     internal static int[] ScreenOutput(int w,int h) {
-        if (w <= 0 || h <= 0 || SameShape(w,h,16,9) || (long)w * 9 < (long)h * 16) return null;
+        if (w <= 0 || h <= 0 || SameShape(w,h,16,9)) return null;
+        if ((long)w * 9 < (long)h * 16) return SameShape(w,h,16,10) && TallWanted() ? new[]{3840,2400} : null;
         long width = Math.Min(((long)Lines * w + 4L * h) / (8L * h) * 8,WidthMost);
         return new[]{(int)width,Lines};
     }
     internal static bool ScreenHelp(string console,string shape,int monitorWidth,int monitorHeight,OutputPlan plan = null) {
         if (plan != null && plan.Selected && plan.Size[0] == monitorWidth && plan.Size[1] == monitorHeight)
             return false;
-        return console == "series-s" && shape != "screen" && ScreenOutput(monitorWidth,monitorHeight) != null;
+        var stage = console == "series-s" && shape != "screen" ? ScreenOutput(monitorWidth,monitorHeight) : null;
+        return stage != null && !Taller(stage);
     }
     internal static int[] ShapeOutput(string shape,int monitorWidth,int monitorHeight) {
         switch (shape) {
@@ -81,7 +87,10 @@ internal static partial class OutputShapes {
         return s != null && WideUis.Contains(s.Trim()) ? s.Trim() : WideUis[0];
     }
     internal static void SetWideUi(GraphicsSettings g,string word) { g.SetDisplay("wide_ui",WideUis.Contains(word) ? word : null); }
-    internal static bool WideUiApplies(string shape,int monitorWidth,int monitorHeight) { return ShapeOutput(shape,monitorWidth,monitorHeight) != null; }
+    internal static bool WideUiApplies(string shape,int monitorWidth,int monitorHeight) {
+        var stage = ShapeOutput(shape,monitorWidth,monitorHeight);
+        return stage != null && !Taller(stage);
+    }
     internal static bool WideLinesWanted() { return (Environment.GetEnvironmentVariable("COROQ_WIDE_LINES") ?? "").Trim() != "0"; }
     internal static int? LinesOf(GraphicsSettings g) {
         object v = g.DisplayValue("lines");
@@ -92,10 +101,11 @@ internal static partial class OutputShapes {
         } catch (InvalidCastException) { return null; } catch (FormatException) { return null; } catch (OverflowException) { return null; }
     }
     internal static int[] WideAt(int[] full,int lines) {
+        if (Taller(full)) lines = lines <= 0 ? Lines : Math.Max(TallLinesLeast,Math.Min(Lines,lines));
         if (lines <= 0 || lines >= full[1]) return full;
         return new[]{(int)(((long)full[0] * lines + 4L * full[1]) / (8L * full[1]) * 8),lines};
     }
-    internal static int[] ShapedAt(int[] full,int? lines) { return lines.HasValue && WideLinesWanted() ? WideAt(full,lines.Value) : full; }
+    internal static int[] ShapedAt(int[] full,int? lines) { return WideAt(full,WideLinesWanted() ? lines ?? 0 : 0); }
     internal const int DefaultLines = 1440;
     internal const string DefaultLinesVariable = "COROQ_DEFAULT_LINES";
     internal static bool DefaultLinesWanted() {
@@ -107,9 +117,17 @@ internal static partial class OutputShapes {
         if (monitorHeight > 0 && monitorHeight < 720) return 720;
         return monitorHeight > 0 && monitorHeight < DefaultLines ? monitorHeight : DefaultLines;
     }
-    internal static int?[] LineChoices(int monitorHeight) {
-        var lines = new List<int> { 1440, 1080, 720 };
-        if (monitorHeight >= 720 && monitorHeight < 2160 && !lines.Contains(monitorHeight)) lines.Add(monitorHeight);
+    internal static int? UnchosenLines(int[] stage,int monitorWidth,int monitorHeight,string listed) {
+        if (!Taller(stage)) return UnchosenLines(monitorHeight);
+        var size = Parse(listed);
+        if (size != null) return size[0] / 16 * 10;
+        if (!DefaultLinesWanted()) return null;
+        int shown = Math.Min(monitorHeight,monitorWidth / 16 * 10);
+        return shown <= 0 ? TallLinesDefault : Math.Max(TallLinesLeast,Math.Min(TallLinesDefault,shown));
+    }
+    internal static int?[] LineChoices(int monitorHeight,bool tall = false) {
+        var lines = tall ? new List<int> { 1600, 1200, TallLinesLeast } : new List<int> { 1440, 1080, 720 };
+        if (monitorHeight >= lines.Min() && monitorHeight < 2160 && !lines.Contains(monitorHeight)) lines.Add(monitorHeight);
         return new int?[]{null}.Concat(lines.OrderByDescending(n => n).Select(n => (int?)n)).ToArray();
     }
     internal static int[] OutputOf(GraphicsSettings g,string console,int monitorWidth,int monitorHeight) {

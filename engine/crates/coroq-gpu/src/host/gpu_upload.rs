@@ -11,13 +11,16 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_TYPE_GPU_UPLOAD, D3D12_MEMORY_POOL_L0, D3D12_MEMORY_POOL_L1, ID3D12Device, ID3D12Heap,
 };
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
-    IDXGIAdapter1, IDXGIAdapter3, IDXGIFactory4,
+    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+    DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter1, IDXGIAdapter3, IDXGIFactory4,
 };
 
 use crate::memory::host_pools::Pool;
 
+pub(crate) mod by_driver;
+
 pub(crate) const AUTO_DEDICATED: u64 = 12 << 30;
+const EIGHT_GB_CARDS: u64 = 7 << 30;
 
 pub(crate) const FED_HEAP_DIRECT_AUTO: bool = true;
 
@@ -26,6 +29,8 @@ pub(crate) const SCRATCH_IN_CARD_AUTO: bool = true;
 pub(crate) const TABLES_IN_CARD_AUTO: bool = true;
 
 pub(crate) const OBJECT_DIRECT_AUTO: bool = true;
+
+pub(crate) const TAKEN_DIRECT_AUTO: bool = false;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Setting {
@@ -67,6 +72,10 @@ impl Card {
 
     fn reads_what_is_mapped_at_full_speed(self) -> bool {
         self.typed && self.rebar || self.shared
+    }
+
+    fn has_eight_gb_behind_rebar(self, by_the_driver: bool) -> bool {
+        (self.typed && self.rebar || by_the_driver) && !self.shared && self.dedicated >= EIGHT_GB_CARDS
     }
 }
 
@@ -138,8 +147,21 @@ pub(crate) fn uma(device: &ID3D12Device) -> Option<bool> {
     Some(architecture.UMA.as_bool())
 }
 
+const SMALL_BAR: &str = "small";
+
+fn plays_a_small_bar(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim().eq_ignore_ascii_case(SMALL_BAR))
+}
+
+fn small_bar() -> bool {
+    static SMALL: OnceLock<bool> = OnceLock::new();
+    *SMALL.get_or_init(|| {
+        super::card_as::lacks_upload_heaps() || plays_a_small_bar(std::env::var(UPLOAD_SWITCH).ok().as_deref())
+    })
+}
+
 fn none_as_before_24h2(value: Option<&str>) -> bool {
-    value.is_some_and(|v| v.trim().eq_ignore_ascii_case("none"))
+    plays_a_small_bar(value) || value.is_some_and(|v| v.trim().eq_ignore_ascii_case("none"))
 }
 
 fn card(device: &ID3D12Device) -> Card {
@@ -202,36 +224,55 @@ const TRIED: u64 = 16 << 20;
 
 static ON_CARD_BY_DRIVER: OnceLock<bool> = OnceLock::new();
 
+struct Counts {
+    adapter: IDXGIAdapter3,
+}
+
+impl Counts {
+    fn of(device: &ID3D12Device) -> Option<Counts> {
+        let adapter = unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
+            factory.EnumAdapterByLuid(device.GetAdapterLuid()).ok()?
+        };
+        Some(Counts { adapter })
+    }
+
+    fn now(&self) -> Option<[u64; 2]> {
+        let used = |group| {
+            let mut own = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            unsafe { self.adapter.QueryVideoMemoryInfo(0, group, &mut own) }.ok()?;
+            Some(own.CurrentUsage)
+        };
+        Some([used(DXGI_MEMORY_SEGMENT_GROUP_LOCAL)?, used(DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL)?])
+    }
+}
+
 pub(crate) fn on_card_by_driver(device: &ID3D12Device, beside_gpu_upload: bool) -> Option<bool> {
     if uma(device)? {
         return Some(false);
     }
-    unsafe {
-        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
-        let adapter: IDXGIAdapter3 = factory.EnumAdapterByLuid(device.GetAdapterLuid()).ok()?;
-        let counted = || {
-            let mut own = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
-            adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut own).ok()?;
-            Some(own.CurrentUsage)
+    let counts = Counts::of(device)?;
+    let made = |properties: D3D12_HEAP_PROPERTIES| {
+        let desc = D3D12_HEAP_DESC {
+            SizeInBytes: TRIED,
+            Properties: properties,
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+            ..Default::default()
         };
-        let made = |properties: D3D12_HEAP_PROPERTIES| {
-            let desc = D3D12_HEAP_DESC {
-                SizeInBytes: TRIED,
-                Properties: properties,
-                Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
-                ..Default::default()
-            };
-            let mut heap: Option<ID3D12Heap> = None;
-            device.CreateHeap(&desc, &mut heap).ok()?;
-            heap
-        };
-        let of_its_own = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
-        let _beside = beside_gpu_upload.then(|| made(of_its_own)).flatten();
-        let before = counted()?;
-        let _tried = made(super::buffers::pc_upload_heap(false))?;
-        let after = counted()?;
-        Some(after.saturating_sub(before) >= TRIED / 2)
-    }
+        let mut heap: Option<ID3D12Heap> = None;
+        unsafe { device.CreateHeap(&desc, &mut heap) }.ok()?;
+        heap
+    };
+    let of_its_own = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
+    let _beside = beside_gpu_upload.then(|| made(of_its_own)).flatten();
+    let [before, _] = counts.now()?;
+    let _tried = made(super::buffers::pc_upload_heap(false))?;
+    let [after, _] = counts.now()?;
+    Some(after.saturating_sub(before) >= TRIED / 2)
+}
+
+fn ordinary_heaps_go_on_the_card(device: &ID3D12Device) -> bool {
+    !small_bar() && *ON_CARD_BY_DRIVER.get_or_init(|| on_card_by_driver(device, false).unwrap_or(false))
 }
 
 fn kept_in_pc(asked: Setting, six_gb: bool, on_card: bool) -> bool {
@@ -250,7 +291,7 @@ fn pc_asked() -> Setting {
 
 pub(crate) fn in_pc() -> bool {
     let on_card = ON_CARD_BY_DRIVER.get().copied().unwrap_or(false);
-    let kept = kept_in_pc(pc_asked(), crate::memory::card_budget::six_gb::on(), on_card);
+    let kept = kept_in_pc(pc_asked(), crate::memory::card_budget::six_gb::on() || small_bar(), on_card);
     static SAID: std::sync::Once = std::sync::Once::new();
     if kept {
         SAID.call_once(|| {
@@ -329,18 +370,19 @@ fn upload_heaps_offered() -> bool {
 }
 
 pub(crate) fn pool_in_pc(pool: Pool) -> bool {
-    in_pc() && !stays_with_the_driver(pool, upload_heaps_offered(), super::card_as::lacks_upload_heaps())
+    in_pc() && !stays_with_the_driver(pool, upload_heaps_offered(), small_bar())
 }
 
 pub(crate) fn shares_heaps(pool: Pool) -> bool {
-    !(in_pc() || may_leave()) || !stays_with_the_driver(pool, upload_heaps_offered(), super::card_as::lacks_upload_heaps())
+    !(in_pc() || may_leave()) || !stays_with_the_driver(pool, upload_heaps_offered(), small_bar())
 }
 
 static FED_DIRECT: OnceLock<bool> = OnceLock::new();
 
 pub(crate) fn fed_heap_direct_on(device: &ID3D12Device) -> bool {
     *FED_DIRECT.get_or_init(|| {
-        decide_fed_heap_direct(asked("COROQ_FED_HEAP_DIRECT"), card_of(device))
+        let setting = asked("COROQ_FED_HEAP_DIRECT");
+        decide_fed_heap_direct(setting, card_of(device)) || setting != Setting::Off && by_driver::settled(device)
     })
 }
 
@@ -348,17 +390,37 @@ pub(crate) fn fed_heap_direct() -> bool {
     FED_DIRECT.get().copied().unwrap_or(false)
 }
 
+pub(crate) fn fed_heap_direct_on_eight_gb() -> bool {
+    fed_heap_direct() && CARD.get().is_some_and(|card| card.has_eight_gb_behind_rebar(by_driver::chosen()))
+}
+
 static SCRATCH: OnceLock<bool> = OnceLock::new();
 static TABLES: OnceLock<bool> = OnceLock::new();
 static OBJECTS: OnceLock<bool> = OnceLock::new();
+static TAKEN: OnceLock<bool> = OnceLock::new();
 
 pub(crate) fn object_direct() -> bool {
     OBJECTS.get().copied().unwrap_or(false)
 }
 
+pub(crate) fn taken_direct() -> bool {
+    TAKEN.get().copied().unwrap_or(false)
+}
+
 fn decided(cell: &OnceLock<bool>, device: &ID3D12Device, switch: &str, auto_on: bool) -> bool {
+    decided_or(cell, device, switch, auto_on, |_| false)
+}
+
+fn decided_or(
+    cell: &OnceLock<bool>,
+    device: &ID3D12Device,
+    switch: &str,
+    auto_on: bool,
+    by_the_driver: fn(&ID3D12Device) -> bool,
+) -> bool {
     *cell.get_or_init(|| {
-        decide_mapped(asked(switch), card_of(device), auto_on)
+        let (setting, card) = (asked(switch), card_of(device));
+        decide_mapped(setting, card, auto_on) || setting != Setting::Off && !card.mapped() && by_the_driver(device)
     })
 }
 
@@ -378,20 +440,55 @@ pub(crate) fn shares_memory() -> bool {
     CARD.get().is_some_and(|c| c.shared)
 }
 
+pub(crate) fn may_read_in_place(device: &ID3D12Device) -> bool {
+    let (found, own) = (shares_memory(), uma(device) == Some(true));
+    if found && !own {
+        tracing::error!(
+            "the card that draws has memory of its own, and another one of this PC, which shares its memory, was found \
+             first: everything is copied for it"
+        );
+    }
+    found && own
+}
+
+fn written_by_the_cpu() -> D3D12_HEAP_PROPERTIES {
+    D3D12_HEAP_PROPERTIES {
+        Type: D3D12_HEAP_TYPE_CUSTOM,
+        CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE,
+        MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
+        ..Default::default()
+    }
+}
+
 fn mapped_heap_of(card: Card) -> D3D12_HEAP_PROPERTIES {
     if card.shared && !card.typed {
-        return D3D12_HEAP_PROPERTIES {
-            Type: D3D12_HEAP_TYPE_CUSTOM,
-            CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE,
-            MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
-            ..Default::default()
-        };
+        return written_by_the_cpu();
     }
     D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() }
 }
 
 pub(crate) fn mapped_heap() -> D3D12_HEAP_PROPERTIES {
     mapped_heap_of(CARD.get().copied().unwrap_or_default())
+}
+
+fn heap_way(card: Card, setting: Setting) -> (&'static str, String) {
+    if !decide_fed_heap_direct(setting, card) {
+        return by_driver::told();
+    }
+    if card.shared {
+        return ("shared", "the processor writes it where this chip reads it, in the PC's memory".to_owned());
+    }
+    ("offered", "the processor writes it on the card, in a GPU upload heap, which Direct3D offers here".to_owned())
+}
+
+fn tables_way(card: Card, on: bool) -> (&'static str, String) {
+    if card.shared {
+        return ("shared", "this chip reads them where the processor writes them, in the PC's memory".to_owned());
+    }
+    if on && card.mapped() {
+        return ("offered", "the processor writes them on the card, in GPU upload heaps, which Direct3D offers here".to_owned());
+    }
+    by_driver::tables::told()
 }
 
 pub(crate) fn report(device: &ID3D12Device) {
@@ -401,9 +498,11 @@ pub(crate) fn report(device: &ID3D12Device) {
     let word = |switch: &str| asked(switch).word();
     let upload = on(device);
     let direct = fed_heap_direct_on(device);
-    let scratch = decided(&SCRATCH, device, "COROQ_SCRATCH_IN_CARD", SCRATCH_IN_CARD_AUTO && !card.shared);
-    let tables = decided(&TABLES, device, "COROQ_TABLES_IN_CARD", TABLES_IN_CARD_AUTO && !card.shared);
+    let [blocks_auto, tables_auto] = [SCRATCH_IN_CARD_AUTO, TABLES_IN_CARD_AUTO].map(|auto| auto && !card.shared);
+    let scratch = decided_or(&SCRATCH, device, "COROQ_SCRATCH_IN_CARD", blocks_auto, by_driver::tables::take_the_blocks);
+    let tables = decided_or(&TABLES, device, "COROQ_TABLES_IN_CARD", tables_auto, by_driver::tables::take_the_tables);
     let objects = decided(&OBJECTS, device, "COROQ_OBJECT_DIRECT", OBJECT_DIRECT_AUTO);
+    let taken = decided(&TAKEN, device, "COROQ_TAKEN_DIRECT", TAKEN_DIRECT_AUTO);
     let yes = |on: bool| if on { "on" } else { "off" };
     tracing::info!(
         heap_type = card.typed,
@@ -417,8 +516,9 @@ pub(crate) fn report(device: &ID3D12Device) {
          (COROQ_TABLES_IN_CARD={}), buffer objects written in place at their closes {} \
          (COROQ_OBJECT_DIRECT={}); auto turns these four on with Resizable BAR, and the first and the last on a chip \
          that shares the PC's memory ({SHARED_SWITCH}; 0: filled by copies like a card), which reads the two others \
-         there already; without such memory, where it cannot be made or while the card is past its budget, the PC's \
-         memory and the copy queue",
+         there already; the rings of buffers the GPU owns and the title rewrites, written in place too, {} \
+         (COROQ_TAKEN_DIRECT=1); without such memory, where it cannot be made or while the card is past its budget, \
+         the PC's memory and the copy queue",
         if card.shared {
             "none needed, this chip shares the PC's memory"
         } else if card.rebar {
@@ -439,9 +539,14 @@ pub(crate) fn report(device: &ID3D12Device) {
         word("COROQ_TABLES_IN_CARD"),
         yes(objects),
         word("COROQ_OBJECT_DIRECT"),
+        yes(taken),
     );
+    let (way, why) = heap_way(card, direct_setting);
+    tracing::info!(way, "the title's graphics heap: {why}");
+    let (way, why) = tables_way(card, scratch && tables);
+    tracing::info!(way, "the constants and the tables each draw reads: {why}");
     let started = std::time::Instant::now();
-    let of_its_own = upload || direct || scratch || tables || objects;
+    let of_its_own = card.typed && (upload || direct || scratch || tables || objects || taken);
     let on_card = *ON_CARD_BY_DRIVER.get_or_init(|| on_card_by_driver(device, of_its_own).unwrap_or(false));
     tracing::info!(
         on_card,
@@ -574,7 +679,8 @@ mod tests {
 
     #[test]
     fn a_windows_before_24h2_is_asked_for_by_name() {
-        assert!(none_as_before_24h2(Some("none")) && none_as_before_24h2(Some(" None ")));
+        assert!(["none", " None ", "small"].into_iter().all(|v| none_as_before_24h2(Some(v))));
+        assert!(plays_a_small_bar(Some(" Small ")) && !plays_a_small_bar(Some("none")) && !plays_a_small_bar(None));
         assert!(!none_as_before_24h2(None) && !none_as_before_24h2(Some("0")) && !none_as_before_24h2(Some("1")));
         assert_eq!(Setting::of_auto(Some("none")), Setting::Auto);
         let none = Card { typed: false, rebar: false, shared: false, dedicated: 16 << 30 };
@@ -656,6 +762,25 @@ mod tests {
             return;
         }
         reads_where_it_is_written(host);
+    }
+
+    #[test]
+    fn a_card_never_takes_after_a_chip_of_the_same_pc() {
+        use crate::host::card_as::tests::{is_the_child, of_cards, that_are};
+        const NAME: &str = "a_card_never_takes_after_a_chip_of_the_same_pc";
+        if !is_the_child() {
+            let cards = that_are(|card| ["rtx2060", "rtx4060", "rx6600", "b580", "780m", "140v"].contains(&card.word));
+            assert_eq!(cards.iter().filter(|card| card.offer.shared_memory).count(), 2);
+            of_cards(&cards, module_path!(), NAME, &[]);
+            return;
+        }
+        let chip = Card { typed: true, rebar: true, shared: true, dedicated: 512 << 20 };
+        assert!(CARD.set(chip).is_ok(), "the chip of this PC, found first");
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a host");
+        let sheet = crate::host::card_as::sheet().expect("a card");
+        assert!(shares_memory(), "what was found first stands");
+        assert_eq!(may_read_in_place(&host.device), sheet.offer.shared_memory, "{}", sheet.word);
     }
 
     #[test]

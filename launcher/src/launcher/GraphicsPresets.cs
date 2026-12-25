@@ -40,7 +40,7 @@ internal sealed class PresetState {
 }
 
 internal static class GraphicsPresets {
-    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Performance = "performance";
+    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Performance = "performance", Fps = "fps";
     internal static readonly string[] First = {Console,Balanced,Quality,Performance};
     internal const string Card = "card";
     static readonly Dictionary<string,object> said = (Dictionary<string,object>)MenuMap.Contract["presets"];

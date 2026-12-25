@@ -3,10 +3,12 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use coroq_base::store::CONTAINERS_TAG;
 
-use super::{Built, Essential, Job, Plan, holding, sources};
+use super::{Built, Essential, Job, Left, Plan, Scope, Step, Stop, holding, sources, stop_wait_of};
 use crate::pipeline::{containers, created};
 
 const COUNT: &str = include_str!("../../../../../../launcher/src/launcher/testdata/case-prep-count.txt");
@@ -31,7 +33,7 @@ fn plan(saved: usize, unsaved: usize, own: usize, made: usize) -> Plan {
     let jobs: Vec<_> =
         list.iter().enumerate().map(|(record, item)| Job { record, key: item.key(), quad: false, cost: 0 }).collect();
     Plan {
-        essential: Some(Essential { total: made + jobs.len(), made }),
+        essential: Some(Essential { scope: Scope::Essential, total: made + jobs.len(), made }),
         list,
         jobs,
         waiting: Vec::new(),
@@ -103,4 +105,38 @@ fn nothing_saved_leaves_nothing_to_make() {
     let mut plan = plan(0, 3, 2, 0);
     assert_eq!(plan.set_waiting_apart(), 3);
     assert_eq!((plan.outstanding(), plan.buildable(), plan.own_without_containers()), (0, 0, 2));
+}
+
+#[test]
+fn a_stop_waits_two_seconds_unless_told() {
+    let two = Some(Duration::from_secs(2));
+    assert_eq!([None, Some(""), Some("x"), Some("2")].map(stop_wait_of), [two; 4]);
+    assert_eq!([Some("0"), Some(" 7 ")].map(stop_wait_of), [None, Some(Duration::from_secs(7))]);
+}
+
+#[test]
+fn a_stop_leaves_the_pipeline_whose_making_goes_on() {
+    let told = |wait: Option<u64>, takes: u64| {
+        let (stop, gone) = (AtomicBool::new(false), AtomicBool::new(false));
+        let make = |_: &Job, _: &mut created::Resolution| {
+            stop.store(true, Ordering::Release);
+            std::thread::sleep(Duration::from_millis(takes));
+            Ok(Left::NoBlob)
+        };
+        let halt = Stop { asked: &stop, wait: wait.map(Duration::from_millis) };
+        let mut told = Vec::new();
+        plan(3, 0, 3, 0)
+            .pass(&[0, 1, 2], 1, "stopped", &halt, &gone, &make, |step| {
+                told.push(match step {
+                    Step::Made(i, _) => format!("{i} made"),
+                    Step::Leaves(under_way) => format!("{under_way} left"),
+                });
+                Ok(())
+            })
+            .unwrap();
+        told
+    };
+    assert_eq!(told(Some(100), 900), ["1 left", "0 made"]);
+    assert_eq!(told(Some(5_000), 200), ["0 made"]);
+    assert_eq!(told(None, 400), ["0 made"]);
 }

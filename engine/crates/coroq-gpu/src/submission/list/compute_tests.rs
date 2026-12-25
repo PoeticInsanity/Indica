@@ -133,7 +133,7 @@ fn texture_of([width, height, slices]: [u16; 3], format: u32, flags: u32, state:
     out
 }
 
-fn compute_list() -> This {
+pub(crate) fn compute_list() -> This {
     list_of(COMPUTE_KIND)
 }
 
@@ -168,7 +168,7 @@ fn run(list: This, what: &str) {
     landed(sent(list, COMPUTE, what), what);
 }
 
-fn sent(list: This, queue: usize, what: &str) -> u64 {
+pub(crate) fn sent(list: This, queue: usize, what: &str) -> u64 {
     assert_eq!(close(list), S_OK);
     let host = crate::host::host().expect("the host");
     let before = crate::host::started();
@@ -180,7 +180,7 @@ fn sent(list: This, queue: usize, what: &str) -> u64 {
     sent
 }
 
-fn landed(sent: u64, what: &str) {
+pub(crate) fn landed(sent: u64, what: &str) {
     let said = said_of(sent, what);
     assert!(said.is_empty(), "{what}:\n{}", said.join("\n"));
 }
@@ -337,6 +337,7 @@ fn the_parts_of_a_cut_list_are_one_recording() {
     static MARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", "32") };
     crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::arc::commands::TEST_BY_CALL.set(Some(false));
     crate::host::install_warp();
     let shared = texture(R32_UINT, UNORDERED, 0);
     let mut lists = Frames::new(0, 1);
@@ -369,6 +370,7 @@ fn a_part_of_a_cut_list_knows_what_the_card_writes_in_the_parts_before() {
     }
     unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", "32") };
     crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::arc::commands::TEST_BY_CALL.set(Some(false));
     crate::host::install_warp();
     let memory = Box::leak(vec![0u8; 3 * PAGE].into_boxed_slice());
     let start = (memory.as_ptr() as usize).next_multiple_of(PAGE);
@@ -395,6 +397,56 @@ fn a_part_of_a_cut_list_knows_what_the_card_writes_in_the_parts_before() {
             parts.dedup();
             assert_eq!(parts.len(), 3, "a host list for each part");
         });
+    }
+}
+
+#[test]
+fn a_list_of_barriers_alone_is_cut_once_they_fill_it() {
+    use crate::host::late_open;
+    const NAME: &str = "a_list_of_barriers_alone_is_cut_once_they_fill_it";
+    const MOST: u64 = 32;
+    static MARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", MOST.to_string()) };
+    crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::install_warp();
+    let shared = texture(R32_UINT, UNORDERED, 0);
+    let queue = TitleQueue::new(0);
+    let mut lists = Frames::new(0, 1);
+    let forms = [(false, false), (true, false), (true, true)];
+    let cut = [1, 2].into_iter().flat_map(|count| forms.map(|(late, parts_late)| (count, late, parts_late)));
+    for (count, late, parts_late) in std::iter::once((0, false, false)).chain(cut) {
+        let counted = count > 0;
+        crate::host::arc::commands::TEST_BY_CALL.set(Some(count == 1));
+        crate::host::arc::commands::TEST_BESIDES.set(Some(count == 2));
+        crate::host::arc::commands::TEST_PARTS_LATE.set(Some(parts_late));
+        late_open::FORCED.set(Some(late));
+        let before = late_open::opened_for_test();
+        let mut parts = Vec::new();
+        let list = lists.record(|list| {
+            for n in 1..=4 * MOST {
+                moves(list, &[entry(shared, [3, 3], [ACCESS_UAV, ACCESS_UAV])]);
+                write32(list, MARK.as_ptr() as u64, n as u32, 0, 0);
+                let host = host_list(list).expect("a host list");
+                parts.push((host.id(), host.recording(), host.list.spent().units()));
+            }
+        });
+        assert!(parts.iter().all(|part| part.1 == parts[0].1), "one recording: {parts:?}");
+        assert!(parts.iter().all(|part| part.2 <= MOST), "count {count}: {parts:?}");
+        let mut own: Vec<u64> = parts.iter().map(|part| part.0).collect();
+        own.dedup();
+        queue.execute(&[list]);
+        landed(crate::host::started(), "a list of barriers");
+        assert_eq!(MARK.swap(0, std::sync::atomic::Ordering::AcqRel), 4 * MOST as u32, "every part ran, in order");
+        let after = late_open::opened_for_test();
+        let opened = (after[0] + after[1] - before[0] - before[1]) as usize;
+        println!("count {count}: {} barriers in {} host lists, {opened} of them opened late", parts.len(), own.len());
+        assert_eq!(own.len() >= 4, counted, "{own:?}");
+        assert!(counted || own.len() == 1, "{own:?}");
+        let expected = if parts_late { own.len() } else { usize::from(late) };
+        assert_eq!(opened, expected, "opened late: the list the title begins, and its parts when asked");
     }
 }
 
@@ -503,7 +555,7 @@ fn a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset() {
     landed(0, "an empty list sent after all");
 }
 
-fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host {
+pub(crate) fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host {
     for name in switches {
         unsafe { std::env::set_var(name, "1") };
     }
@@ -832,6 +884,35 @@ fn a_twin_holds_pages_only_around_the_title_writing_through_it() {
     println!("{}", crate::textures::resource::twin_pages::text());
 }
 
+#[test]
+fn twins_give_their_pages_back_a_few_at_each_submission() {
+    use crate::memory::sparse::{Class, held};
+    const NAME: &str = "twins_give_their_pages_back_a_few_at_each_submission";
+    const LAMPS: u64 = 20;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_TWIN_PAGES"]);
+    let lamps: Vec<This> = (0..LAMPS).map(|_| texture(R32_TYPELESS, DEPTH | UNORDERED, 0)).collect();
+    let taken = |layout: [u32; 2], what: &str| {
+        let access = layout.map(|layout| if layout == WRITTEN { ACCESS_UAV } else { ACCESS_COMMON });
+        let list = compute_list();
+        moves(list, &lamps.iter().map(|&lamp| entry(lamp, layout, access)).collect::<Vec<_>>());
+        run(list, what);
+    };
+    taken([0, WRITTEN], "every lamp into unordered access");
+    taken([WRITTEN, 0], "and out of it");
+    let one = held(Class::DepthTwins)[0] / LAMPS;
+    assert!(one > 0);
+    crate::textures::resource::twin_pages::give_back(u64::MAX);
+    std::thread::sleep(Duration::from_millis(2_200));
+    let left = [(); 4].map(|()| {
+        run(compute_list(), "a submission of its own");
+        held(Class::DepthTwins)[0] / one
+    });
+    assert_eq!(left, [12, 4, 0, 0]);
+}
+
 const SHARED_PAGES: [&str; 6] = [
     "COROQ_D3D12_DEBUG",
     "COROQ_ASYNC_COMPUTE",
@@ -943,6 +1024,144 @@ fn a_texture_the_title_goes_on_with_keeps_its_contents_on_shared_pages_until_ano
          2 times with what they held, 1 times once another was written over them in the same list and 3 times in an earlier \
          one (0 of these with the discard)"
     );
+}
+
+#[test]
+fn a_pool_laid_out_again_for_another_size_takes_its_pages_again_with_nothing_wrong() {
+    const NAME: &str = "a_pool_laid_out_again_for_another_size_takes_its_pages_again_with_nothing_wrong";
+    const MB: usize = 1 << 20;
+    const SIZES: [(u64, u32); 7] = [(1024, 1024), (1664, 896), (1712, 960), (1280, 640), (1280, 720), (896, 512), (1024, 1024)];
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let release = |object: This| {
+        let methods = unsafe { *object.cast::<*const *const ()>() };
+        let release = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> u32>(*methods.add(2)) };
+        release(object);
+    };
+    let host = host_that_says_what_is_wrong(&SHARED_PAGES);
+    let card = Card::new(host);
+    let base = one_memory_at_two_addresses();
+    let mut ways = [0; 2];
+    for (round, (width, height)) in SIZES.into_iter().enumerate() {
+        if round > 0 {
+            crate::memory::regions::reserved(base, 2 * HALF - (64 << 10), 0x2040_2000, 0x23, 0x2404, false);
+        }
+        let kept = colour_at(base, width, height);
+        let over = target_at(base + HALF, 2 * width, height);
+        let beside = target_at(base + 16 * MB, width, height);
+        let used = |resource: This| if resource == kept { WRITTEN } else { DRAWN };
+        let from_undefined = |resource: This, layout: u32| of_the_pool(resource, [UNDEFINED, layout], false);
+        let discarded = |resource: This| of_the_pool(resource, [UNDEFINED, used(resource)], true);
+        let let_go = |resource: This| of_the_pool(resource, [used(resource), UNDEFINED], false);
+        let said = |entries: &[TextureEntry], what: &str| {
+            let drawn = entries.iter().any(|entry| entry.layout.contains(&DRAWN));
+            let (kind, queue) = if drawn { (0, GRAPHICS) } else { (COMPUTE_KIND, COMPUTE) };
+            let list = list_of(kind);
+            entries.iter().for_each(|entry| moves(list, &[at_the_ends(*entry, [true; 2])]));
+            let what = format!("{width}x{height}, {what}");
+            landed(sent(list, queue, &what), &what);
+        };
+        let copy = |resource: This| resource::host_side(resource).expect("a host texture").0;
+        let layout = |resource: This| {
+            if used(resource) == DRAWN { D3D12_BARRIER_LAYOUT_RENDER_TARGET } else { D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS }
+        };
+        said(&[from_undefined(kept, READ)], "read before it is written");
+        said(&[discarded(over), discarded(beside)], "two others written");
+        let mapped = |resource: This| {
+            unsafe { copy(resource).texture.GetDesc() }.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE
+        };
+        let placed = |resource: This| {
+            let desc = D3D12_RESOURCE_DESC { Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN, ..unsafe { copy(resource).texture.GetDesc() } };
+            unsafe { host.device.GetResourceAllocationInfo(0, &[desc]) }.SizeInBytes >> 16
+        };
+        let in_pages = |width: u64| width.div_ceil(128) * u64::from(height.div_ceil(128));
+        let [least, pages] = [placed(over) + placed(beside), in_pages(2 * width) + in_pages(width)];
+        let paged = mapped(kept);
+        println!("{width}x{height}: {least} units of 64 KB in blocks at the least, {pages} in pages: in pages {paged}");
+        assert_eq!([over, beside].map(mapped), [paged; 2], "{width}x{height}: all of them in pages, or none");
+        assert!(paged || pages > least, "{width}x{height}: in blocks where pages take no more");
+        assert_eq!([kept, over, beside].map(|one| copy(one).shared()), [paged, true, true], "{width}x{height}");
+        ways[usize::from(paged)] += 1;
+        for (resource, word) in [(over, 0x2222_2222), (beside, 0x3333_3333)] {
+            card.filled_in(host, (&copy(resource).texture, 0), layout(resource), word);
+        }
+        said(&[let_go(over)], "the one over it let go of");
+        said(&[of_the_pool(kept, [READ, UNDEFINED], false)], "let go of");
+        said(&[from_undefined(kept, WRITTEN)], "gone on with");
+        card.filled_in(host, (&copy(kept).texture, 0), layout(kept), 0x1111_1111);
+        assert!(every_word(&card.read_in(host, (&copy(beside).texture, 0), layout(beside)), 0x3333_3333), "no other page");
+        said(&[let_go(kept), let_go(beside)], "let go of at the end");
+        [kept, over, beside].into_iter().for_each(release);
+    }
+    assert!(ways[0] > 0 && ways[1] > 1, "{ways:?} sizes in blocks and in pages");
+    let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
+    assert!(said.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn the_pools_textures_and_the_twins_are_mapped_in_turn_ahead_of_the_lists_that_use_them() {
+    const NAME: &str = "the_pools_textures_and_the_twins_are_mapped_in_turn_ahead_of_the_lists_that_use_them";
+    const MB: usize = 1 << 20;
+    const ROUNDS: usize = 8;
+    const LAMPS: usize = 4;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::remove_var("COROQ_CARD_TIMES") };
+    let host = host_that_says_what_is_wrong(&[&SHARED_PAGES[..], &["COROQ_TWIN_PAGES"]].concat());
+    let card = Card::new(host);
+    let base = one_memory_at_two_addresses();
+    let members: Vec<usize> = (0..3 * ROUNDS).map(|n| colour_at(base + n * 2 * MB, 512, 1024) as usize).collect();
+    let lamps: Vec<usize> =
+        (0..ROUNDS * LAMPS).map(|_| texture(R32_TYPELESS, DEPTH | UNORDERED, 0) as usize).collect();
+    let side = |object: usize| resource::host_side(object as This).expect("a host texture");
+    let word = |n: usize| 0x0101_0101 * (n as u32 + 1);
+    let unordered = D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
+    host.makes_each_call_late(500);
+    for round in 0..ROUNDS {
+        let of_the_round = &members[3 * round..][..3];
+        let lamps = &lamps[LAMPS * round..][..LAMPS];
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let of_its_own = side(of_the_round[2]).0.texture.clone();
+                Card::new(host).filled_in(host, (&of_its_own, 0), D3D12_RESOURCE_STATE_COMMON, word(3 * round + 2));
+            });
+            let list = list_of(GRAPHICS_KIND);
+            moves(list, &lamps.iter().map(|&lamp| entry(lamp as This, [0, WRITTEN], [ACCESS_COMMON, ACCESS_UAV])).collect::<Vec<_>>());
+            for &member in &of_the_round[..2] {
+                moves(list, &[at_the_ends(of_the_pool(member as This, [UNDEFINED, WRITTEN], true), [true, false])]);
+            }
+            let what = format!("round {round}");
+            landed(sent(list, GRAPHICS, &what), &what);
+        });
+        for n in [3 * round, 3 * round + 1] {
+            card.filled_in(host, (&side(members[n]).0.texture, 0), unordered, word(n));
+        }
+        for &lamp in lamps {
+            let twin = side(lamp).1.expect("a twin").colour.texture.clone();
+            card.filled_in(host, (&twin, 0), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, 0x3f00_0000);
+        }
+    }
+    host.makes_each_call_late(0);
+    for (n, &member) in members.iter().enumerate() {
+        let (copy, _) = side(member);
+        let mapped = unsafe { copy.texture.GetDesc() }.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE;
+        assert!(copy.shared() && mapped, "member {n}");
+        let holds = if n % 3 == 2 {
+            card.read_in(host, (&copy.texture, 0), D3D12_RESOURCE_STATE_COMMON)
+        } else {
+            card.read_in(host, (&copy.texture, 0), unordered)
+        };
+        assert!(every_word(&holds, word(n)), "member {n}");
+    }
+    let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
+    assert!(said.is_empty(), "{}", said.join("\n"));
+    assert_eq!(host.mapped_from(), [Some("coroq-card-calls".to_owned())]);
+    let told = crate::host::queue_trail::report().expect("the trail of the queues");
+    let [twins, pool] = ["map on the graphics queue", "map the shared pool's textures on the graphics queue"]
+        .map(|what| told.matches(what).count());
+    assert!(twins >= ROUNDS && pool >= ROUNDS, "{told}");
 }
 
 #[test]
@@ -1136,10 +1355,115 @@ fn the_two_queues_that_feed_the_heap_wait_for_one_another_where_the_turn_changes
     }
 }
 
+struct Written {
+    host: &'static crate::host::Host,
+    card: Card,
+    sparse: std::sync::Arc<crate::memory::sparse::Sparse>,
+    title: Vec<u32>,
+    seed: u64,
+    next: u32,
+    moved_at: u64,
+}
+
+impl Written {
+    fn new(host: &'static crate::host::Host, sparse: std::sync::Arc<crate::memory::sparse::Sparse>) -> Self {
+        TILES_MOVE_BEHIND_WAITS.store(true, Relaxed);
+        let title = vec![0; sparse.size() as usize / 4];
+        Written { host, card: Card::new(host), sparse, title, seed: 0x9e37_79b9_7f4a_7c15, next: 0, moved_at: 0 }
+    }
+
+    fn roll(&mut self, n: usize) -> usize {
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 7;
+        self.seed ^= self.seed << 17;
+        (self.seed >> 33) as usize % n
+    }
+
+    fn somewhere(&mut self) -> std::ops::Range<usize> {
+        let len = 1 + self.roll(64 << 10);
+        let at = self.roll(self.title.len() - len);
+        at..at + len
+    }
+
+    fn words(&mut self, at: std::ops::Range<usize>) -> ID3D12Resource {
+        let bytes = at.len() as u64 * 4;
+        let (buffer, data) = self.host.upload_buffer(crate::memory::host_pools::Pool::Upload, bytes).expect("an upload buffer");
+        let up = unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), at.len()) };
+        for (up, title) in up.iter_mut().zip(&mut self.title[at]) {
+            self.next = self.next.wrapping_add(0x9e37_79b9);
+            (*up, *title) = (self.next, self.next);
+        }
+        buffer
+    }
+
+    fn goes_up(&mut self, at: std::ops::Range<usize>) {
+        use crate::host::{CopyClass, CopyUp};
+        let (from, to) = (self.words(at.clone()), self.sparse.resource().clone());
+        let (at, len) = (at.start as u64 * 4, at.len() as u64 * 4);
+        crate::memory::streamed::card_pieces::goes_up(CopyUp { class: CopyClass::Pieces, to, from, offset: 0, at, len });
+    }
+
+    fn round(&mut self, what: &str, moved: impl Fn() -> [u64; 2]) -> u64 {
+        crate::submission::frame::pass_for_test(1);
+        let ups = self.roll(4);
+        for _ in 0..ups {
+            let at = self.somewhere();
+            self.goes_up(at);
+        }
+        let (kind, queue) = if self.roll(2) == 0 { (COMPUTE_KIND, COMPUTE) } else { (GRAPHICS_KIND, GRAPHICS) };
+        let (before, moving) = (moved(), self.host.last_move());
+        let last = sent(list_of(kind), queue, what);
+        if moved() != before {
+            assert!(self.host.waits_for_every_copy(GRAPHICS), "{what}");
+            let (bytes, picture) = (moved()[1] - before[1], crate::submission::frame::current());
+            assert!(bytes <= 8 << 20, "{what}: {bytes} bytes moved in one picture");
+            let apart = picture - self.moved_at;
+            let limited = crate::memory::sparse::gives_way::on() || crate::memory::sparse::by_use::sorts();
+            assert!(!limited || apart >= 2, "{what}: {apart} pictures after the last move");
+            self.moved_at = picture;
+        }
+        assert!(ups == 0 || self.host.move_the_copies_wait_for() == moving, "{what}: the copies wait for the last move's signal");
+        if self.roll(3) == 0 {
+            landed(last, what);
+            let at = self.somewhere();
+            let from = self.words(at.clone());
+            self.card.run(self.host, |list| unsafe {
+                list.CopyBufferRegion(self.sparse.resource(), at.start as u64 * 4, &from, 0, at.len() as u64 * 4);
+            });
+        }
+        std::thread::sleep(Duration::from_millis(self.roll(25) as u64));
+        last
+    }
+
+    fn rounds(&mut self, least: usize, moved: impl Fn() -> [u64; 2], all: u64) {
+        let began = Instant::now();
+        let mut last = 0;
+        for round in 0.. {
+            last = self.round(&format!("round {round}"), &moved);
+            if round >= least && moved()[0] == all {
+                break;
+            }
+            assert!(began.elapsed() < Duration::from_secs(60), "{:?} moved so far, of {all}", moved());
+        }
+        landed(last, "the last round");
+    }
+
+    fn holds_what_was_written(&self, bytes: u64) {
+        let read = self.host.read_back_buffer(crate::memory::host_pools::Pool::ReadBack, bytes).expect("a read-back buffer");
+        self.card.run(self.host, |list| unsafe { list.CopyBufferRegion(&read, 0, self.sparse.resource(), 0, bytes) });
+        let mut data = std::ptr::null_mut();
+        unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
+        let read = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), (bytes / 4) as usize) };
+        let wrong = read.iter().zip(&self.title).position(|(read, title)| read != title);
+        assert_eq!(wrong, None, "the first word that differs, of {}", read.len());
+        let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
+        assert!(said.is_empty(), "{}", said.join("\n"));
+    }
+}
+
 #[test]
 fn geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writing_it() {
-    use crate::host::{CopyClass, CopyUp};
-    use crate::memory::host_pools::{Pool, geometry_in_pc};
+    use crate::memory::host_pools::geometry_in_pc;
     use crate::memory::sparse::{Class, Sparse, to_card::tests as back};
     use crate::memory::streamed::card_pieces;
     const NAME: &str = "geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writing_it";
@@ -1150,94 +1474,320 @@ fn geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writin
     }
     unsafe { std::env::set_var("COROQ_GEOMETRY_WHOLE", "0") };
     let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_PC_GEOMETRY_BACK"]);
-    TILES_MOVE_BEHIND_WAITS.store(true, Relaxed);
-    let card = Card::new(host);
     let chunk = card_pieces::chunk_size();
     let sparse = Sparse::new(CHUNKS * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
     let mut spans: Vec<_> = (0..CHUNKS).map(|n| back::in_the_pc(&sparse, n * chunk, chunk)).collect();
     assert_eq!(geometry_in_pc(), CHUNKS * chunk);
     assert_eq!(back::chunks_waiting(), [], "nothing is there before its first mapping");
 
-    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
-    let mut roll = |n: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        (seed >> 33) as usize % n
-    };
-    let words = (CHUNKS * chunk / 4) as usize;
-    let mut title = vec![0u32; words];
-    let mut next = 0u32;
-    let mut written = |at: usize, len: usize| {
-        let (buffer, data) = host.upload_buffer(Pool::Upload, len as u64 * 4).expect("an upload buffer");
-        let up = unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), len) };
-        for (up, title) in up.iter_mut().zip(&mut title[at..at + len]) {
-            next = next.wrapping_add(0x9e37_79b9);
-            (*up, *title) = (next, next);
-        }
-        buffer
-    };
-    let goes_up = |from: ID3D12Resource, at: usize, len: usize| {
-        let to = sparse.resource().clone();
-        card_pieces::goes_up(CopyUp { class: CopyClass::Pieces, to, from, offset: 0, at: at as u64 * 4, len: len as u64 * 4 });
-    };
-    goes_up(written(0, words), 0, words);
+    let mut written = Written::new(host, sparse.clone());
+    written.goes_up(0..written.title.len());
     let first = sent(compute_list(), COMPUTE, "every chunk's first bytes");
     let at_once = back::brought_back()[0] as u32;
     assert!((1..3).contains(&at_once), "{at_once} in the submission their bytes go up in");
     assert!(host.waits_for_every_copy(GRAPHICS), "no chunk moves before the copy queue has written its bytes");
     assert_eq!(back::chunks_waiting()[0], (at_once, 1));
-    let more_used = sparse.span(3 * chunk, 16).expect("a second user of a chunk");
+    let _more_used = sparse.span(3 * chunk, 16).expect("a second user of a chunk");
     assert_eq!(back::chunks_waiting()[0], (3, 2), "the most used first");
     drop(spans.pop());
     landed(first, "every chunk's first bytes");
 
-    let began = Instant::now();
-    let mut last = first;
-    for round in 0.. {
-        let what = format!("round {round}");
-        let ups = roll(4);
-        for _ in 0..ups {
-            let len = 1 + roll(64 << 10);
-            let at = roll(words - len);
-            goes_up(written(at, len), at, len);
-        }
-        let (kind, queue) = if roll(2) == 0 { (COMPUTE_KIND, COMPUTE) } else { (0, GRAPHICS) };
-        let (before, moving) = (back::brought_back(), host.last_move());
-        last = sent(list_of(kind), queue, &what);
-        assert!(back::brought_back() == before || host.waits_for_every_copy(GRAPHICS), "{what}");
-        assert!(ups == 0 || host.move_the_copies_wait_for() == moving, "{what}: the copies wait for the last move's signal");
-        if roll(3) == 0 {
-            landed(last, &what);
-            let len = 1 + roll(64 << 10);
-            let at = roll(words - len);
-            let from = written(at, len);
-            card.run(host, |list| unsafe {
-                list.CopyBufferRegion(sparse.resource(), at as u64 * 4, &from, 0, len as u64 * 4);
-            });
-        }
-        std::thread::sleep(Duration::from_millis(roll(25) as u64));
-        if round >= ROUNDS && back::brought_back()[0] == CHUNKS - 1 {
-            break;
-        }
-        assert!(began.elapsed() < Duration::from_secs(60), "{:?} back so far", back::brought_back());
-    }
-    landed(last, "the last round");
+    written.rounds(ROUNDS, back::brought_back, CHUNKS - 1);
     assert_eq!(back::brought_back(), [CHUNKS - 1, (CHUNKS - 1) * chunk], "all but the one nobody uses");
     assert_eq!(back::chunks_waiting(), []);
+    written.holds_what_was_written((CHUNKS - 1) * chunk);
+}
 
-    let bytes = CHUNKS * chunk;
-    let kept = (CHUNKS - 1) * chunk;
-    let read = host.read_back_buffer(Pool::ReadBack, bytes).expect("a read-back buffer");
-    card.run(host, |list| unsafe { list.CopyBufferRegion(&read, 0, sparse.resource(), 0, kept) });
-    let mut data = std::ptr::null_mut();
-    unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
-    let read = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), (kept / 4) as usize) };
-    let wrong = read.iter().zip(&title).position(|(read, title)| read != title);
-    assert_eq!(wrong, None, "the first word that differs, of {}", read.len());
-    let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
-    assert!(said.is_empty(), "{}", said.join("\n"));
-    drop(more_used);
+#[test]
+fn geometry_gives_way_and_comes_back_with_its_bytes_while_the_title_goes_on_writing_it() {
+    use crate::memory::host_pools::{geometry_in_pc, geometry_on_card};
+    use crate::memory::sparse::{Class, Sparse, gives_way::tests as away, to_card::tests as back};
+    use crate::memory::streamed::card_pieces;
+    const NAME: &str = "geometry_gives_way_and_comes_back_with_its_bytes_while_the_title_goes_on_writing_it";
+    const CHUNKS: u64 = 11;
+    const ROUNDS: usize = 40;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_GEOMETRY_WHOLE", "0") };
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_TEXTURES_FIRST"]);
+    let chunk = card_pieces::chunk_size();
+    let made = |chunks: u64| Sparse::new(chunks * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+    let sparse = made(CHUNKS);
+    let _spans: Vec<_> = (0..CHUNKS).map(|n| sparse.span(n * chunk, chunk).expect("memory of the card")).collect();
+    let all = CHUNKS * chunk;
+    assert_eq!([geometry_on_card(), geometry_in_pc()], [all, 0]);
+
+    let mut written = Written::new(host, sparse.clone());
+    written.goes_up(0..written.title.len());
+    landed(sent(compute_list(), COMPUTE, "every chunk's first bytes"), "every chunk's first bytes");
+    written.rounds(ROUNDS / 4, away::gone, 0);
+    assert_eq!(geometry_on_card(), all, "nothing leaves while the textures have room");
+
+    for time in 1..=2 {
+        away::turned(true);
+        away::tell(true, true);
+        written.rounds(ROUNDS / 4, away::gone, (time - 1) * CHUNKS);
+        assert_eq!(geometry_on_card(), all, "nothing leaves while the world loads");
+        away::tell(true, false);
+        let fresh = made(1).span(0, chunk).expect("memory of the PC");
+        assert!(fresh.in_pc(), "new geometry goes to the PC's memory meanwhile");
+        drop(fresh);
+        written.rounds(ROUNDS, away::gone, time * CHUNKS);
+        written.holds_what_was_written(all);
+        assert_eq!([geometry_on_card(), geometry_in_pc()], [0, all]);
+        assert_eq!(back::brought_back()[0], (time - 1) * CHUNKS, "nothing comes back meanwhile");
+
+        away::turned(false);
+        away::tell(false, true);
+        written.rounds(ROUNDS / 4, back::brought_back, (time - 1) * CHUNKS);
+        assert_eq!(geometry_in_pc(), all, "nor comes back");
+        away::tell(false, false);
+        written.rounds(ROUNDS, back::brought_back, time * CHUNKS);
+        written.holds_what_was_written(all);
+        assert_eq!([geometry_on_card(), geometry_in_pc()], [all, 0]);
+        assert_eq!(away::gone(), [time * CHUNKS, time * all], "nothing leaves meanwhile");
+    }
+}
+
+#[test]
+fn what_the_titles_lists_name_is_counted_where_it_stands_one_picture_in_eight() {
+    use crate::memory::sparse::by_use::tests::{a_range, counted_so_far};
+    use crate::memory::sparse::{Class, Sparse, to_card::tests as back};
+    use crate::memory::streamed::card_pieces;
+    const NAME: &str = "what_the_titles_lists_name_is_counted_where_it_stands_one_picture_in_eight";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe {
+        std::env::set_var("COROQ_GEOMETRY_WHOLE", "0");
+        std::env::set_var("COROQ_GEOMETRY_BY_USE", "count");
+    }
+    host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG"]);
+    let base = a_range(card_pieces::LARGE as usize);
+    let chunk = card_pieces::chunk_size();
+    let sparse = Sparse::new(3 * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+    sparse.named_from(base);
+    let _spans = [sparse.span(0, chunk).expect("memory of the card"), back::in_the_pc(&sparse, chunk, chunk)];
+    crate::device::root_size::hooked();
+    let names = |at: u64, size: u64| {
+        let list = compute_list();
+        crate::device::root_size::learned(true, at, size);
+        state::compute_srv(list, 2, at);
+        list
+    };
+    let mut last = 0;
+    for picture in 0..17 {
+        crate::submission::frame::pass_for_test(1);
+        for part in 0..3 {
+            let list = if part == 1 { names(base + 256, 1 << 16) } else { names(base + chunk, 1 << 12) };
+            last = sent(list, COMPUTE, &format!("picture {picture}, part {part}"));
+        }
+        let (pictures, named, sorted) = counted_so_far();
+        let counted = (picture + 7) / 8;
+        assert_eq!(pictures, counted, "picture {picture}");
+        assert_eq!(named, [counted << 16, counted << 13], "picture {picture}: from its first submission to the next one's");
+        assert_eq!(sorted, counted << 13, "nothing changes places before the world is drawn");
+    }
+    landed(last, "the last picture");
+}
+
+struct SortedByUse {
+    base: u64,
+    chunk: u64,
+    here: u64,
+    there: u64,
+    views: Vec<(u64, u64)>,
+    written: Written,
+    _spans: Vec<crate::memory::sparse::Span>,
+}
+
+impl SortedByUse {
+    const LOADING: u32 = 120;
+
+    fn new(switches: &[&'static str], here: impl Fn(u64) -> u64, there: u64) -> Self {
+        use crate::memory::heaps::{Kind, made_of};
+        use crate::memory::sparse::{Class, Sparse, by_use::tests::a_range, to_card::tests::in_the_pc};
+        use crate::memory::streamed::card_pieces;
+        for (name, value) in [("COROQ_GEOMETRY_WHOLE", "0"), ("COROQ_GEOMETRY_CHUNK_MB", "2")] {
+            unsafe { std::env::set_var(name, value) };
+        }
+        let host = host_that_says_what_is_wrong(&[&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_GEOMETRY_BY_USE"], switches].concat());
+        let base = a_range(card_pieces::LARGE as usize);
+        let chunk = card_pieces::chunk_size();
+        let made = |chunks: u64| Sparse::new(chunks * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+        let mut spans = vec![made(1).span(0, chunk).expect("memory of the card")];
+        let here = here(made_of(Kind::CardGeometryTiles) / chunk) - 1;
+        let sparse = made(here + there);
+        sparse.named_from(base);
+        spans.extend((0..here).map(|n| sparse.span(n * chunk, chunk).expect("memory of the card")));
+        spans.extend((here..here + there).map(|n| in_the_pc(&sparse, n * chunk, chunk)));
+        let room = made(4);
+        drop((0..4).map(|n| in_the_pc(&room, n * chunk, chunk)).collect::<Vec<_>>());
+        assert_eq!(made_of(Kind::CardGeometryTiles), (here + 1) * chunk, "no place left on the card");
+        let mut written = Written::new(host, sparse);
+        written.goes_up(0..written.title.len());
+        landed(sent(compute_list(), COMPUTE, "every chunk's first bytes"), "every chunk's first bytes");
+        SortedByUse { base, chunk, here, there, views: Vec::new(), written, _spans: spans }
+    }
+
+    fn draws_name(&mut self, chunks: impl IntoIterator<Item = u64>, bytes: u64) {
+        self.views.extend(chunks.into_iter().map(|n| (self.base + n * self.chunk, bytes)));
+    }
+
+    fn a_picture_named(&self) {
+        self.views.iter().for_each(|&(at, len)| crate::memory::streamed::card_pieces::named(at, len));
+    }
+
+    fn rounds(&mut self, what: &str, most: u32, done: impl Fn() -> bool) {
+        use crate::memory::sparse::{by_use::tests::changed_places, gives_way::tests::gone};
+        let chunk = self.chunk;
+        let sorted = || changed_places().iter().sum::<u64>();
+        let mut last = 0;
+        for round in 0..most {
+            self.a_picture_named();
+            last = self.written.round(&format!("{what}, round {round}"), || [gone()[0] + sorted(), gone()[1] + sorted() * chunk]);
+            if done() {
+                break;
+            }
+        }
+        landed(last, what);
+    }
+
+    fn holds_every_byte(&self) {
+        self.written.holds_what_was_written((self.here + self.there) * self.chunk);
+    }
+}
+
+#[test]
+fn the_most_named_geometry_takes_the_places_of_the_least_named_with_its_bytes() {
+    use crate::memory::host_pools::{geometry_in_pc, geometry_on_card};
+    use crate::memory::sparse::by_use::tests::{changed_places, counted_so_far};
+    use crate::memory::sparse::{Class, Sparse, gives_way::tests as away};
+    const NAME: &str = "the_most_named_geometry_takes_the_places_of_the_least_named_with_its_bytes";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let mut blocks = SortedByUse::new(&[], |heap| heap.max(8), 7);
+    let (here, chunk) = (blocks.here, blocks.chunk);
+    let stand = [(here + 1) * chunk, blocks.there * chunk];
+    assert_eq!([geometry_on_card(), geometry_in_pc()], stand);
+    blocks.draws_name([0, 3], 400 << 10);
+    blocks.draws_name([here + 1, here + 4, here + 6], 300 << 10);
+    away::tell(true, true);
+    blocks.rounds("the world loads", SortedByUse::LOADING, || false);
+    assert_eq!((changed_places(), geometry_on_card()), ([0; 2], stand[0]), "nothing moves while the world loads");
+    assert!(counted_so_far().0 >= 8, "though it is counted");
+
+    away::tell(true, false);
+    blocks.rounds("the world is there", 400, || changed_places() == [3, 3]);
+    assert_eq!(changed_places(), [3, 3], "the three blocks wanted for three nobody names");
+    let fresh = Sparse::new(chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+    assert!(fresh.whole().expect("memory of the PC").in_pc(), "a new block waits in the PC's memory until it is named enough");
+    drop(fresh);
+    let (pictures, before, _) = counted_so_far();
+    blocks.rounds("once sorted", 80, || false);
+    let (later, after, _) = counted_so_far();
+    assert_eq!(changed_places(), [3, 3], "nothing moves once sorted");
+    assert!(later > pictures + 5 && after[1] == before[1], "nothing named is left in the PC's memory");
+    assert!(after[0] > before[0]);
+    blocks.holds_every_byte();
+    assert_eq!([geometry_on_card(), geometry_in_pc()], stand, "as much on the card as before");
+}
+
+#[test]
+fn a_place_is_taken_only_once_the_card_no_longer_reads_what_left_it() {
+    use crate::memory::sparse::by_use::tests::changed_places;
+    use crate::memory::sparse::gives_way::tests as away;
+    const NAME: &str = "a_place_is_taken_only_once_the_card_no_longer_reads_what_left_it";
+    const HELD: Duration = Duration::from_millis(1_200);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let mut blocks = SortedByUse::new(&[], |heap| heap.max(8), 7);
+    let here = blocks.here;
+    blocks.draws_name([0, 3], 400 << 10);
+    blocks.draws_name([here + 1, here + 4, here + 6], 300 << 10);
+    away::tell(true, true);
+    blocks.rounds("the world loads", SortedByUse::LOADING, || false);
+    assert_eq!(changed_places(), [0; 2]);
+
+    let host = blocks.written.host;
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    host.hold_queue(GRAPHICS, &gate, 1);
+    away::tell(true, false);
+    let (since, mut last, mut left) = (Instant::now(), 0, 0);
+    while since.elapsed() < HELD {
+        blocks.a_picture_named();
+        crate::submission::frame::pass_for_test(1);
+        last = sent(list_of(GRAPHICS_KIND), GRAPHICS, "the card held");
+        let [came, gone] = changed_places();
+        assert_eq!(came, 0, "nothing takes a place the card may still read");
+        left = if left == 0 { gone } else { left };
+        assert_eq!(gone, left, "no more leaves for places not yet given back");
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    assert!((1..=3).contains(&left), "{left} blocks left while the card was held");
+    unsafe { gate.Signal(1) }.expect("the card let go");
+    landed(last, "the card let go");
+    blocks.rounds("the card works again", 400, || changed_places() == [3, 3]);
+    assert_eq!(changed_places(), [3, 3]);
+    blocks.holds_every_byte();
+}
+
+#[test]
+fn geometry_worth_more_than_textures_is_gathered_in_the_heap_that_stays() {
+    use crate::memory::host_pools::{geometry_in_pc, geometry_on_card};
+    use crate::memory::sparse::by_use::tests::{changed_places, counted_so_far};
+    use crate::memory::sparse::gives_way::{self, tests as away};
+    const NAME: &str = "geometry_worth_more_than_textures_is_gathered_in_the_heap_that_stays";
+    const HELD: Duration = Duration::from_millis(400);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let mut blocks = SortedByUse::new(&["COROQ_TEXTURES_FIRST"], |heap| 3 * heap, 5);
+    let (here, chunk) = (blocks.here, blocks.chunk);
+    let heap = here.div_ceil(3);
+    let few = heap / 8;
+    for (first, count) in [(1, few), (heap, few), (2 * heap, few + 1), (here + 1, 1)] {
+        blocks.draws_name(first..first + count, chunk);
+    }
+    away::tell(true, true);
+    blocks.rounds("the world loads", SortedByUse::LOADING, || false);
+    let moved = || (away::gone()[0], changed_places());
+    assert_eq!(moved(), (0, [0; 2]), "nothing moves while the world loads");
+
+    let host = blocks.written.host;
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    host.hold_queue(GRAPHICS, &gate, 1);
+    away::turned(true);
+    let (began, mut last, mut left_at) = (Instant::now(), 0, None);
+    while left_at.is_none_or(|at: Instant| at.elapsed() < HELD) {
+        assert!(began.elapsed() < Duration::from_secs(30), "the heaps leave: {:?}", moved());
+        blocks.a_picture_named();
+        crate::submission::frame::pass_for_test(1);
+        last = sent(list_of(GRAPHICS_KIND), GRAPHICS, "the card held");
+        assert_eq!(changed_places(), [0; 2], "nothing is sorted before the card gives back what left");
+        left_at = left_at.or_else(|| (away::gone()[0] == 2 * heap).then(Instant::now));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    unsafe { gate.Signal(1) }.expect("the card let go");
+    landed(last, "the card let go");
+    let sorted = [2 * few + 1; 2];
+    blocks.rounds("the textures wait", 400, || changed_places() == sorted);
+    assert_eq!(moved(), (2 * heap, sorted), "two heaps leave, and what is worth a place comes to the third");
+
+    let ((_, before, _), taken) = (counted_so_far(), std::cell::Cell::new(0));
+    blocks.rounds("once sorted", 80, || {
+        taken.set(taken.get() + u32::from(!gives_way::may_copy()));
+        false
+    });
+    let (_, after, _) = counted_so_far();
+    assert!(after[0] > before[0] && after[1] == before[1], "all that is named stands on the card: {before:?} {after:?}");
+    assert_eq!(moved(), (2 * heap, sorted), "nothing else moves");
+    assert!(taken.get() <= 4, "{} pictures were taken from the textures' copies for nothing", taken.get());
+    blocks.holds_every_byte();
+    assert_eq!([geometry_on_card(), geometry_in_pc()], [heap * chunk, (2 * heap + blocks.there) * chunk]);
 }
 
 #[test]

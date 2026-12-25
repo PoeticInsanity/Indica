@@ -61,7 +61,22 @@ struct Ring {
 
 pub(super) struct Dice(pub(super) u64);
 
+const SHARES: [u64; 8] = [5, 25, 50, 75, 90, 95, 99, 100];
+const READS_A_FRAME: [u64; 8] = [0, 0, 0, 44, 165, 298, 1_072, 2_232];
+const READS_A_BATCH: [u64; 8] = [1, 7, 26, 90, 252, 254, 254, 254];
+const BYTES_A_READ: [u64; 8] = [460, 5_500, 12_290, 43_380, 131_070, 393_220, 1_310_720, 4 << 20];
+const DISK_US_A_READ: [u64; 8] = [0, 6, 13, 42, 172, 415, 2_078, 21_545];
+const WORKS_US_A_READ: f32 = 54.0;
+const WORKS_US_A_KIB: f32 = 3.6;
+
 impl Dice {
+    fn along(&mut self, values: [u64; 8]) -> u64 {
+        let at = self.below(10_000);
+        let next = SHARES.iter().position(|share| 100 * share > at).unwrap();
+        let (from, low) = next.checked_sub(1).map_or((0, 0), |last| (100 * SHARES[last], values[last]));
+        low + (values[next] - low) * (at - from) / (100 * SHARES[next] - from)
+    }
+
     pub(super) fn below(&mut self, most: u64) -> u64 {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (self.0 >> 33) % most
@@ -111,28 +126,23 @@ impl Load {
     }
 
     pub(super) fn road(seed: u64, seconds: u64) -> Load {
-        const CROSSING: u64 = 18;
-        const MODEL_QUEUES: usize = 8;
-        let first_model = RING as u64 + 2;
         let mut load = Load::default();
-        load.queues.extend((1..first_model).map(|id| (id, 2, 4159)));
-        load.queues.extend((first_model..).take(MODEL_QUEUES).map(|id| (id, 0, 319)));
+        load.queues.extend((1..=RING as u64).map(|id| (id, 2, 4159)));
         let mut dice = Dice(seed);
-        let mut ring = Ring { in_flight: 40, first_look: 4_000, then_every: 16_000, jobs: Vec::new() };
-        let mut models: Vec<usize> = Vec::new();
+        let mut ring = Ring { in_flight: RING, first_look: 1_000, then_every: 800, jobs: Vec::new() };
         for frame in 0..seconds * 1_000_000 / FRAME_US {
-            let (due, crossing) = (frame * FRAME_US, frame % 150 < CROSSING);
-            for _ in 0..if crossing { 20 } else { dice.below(3) } {
-                load.job(&mut dice, &mut ring, due, 15..46);
-            }
-            load.on_the_spot(&mut dice, first_model - 1, due);
-            for _ in 0..if crossing { 7 } else { dice.below(4) } {
-                let lane = first_model + (models.len() % MODEL_QUEUES) as u64;
-                let ask = load.ask(&mut dice, Part::Unwatched, lane, due + 6_000, 8);
-                load.asks[ask].after = models.len().checked_sub(MODEL_QUEUES * 32).map(|slot| (models[slot], 200));
-                let reads = load.asks[ask].reads.clone();
-                load.reads[reads].iter_mut().for_each(|read| read.texture = false);
-                models.push(ask);
+            let mut left = dice.along(READS_A_FRAME);
+            while left > 0 {
+                let reads = dice.along(READS_A_BATCH).clamp(1, left);
+                left -= reads;
+                let first = load.reads.len();
+                load.job(&mut dice, &mut ring, frame * FRAME_US, reads..reads + 1);
+                for read in &mut load.reads[first..] {
+                    let bytes = dice.along(BYTES_A_READ).max(64) as u32;
+                    (read.source, read.destination, read.options) = (bytes / 2, bytes, OPT_ZLIB);
+                    read.works_us = WORKS_US_A_READ + WORKS_US_A_KIB * bytes as f32 / 1024.0;
+                    read.disk_us = dice.along(DISK_US_A_READ) as u32;
+                }
             }
         }
         load

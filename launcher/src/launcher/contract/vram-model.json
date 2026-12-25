@@ -1,7 +1,7 @@
 {
   "reserve_percent": 12, "reserve_min": 960, "reserve_max": 1600,
   "split": 10240,
-  "series_s": [5650, 6150], "series_x": [6100, 7200],
+  "series_s": [6400, 6150], "series_x": [7300, 7200],
   "pro": [950, 1100], "amd": [260, 120],
   "texture_one": [150, 320], "texture_two": [250, 560],
   "output_pixels": 2073600, "internal_pixels": 921600,

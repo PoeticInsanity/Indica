@@ -2,6 +2,7 @@ use super::folded::{FoldLog, Folded};
 use super::recording::Recording;
 use super::root_arguments::{self, RootArguments};
 use super::*;
+use crate::host::arc::commands;
 use crate::host::lists::{KeptByList, Lent};
 use crate::host::vendor_profile::{self, Lever};
 use crate::submission::barriers::coalesce::{self, Held};
@@ -16,6 +17,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
+pub(crate) mod depth_first;
 pub(super) mod draw_runs;
 pub(super) mod first_bind;
 mod spares;
@@ -71,6 +73,9 @@ pub(super) enum Command {
     Barriers(Box<Held>),
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
     Transition(ID3D12Resource, D3D12_RESOURCE_STATES, D3D12_RESOURCE_STATES),
+    Targets(Box<TargetSet>),
+    Mark(depth_first::Mark),
+    Twins(Arc<depth_first::Twins>),
     Indirect(&'static ID3D12CommandSignature, ID3D12Resource, Option<ID3D12Resource>, Span),
     IndirectKept(&'static ID3D12CommandSignature, Lent<ID3D12Resource>, Option<Lent<ID3D12Resource>>, Span),
     Call(Call),
@@ -109,11 +114,13 @@ impl Command {
             | Command::BlendFactor(_)
             | Command::StencilRef(_)
             | Command::DepthBounds(..)
-            | Command::ShadingRate(_) => 0,
+            | Command::ShadingRate(_)
+            | Command::Mark(_)
+            | Command::Twins(_) => 0,
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
-            Command::Indirect(..) | Command::IndirectKept(..) | Command::Call(_) => work::OTHER,
+            Command::Indirect(..) | Command::IndirectKept(..) | Command::Targets(_) | Command::Call(_) => work::OTHER,
         }
     }
 }
@@ -123,6 +130,7 @@ pub(super) struct Chunk {
     commands: Vec<Command>,
     data: Vec<u64>,
     together: usize,
+    marked: bool,
 }
 
 impl Chunk {
@@ -239,6 +247,8 @@ impl Chunk {
                         run.record(l, signature, records, count.as_deref());
                     }
                 }
+                Targets(set) => set.record(l),
+                Mark(_) | Twins(_) => {}
                 Call(call) => call(l),
             }
         }
@@ -248,6 +258,7 @@ impl Chunk {
         self.commands.clear();
         self.data.clear();
         self.together = 0;
+        self.marked = false;
     }
 
     fn merge_barriers(&mut self, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
@@ -283,6 +294,7 @@ struct Front {
     native: u32,
     wakes_at: usize,
     fold: FoldLog,
+    run: Option<Box<depth_first::Ahead>>,
 }
 
 pub(super) fn deferred_lean() -> bool {
@@ -489,6 +501,8 @@ pub(super) struct Stream {
     list: ID3D12GraphicsCommandList7,
     front: FrontCell,
     back: Mutex<Back>,
+    run: Mutex<depth_first::Run>,
+    running: std::sync::atomic::AtomicBool,
     idle: Condvar,
     sensitive: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
@@ -505,6 +519,8 @@ impl Stream {
             list,
             front: FrontCell::new(),
             back: Mutex::default(),
+            run: Mutex::default(),
+            running: std::sync::atomic::AtomicBool::new(false),
             idle: Condvar::new(),
             sensitive: std::sync::atomic::AtomicBool::new(false),
             failed: std::sync::atomic::AtomicBool::new(false),
@@ -593,6 +609,7 @@ impl Stream {
         front.wakes_at = record_workers::packets_to_wake();
         front.open.clear();
         front.fold.begin();
+        front.run = None;
     }
 
     pub(super) fn begin(&self) {
@@ -642,6 +659,18 @@ impl Stream {
         true
     }
 
+    pub(super) fn run_begins(&self) {
+        let mut front = self.front();
+        front.run = Some(Box::new(depth_first::Ahead::from(front.open.commands.len())));
+    }
+
+    pub(super) fn run_takes(&self, twins: &depth_first::Twins) -> bool {
+        let mut front = self.front();
+        let Front { open, run, .. } = &mut *front;
+        run.take_if(|run| !run.takes(open, twins));
+        run.is_some()
+    }
+
     fn push(self: &Arc<Self>, front: &mut Front, command: Command) {
         note_fold(&mut front.fold, &command);
         front.open.commands.push(command);
@@ -652,6 +681,7 @@ impl Stream {
     }
 
     fn hand(self: &Arc<Self>, front: &mut Front, close: bool) {
+        front.run.take_if(|run| !run.leaves(&front.open));
         let start = {
             let mut back = self.back();
             let next = back.spare.pop().unwrap_or_else(|| Chunk::fresh(self.front.lean));
@@ -690,22 +720,25 @@ impl Stream {
             opening();
             back = self.back();
         }
+        let mut done = Vec::new();
         loop {
             if let Some(chunk) = back.queued.pop_front() {
                 drop(back);
                 let started = std::time::Instant::now();
-                chunk.issue(&self.list);
+                let calls = chunk.calls();
+                let issued = self.issue(chunk, &mut done);
                 if on_worker {
-                    record_workers::issued(chunk.calls(), started);
+                    record_workers::issued(calls, started);
                 } else {
-                    record_workers::inline(chunk.calls());
+                    record_workers::inline(calls);
                 }
                 back = self.back();
-                Self::keep(&mut back, chunk);
+                issued.into_iter().chain(done.drain(..)).for_each(|chunk| Self::keep(&mut back, chunk));
                 continue;
             }
             if matches!(back.close, Close::Asked) {
                 drop(back);
+                self.finish_run(false, &mut done);
                 let result = unsafe { self.list.Close() };
                 #[cfg(test)]
                 let result = if self.fail_next.swap(false, std::sync::atomic::Ordering::Relaxed) {
@@ -714,6 +747,7 @@ impl Stream {
                     result
                 };
                 back = self.back();
+                done.drain(..).for_each(|chunk| Self::keep(&mut back, chunk));
                 if result.is_ok()
                     && let Some(closed) = back.closed.take()
                 {
@@ -727,6 +761,24 @@ impl Stream {
             drop(back);
             self.idle.notify_all();
             return;
+        }
+    }
+
+    fn issue(&self, chunk: Chunk, done: &mut Vec<Chunk>) -> Option<Chunk> {
+        if !chunk.marked && !self.running.load(std::sync::atomic::Ordering::Relaxed) {
+            chunk.issue(&self.list);
+            return Some(chunk);
+        }
+        let mut run = self.run.lock().unwrap_or_else(|e| e.into_inner());
+        run.take(chunk, &self.list, done);
+        self.running.store(run.open(), std::sync::atomic::Ordering::Relaxed);
+        None
+    }
+
+    fn finish_run(&self, goes_on: bool, done: &mut Vec<Chunk>) {
+        if self.running.load(std::sync::atomic::Ordering::Relaxed) {
+            self.running.store(false, std::sync::atomic::Ordering::Relaxed);
+            self.run.lock().unwrap_or_else(|e| e.into_inner()).finish(goes_on, &self.list, done);
         }
     }
 
@@ -745,12 +797,21 @@ impl Stream {
         let next = back.spare.pop().unwrap_or_else(|| Chunk::fresh(self.front.lean));
         drop(back);
         self.open_now();
+        front.run = None;
         let chunk = std::mem::replace(&mut front.open, next);
-        if !chunk.commands.is_empty() {
-            chunk.issue(&self.list);
-            record_workers::inline(chunk.calls());
-        }
-        Self::keep(&mut self.back(), chunk);
+        let mut done = Vec::new();
+        let issued = if chunk.commands.is_empty() {
+            Some(chunk)
+        } else {
+            let calls = chunk.calls();
+            let issued = self.issue(chunk, &mut done);
+            record_workers::inline(calls);
+            issued
+        };
+        self.finish_run(true, &mut done);
+        let mut back = self.back();
+        issued.into_iter().chain(done).for_each(|chunk| Self::keep(&mut back, chunk));
+        drop(back);
         record_workers::synced(started);
     }
 
@@ -938,6 +999,16 @@ pub(crate) struct TargetSet {
 }
 
 impl TargetSet {
+    fn writes_depth(&self) -> bool {
+        self.depth.as_ref().is_some_and(|(_, desc)| desc.is_none_or(|desc| desc.Flags == D3D12_DSV_FLAG_NONE))
+    }
+
+    fn record_depth(&self, l: &ID3D12GraphicsCommandList) {
+        let Some(host) = crate::host::host() else { return };
+        let dsv = self.depth.as_ref().map(|(resource, desc)| host.dsv(resource, desc.as_ref()));
+        unsafe { l.OMSetRenderTargets(0, None, false, dsv.as_ref().map(std::ptr::from_ref)) };
+    }
+
     pub(crate) fn record(&self, l: &ID3D12GraphicsCommandList) {
         let Some(host) = crate::host::host() else { return };
         let mut rtvs = [D3D12_CPU_DESCRIPTOR_HANDLE::default(); D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT as usize];
@@ -960,6 +1031,7 @@ impl TargetSet {
 impl Recording<ID3D12GraphicsCommandList> {
     #[track_caller]
     pub(crate) fn set_heaps(&self, heaps: &[Option<ID3D12DescriptorHeap>], inline: bool) {
+        self.spend(commands::HEAPS);
         self.mirror(false, |_| Command::heaps(heaps, inline), |l| unsafe { l.SetDescriptorHeaps(heaps) });
     }
 
@@ -1034,6 +1106,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn dispatch_groups(&self, x: u32, y: u32, z: u32) {
+        self.spend(commands::WORK);
         self.notes().work(stages::DISPATCHED, false);
         self.park_mesh();
         self.mirror(true, |_| Command::Dispatch(x, y, z), |l| unsafe { l.Dispatch(x, y, z) });
@@ -1048,6 +1121,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         from: u64,
         bytes: u64,
     ) {
+        self.spend(commands::COPY);
         self.notes().work(stages::COPIED, true);
         self.park_mesh();
         if !self.capture(|_| Command::Copy(dst.clone(), at, src.clone(), from, bytes)) {
@@ -1062,6 +1136,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         before: D3D12_RESOURCE_STATES,
         after: D3D12_RESOURCE_STATES,
     ) {
+        self.spend(commands::STATE);
         self.notes().barrier();
         let _kept = self.keep_contents();
         self.park_mesh();
@@ -1122,6 +1197,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn mesh_pipeline(&self, pso: KeptByList<ID3D12PipelineState>) {
+        self.spend(commands::MESH_PIPELINE);
         self.graphics_pipeline_kept(pso);
         self.mesh_bound(pso.object());
     }
@@ -1131,6 +1207,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|_| Command::Topology(topology)) {
             unsafe {
                 self.raw_kept(Location::caller())
@@ -1158,6 +1235,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|c| Command::Viewports(c.stash(viewports))) {
             unsafe { self.raw_kept(Location::caller()).RSSetViewports(viewports) };
         }
@@ -1168,6 +1246,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|c| Command::Scissors(c.stash(rects))) {
             unsafe { self.raw_kept(Location::caller()).RSSetScissorRects(rects) };
         }
@@ -1178,6 +1257,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|_| Command::BlendFactor(factor.copied())) {
             unsafe { self.raw_kept(Location::caller()).OMSetBlendFactor(factor) };
         }
@@ -1188,6 +1268,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|_| Command::StencilRef(reference)) {
             unsafe { self.raw_kept(Location::caller()).OMSetStencilRef(reference) };
         }
@@ -1198,6 +1279,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return;
         }
+        self.spend(commands::STATE);
         if !self.capture_wide(|_| Command::DepthBounds(min, max)) {
             unsafe { self.seven(Location::caller()).OMSetDepthBounds(min, max) };
         }
@@ -1205,6 +1287,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn draw(&self, count: u32, instances: u32, first: u32, first_instance: u32) {
+        self.spend(commands::WORK);
         self.notes().work(stages::DRAWN, false);
         self.park_mesh();
         if !self.capture_wide(|_| Command::Draw(count, instances, first, first_instance)) {
@@ -1214,6 +1297,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn draw_indexed(&self, count: u32, instances: u32, first: u32, base: i32, first_instance: u32) {
+        self.spend(commands::WORK);
         self.notes().work(stages::DRAWN, false);
         self.park_mesh();
         if !self.capture_wide(|_| Command::DrawIndexed(count, instances, first, base, first_instance)) {
@@ -1223,6 +1307,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn dispatch_mesh(&self, x: u32, y: u32, z: u32) {
+        self.spend(commands::WORK);
         self.notes().work(stages::DRAWN, false);
         self.mesh_ready();
         if !self.capture_wide(|_| Command::Mesh(x, y, z)) {
@@ -1235,18 +1320,31 @@ impl Recording<ID3D12GraphicsCommandList> {
         if self.on_compute() {
             return false;
         }
+        self.spend(commands::TARGETS);
         self.guard_sensitive(
             set.colours.iter().filter_map(|(r, _)| r.as_ref()).chain(set.depth.as_ref().map(|(r, _)| r)).map(Interface::as_raw),
         );
         let mut set = Some(set);
-        let captured = self.capture_wide(|_| {
-            let set = set.take().expect("target set");
-            Command::Call(Box::new(move |l| set.record(l)))
-        });
+        let captured = self.capture_wide(|_| Command::Targets(Box::new(set.take().expect("target set"))));
         if !captured && let Some(set) = set {
             set.record(self.raw_kept(Location::caller()));
         }
         captured
+    }
+
+    pub(crate) fn depth_first_from_here(&self, mark: impl FnOnce() -> depth_first::Mark) -> bool {
+        let marked = self.capture_wide(|chunk| {
+            chunk.marked = true;
+            Command::Mark(mark())
+        });
+        if marked {
+            self.run_begins();
+        }
+        marked
+    }
+
+    pub(crate) fn twins(&self, twins: Arc<depth_first::Twins>) {
+        self.capture_wide(|_| Command::Twins(twins));
     }
 
     #[track_caller]
@@ -1254,6 +1352,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if globals.is_empty() && textures.is_empty() {
             return;
         }
+        self.spend(commands::barriers(globals.len() + textures.len()));
         self.notes().barriers(globals);
         use crate::submission::barriers::twin_scope;
         if textures
@@ -1289,6 +1388,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if barriers.is_empty() {
             return;
         }
+        self.spend(commands::barriers(barriers.len()));
         self.notes().barrier();
         self.park_mesh();
         self.guard_sensitive(barriers.iter().map(|b| unsafe {
@@ -1319,6 +1419,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         src: *const D3D12_TEXTURE_COPY_LOCATION,
         area: Option<*const D3D12_BOX>,
     ) {
+        self.spend(commands::COPY);
         self.notes().work(stages::COPIED, true);
         self.park_mesh();
         self.guard_sensitive(unsafe { [(*dst).pResource.as_ref().map_or(std::ptr::null_mut(), Interface::as_raw)] });
@@ -1333,6 +1434,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn call(&self, call: impl Fn(&ID3D12GraphicsCommandList7) + Send + 'static) {
+        self.spend(commands::WORK);
         self.park_mesh();
         self.notes().call();
         let mut call = Some(call);
@@ -1376,6 +1478,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     fn before_indirect(&self, mesh: bool) {
+        self.spend(commands::WORK);
         if mesh {
             self.mesh_ready();
         } else {
@@ -1386,6 +1489,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn marker(&self, text: Vec<u16>) {
+        self.spend(commands::STATE);
         const PIX_EVENT_UNICODE_VERSION: u32 = 0;
         let set = |l: &ID3D12GraphicsCommandList, text: &[u16]| unsafe {
             l.SetMarker(PIX_EVENT_UNICODE_VERSION, Some(text.as_ptr().cast()), 2 * text.len() as u32)
@@ -1406,6 +1510,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn transition(&self, resource: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) {
+        self.spend(commands::STATE);
         self.notes().barrier();
         let _kept = self.keep_contents();
         self.park_mesh();

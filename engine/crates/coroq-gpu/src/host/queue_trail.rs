@@ -102,10 +102,11 @@ pub(crate) enum Fence {
     Scatter = 3,
     Tiles = 4,
     Present = 5,
-    Other = 6,
+    Pool = 6,
+    Other = 7,
 }
 
-const FENCES: usize = 7;
+const FENCES: usize = 8;
 
 impl Fence {
     const ALL: [Fence; FENCES] = [
@@ -115,6 +116,7 @@ impl Fence {
         Fence::Scatter,
         Fence::Tiles,
         Fence::Present,
+        Fence::Pool,
         Fence::Other,
     ];
 
@@ -126,7 +128,25 @@ impl Fence {
             Fence::Scatter => "the scatter queue's fence",
             Fence::Tiles => "the tile mappings' fence",
             Fence::Present => "the present queue's fence",
+            Fence::Pool => "the shared pool's fence",
             Fence::Other => "another fence",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Mapping {
+    Map,
+    Unmap,
+    Pool,
+}
+
+impl Mapping {
+    fn name(self) -> &'static str {
+        match self {
+            Mapping::Map => "map",
+            Mapping::Unmap => "unmap",
+            Mapping::Pool => "map the shared pool's textures",
         }
     }
 }
@@ -135,7 +155,7 @@ impl Fence {
 pub(crate) struct TileNote {
     pub(crate) at: u64,
     pub(crate) started: u64,
-    pub(crate) unmap: bool,
+    pub(crate) mapping: Mapping,
     pub(crate) calls: u32,
     pub(crate) regions: u32,
     pub(crate) tiles: u32,
@@ -234,12 +254,14 @@ fn fence_of(host: &Host, fence: &ID3D12Fence) -> Fence {
         Fence::Scatter
     } else if super::swap_chain_queue().is_some_and(|q| q.fence.as_raw() as usize == raw) {
         Fence::Present
+    } else if crate::memory::alias_pool::tiles::is_its_fence(fence) {
+        Fence::Pool
     } else {
         Fence::Other
     }
 }
 
-pub(crate) fn tiles(queue: &ID3D12CommandQueue, unmap: bool, calls: u32, regions: u32, tiles: u32) {
+pub(crate) fn tiles(queue: &ID3D12CommandQueue, mapping: Mapping, [calls, regions, tiles]: [u32; 3]) {
     crate::diag::hitch::lately::tiles_mapped();
     if !on() {
         return;
@@ -248,7 +270,7 @@ pub(crate) fn tiles(queue: &ID3D12CommandQueue, unmap: bool, calls: u32, regions
     let note = TileNote {
         at: super::now_us(),
         started: STARTED.load(Ordering::Relaxed),
-        unmap,
+        mapping,
         calls,
         regions,
         tiles,
@@ -360,7 +382,7 @@ fn say(
                 if i == 0 { "" } else { ";" },
                 ago(now, n.at),
                 n.started,
-                if n.unmap { "unmap" } else { "map" },
+                n.mapping.name(),
                 n.queue.name(),
                 n.calls,
                 n.regions,

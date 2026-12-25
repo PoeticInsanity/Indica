@@ -26,7 +26,7 @@ internal sealed partial class GraphicsSettings {
     internal static bool TearingOffered {
         get { return (Environment.GetEnvironmentVariable("COROQ_DISPLAY_TEARING") ?? "").Trim() != "0"; }
     }
-    internal static readonly int[] Caps = Frame20 ? new[]{20,30,40,60,120,0} : new[]{30,40,60,120,0};
+    internal static readonly int[] Caps = Frame20 ? new[]{20,30,40,60,75,90,120,144,0} : new[]{30,40,60,75,90,120,144,0};
     internal static readonly string[] Qualities = {"performance","balanced","quality"};
     internal static readonly string[] Upscalers = {"off","dlss","fsr","xess"};
     internal static readonly string[] DlssModes = {"dlaa","quality","balanced","performance","ultra_performance","custom"};
@@ -110,7 +110,7 @@ internal sealed partial class GraphicsSettings {
     internal static readonly string[] RayTracingModes = {null,"console","dxr","off"};
     internal static readonly string[] FrameRates = {null,"30","40","60"};
     internal static readonly string[] PassFields = {"shadows","ray_tracing","reflections","volumetrics","ambient_occlusion"};
-    internal static readonly string[] MenuFrameRates = Frame20 ? new[]{null,"20","30","40","60","120","0"} : new[]{null,"30","40","60","120","0"};
+    internal static readonly string[] MenuFrameRates = new string[]{null}.Concat(Caps.Select(cap => cap.ToString(CultureInfo.InvariantCulture))).ToArray();
     internal static readonly string[] Resolutions = {null,"3840x2160","2560x1440","1920x1080","1664x936","1280x720"};
     internal static readonly double[] Sharpens = {0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1};
     internal static readonly int[] Multipliers = {2,3,4,5,6,8};
@@ -182,12 +182,12 @@ internal sealed partial class GraphicsSettings {
         set {
             rateChosen = true;
             if (value == "20" && !Frame20) value = "0";
-            if (value == "120" || value == "0" || value == "20") {
-                Cap = Int32.Parse(value,CultureInfo.InvariantCulture);
-                TitleFrameRate = null;
-            } else {
+            if (FrameRates.Contains(value)) {
                 Cap = 30;
                 TitleFrameRate = value;
+            } else {
+                Cap = Int32.Parse(value,CultureInfo.InvariantCulture);
+                TitleFrameRate = null;
             }
         }
     }

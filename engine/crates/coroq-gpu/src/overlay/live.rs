@@ -119,12 +119,7 @@ impl Reader {
         let scene = crate::diag::capture::scene_shown();
         let upscaling = Upscaling::sample(&mut self.evaluated);
         let sizes = upscaling.render().map(|(s, _)| s);
-        let (upscaler, mode) = match upscaling {
-            Upscaling::Running(up, mode) => (Some(upscaler_word(up)), Some(mode_word(up, mode))),
-            Upscaling::TitleAa if scene => (Some("taa"), None),
-            Upscaling::Off if scene => (Some("off"), None),
-            _ => (None, None),
-        };
+        let (upscaler, mode) = upscaler_and_mode(upscaling, scene);
         let frame_generation = match generating {
             Some(g) => Some(format!("{} {}x", g.word(), generated + 1)),
             None if automatic::suspension().is_some() => Some("suspended".to_owned()),
@@ -195,6 +190,16 @@ fn upscaler_word(upscaler: Upscaler) -> &'static str {
         Upscaler::Dlss => "dlss",
         Upscaler::Fsr => "fsr",
         Upscaler::Xess => "xess",
+    }
+}
+
+fn upscaler_and_mode(upscaling: Upscaling, scene: bool) -> (Option<&'static str>, Option<String>) {
+    match upscaling {
+        Upscaling::Running(up, mode) => (Some(upscaler_word(up)), Some(mode_word(up, mode))),
+        Upscaling::TurnedOff(up, _) => (Some(upscaler_word(up)), None),
+        Upscaling::TitleAa if scene => (Some("taa"), None),
+        Upscaling::Off if scene => (Some("off"), None),
+        _ => (None, None),
     }
 }
 
@@ -312,4 +317,19 @@ fn text(value: Option<&str>) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::upscaling::For;
+    use super::*;
+
+    #[test]
+    fn an_upscaler_turned_off_is_told_without_a_mode() {
+        let told = |upscaling| upscaler_and_mode(upscaling, true);
+        assert_eq!(told(Upscaling::Running(Upscaler::Dlss, 1)), (Some("dlss"), Some("quality".to_owned())));
+        assert_eq!(told(Upscaling::TurnedOff(Upscaler::Dlss, For::Generation)), (Some("dlss"), None));
+        assert_eq!(told(Upscaling::TurnedOff(Upscaler::Fsr, For::Console)), (Some("fsr"), None));
+        assert_eq!(told(Upscaling::Off), (Some("off"), None));
+    }
 }

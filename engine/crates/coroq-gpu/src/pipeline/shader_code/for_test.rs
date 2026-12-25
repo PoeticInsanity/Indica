@@ -9,7 +9,7 @@ use coroq_shader::emit::HostShader;
 
 use super::super::host::GraphicsState;
 use super::super::{ContainerBytes, FUNCTIONS, PIPELINE_INTERFACES, Pipeline, make};
-use super::{ListReads, Recipe, Shader, Slot, Translated, lists_as_read};
+use super::{ListReads, Recipe, Shader, Slot, Translated, reads_wanted};
 use crate::device::object::{self, Object, PIPELINE, This};
 
 const PLAIN: Recipe = Recipe { edited: false, quad: false, lean: false, fixed_rows: false };
@@ -53,7 +53,7 @@ impl Shader {
         let Some(Some(Translated { code: Slot::Apart(code), .. })) = self.translated.get() else {
             unreachable!("a program without its code")
         };
-        assert!(code.lists.set(lists_as_read().then(|| ListReads::of(entries))).is_ok());
+        assert!(code.lists.set(reads_wanted().then(|| ListReads::of(entries))).is_ok());
         self
     }
 

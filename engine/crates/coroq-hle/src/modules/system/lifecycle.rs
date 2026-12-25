@@ -292,6 +292,14 @@ fn subclass_window(hwnd: HWND) {
     }
 }
 
+pub extern "system" fn DispatchMessageA(message: *const wm::MSG) -> LRESULT {
+    let sent = unsafe { &*message };
+    if crate::modules::input::gameinput::truekeys::wheel_is_ours(sent.message) && guest_wndproc(sent.hwnd).is_some() {
+        return engine_window_proc(sent.hwnd, sent.message, sent.wParam, sent.lParam);
+    }
+    unsafe { wm::DispatchMessageA(message) }
+}
+
 extern "system" fn engine_window_proc(
     hwnd: HWND,
     message: u32,
@@ -321,7 +329,9 @@ extern "system" fn engine_window_proc(
     if matches!(message, wm::WM_THEMECHANGED | wm::WM_SETTINGCHANGE) && unsafe { wm::GetAncestor(hwnd, wm::GA_ROOT) } == hwnd {
         coroq_gpu::presentation::window::theme_message(hwnd, message);
     }
-    if coroq_gpu::alt_enter(hwnd, message, wparam, lparam) {
+    if !crate::modules::input::gameinput::truekeys::ctrl_f11(message, wparam)
+        && coroq_gpu::alt_enter(hwnd, message, wparam, lparam)
+    {
         return 0;
     }
     if crate::modules::input::gameinput::kbm_ignore::keep_from_title(message, lparam) {
@@ -457,5 +467,49 @@ pub(crate) fn module() -> HleModule {
             "ext-ms-win-rtcore-ntuser-window-*",
         ],
         exports,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicU32;
+
+    use super::*;
+    use crate::modules::input::gameinput::truekeys::set_quiet;
+
+    static AT_THE_TITLE: AtomicU32 = AtomicU32::new(0);
+    static AT_TRUEKEYS: AtomicU32 = AtomicU32::new(0);
+
+    extern "system" fn titles(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        AT_THE_TITLE.fetch_add(u32::from(message == wm::WM_MOUSEWHEEL), Ordering::Relaxed);
+        unsafe { wm::DefWindowProcW(hwnd, message, wparam, lparam) }
+    }
+
+    extern "system" fn truekeys(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        AT_TRUEKEYS.fetch_add(u32::from(message == wm::WM_MOUSEWHEEL), Ordering::Relaxed);
+        engine_window_proc(hwnd, message, wparam, lparam)
+    }
+
+    #[test]
+    fn the_wheel_over_our_screens_passes_truekeys_by() {
+        let none = std::ptr::null_mut();
+        let window = unsafe {
+            wm::CreateWindowExW(0, w!("Static"), w!("Coroq"), wm::WS_POPUP, 0, 0, 8, 8, none, none, none, std::ptr::null())
+        };
+        let answers = |proc: *const ()| unsafe { wm::SetWindowLongPtrW(window, wm::GWLP_WNDPROC, proc as isize) };
+        assert_ne!(answers(titles as *const ()), 0);
+        subclass_window(window);
+        assert_eq!(answers(truekeys as *const ()), engine_window_proc as *const () as isize);
+        let turned = wm::MSG { hwnd: window, message: wm::WM_MOUSEWHEEL, wParam: 120 << 16, ..unsafe { std::mem::zeroed() } };
+        let seen = || {
+            DispatchMessageA(&turned);
+            (AT_TRUEKEYS.load(Ordering::Relaxed), AT_THE_TITLE.load(Ordering::Relaxed))
+        };
+        assert_eq!(seen(), (1, 1));
+        set_quiet(true);
+        assert_eq!(seen(), (1, 2));
+        set_quiet(false);
+        assert_eq!(seen(), (2, 3));
+        assert_ne!(unsafe { wm::DestroyWindow(window) }, 0);
     }
 }

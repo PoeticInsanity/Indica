@@ -11,6 +11,7 @@ use smallvec::SmallVec;
 use super::super::pages::{self, PAGE};
 use super::super::record;
 use super::steps::Seen;
+use crate::submission::descriptor::recorded::alike;
 
 const LINE: usize = 64;
 const EXAMPLES: usize = 8;
@@ -82,11 +83,12 @@ impl Comparing {
                 if both.is_empty() {
                     continue;
                 }
-                met = true;
-                let alike = then.bytes[both.start - then.at..both.end - then.at] == now[both.start - part.start..both.end - part.start];
+                let reader = readers.get(*n as usize - *first).copied().flatten();
+                met |= reader.is_none_or(|reader| reader <= step);
+                let alike = alike(&then.bytes[both.start - then.at..both.end - then.at], &now[both.start - part.start..both.end - part.start]);
                 *again |= alike;
                 same |= alike;
-                if readers.get(*n as usize - *first) == Some(&Some(step)) {
+                if reader == Some(step) {
                     here = Some(alike || here == Some(true));
                 }
             }
@@ -203,5 +205,19 @@ mod tests {
         assert_eq!(comparing.found, Reads { same: 192, ..Default::default() });
         comparing.read(AT, &[1; 64], 20);
         assert_eq!(comparing.found, Reads { same: 192, other: 64, first: vec![Apart { at: AT, len: 64, step: 20 }], ..Default::default() });
+    }
+
+    #[test]
+    fn what_the_game_reads_only_later_says_nothing_of_a_read() {
+        let all = vec![seen(1, AT, &[1; 64]), seen(2, AT, &[2; 64])];
+        let mut comparing = Comparing::new(Arc::new(all), told(0..2, vec![Some(10), Some(20)], BTreeSet::new()));
+        comparing.read(AT, &[0; 64], 5);
+        assert_eq!(comparing.found, Reads { not_in_the_recording: 64, ..Default::default() });
+        comparing.read(AT, &[1; 64], 10);
+        comparing.read(AT, &[0; 64], 15);
+        let first = vec![Apart { at: AT, len: 64, step: 15 }];
+        let found = Reads { same: 64, other: 64, not_in_the_recording: 64, never_read_again: 0, by_the_card: 0, first };
+        assert_eq!(comparing.found, found);
+        assert_eq!(comparing.found(), Reads { never_read_again: 64, ..found });
     }
 }

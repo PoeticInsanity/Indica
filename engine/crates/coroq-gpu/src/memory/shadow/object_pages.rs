@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use crate::diag::turns::Turns;
 use crate::memory::watch::{PagesSince, changed_unseen, pages_since};
 
 const LEAST: usize = 128 << 10;
@@ -32,8 +33,29 @@ fn on() -> bool {
     })
 }
 
+static TAKEN_TURNS: Turns = Turns::of("COROQ_TAKEN_CHANGED_PAGES");
+
+fn taken_asked(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| ["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)))
+}
+
+fn taken_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = taken_asked(std::env::var("COROQ_TAKEN_CHANGED_PAGES").ok().as_deref());
+        tracing::info!(
+            on,
+            "taken buffers: a write lock's close sends {} (COROQ_TAKEN_CHANGED_PAGES=0 sends the whole buffer; \
+             COROQ_TURNS=COROQ_TAKEN_CHANGED_PAGES:2f compares both)",
+            if on { "the pages written since the buffer last went up" } else { "the whole buffer" }
+        );
+        on
+    })
+}
+
 pub(crate) fn object_bytes_changed(at: usize, len: usize) {
-    if crate::memory::buffer_objects::meets(at, len) && on() {
+    let taken = || !crate::memory::regions::taken_meeting(at, len).is_empty() && taken_on();
+    if (crate::memory::buffer_objects::meets(at, len) && on()) || taken() {
         crate::tape::note(crate::tape::Hook::BytesChanged, &[at as u64, len as u64], &[]);
         changed_unseen(at, len);
     }
@@ -41,7 +63,7 @@ pub(crate) fn object_bytes_changed(at: usize, len: usize) {
 
 pub(crate) fn object_bytes_come_late(at: usize, len: usize) {
     use crate::memory::regions::{in_coherent, meets_wc_heap};
-    if (meets_wc_heap(at, len) || in_coherent(at, 0)) && on() && !READ_LATE.swap(true, Relaxed) {
+    if (meets_wc_heap(at, len) || in_coherent(at, 0)) && (on() || taken_on()) && !READ_LATE.swap(true, Relaxed) {
         tracing::warn!(
             at = format_args!("{at:#x}"),
             len,
@@ -62,9 +84,17 @@ pub(super) enum Whole {
     ReadLate,
     Left,
     NotCut,
+    OtherTurn,
 }
 
-const WHOLES: usize = Whole::NotCut as usize + 1;
+const WHOLES: usize = Whole::OtherTurn as usize + 1;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Asks {
+    Now,
+    NotThisTurn,
+    NoMore,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Went {
@@ -97,7 +127,10 @@ struct Known {
     unwatched: bool,
 }
 
-pub(super) struct Pages(Mutex<Known>);
+pub(super) struct Pages {
+    known: Mutex<Known>,
+    since: &'static Since,
+}
 
 const UNCHANGED: usize = 0;
 const UNCHANGED_BYTES: usize = 1;
@@ -107,16 +140,30 @@ const PARTIAL_BYTES: usize = 4;
 const PARTIAL_OF: usize = 5;
 const WHOLE_BYTES: usize = 6;
 const WHY: usize = 7;
-static SINCE: [AtomicU64; WHY + WHOLES] = [const { AtomicU64::new(0) }; WHY + WHOLES];
 
-fn add(i: usize, n: usize) {
-    SINCE[i].fetch_add(n as u64, Relaxed);
+struct Since {
+    counts: [AtomicU64; WHY + WHOLES],
+    of: &'static str,
+    switch: &'static str,
 }
 
-fn went_whole(why: Whole, len: usize) -> Went {
-    add(WHY + why as usize, 1);
-    add(WHOLE_BYTES, len);
-    Went::Whole(why, len)
+static OBJECTS: Since = Since::new("buffer objects", "COROQ_BUFOBJ_DIRTY_UPLOAD");
+static TAKEN: Since = Since::new("taken buffers", "COROQ_TAKEN_CHANGED_PAGES");
+
+impl Since {
+    const fn new(of: &'static str, switch: &'static str) -> Since {
+        Since { counts: [const { AtomicU64::new(0) }; WHY + WHOLES], of, switch }
+    }
+
+    fn add(&self, i: usize, n: usize) {
+        self.counts[i].fetch_add(n as u64, Relaxed);
+    }
+
+    fn went_whole(&self, why: Whole, len: usize) -> Went {
+        self.add(WHY + why as usize, 1);
+        self.add(WHOLE_BYTES, len);
+        Went::Whole(why, len)
+    }
 }
 
 thread_local! {
@@ -124,54 +171,65 @@ thread_local! {
 }
 
 impl Pages {
+    fn new(since: &'static Since) -> Pages {
+        Pages { known: Mutex::default(), since }
+    }
+
     pub(super) fn of(len: usize) -> Option<Box<Pages>> {
-        (len > LEAST && on()).then(|| Box::new(Pages(Mutex::default())))
+        (len > LEAST && on()).then(|| Box::new(Pages::new(&OBJECTS)))
+    }
+
+    pub(super) fn of_taken(len: usize) -> Option<Box<Pages>> {
+        (len > LEAST && taken_on()).then(|| Box::new(Pages::new(&TAKEN)))
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.known.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(super) fn close(
         &self,
         start: usize,
         end: usize,
-        in_class: bool,
+        asks: Asks,
         whole: impl FnOnce() -> bool,
         written: impl FnOnce(&[(usize, usize)], u64) -> bool,
     ) -> Went {
         let len = end - start;
+        let since = self.since;
         let mut known = self.known();
         let mut pieces = SCRATCH.try_with(Cell::take).unwrap_or_default();
-        let due = if in_class {
-            known.due(start, end, READ_LATE.load(Relaxed), &mut pieces)
-        } else {
-            known.held = None;
-            Due::Whole(Whole::Left, None)
+        let due = match asks {
+            Asks::Now => known.due(start, end, READ_LATE.load(Relaxed), &mut pieces),
+            Asks::NotThisTurn => Due::Whole(Whole::OtherTurn, known.held.take()),
+            Asks::NoMore => {
+                known.held = None;
+                Due::Whole(Whole::Left, None)
+            }
         };
         let went = match due {
             Due::Nothing => {
-                add(UNCHANGED, 1);
-                add(UNCHANGED_BYTES, len);
+                since.add(UNCHANGED, 1);
+                since.add(UNCHANGED_BYTES, len);
                 Went::Nothing
             }
             Due::Pieces(asked) => {
                 let bytes = bytes(&pieces);
                 if written(&pieces, bytes as u64) {
                     known.held = Some(asked);
-                    add(PARTIAL, 1);
-                    add(PARTIAL_RUNS, pieces.len());
-                    add(PARTIAL_BYTES, bytes);
-                    add(PARTIAL_OF, len);
+                    since.add(PARTIAL, 1);
+                    since.add(PARTIAL_RUNS, pieces.len());
+                    since.add(PARTIAL_BYTES, bytes);
+                    since.add(PARTIAL_OF, len);
                     Went::Pieces(bytes)
                 } else {
                     known.held = whole().then_some(asked);
-                    went_whole(Whole::NotCut, len)
+                    since.went_whole(Whole::NotCut, len)
                 }
             }
             Due::Whole(why, asked) => {
                 known.held = whole().then_some(asked).flatten();
-                went_whole(why, len)
+                since.went_whole(why, len)
             }
         };
         drop(known);
@@ -262,8 +320,16 @@ fn join(pieces: &mut Pieces) {
     }
 }
 
+pub(super) fn taken_asks() -> Asks {
+    if TAKEN_TURNS.on() { Asks::Now } else { Asks::NotThisTurn }
+}
+
 pub(crate) fn line() {
-    let s: [u64; WHY + WHOLES] = std::array::from_fn(|i| SINCE[i].swap(0, Relaxed));
+    [&OBJECTS, &TAKEN].into_iter().for_each(line_of);
+}
+
+fn line_of(since: &Since) {
+    let s: [u64; WHY + WHOLES] = std::array::from_fn(|i| since.counts[i].swap(0, Relaxed));
     let wholes: u64 = s[WHY..].iter().sum();
     if s[UNCHANGED] + s[PARTIAL] + wholes == 0 {
         return;
@@ -271,10 +337,12 @@ pub(crate) fn line() {
     let mb = |i: usize| s[i] as f64 / 1e6;
     let why = |w: Whole| s[WHY + w as usize];
     tracing::info!(
-        "buffer objects at their write locks' closes since the last line (COROQ_BUFOBJ_DIRTY_UPLOAD on): nothing \
-         written {} ({:.2} MB not sent), the pages written alone {} ({:.2} of {:.2} MB, {} runs), whole {} ({:.2} \
-         MB): first {}, mostly written {}, resting after it {}, journal busy {}, not watched {}, a read ending late \
-         {}, out of the class {}, pages not cut {}",
+        "{} at their write locks' closes since the last line ({} on): nothing written {} ({:.2} MB not sent), the pages \
+         written alone {} ({:.2} of {:.2} MB, {} runs), whole {} ({:.2} MB): first {}, mostly written {}, resting after \
+         it {}, journal busy {}, not watched {}, a read ending late {}, out of the class {}, pages not cut {}, the other \
+         turn {}",
+        since.of,
+        since.switch,
         s[UNCHANGED],
         mb(UNCHANGED_BYTES),
         s[PARTIAL],
@@ -291,6 +359,7 @@ pub(crate) fn line() {
         why(Whole::ReadLate),
         why(Whole::Left),
         why(Whole::NotCut),
+        why(Whole::OtherTurn),
     );
 }
 
@@ -303,6 +372,12 @@ mod tests {
     use std::time::Duration;
 
     const PAGE: usize = 4 << 10;
+
+    #[test]
+    fn the_pages_of_taken_buffers_are_on_unless_their_switch_says_no() {
+        assert!([None, Some(""), Some("1"), Some("on"), Some("3")].into_iter().all(taken_asked));
+        assert!(!["0", " off ", "FALSE", "no"].into_iter().any(|value| taken_asked(Some(value))));
+    }
 
     struct Random(u64);
 
@@ -328,7 +403,7 @@ mod tests {
             Object {
                 start,
                 end,
-                pages: Pages(Mutex::default()),
+                pages: Pages::new(&OBJECTS),
                 card: Mutex::new(vec![0; end - start]),
                 partial: AtomicUsize::new(0),
             }
@@ -354,7 +429,7 @@ mod tests {
             let went = self.pages.close(
                 self.start,
                 self.end,
-                true,
+                Asks::Now,
                 || {
                     if sends {
                         self.send(&[(self.start, self.end)]);
@@ -490,7 +565,7 @@ mod tests {
                     object.pages.close(
                         object.start,
                         object.end,
-                        true,
+                        Asks::Now,
                         || {
                             let bytes = object.title(object.start, object.end);
                             read.store(true, Ordering::Release);
@@ -604,9 +679,29 @@ mod tests {
         let object = Object::new(memory.at, memory.at + memory.len);
         assert_eq!(object.settled(), Went::Whole(Whole::First, memory.len));
         assert_eq!(object.settled(), Went::Nothing);
-        let went = object.pages.close(object.start, object.end, false, || true, |_, _| unreachable!());
+        let went = object.pages.close(object.start, object.end, Asks::NoMore, || true, |_, _| unreachable!());
         assert_eq!(went, Went::Whole(Whole::Left, memory.len));
         assert_eq!(object.pages.known().held, None);
+    }
+
+    #[test]
+    fn a_turn_without_the_pages_goes_whole_and_the_next_one_still_knows_them() {
+        let memory = Watched::new(256 << 10);
+        let object = Object::new(memory.at, memory.at + memory.len);
+        assert_eq!(object.settled(), Went::Whole(Whole::First, memory.len));
+        memory.write(3 * PAGE, 7);
+        let whole = || {
+            object.send(&[(object.start, object.end)]);
+            true
+        };
+        let went = object.pages.close(object.start, object.end, Asks::NotThisTurn, whole, |_, _| unreachable!());
+        assert_eq!(went, Went::Whole(Whole::OtherTurn, memory.len));
+        assert_eq!(object.differs(), None);
+        memory.write(9 * PAGE, 8);
+        assert_ne!(object.differs(), None);
+        assert!(matches!(object.settled(), Went::Pieces(bytes) if bytes < memory.len));
+        assert_eq!(object.differs(), None);
+        assert_eq!(object.settled(), Went::Nothing);
     }
 
     #[test]

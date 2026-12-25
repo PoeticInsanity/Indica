@@ -19,6 +19,15 @@ pub fn card() -> Option<(String, u64)> {
     crate::host::made_adapter().map(|(_, _, name)| (name, crate::host::dedicated_memory() >> 20))
 }
 
+pub fn under_ten_gb() -> bool {
+    !crate::host::gpu_upload::shares_memory() && sold_under_ten_gb(crate::memory::ballast::effective_size())
+}
+
+fn sold_under_ten_gb(bytes: u64) -> bool {
+    const HALF: u64 = 1 << 29;
+    bytes != 0 && bytes + HALF < 10 << 30
+}
+
 pub fn nvidia_driver() -> Option<&'static str> {
     static DRIVER: OnceLock<Option<String>> = OnceLock::new();
     crate::host::made()?;
@@ -80,4 +89,16 @@ pub fn nvidia(tier: Tier) -> bool {
         tier,
         Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50 | Tier::OtherNvidia
     )
+}
+
+#[cfg(test)]
+#[test]
+fn a_card_counts_as_the_gigabytes_it_is_sold_with() {
+    let mb = 1u64 << 20;
+    for card in [3_965, 5_955, 6_029, 7_957, 8_146, 8_188, 8_192] {
+        assert!(sold_under_ten_gb(card * mb), "{card}");
+    }
+    for card in [0, 10_053, 10_195, 10_240, 11_106, 12_242, 15_977] {
+        assert!(!sold_under_ten_gb(card * mb), "{card}");
+    }
 }

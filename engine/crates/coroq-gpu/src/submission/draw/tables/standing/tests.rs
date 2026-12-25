@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -36,6 +37,10 @@ impl Layout {
     }
 
     fn with(title: &Title, first: u32, count: u32, described: impl Iterator<Item = u32>) -> Self {
+        Self::and_beyond(title, first, count, described, [0..0, 0..0, 0..0])
+    }
+
+    fn and_beyond(title: &Title, first: u32, count: u32, described: impl Iterator<Item = u32>, beyond: [Range<u32>; 3]) -> Self {
         let mut classes = [const { Vec::new() }; 3];
         for k in described {
             let class = match title.view(first + k) {
@@ -45,6 +50,7 @@ impl Layout {
             };
             classes[class as usize].push(k);
         }
+        classes.iter_mut().zip(beyond).for_each(|(class, beyond)| class.extend(beyond));
         let [reads, writes, constants] = classes.each_ref().map(|class| class.len() as u32);
         let mut words = vec![0, 0, count | reads << 24, writes << 8 | constants << 24, 0, 0];
         words.extend(classes.iter().flatten().map(|k| k << 16));

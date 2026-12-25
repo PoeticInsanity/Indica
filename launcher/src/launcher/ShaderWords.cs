@@ -75,9 +75,10 @@ internal sealed partial class Shell {
             default: return "";
         }
     }
+    string NowNote { get { return T(Precompile.NeededFirst ? "playNowNeeded" : "playNowSub"); } }
     internal string ShaderActNote(ShaderAct act) {
         switch (act) {
-            case ShaderAct.PlayNow: return T("playNowSub");
+            case ShaderAct.PlayNow: return NowNote;
             case ShaderAct.PrepareThenPlay: return T(CompleteChosen ? "prepareThenPlayComplete" : "prepareThenPlayEssential");
             case ShaderAct.PrepareRest: return T("prepareCompleteHint");
             case ShaderAct.Pause: return T("pauseHint");

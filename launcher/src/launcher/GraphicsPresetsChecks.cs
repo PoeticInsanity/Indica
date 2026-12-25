@@ -13,9 +13,9 @@ using System.Windows.Controls.Primitives;
 namespace Coroq {
 internal static class GraphicsPresetsChecks {
     const long G = 1L << 30;
-    static readonly string[] Ids = {"console","balanced","quality","performance","ps5pro","5090-dlaa","5090-quality"};
+    static readonly string[] Ids = {"console","balanced","quality","performance","fps","ps5pro","5090-dlaa","5090-quality"};
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("graphicsPresets: " + what); }
-    static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
+    internal static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
         var gpu = new Gpu { name = name, vendor = vendor, vram = vram * G, fl12 = true, uma = false, sm66 = true, mesh = true, bindless = true,
             root11 = true, upload_heap = true, dxr = 11, probed = true, cpu_visible = vram * G };
         return new Hardware { gpus = new[]{ gpu }, physical = cores, logical = cores * 2, ram = ram * G, available_ram = ram * G / 2, Build = "26100" };
@@ -127,12 +127,20 @@ internal static class GraphicsPresetsChecks {
             Need(performance.TextureDetail == balanced.TextureDetail,name + ": the textures this card holds");
             Need((performance.Field("recommended") as Dictionary<string,object>).Get("dlss_mode") as string == at.Tuned.DlssMode,name + ": the block of this PC kept beside it");
 
+            var fps = With(GraphicsPresets.Fps,at);
+            Need(fps.Upscaler == performance.Upscaler && fps.DlssMode == "performance" && fps.FrameGeneration == "off" && fps.TextureDetail == balanced.TextureDetail,
+                name + ": FPS first renders as small as Performance and generates nothing (" + fps.Upscaler + " " + fps.DlssMode + ", " + fps.FrameGeneration + ")");
+            Need(fps.DrawDistance < performance.DrawDistance && fps.CrowdDensity < performance.CrowdDensity && fps.TrafficDensity < performance.TrafficDensity,name + ": FPS first, a lighter world than Performance's");
+            Need(fps.RayTracingMode == (at.CardGiB < 7 ? balanced.RayTracingMode : "off"),name + ": FPS first, ray tracing " + fps.RayTracingMode);
+
             var quality = With("quality",at);
             Need(quality.DlssMode == (pc.Item4 <= 1080 ? "dlaa" : "quality") && quality.FrameGeneration == "off" && quality.TextureDetail == (at.CardGiB < 10 ? at.Tuned.TextureDetail : 0),
                 name + ": Quality (" + quality.DlssMode + " " + quality.FrameGeneration + " " + quality.TextureDetail + ")");
             var console = With("console",at);
             Need(console.Upscaler == "off" && console.FrameGeneration == "off" && console.MenuFrameRate == null | console.MenuFrameRate == "30" && console.TextureDetail == 0,name + ": the console's picture");
         }
+        Need(Of("performance").Settings.Where(x => x.Key.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)).All(x => Equals(Of(GraphicsPresets.Fps).Settings.Get(x.Key),x.Value)),"FPS first: the shadows and reflections of Performance");
+        Need(!Of(GraphicsPresets.Fps).Settings.ContainsKey("reflex"),"FPS first leaves the latency setting");
         var none = new PresetPc { Lines = 1080 };
         foreach (string id in GraphicsPresets.First) Need(Is(With(id,none),none,id),"no card known, " + id + ": in use once picked");
     }
@@ -220,6 +228,13 @@ internal static class GraphicsPresetsChecks {
             Need(then.Reflex == "on" && Is(then,pc,id),"Balanced left for " + id + ": the latency setting back to its default, on (" + then.Reflex + ")");
             then.Reflex = "boost"; GraphicsPresets.Write(Of("balanced"),then,pc); then.Reflex = "boost"; GraphicsPresets.Write(Of(id),then,pc);
             Need(then.Reflex == "boost",id + ": the latency setting chosen since stays");
+        }
+        foreach (string id in new[]{"balanced","quality","performance"}) {
+            var traced = With(id,pc);
+            GraphicsPresets.Pick(Of(GraphicsPresets.Fps),traced,Everything,pc);
+            Need(traced.RayTracingMode == "off" && Is(traced,pc,GraphicsPresets.Fps),id + " left for FPS first: ray tracing off (" + traced.RayTracingMode + ")");
+            GraphicsPresets.Pick(Of(id),traced,Everything,pc);
+            Need(GraphicsSettings.RayTracingInEffect(traced.RayTracingMode) == "dxr" && Is(traced,pc,id),"FPS first left for " + id + ": ray tracing back on (" + traced.RayTracingMode + ")");
         }
         var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
         GraphicsPresets.Write(few,g,pc);
@@ -470,13 +485,25 @@ internal sealed partial class Shell {
             };
             var names = LogicalTexts(list());
             shell.CloseTop();
-            foreach (string id in new[]{"console","balanced","quality","performance","ps5pro"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
+            foreach (string id in new[]{"console","balanced","quality","performance","fps","ps5pro"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
             need(shell.PresetFiles().All(p => names.Contains(p.Name)) && names.All(n => !n.Contains("{") && !n.StartsWith("preset.",StringComparison.Ordinal)),code + ": the player's own after them, every line whole");
             need(names.Contains(shell.T("presetSaveAs")) && names.Last() == shell.T("presetImport"),code + ": save and import at the foot");
             foreach (string id in GraphicsPresets.First) {
                 shell.PickPreset(shell.current,GraphicsPresets.Find(id));
                 need(shell.PresetName(shell.current) == shell.M(GraphicsPresets.Find(id).Label) && shell.PresetLine(shell.current).Length > 0 && !shell.PresetLine(shell.current).Contains("{"),
                     code + ": " + id + " in use, with its line (" + shell.PresetName(shell.current) + ", " + shell.PresetLine(shell.current) + ")");
+            }
+            var first = shell.GraphicsFor(shell.current).Written();
+            shell.PickPreset(shell.current,GraphicsPresets.Find(GraphicsPresets.Fps));
+            need(shell.PresetName(shell.current) == shell.M("preset.fps") && shell.GraphicsFor(shell.current).RayTracingMode == "off" && shell.PresetUndoOffered(shell.current),
+                code + ": FPS first picked, ray tracing off (" + shell.PresetName(shell.current) + ", " + shell.GraphicsFor(shell.current).RayTracingMode + ")");
+            shell.UndoPreset(shell.current);
+            need(Files.Json.Serialize(shell.GraphicsFor(shell.current).Written()) == Files.Json.Serialize(first),code + ": Undo, every setting as before it, ray tracing too");
+            foreach (var card in new[]{Tuple.Create("NVIDIA GeForce RTX 5080",16,true,"preset.fps.line","DLSS"),Tuple.Create("NVIDIA GeForce RTX 2060",6,true,"preset.fps.line.plain","DLSS"),Tuple.Create("NVIDIA GeForce GTX 1080",8,false,"preset.fps.line.plain","FSR")}) {
+                var on = new PresetPc { Hardware = GraphicsPresetsChecks.Pc(card.Item1,0x10de,card.Item2,16), Lines = 1080, Dxr = card.Item3 };
+                string line = shell.PresetLineOf(GraphicsPresets.Find(GraphicsPresets.Fps),GraphicsSettings.Defaults(),on);
+                need(line == GameMenu.Format(shell.M(card.Item4),card.Item5 + " " + shell.M("choice.performance")) && line.StartsWith(card.Item5,StringComparison.Ordinal),
+                    code + ", " + card.Item1 + ": the upscaling, then what FPS first takes away (" + line + ")");
             }
             shell.RowPick("crowd_density",shell.RowNow("crowd_density").Labels[0]);
             need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed.one"),shell.M("choice.performance")),

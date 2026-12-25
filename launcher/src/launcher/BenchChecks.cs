@@ -622,6 +622,15 @@ internal static class BenchChecks {
         Need(!other.Failed && unsupported.Cause == "unsupported" && unsupported.Line == refused && callback.Cause == "refused","hook: the engine's refusal of virage.dll");
         var t0 = new DateTime(2026,12,20,10,0,0,DateTimeKind.Utc);
         Need(!Shell.HookLate(t0,t0.AddSeconds(89)) && Shell.HookLate(t0,t0.AddSeconds(90)) && !Shell.HookLate(null,t0.AddSeconds(600)),"hook: 90 s to load, none during the startup shaders");
+        var journal = new JournalSession();
+        Func<string,int,DateTime?,DateTime?> at = (line,s,since) => { journal.Push(line); journal.Take(); return Shell.TitleSince(journal,since,t0.AddSeconds(s)); };
+        var clicked = Shell.TitleSince(journal,null,t0);
+        var made = at("coroq-state preparing 0 3787",1,clicked); var makes = at("coroq-state preparing 3786 3787",400,made);
+        var starts = at("coroq-state starting",401,makes); var kept = Shell.TitleSince(journal,starts,t0.AddSeconds(480));
+        var shaders = at("coroq-state startup shaders 1 1500",485,kept); var loads = at("coroq-state startup loading",600,shaders);
+        Need(clicked == t0 && made == null && makes == null && !Shell.HookLate(makes,t0.AddSeconds(400)) && Shell.StallOf(-1,0,makes,t0.AddSeconds(400)) == null
+            && starts == t0.AddSeconds(401) && kept == starts && !Shell.HookLate(kept,t0.AddSeconds(490)) && Shell.HookLate(kept,t0.AddSeconds(491))
+            && shaders == null && loads == t0.AddSeconds(600) && Shell.TitleSince(null,null,t0) == t0,"deadlines: counted from the game's own start, the shaders made before it left out");
         Need(Shell.StallOf(-1,0,t0,t0.AddSeconds(299)) == null && Shell.StallOf(-1,0,t0,t0.AddSeconds(300)) == "world" && Shell.StallOf(-1,0,null,t0.AddSeconds(900)) == null
             && Shell.StallOf(1000000000000L,1000000000000L + 89000000000L,t0,t0.AddSeconds(900)) == null && Shell.StallOf(1000000000000L,1000000000000L + 90000000000L,t0,t0) == "transition"
             && Shell.PicturesStallSeconds == 12 && Shell.PicturesStalled(t0,t0.AddSeconds(12)) && !Shell.PicturesStalled(t0,t0.AddSeconds(11.9)),

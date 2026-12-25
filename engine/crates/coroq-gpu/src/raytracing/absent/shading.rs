@@ -22,7 +22,7 @@ pub(super) fn left_out(hash: &str) -> bool {
     on() && listed(hash)
 }
 
-fn listed(hash: &str) -> bool {
+pub(super) fn listed(hash: &str) -> bool {
     begins_one(hash.as_bytes())
         && hash.len() == 16
         && u64::from_str_radix(hash, 16).is_ok_and(|hash| PROGRAMS.binary_search(&hash).is_ok())

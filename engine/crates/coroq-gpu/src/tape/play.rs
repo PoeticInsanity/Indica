@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, ensure};
 
 use super::card::{Part, Taker};
+use super::Hook;
 use super::event::WORDS;
 use super::methods::{self, Arg, Method};
 use super::pack::{Kind, Reader};
@@ -32,6 +33,7 @@ use super::record::{AREAS, FILE, PHOTOGRAPHED, PRESENTED};
 use super::{room, taps};
 use crate::device::object::This;
 use crate::host::frame_time::played::{CardTime, since_the_last};
+use crate::memory::fed_heap::{frame_pages, lasting};
 use crate::submission::descriptor::recorded;
 use crate::submission::list::notes;
 use crate::textures::events::Hosted;
@@ -134,7 +136,7 @@ pub struct Player {
     owed: HashMap<u16, Wait>,
     waited: Duration,
     by_the_card: memory::Patches,
-    fills: BTreeMap<u16, Vec<usize>>,
+    fills: BTreeMap<u16, Vec<(usize, u64)>>,
     doing: BTreeMap<u16, Doing>,
     thread: u16,
     skipped: BTreeMap<String, u64>,
@@ -144,7 +146,7 @@ pub struct Player {
     filled: BTreeSet<u64>,
     over: BTreeSet<u64>,
     placed: HashMap<u64, u64>,
-    heaps: Vec<(usize, usize, u64)>,
+    heaps: Vec<memory::Heap>,
     waiting: memory::Pages,
     landed: memory::Pages,
     arriving: Vec<Arc<Hosted>>,
@@ -185,7 +187,9 @@ impl Player {
         let photographed = fact(PHOTOGRAPHED, 0)?;
         let [order, newer, frames] = photographed[..3] else { return Err(anyhow!("a fact is too short")) };
         let chunks: Vec<_> = reader.of(Kind::Events).copied().collect();
-        let events = reader.each(&chunks, |_, bytes| super::event::Event::all(&bytes).context("events cut short"))?;
+        let events = reader.each(&chunks, |_, bytes| {
+            super::event::Event::all(&bytes).map(steps::read_by_any_process).context("events cut short")
+        })?;
         let program = Program::new(events.into_iter().flatten().collect(), order);
         let beside = if holds { memory::beside(&ranges, program.rooms_held())? } else { Vec::new() };
         let ranges = memory::joined(ranges.into_iter().chain(beside.iter().copied()), true);
@@ -292,6 +296,7 @@ impl Player {
         crate::pipeline::feed_watchdog_at(&raw const WATCHDOG as usize);
         let costs = self.costs.take();
         self.stand()?;
+        self.frame_pages_handed_over();
         self.begun_again()?;
         self.costs = costs;
         if super::nothing_sent() {
@@ -316,6 +321,22 @@ impl Player {
         notes::all_done();
         ensure!(crate::host::idle(), "the card did not end its work before the first frame");
         Ok(())
+    }
+
+    fn frame_pages_handed_over(&self) {
+        let told = || self.program.steps.iter().filter(|step| matches!(step.what, Do::Hook(Hook::HeapWritten)));
+        if lasting::in_card::wanted()
+            && let Some((at, len)) = told().find_map(|step| lasting::of_the_data(step.words[0], step.words[1], step.words[2]))
+        {
+            lasting::in_card::hand_over(at, len, &[], 0);
+        }
+        if !frame_pages::wanted() {
+            return;
+        }
+        let pages = told().filter_map(|step| frame_pages::of_a_page(step.words[0], step.words[1], step.words[2]));
+        if let Some((from, to)) = pages.reduce(|all, page| (all.0.min(page.0), all.1.max(page.1))) {
+            frame_pages::hand_over(from, to - from);
+        }
     }
 
     fn made_device(&self) -> Result<()> {
@@ -383,6 +404,9 @@ impl Player {
             if *arg == Arg::Answer && words[at + 1] != 0 {
                 words[at + 1] = self.scratch.as_mut_ptr() as u64;
             }
+        }
+        if method.table == LIST && hooks::takes_an_address(method.slot) {
+            words[2] = frame_pages::as_given(words[2]);
         }
         let mut out = 0u64;
         if let Some((at, _)) = method.made() {
@@ -463,6 +487,10 @@ impl Player {
             planes.insert(chunk.a, Plane { number: chunk.a, recorded, played: played.remove(&chunk.a) });
         }
         let slots = self.window_ended(frame)?;
+        if frame_pages::watching() || lasting::in_card::watching() {
+            crate::memory::fed_heap::line(1.0);
+            crate::memory::shadow::object_pages_line();
+        }
         Ok(Played { frame, calls, cpu, card, whole, planes: planes.into_values().collect(), slots, reads })
     }
 }

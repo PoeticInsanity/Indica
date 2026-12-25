@@ -3,7 +3,9 @@
 
 mod compute_use;
 pub(super) mod lent;
+mod long_first;
 mod own_core;
+pub(super) mod render_seat;
 pub(super) mod room;
 mod schedule;
 mod spans;
@@ -20,6 +22,7 @@ use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
 use coroq_hle::diag::frame_chain;
 use coroq_hle::diag::turns::{self, Turns};
+use long_first::LongFirst;
 use own_core::OwnCore;
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
@@ -63,6 +66,7 @@ struct Bound {
     raise_every_part: bool,
     lighting_first: bool,
     seat: Option<i32>,
+    long_first: Option<LongFirst>,
     own_core: OwnCore,
     stand: Stand,
     placed: Instant,
@@ -199,7 +203,10 @@ impl ThreadPriority for CurrentThread {
 }
 
 extern "system" fn run_task(task: usize, context: usize, async_context: usize) -> u64 {
-    let b = bound();
+    run(bound(), task, context, async_context)
+}
+
+fn run(b: &Bound, task: usize, context: usize, async_context: usize) -> u64 {
     let phase = if task == 0 {
         None
     } else {
@@ -220,13 +227,15 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         Some(running) => running.raised(b.raise_every_part),
         None => phase.is_some_and(|p| b.critical(&p)),
     };
-    let raised = if b.raise && critical && BOOST_TURNS.on() {
-        schedule::raise(&mut CurrentThread, schedule::RAISED)
-    } else {
-        Raise::Kept
+    let expected = || phase.map_or(0, |p| b.weight(&p, part));
+    let first = b.long_first.and_then(|long| long.raise(&mut CurrentThread, expected()));
+    let raised = match first {
+        Some(raised) => raised,
+        None if b.raise && critical && BOOST_TURNS.on() => schedule::raise(&mut CurrentThread, schedule::RAISED),
+        None => Raise::Kept,
     };
     match raised {
-        Raise::From(_) => RAISES.fetch_add(1, Ordering::Relaxed),
+        Raise::From(_) => RAISES.fetch_add(u64::from(first.is_none()), Ordering::Relaxed),
         Raise::Failed => RAISE_FAILURES.fetch_add(1, Ordering::Relaxed),
         Raise::Kept => 0,
     };
@@ -330,6 +339,7 @@ pub(super) fn after_phases() {
     set_deferred_wakes();
     set_held_wakes();
     split::after_phases();
+    frame_chain::worked(turns::frame());
     turns::next_frame();
     spans::closes();
 }
@@ -568,6 +578,9 @@ fn log_if_due(b: &Bound) {
     lent::log();
     b.stand.log();
     b.own_core.log();
+    if let Some(long) = b.long_first {
+        long.log();
+    }
 }
 
 fn ring_in_place(base: usize, q: &PhaseQueue) -> Result<(), String> {
@@ -784,6 +797,7 @@ pub(super) fn install(
         raise_every_part,
         lighting_first,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
+        long_first: LongFirst::asked(),
         own_core: OwnCore::asked(),
         stand: Stand::asked(),
         placed: Instant::now(),
@@ -940,6 +954,7 @@ mod tests {
                 raise_every_part: false,
                 lighting_first: true,
                 seat: None,
+                long_first: None,
                 own_core: OwnCore::Never,
                 stand: Stand::BESIDE,
                 placed: Instant::now(),
@@ -974,6 +989,35 @@ mod tests {
             });
             let seated = (schedule::SEAT, Some(Raise::From(own)));
             assert_eq!(seen, [seated, (own, None), seated, (own, None)]);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_phase_expected_to_be_long_runs_before_every_other_thread_and_gives_its_place_back() {
+        thread_local!(static SEEN: Cell<i32> = const { Cell::new(0) });
+        extern "system" fn sees(_: usize, _: usize, _: usize) -> u64 {
+            SEEN.set(CurrentThread.get());
+            7
+        }
+        const WEIGHTS: &[(usize, u32)] = &[(0x500, 3_999), (0x600, 4_000)];
+        std::thread::spawn(|| {
+            let mut title = Title::of(&[(0x500, None), (0x600, None), (0x500, None), (0x600, None)]);
+            let mut seen = Vec::new();
+            for (at, asked) in ["4000", "4000", "0", "0"].into_iter().enumerate() {
+                let task = &raw const title.tasks[at].0 as usize;
+                let bound = Bound {
+                    run_task: sees,
+                    weights: WEIGHTS,
+                    seat: Some(schedule::SEAT),
+                    long_first: LongFirst::read(asked),
+                    ..title.bound()
+                };
+                assert_eq!(run(&bound, task, 0, 0), 7);
+                seen.push((SEEN.get(), CurrentThread.get()));
+            }
+            assert_eq!(seen, [(2, 2), (15, 2), (2, 2), (2, 2)]);
         })
         .join()
         .unwrap();

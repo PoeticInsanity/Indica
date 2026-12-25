@@ -12,7 +12,8 @@ pub fn screen_output(blake3_hex: &str, base: usize) -> bool {
     else {
         return false;
     };
-    let centred = coroq_hle::display::wide_ui() == coroq_hle::display::WideUi::Centred;
+    let centred = coroq_hle::display::wide_ui() == coroq_hle::display::WideUi::Centred
+        && !coroq_hle::display::taller(full);
     let layout = if centred {
         coroq_game::output::plan_centred_pool(full, output)
     } else {

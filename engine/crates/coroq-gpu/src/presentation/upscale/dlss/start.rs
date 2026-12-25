@@ -4,11 +4,11 @@
 use std::cell::Cell;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::*};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use crate::presentation::upscale::ngx_lock;
+use crate::presentation::upscale::{ngx_lock, recovery};
 
 pub type Found = Result<String, String>;
 
@@ -21,9 +21,15 @@ struct State {
     after: Vec<After>,
 }
 
+const UNDECIDED: u8 = 0;
+const MADE_MEANWHILE: u8 = 1;
+const REFUSED_BEFORE: u8 = 2;
+
 struct Start {
     under_way: AtomicBool,
     refused: AtomicBool,
+    first: AtomicU8,
+    over_at: OnceLock<Instant>,
     state: Mutex<State>,
     over: Condvar,
 }
@@ -41,6 +47,8 @@ impl Start {
         Start {
             under_way: AtomicBool::new(false),
             refused: AtomicBool::new(false),
+            first: AtomicU8::new(UNDECIDED),
+            over_at: OnceLock::new(),
             state: Mutex::new(State { begun: false, found: None, after: Vec::new() }),
             over: Condvar::new(),
         }
@@ -66,12 +74,23 @@ impl Start {
         self.under_way.load(Acquire) && !self.refused.load(Acquire)
     }
 
+    fn goes_on_meanwhile(&self) -> bool {
+        self.expected()
+            && matches!(self.first.compare_exchange(UNDECIDED, MADE_MEANWHILE, AcqRel, Acquire), Ok(_) | Err(MADE_MEANWHILE))
+    }
+
+    fn refused_before_any_was_made(&self) -> bool {
+        self.refused.store(true, Release);
+        self.first.compare_exchange(UNDECIDED, REFUSED_BEFORE, AcqRel, Acquire).is_ok()
+    }
+
     fn ends(&self, found: Found) {
         loop {
             let after = {
                 let mut state = held(&self.state);
                 if state.after.is_empty() {
                     state.found = Some(found);
+                    let _ = self.over_at.set(Instant::now());
                     self.under_way.store(false, Release);
                     break;
                 }
@@ -119,19 +138,37 @@ static BEHIND: AtomicBool = AtomicBool::new(false);
 
 pub fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("COROQ_DLSS_START_AHEAD").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| on_unless_zero(std::env::var("COROQ_DLSS_START_AHEAD").ok().as_deref()))
+}
+
+fn on_unless_zero(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+fn unwaited() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_DLSS_CONTEXT_AHEAD").is_ok_and(|v| v.trim() == "1"))
+}
+
+pub(super) fn goes_on_meanwhile() -> bool {
+    unwaited() && behind() && super::live() && super::ahead::used() && recovery::enabled() && START.goes_on_meanwhile()
+}
+
+pub fn beside_the_unlocker() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_MFG_UNLOCKER_BESIDE").is_ok_and(|v| v.trim() == "1"))
 }
 
 const STACK: usize = 8 << 20;
 
-pub fn begin(notes: PathBuf, needed_at_once: bool) -> bool {
+pub fn begin(notes: PathBuf, needed_at_once: bool, unlocker: Option<&str>) -> bool {
     if !on() || !START.claims() {
         return false;
     }
-    let note = signature().map(|signature| Note { path: notes, signature });
+    let note = signature(unlocker).map(|signature| Note { path: notes, signature });
     let unfinished = note.as_ref().and_then(Note::unfinished);
     let behind = !needed_at_once
-        && unfinished.is_some_and(|n| n < MOST_UNFINISHED)
+        && unfinished.is_some_and(|n| n < most_unfinished(unlocker.is_some()))
         && note.as_ref().is_some_and(|note| note.write(unfinished.map(|n| n + 1)));
     BEHIND.store(behind, Release);
     let spawned = std::thread::Builder::new().name("coroq-ngx-start".into()).stack_size(STACK).spawn(move || {
@@ -144,14 +181,9 @@ pub fn begin(notes: PathBuf, needed_at_once: bool) -> bool {
             there,
             beside_the_title = behind,
             unfinished,
-            "DLSS: NGX started on a thread of its own (COROQ_DLSS_START_AHEAD=1)"
+            "DLSS: NGX started on a thread of its own (COROQ_DLSS_START_AHEAD=0: the title waits for it, as before)"
         );
-        if let Err(why) = &found {
-            START.refused.store(true, Release);
-            super::missing(super::DLSS, why);
-            super::choose_again();
-        }
-        START.ends(found);
+        over(found);
         STARTS_NGX.set(false);
         if let Some(note) = &note {
             note.write(there.then_some(unfinished.unwrap_or(0)));
@@ -164,6 +196,28 @@ pub fn begin(notes: PathBuf, needed_at_once: bool) -> bool {
         return false;
     }
     true
+}
+
+fn over(found: Found) {
+    if let Err(why) = &found {
+        super::missing(super::DLSS, why);
+        if START.refused_before_any_was_made() {
+            super::choose_again();
+        } else {
+            tracing::warn!(
+                "DLSS: refused after the title made its upscaler for it; the pictures go on in the title's own colour \
+                 until the title's frame reset takes another"
+            );
+        }
+    }
+    START.ends(found);
+}
+
+#[cfg(test)]
+pub(super) fn begins_for_test() -> impl FnOnce(Found) {
+    assert!(START.claims());
+    BEHIND.store(true, Release);
+    over
 }
 
 fn started() -> Found {
@@ -183,9 +237,13 @@ pub(crate) fn expected() -> bool {
     START.expected()
 }
 
+pub(super) fn over_at() -> Option<Instant> {
+    START.over_at.get().copied()
+}
+
 pub(crate) fn settle() {
     if let Some(waited) = START.settle() {
-        tracing::info!(ms = waited.as_millis() as u64, "DLSS: the end of NGX's start waited for (COROQ_DLSS_START_AHEAD=1)");
+        tracing::info!(ms = waited.as_millis() as u64, "DLSS: the end of NGX's start waited for");
     }
 }
 
@@ -198,16 +256,17 @@ pub fn then(after: impl FnOnce(&Found) + Send + 'static) {
     START.then(Box::new(after));
 }
 
-fn signature() -> Option<String> {
+fn signature(unlocker: Option<&str>) -> Option<String> {
     let card = crate::host::adapter_identity()?;
     let program = std::env::current_exe().ok()?.parent()?.to_path_buf();
     let models = std::env::var("COROQ_DLSS_PATH").ok().filter(|p| !p.trim().is_empty()).map(PathBuf::from);
-    Some(signature_of(&card, &program, models.as_deref().unwrap_or(&program)))
+    Some(signature_of(&card, &program, models.as_deref().unwrap_or(&program), unlocker))
 }
 
-fn signature_of(card: &str, program: &Path, models: &Path) -> String {
+fn signature_of(card: &str, program: &Path, models: &Path, unlocker: Option<&str>) -> String {
     let mut said = format!("{}\n{card}\n{}\n{}\n", env!("CARGO_PKG_VERSION"), program.display(), models.display());
     said.extend(models_in(models).into_iter().map(|model| model + "\n"));
+    said.extend(unlocker.map(|version| format!("MFG Unlocker {version}\n")));
     blake3::hash(said.as_bytes()).to_hex().to_string()
 }
 
@@ -228,7 +287,10 @@ fn models_in(folder: &Path) -> Vec<String> {
 }
 
 const MOST_NOTES: usize = 8;
-const MOST_UNFINISHED: u32 = 2;
+
+fn most_unfinished(with_the_unlocker: bool) -> u32 {
+    if with_the_unlocker { 1 } else { 2 }
+}
 
 struct Note {
     path: PathBuf,
@@ -276,6 +338,12 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
+    fn it_is_on_unless_turned_off() {
+        assert!(on_unless_zero(None) && on_unless_zero(Some("1")) && on_unless_zero(Some("")));
+        assert!(!on_unless_zero(Some("0")) && !on_unless_zero(Some(" 0 ")));
+    }
+
+    #[test]
     fn whoever_needs_the_answer_waits_for_it_and_no_one_does_before_or_after() {
         let start = Start::new();
         assert_eq!(start.settle(), None);
@@ -319,6 +387,24 @@ mod tests {
         assert!(!start.expected() && start.under_way.load(Acquire));
         start.ends(Err("not there".to_owned()));
         assert!(!start.expected());
+    }
+
+    #[test]
+    fn either_an_upscaler_is_made_meanwhile_or_the_refusal_lets_another_be_chosen() {
+        let start = Start::new();
+        assert!(!start.goes_on_meanwhile(), "nothing starts");
+        assert!(start.claims());
+        assert!(start.goes_on_meanwhile() && start.goes_on_meanwhile());
+        assert!(!start.refused_before_any_was_made());
+        assert!(!start.goes_on_meanwhile(), "the next one waits for the answer");
+
+        let start = Start::new();
+        assert!(start.claims());
+        assert!(start.refused_before_any_was_made());
+        assert!(!start.goes_on_meanwhile());
+        assert!(start.over_at.get().is_none());
+        start.ends(Err("not there".to_owned()));
+        assert!(start.over_at.get().is_some_and(|at| at.elapsed() < Duration::from_secs(60)));
     }
 
     #[test]
@@ -389,7 +475,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("coroq-ngx-start-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let note = |signature: &str| Note { path: folder.join("ngx-starts.txt"), signature: signature.to_owned() };
-        let now = || signature_of("10de-2c02-1-a1-20000f0008", &folder, &folder);
+        let now = || signature_of("10de-2c02-1-a1-20000f0008", &folder, &folder, None);
         let first = now();
         assert_eq!(first, now());
         assert_eq!(note(&first).unfinished(), None);
@@ -405,8 +491,11 @@ mod tests {
         assert_ne!(second, now());
         std::fs::remove_file(folder.join("NVNGX_dlssnr.dll")).unwrap();
         assert_eq!(second, now());
-        assert_ne!(second, signature_of("10de-2c02-1-a1-20000f0009", &folder, &folder));
-        assert_ne!(second, signature_of("10de-2c02-1-a1-20000f0008", Path::new("elsewhere"), &folder));
+        assert_ne!(second, signature_of("10de-2c02-1-a1-20000f0009", &folder, &folder, None));
+        assert_ne!(second, signature_of("10de-2c02-1-a1-20000f0008", Path::new("elsewhere"), &folder, None));
+        let unlocked = |version| signature_of("10de-2c02-1-a1-20000f0008", &folder, &folder, Some(version));
+        assert_ne!(second, unlocked("1.7.3"));
+        assert_ne!(unlocked("1.7.3"), unlocked("1.7.4"));
         assert_eq!(note(&second).unfinished(), None);
         assert!(note(&second).write(Some(1)));
         assert_eq!((note(&first).unfinished(), note(&second).unfinished()), (Some(0), Some(1)));

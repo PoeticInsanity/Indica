@@ -27,12 +27,23 @@ const BACK: usize = 2;
 const SPENT: usize = 3;
 const LONGEST: usize = 4;
 const FORGOT: usize = 5;
-static COUNT: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+const FREED: usize = 6;
+static COUNT: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
-static LEFT: Mutex<BTreeMap<usize, u16>> = Mutex::new(BTreeMap::new());
+#[derive(Default)]
+struct Aside {
+    pages: u16,
+    freed: u16,
+}
+
+fn place(at: usize) -> (usize, u16) {
+    (at / BLOCK, 1 << (at % BLOCK / PAGE))
+}
+
+static LEFT: Mutex<BTreeMap<usize, Aside>> = Mutex::new(BTreeMap::new());
 static BLOCKS: AtomicUsize = AtomicUsize::new(0);
 
-fn left(change: impl FnOnce(&mut BTreeMap<usize, u16>)) {
+fn left(change: impl FnOnce(&mut BTreeMap<usize, Aside>)) {
     let mut left = LEFT.lock().unwrap_or_else(|e| e.into_inner());
     change(&mut left);
     BLOCKS.store(left.len(), Relaxed);
@@ -48,7 +59,7 @@ pub(super) fn released(at: usize, len: usize) {
     left(|left| {
         let blocks: Vec<usize> = left.range(at / BLOCK..to.div_ceil(BLOCK)).map(|(&block, _)| block).collect();
         for block in blocks {
-            let mut pages = left.remove(&block).unwrap_or_default();
+            let Aside { mut pages, freed } = left.remove(&block).unwrap_or_default();
             for page in (0..16).filter(|page| pages >> page & 1 != 0).collect::<Vec<_>>() {
                 let from = block * BLOCK + page * PAGE;
                 if from >= at && from + PAGE <= to {
@@ -57,7 +68,7 @@ pub(super) fn released(at: usize, len: usize) {
                 }
             }
             if pages != 0 {
-                left.insert(block, pages);
+                left.insert(block, Aside { pages, freed: freed & pages });
             }
         }
     });
@@ -98,18 +109,34 @@ impl Walk {
             }
             fresh.len() < A_PASS
         });
-        for there in in_ram(&known).unwrap_or_default() {
-            self.known[usize::from(there)] += 1;
+        for known in known.chunks(A_PASS) {
+            let there = in_ram(known).unwrap_or_default();
+            left(|left| {
+                for (&page, there) in known.iter().zip(there) {
+                    let (block, bit) = place(page);
+                    let freed = left.get(&block).is_some_and(|aside| aside.freed & bit != 0);
+                    self.known[usize::from(there)] += usize::from(freed);
+                }
+            });
         }
         if fresh.is_empty() {
             return 0;
         }
         fresh.sort_unstable();
         fresh.dedup();
-        left(|left| fresh.iter().for_each(|page| *left.entry(page / BLOCK).or_default() |= 1 << (page % BLOCK / PAGE)));
+        let there = in_ram(&fresh).unwrap_or_else(|| vec![true; fresh.len()]);
+        left(|left| {
+            for (&page, &there) in fresh.iter().zip(&there) {
+                let (block, bit) = place(page);
+                let aside = left.entry(block).or_default();
+                aside.pages |= bit;
+                aside.freed |= if there { bit } else { 0 };
+            }
+        });
         let began = Instant::now();
         out_of_ram(&fresh, AT_ONCE);
         let spent = began.elapsed().as_micros() as u64;
+        COUNT[FREED].fetch_add((there.iter().filter(|&&there| there).count() * PAGE) as u64, Relaxed);
         COUNT[EVER].fetch_add((fresh.len() * PAGE) as u64, Relaxed);
         COUNT[SPENT].fetch_add(spent, Relaxed);
         COUNT[LONGEST].fetch_max(spent, Relaxed);
@@ -118,13 +145,14 @@ impl Walk {
 }
 
 fn text() -> String {
-    let [ever, out, back, spent, longest, forgot] = COUNT.each_ref().map(|n| n.load(Relaxed));
+    let [ever, out, back, spent, longest, forgot, freed] = COUNT.each_ref().map(|n| n.load(Relaxed));
     let mb = |bytes: u64| bytes as f64 / 1e6;
     format!(
-        "{:.1} MB of the title's copies set aside since the start, in {:.1} ms in all and {longest} us at most at once; \
-         at the last look {:.1} MB of them out of the RAM, {:.1} MB back in it; {:.1} MB forgotten as the title let go \
-         of their memory",
+        "{:.1} MB of the title's copies set aside since the start, {:.1} MB of them in the RAM until then, in {:.1} ms in \
+         all and {longest} us at most at once; at the last look {:.1} MB of these out of the RAM, {:.1} MB back in it; \
+         {:.1} MB forgotten as the title let go of their memory",
         mb(ever),
+        mb(freed),
         spent as f64 / 1e3,
         mb(out),
         mb(back),

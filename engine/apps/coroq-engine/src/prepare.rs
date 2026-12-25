@@ -27,6 +27,9 @@ const QUIET: Duration = Duration::from_secs(20);
 const QUIET_SHOWN: Duration = Duration::from_secs(5);
 const MENU_QUIET: Duration = Duration::from_secs(10);
 const MENU_LEAST: u64 = 1_000;
+const MENU_WHOLE: u64 = 60_600;
+const MENU_WHOLE_QUIET: Duration = Duration::from_secs(1);
+const BY_COUNT: &str = "COROQ_PREPARE_BY_COUNT";
 pub(crate) const CAPPED: i32 = 7;
 pub(crate) const NOT_SAVED: i32 = 8;
 const FOLDER_PREFIX: &str = "coroq-prepare-";
@@ -55,11 +58,21 @@ pub(crate) struct Args {
     pub(crate) follow_stdin: bool,
 }
 
-fn menu_stop(created: u64, quiet: Duration, world: bool) -> Option<&'static str> {
+fn menu_stop(created: u64, quiet: Duration, world: bool, by_count: bool) -> Option<&'static str> {
     if world {
         return Some("past the title's first batch (its world batch began)");
     }
+    if by_count && created >= MENU_WHOLE && quiet >= MENU_WHOLE_QUIET {
+        return Some(
+            "the title's first batch is created (as many pipelines as at every start, no new one for 1 s; \
+             COROQ_PREPARE_BY_COUNT=0: 10 s, as before)",
+        );
+    }
     (created >= MENU_LEAST && quiet >= MENU_QUIET).then_some("the title's first batch is created (no new pipeline for 10 s)")
+}
+
+fn by_count(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
 }
 
 pub(crate) fn is_child() -> bool {
@@ -370,6 +383,7 @@ struct Watch {
     shown: Option<(u64, u64, Phase)>,
     world: bool,
     stop: Stop,
+    by_count: bool,
 }
 
 struct Process(windows_sys::Win32::Foundation::HANDLE);
@@ -412,8 +426,9 @@ impl Watch {
             process
         });
         let expected = manifest.as_ref().map_or(0, |m| m.records.len() as u64);
+        let by_count = by_count(std::env::var(BY_COUNT).ok().as_deref());
         let mut watch =
-            Watch { parent, manifest, expected, progress, began_unix_ms: began, shown: None, world: false, stop };
+            Watch { parent, manifest, expected, progress, began_unix_ms: began, shown: None, world: false, stop, by_count };
         std::thread::Builder::new()
             .name("coroq-prepare-watch".into())
             .spawn(move || watch.run())
@@ -453,7 +468,7 @@ impl Watch {
                 self.stop("99.9 % of the manifest's records are created", 0, seen);
             }
             if self.stop == Stop::Menu
-                && let Some(why) = menu_stop(s.created, quiet, self.world)
+                && let Some(why) = menu_stop(s.created, quiet, self.world, self.by_count)
             {
                 self.stop(why, 0, seen);
             }
@@ -561,4 +576,40 @@ fn watch_manifest(m: &manifest::Manifest) -> u64 {
 
 fn end_process(code: i32) -> ! {
     coroq_hle::modules::system::lifecycle::exit_clean(coroq_hle::modules::system::lifecycle::Quit::Prepare(code as u32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{by_count, menu_stop};
+    use std::time::Duration;
+
+    const EVERY_START: u64 = 60_619;
+
+    #[test]
+    fn the_first_batch_whole_ends_the_pass_after_a_second() {
+        let stops = |created, ms| menu_stop(created, Duration::from_millis(ms), false, true).is_some();
+        assert!(stops(EVERY_START, 1_000));
+        assert!(!stops(EVERY_START, 900));
+        assert!(!stops(0, 60_000));
+    }
+
+    #[test]
+    fn a_batch_of_another_size_is_waited_for_ten_seconds_as_before() {
+        let stops = |created, ms| menu_stop(created, Duration::from_millis(ms), false, true).is_some();
+        for created in [1_000, 40_000, 60_599] {
+            assert!(!stops(created, 9_900));
+            assert!(stops(created, 10_000));
+        }
+        assert!(!stops(999, 60_000));
+    }
+
+    #[test]
+    fn the_former_wait_comes_back_with_its_switch() {
+        assert!(by_count(None));
+        assert!(by_count(Some("1")));
+        assert!(!by_count(Some(" 0 ")));
+        assert!(menu_stop(EVERY_START, Duration::from_millis(9_900), false, false).is_none());
+        assert!(menu_stop(EVERY_START, Duration::from_secs(10), false, false).is_some());
+        assert!(menu_stop(70_001, Duration::ZERO, true, false).is_some());
+    }
 }

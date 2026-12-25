@@ -471,6 +471,7 @@ impl Host {
         let ended = state.frame;
         state.frame += 1;
         load_stall::end(title, Some(ended), shown_later);
+        crate::diag::rested_frames::ended(ended);
         crate::diag::frame_file::frame_ended(Some(ended), shown_later);
         let frequency = state.frequency;
         if let Some(split) = state.split.as_mut()
@@ -565,6 +566,7 @@ impl Host {
                 let complete = columns.filter(|_| wait.from_previous);
                 recent::neural(times.neural as f32);
                 crate::diag::hitch_window::measured(frame, times.busy, complete);
+                crate::diag::rested_frames::measured(frame, times.busy);
                 crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
                 window.measured(times, (known && wait.unknown == 0).then(|| wait.unsent as f64 * ms));
                 second.0.add(times);

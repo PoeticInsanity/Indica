@@ -4,9 +4,10 @@ How a version of Coroq is numbered, made and published, and what the launcher ch
 needs none of this: updates are in the launcher, under **Settings › Updates**.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[The downloads branch](#the-downloads-branch) · [Withdrawing a release](#withdrawing-a-release) ·
-[How the launcher updates](#how-the-launcher-updates) · [Where the zips come from](#where-the-zips-come-from) ·
-[The copy on GitHub](#the-copy-on-github) · [Small updates](#small-updates) · [Repair](#repair)
+[The files of a release](#the-files-of-a-release) · [The downloads branch](#the-downloads-branch) ·
+[Withdrawing a release](#withdrawing-a-release) · [How the launcher updates](#how-the-launcher-updates) ·
+[Where the zips come from](#where-the-zips-come-from) · [Copies of the releases](#copies-of-the-releases) ·
+[Small updates](#small-updates) · [Repair](#repair)
 
 ## Versions and channels
 
@@ -34,56 +35,75 @@ Each published version is a `vX.Y.Z` tag on `main`, with its notes on the
    [`launcher/installer/build_installer.py`](../launcher/installer/build_installer.py). Once a tree is complete,
    `python launcher/scripts/release_tree.py list --tree DIR` writes its `coroq-files.json`: every file, and the SHA-256
    of each but the list itself.
-6. **Update files.** Make the files of the [`downloads` branch](#the-downloads-branch) from the tree Coroq Setup was
-   built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller of an
-   installed Coroq.
-7. **Tag and files.** Tag the release commit on `main` as `vX.Y.Z`: only the owner's account can create `v*` tags. Then
-   put the files on the `downloads` branch and on [GitHub](#the-copy-on-github). They come before the release, because
-   launchers ask for them as soon as they see it. One that does not find them waits quietly and takes them later.
-8. **Publish.** Make the forge release as a draft with its notes, attach the installer and the portable build to it,
-   then publish it: nobody sees a page without its files. The forge takes files over 95 MiB
-   [in parts](https://git.gtahub.st/_gt/bigupload/).
+6. **Update files.** Make the [update files](#the-files-of-a-release) from the tree Coroq Setup was built from, the one
+   that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller of an installed Coroq.
+7. **Tag and branch.** Tag the release commit on `main` as `vX.Y.Z`: only the owner's account can create `v*` tags. Then
+   put the few files launchers read there on the [`downloads` branch](#the-downloads-branch), beside those of the version
+   before. They come before the release, because launchers ask for them as soon as they see it. One that does not find
+   them waits quietly and takes them later.
+8. **Publish.** Make the forge release as a draft with its notes, attach every large file to it, then publish it: nobody
+   sees a page without its files. The forge takes files over 95 MiB [in parts](https://git.gtahub.st/_gt/bigupload/).
+9. **Tidy the branch.** Once the page is out and its files were read back, make the `downloads` branch again as one
+   commit, with the archives of this version alone.
 
-## The `downloads` branch
+## The files of a release
 
-This branch holds the files of the releases and no source code. The launcher reads it to update itself, so it is never
-edited by hand: no commit, no pull request. It keeps the files of recent versions only; the notes of every version stay
-on the Releases page.
+Large files are attached to the release, never committed: the forge serves attachments from its storage, at full speed,
+while an archive in a repository slows the whole forge down. No commit brings a file over 5 MB to `main` or
+`downloads`, except the package in `bin/`, the PGO profile and the small updates described below.
 
-```text
-downloads branch
-  vX.Y.Z/
-    SHA256SUMS.txt
-    Coroq-X.Y.Z-update.zip
-    CoroqSetup.exe
-    Coroq-X.Y.Z-windows-x64.zip
-    Coroq-windows-x64.zip
-    Coroq-X.Y.Z-from-A.B.C.zip    one for each of the last versions
-    coroq-files.json              with at least one of those
-```
+| File | On the release's page | On the `downloads` branch |
+| --- | --- | --- |
+| Installer | `CoroqSetup.exe` | |
+| Portable build | `Coroq-X.Y.Z-windows-x64.zip`, `Coroq-windows-x64.zip` | |
+| Small updates, for launchers from 1.5.0 on | `launcher-update-A.B.C-to-X.Y.Z.zip` | |
+| Small updates, for launchers from 1.3.1 to 1.4.2 | | `Coroq-X.Y.Z-from-A.B.C.zip` |
+| Checksums and notes | links to the branch | `SHA256SUMS.txt`, `changelog.json` |
+| File list | | `coroq-files.json` |
 
-- **`Coroq-X.Y.Z-update.zip`** holds every file of the release at its path and nothing else: exactly the list of its
-  `coroq-files.json`. The two `windows-x64` zips are the same file under other names: the portable build of the release,
-  and the portable build under a name that never changes. Git keeps a single copy of the three.
-- **`SHA256SUMS.txt`** gives one `<sha256>  <file>` line for each of the other files.
-- **`Coroq-X.Y.Z-from-A.B.C.zip`** is a small update: the files of X.Y.Z that A.B.C does not have, or has otherwise, and
-  always `coroq-files.json`. Before it is published, it is put back over A.B.C, and the result must be exactly X.Y.Z.
-  One that saves less than a tenth of the download is left out.
+- **The portable build** is also the whole update: it holds every file of the release at its path and nothing else,
+  exactly the list of its `coroq-files.json`. Its second name never changes.
+- **A small update** holds the files of X.Y.Z that A.B.C does not have, or has otherwise, and always `coroq-files.json`.
+  Before it is published, it is put back over A.B.C, and the result must be exactly X.Y.Z. One that saves less than a
+  tenth of the download is left out. On the page it has a name that a player does not take for a build.
+- **`SHA256SUMS.txt`** gives one `<sha256>  <file>` line for each file. It names the whole update
+  `Coroq-X.Y.Z-update.zip` and the small ones `Coroq-X.Y.Z-from-A.B.C.zip`, wherever they are.
 
-When many players are expected, `Coroq-X.Y.Z-update.zip` joins the branch some time after the release, so that the forge
-gives the small updates first. `SHA256SUMS.txt` names it from the start. Launchers after 1.4.2 find it on GitHub. An
-older one that has no small update says that the version is announced and that its files are not online yet, then takes
-it at a later check. Neither the branch nor the release may send the launcher to another site for an update: launchers up
-to 1.4.2 refuse it, and tell the player that the update was refused.
-
-The release's page holds, as attachments, the installer and the portable build under its two names. For launchers from
-1.5.0 on, it also holds the small updates, as `launcher-update-A.B.C-to-X.Y.Z.zip`: a player does not take that name for
-a build. An attachment is never called `Coroq-X.Y.Z-update.zip` or `Coroq-X.Y.Z-from-A.B.C.zip`: launchers up to 1.4.2
-ask the page for these names when the branch does not have them, and the forge serves attachments from another site.
+An attachment never has one of these last two names. Launchers up to 1.4.2 ask the page for them when the branch does
+not have them, and refuse a file that comes from another site, as attachments do: the player would read that the update
+was refused. Without such an attachment, they say that the version is announced and that its files are not online yet.
 
 The links that always give the latest release are
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
+
+## The `downloads` branch
+
+This branch holds what the launcher reads there to update itself, and no source code. It is never edited by hand: no
+commit, no pull request.
+
+```text
+downloads branch
+  vX.Y.Z/                         the latest version
+    SHA256SUMS.txt
+    coroq-files.json
+    changelog.json
+    Coroq-X.Y.Z-from-A.B.C.zip    one for each version from 1.3.1 to 1.4.2
+  vA.B.C/                         each version before it
+    SHA256SUMS.txt
+    coroq-files.json
+    changelog.json
+```
+
+Each release makes the branch again as a single commit, so its history does not grow. The three texts of a former
+version stay: a launcher that still runs it repairs itself from them. Its archives go.
+
+Launchers up to 1.4.2 take an update from this branch and nowhere else, and only a small one is there for them. A player
+who has 1.3.0 or an older version, or who changed a file of Coroq before 1.5.0, installs the new version with
+`CoroqSetup.exe`: saves and settings stay.
+
+On a day the attachments cannot be reached, the small updates of the page can join the branch, where launchers from
+1.5.0 on look next.
 
 ## Withdrawing a release
 
@@ -94,11 +114,11 @@ tea releases edit --login NAME --repo InternalEXE/coroq --prerelease true vX.Y.Z
 ```
 
 `releases/latest` then gives the version before it, and stable launchers no longer offer the withdrawn one.
-`--prerelease false` offers it again. On GitHub, make the version before it the latest release, since the download
-buttons of coroq.app follow it.
+`--prerelease false` offers it again.
 
 This does not take the version back from anyone. A launcher that already downloaded it still installs it at its next
-restart, the preview channel still offers it, and those who run it stay on it until a higher version is out.
+restart, the preview channel still offers it, and those who run it stay on it until a higher version is out. Launchers up
+to 1.4.2 take the version before only once its small updates are back on the `downloads` branch.
 
 ## How the launcher updates
 
@@ -121,8 +141,8 @@ at most. What it takes depends on its channel:
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is ignored.
 From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the forge:
 `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`, then the
-zip itself, from [two faster places](#where-the-zips-come-from) first, then beside that file or, when the branch does
-not hold it, at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is refused over 4 GiB. It must match that
+zip itself, from [the release's page](#where-the-zips-come-from) first, then beside that file or, when the branch does
+not hold it, at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`, where a release no longer puts anything. The zip is refused over 4 GiB. It must match that
 SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed
 programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the file
 list it built from the zip beside the staged files; the version kept for **Go back** is checked against it.
@@ -131,51 +151,49 @@ A download may take as long as it needs, and one that was cut goes on where it s
 same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come, and otherwise goes on at the next
 check. It does the same for a download the player asked for while automatic ones are off.
 
-On the release's page, `Coroq-X.Y.Z-update.zip` is an external asset that leads back to the branch. `SHA256SUMS.txt`,
-`coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+`SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` come from the branch alone. Launchers up to 1.2.9 read nothing
+else than the branch.
 
 ## Where the zips come from
 
-The branch is slow when many players download at once. Launchers after 1.4.2 ask two faster places first, for the zips
-and nothing else: which version is the latest, its SHA-256, its file list and its notes come from the forge's releases
-and branch alone. Neither place can therefore make a launcher install anything else.
+Launchers after 1.4.2 take the zips, and nothing else, from **the files of the release's page**, on the forge. The whole update is there as
+`releases/download/vX.Y.Z/Coroq-windows-x64.zip`, which is the same file, and a small one as
+`releases/download/vX.Y.Z/launcher-update-A.B.C-to-X.Y.Z.zip`. The forge sends to its storage, whose address is its own
+choice: the launcher follows it to any site over HTTPS, in two steps at most, for these files alone.
 
-1. **The files of the release's page**, on the forge. The whole update is there as
-   `releases/download/vX.Y.Z/Coroq-windows-x64.zip`, which is the same file, and a small one as
-   `releases/download/vX.Y.Z/launcher-update-A.B.C-to-X.Y.Z.zip`. The forge sends to its storage, whose address is its
-   own choice: the launcher follows it to any site over HTTPS, in two steps at most, for these files alone.
-2. **The [copy on GitHub](#the-copy-on-github).** The whole update is at
-   `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. All the small ones are on one page, away from the ones players
-   open: `releases/download/updates/Coroq-X.Y.Z-from-A.B.C.zip`. Redirects are followed to `github.com` and
-   `*.githubusercontent.com` only.
+Which version is the latest, its SHA-256, its file list and its notes come from the forge's releases and branch alone.
+The place that gives the zip can therefore never make a launcher install anything else.
 
-The requests go over HTTPS and carry no account, cookie or token. The next place, and in the end the branch, goes on in
-the same check, at the same byte, when a place
+The requests go over HTTPS and carry no account, cookie or token. The launcher turns to the branch in the same check, at
+the same byte, when the page
 
 - answers anything but the file, sends where the launcher does not go, or does not answer within 15 seconds;
 - gives nothing for 30 seconds, or less than 1 MiB in 30 seconds;
-- was cut before it gave 1 MiB. After more than that, the first place is asked again.
+- was cut before it gave 1 MiB. After more than that, the page is asked again.
 
-After two minutes on the branch, then four, then eight and so on, the launcher asks both places again, and goes back to
-them when one has a file of the same size. A zip that does not match its SHA-256 once one of them gave all or part of
-it is thrown away and downloaded again from the start, in the same check and without the place that gave it: from
-GitHub, then from the branch alone. The update is refused only when the branch's own file is wrong. The launcher's log
-says where the zip came from, and why a place was left aside.
+After two minutes on the branch, then four, then eight and so on, the launcher asks the page again, and goes back to it
+when it has a file of the same size. A zip that does not match its SHA-256 once the page gave all or part of it is
+thrown away and downloaded again from the start, in the same check, from the branch alone. The update is refused only
+when the branch's own file is wrong. The launcher's log says where the zip came from, and why the page was left aside.
 
-`COROQ_UPDATE_ATTACHED=0` leaves out the files of the release's page, and `COROQ_UPDATE_MIRROR=0` leaves out GitHub.
-Another address in `COROQ_UPDATE_MIRROR` names another copy. When `COROQ_UPDATE_SOURCE` names another forge, only the
-places these two name are asked, with `COROQ_UPDATE_ATTACHED=1` for the files of its pages.
+`COROQ_UPDATE_ATTACHED=0` leaves out the files of the release's page. When `COROQ_UPDATE_SOURCE` names another forge,
+they are asked only with `COROQ_UPDATE_ATTACHED=1`.
 
-## The copy on GitHub
+## Copies of the releases
 
-[github.com/EternalEXE/coroq](https://github.com/EternalEXE/coroq) is a copy of this repository, brought up to date with
-each publication: `main`, the version tags, the release notes and the files of the latest releases. Issues and pull
-requests are welcome in both places. It differs on three points:
+The launcher asks no other site by itself. `COROQ_UPDATE_MIRROR` may name a copy of the releases elsewhere, such as
+`https://example.org/owner/repository`: it is then asked after the release's page and before the branch, for the zips
+alone and under the same rules. It has the whole update at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`, and all
+the small ones on one page, `releases/download/updates/Coroq-X.Y.Z-from-A.B.C.zip`.
 
-- GitHub refuses files over 100 MB in a repository: `nvngx_dlssnr.dll` is attached to the release instead, and the files
-  of the releases are not on a branch.
-- The issue forms are in `.github/`, and the links of the README lead to GitHub.
-- The commits have other identifiers, for these two reasons.
+The launcher of 1.5.0 has the address of such a copy, `github.com/EternalEXE/coroq`, which closed on 24 December 2026.
+It asks it only when the release's page does not give the file, gets nothing from it and goes on with the branch;
+`COROQ_UPDATE_MIRROR=0` spares that request. Whatever answers at that address one day, the SHA-256 still comes from the
+forge: another file is refused.
+
+The source is also on [Radicle](https://radicle.network/nodes/iris.radicle.network/rad:z4UZCHMaBaq3yLXwHoG1q5DXVQL5U):
+`main` and the version tags, brought up to date with each publication. From 1.5.1 on, that copy goes without `bin/`, the
+prebuilt programs and libraries: they are in the zip on each release's page.
 
 ## Small updates
 
@@ -206,3 +224,6 @@ their `coroq-files.json`, or with those the last update recorded, and downloads 
 it takes the whole update, never a small one, under the checks above and replaces only the files that differ, among those
 the installed list names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to
 compare the rest.
+
+Launchers up to 1.4.2 look for the whole update on the branch, which no longer has it. Their **Repair** names the files
+that changed and asks the player to download Coroq again.

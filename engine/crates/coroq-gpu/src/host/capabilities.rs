@@ -114,6 +114,7 @@ fn gather(host: &Host) -> line::Caps {
     c.share_under_mb = crate::memory::card_budget::pool_sharing::under(regeneration) >> 20;
     c.share_asked = crate::memory::card_budget::share_asked();
     c.share_setting = crate::memory::card_budget::share_setting();
+    c.apart_by_maker = crate::memory::card_budget::pool_sharing::apart_on(super::vendor_profile::posed(c.vendor, c.device));
     c.shader_model = shader_model(device);
     let options = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS);
     let options1 = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(device, D3D12_FEATURE_D3D12_OPTIONS1);

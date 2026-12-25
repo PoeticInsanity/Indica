@@ -1,41 +1,39 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::AtomicBool;
-
-use windows::Win32::Graphics::Direct3D12::ID3D12Heap;
-
 use super::*;
-use crate::host::gpu_upload::shares_memory;
-use crate::memory::hybrid::direct_reads::{placed, private_committed};
+use crate::host::gpu_upload::may_read_in_place;
+use crate::memory::unified::{self, Span};
 
 #[cfg(test)]
 mod tests;
 
-pub(super) const GRAIN: u64 = 64 << 10;
+pub(super) const GRAIN: u64 = unified::GRAIN as u64;
 const NAMED: u32 = ((LARGE - TAIL) / GRAIN) as u32;
-const LEAST: u64 = GRAIN;
+const MOST: usize = 2 << 20;
 const READ_PAST: usize = 256;
+const REFUSALS: u64 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Read {
     Copied,
-    ForWantOfRoom,
     InPlace,
 }
 
 const ON_SHARED_CHIPS: Read = Read::Copied;
-const ON_CARDS: Read = Read::Copied;
 
 fn asked(value: Option<&str>, shared: bool) -> Read {
     match value.map(str::trim) {
         Some("all") => Read::InPlace,
-        Some("1") if shared => Read::InPlace,
-        Some("1") => Read::ForWantOfRoom,
+        _ if !shared => Read::Copied,
+        Some("1") => Read::InPlace,
         Some("0") => Read::Copied,
-        _ if shared => ON_SHARED_CHIPS,
-        _ => ON_CARDS,
+        _ => ON_SHARED_CHIPS,
     }
+}
+
+fn switch() -> Option<String> {
+    std::env::var("COROQ_GEOMETRY_IN_PLACE").ok()
 }
 
 fn chosen() -> Read {
@@ -43,128 +41,91 @@ fn chosen() -> Read {
     if let Some(&chosen) = CHOSEN.get() {
         return chosen;
     }
-    if crate::host::host().is_none() {
-        return Read::Copied;
-    }
+    let Some(host) = crate::host::host() else { return Read::Copied };
     *CHOSEN.get_or_init(|| {
-        let shared = shares_memory();
-        let chosen = asked(std::env::var("COROQ_GEOMETRY_IN_PLACE").ok().as_deref(), shared);
+        let shared = may_read_in_place(&host.device);
+        let chosen = asked(switch().as_deref(), shared);
         tracing::info!(
             shared,
-            least_kb = LEAST >> 10,
-            "pieces: streamed geometry is {} (COROQ_GEOMETRY_IN_PLACE: 0 copied; 1 read where the title keeps it, on a card \
-             with memory of its own only what would go to the PC's; all, everything on every card)",
+            "pieces: streamed geometry is {} (COROQ_GEOMETRY_IN_PLACE: 0 copied; 1 read where the title keeps it, on a chip \
+             that shares the PC's memory; all, on every card, for trials)",
             match chosen {
                 Read::Copied => "copied for the card",
-                Read::ForWantOfRoom => "read where the title keeps it once the card has no room for its copy, from this size on",
-                Read::InPlace => "read where the title keeps it, from this size on",
+                Read::InPlace => "read where the title keeps it",
             }
         );
         chosen
     })
 }
 
-fn fits(len: usize) -> bool {
-    (LEAST..=OWN).contains(&(len as u64)) && !crate::tape::on()
+pub(crate) fn on() -> bool {
+    chosen() == Read::InPlace
 }
 
-pub(super) fn first(len: usize) -> bool {
-    fits(len) && chosen() == Read::InPlace
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) struct Window {
+    at: usize,
+    len: usize,
 }
 
-pub(super) fn rather_than_the_pc(len: usize) -> bool {
-    fits(len) && chosen() == Read::ForWantOfRoom
-}
-
-static OPEN: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
-static ANY: AtomicBool = AtomicBool::new(false);
-
-struct Open(std::ops::Range<usize>);
-
-impl Open {
-    fn new(at: usize, len: usize) -> Open {
-        let grains = at / GRAIN as usize..(at + len) / GRAIN as usize;
-        let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        for grain in grains.clone() {
-            *open.entry(grain).or_default() += 1;
+impl Window {
+    fn of((block, len): (usize, usize), system: usize, used: usize) -> Option<Window> {
+        let end = system + used + READ_PAST;
+        if end > block + len {
+            return None;
         }
-        ANY.store(true, Relaxed);
-        Open(grains)
+        let first = system - (system - block) % MOST;
+        let last = (first + MOST).min(block + len);
+        (end <= last).then_some(Window { at: first, len: last - first })
     }
 }
 
-impl Drop for Open {
-    fn drop(&mut self) {
-        let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        for grain in self.0.clone() {
-            if let std::collections::btree_map::Entry::Occupied(mut times) = open.entry(grain) {
-                *times.get_mut() -= 1;
-                if *times.get() == 0 {
-                    times.remove();
-                }
-            }
-        }
-        ANY.store(!open.is_empty(), Relaxed);
+pub(super) fn window(system: usize, used: usize) -> Option<Window> {
+    let refused = COUNT[REFUSED_BY_THE_HOST].load(Relaxed) >= REFUSALS;
+    let fits = (1..=OWN).contains(&(used as u64));
+    if !on() || !unified::on() || !fits || refused || crate::tape::on() {
+        return None;
     }
-}
-
-pub(crate) fn meets(at: usize, len: usize) -> bool {
-    let grains = at / GRAIN as usize..(at + len.max(1)).div_ceil(GRAIN as usize);
-    ANY.load(Relaxed) && OPEN.lock().unwrap_or_else(|e| e.into_inner()).range(grains).next().is_some()
+    Window::of(crate::memory::pager::block_of(system)?, system, used)
 }
 
 const EVER: usize = 0;
 const HELD: usize = 1;
 const HELD_BYTES: usize = 2;
-const NOT_WHOLE: usize = 3;
+const NOT_SHARED: usize = 3;
 const REFUSED_BY_THE_HOST: usize = 4;
-const SPENT_US: usize = 5;
-const LONGEST_US: usize = 6;
+const PIECES: usize = 5;
+const PIECES_BYTES: usize = 6;
 static COUNT: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
 pub(crate) struct Place {
     buffer: ID3D12Resource,
-    _heap: ID3D12Heap,
-    open: Open,
-    offset: u64,
-    used: u64,
+    span: Arc<Span>,
 }
 
 impl Place {
-    pub(super) fn open(system: usize, used: usize) -> Option<Place> {
-        let at = system & !(GRAIN as usize - 1);
-        let len = (system + used + READ_PAST).next_multiple_of(GRAIN as usize) - at;
-        if !crate::memory::pager::in_arena(at, len) {
+    pub(super) fn open(Window { at, len }: Window) -> Option<Place> {
+        let Some(span) = unified::share(at, len) else {
+            COUNT[NOT_SHARED].fetch_add(1, Relaxed);
             return None;
-        }
-        let began = std::time::Instant::now();
-        let open = Open::new(at, len);
-        if !crate::memory::pager::one_block_whole(at, len) || !private_committed(at, len) {
-            COUNT[NOT_WHOLE].fetch_add(1, Relaxed);
-            return None;
-        }
-        let made = placed(at, len);
-        let spent = began.elapsed().as_micros() as u64;
-        COUNT[SPENT_US].fetch_add(spent, Relaxed);
-        COUNT[LONGEST_US].fetch_max(spent, Relaxed);
-        match made {
-            Ok((buffer, heap)) => {
-                crate::host::name(&buffer, || format!("streamed geometry {system:#x}+{used:#x}, in place"));
-                let place = Place { buffer, _heap: heap, open, offset: (system - at) as u64, used: used as u64 };
+        };
+        match span.buffer() {
+            Ok(buffer) => {
+                crate::host::name(&buffer, || format!("streamed geometry {at:#x}+{len:#x}, in place"));
                 COUNT[EVER].fetch_add(1, Relaxed);
                 COUNT[HELD].fetch_add(1, Relaxed);
-                COUNT[HELD_BYTES].fetch_add(place.used, Relaxed);
-                Some(place)
+                COUNT[HELD_BYTES].fetch_add(len as u64, Relaxed);
+                Some(Place { buffer, span })
             }
             Err(error) => {
-                if COUNT[REFUSED_BY_THE_HOST].fetch_add(1, Relaxed) < 4 {
-                    tracing::warn!(
-                        at = format_args!("{at:#x}"),
-                        len,
-                        %error,
-                        "pieces: the host would not open the title's memory for the card; a copy instead (said 4 times; counted)"
-                    );
-                }
+                let times = COUNT[REFUSED_BY_THE_HOST].fetch_add(1, Relaxed) + 1;
+                tracing::warn!(
+                    at = format_args!("{at:#x}"),
+                    len,
+                    %error,
+                    "pieces: the host made no buffer over the title's memory; a copy instead ({times}; after {REFUSALS} it is \
+                     asked no more)"
+                );
                 None
             }
         }
@@ -175,26 +136,37 @@ impl Place {
     }
 
     pub(crate) fn len(&self) -> u64 {
-        self.open.0.len() as u64 * GRAIN
+        self.span.len() as u64
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
         COUNT[HELD].fetch_sub(1, Relaxed);
-        COUNT[HELD_BYTES].fetch_sub(self.used, Relaxed);
+        COUNT[HELD_BYTES].fetch_sub(self.len(), Relaxed);
     }
 }
 
 #[derive(Default)]
 pub(super) struct Names {
     free: BTreeMap<u32, BTreeMap<u32, u32>>,
+    open: BTreeMap<Window, Named>,
+}
+
+impl Names {
+    pub(super) fn knows(&self, window: &Window) -> bool {
+        self.open.contains_key(window)
+    }
+}
+
+struct Named {
+    name: Name,
+    pieces: u32,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Name {
-    pub(super) slot: u32,
-    pub(super) offset: u64,
+struct Name {
+    slot: u32,
     first: u32,
     grains: u32,
 }
@@ -212,8 +184,47 @@ impl Name {
 }
 
 impl State {
-    pub(super) fn name(&mut self, place: Place) -> Option<Name> {
-        let grains = place.open.0.len() as u32;
+    fn nothing_at(&self, address: u64, used: usize) -> bool {
+        let last = self.pieces.range(..address + used as u64).next_back();
+        last.is_none_or(|(&at, piece)| at + piece.used.max(1) as u64 <= address)
+    }
+
+    pub(super) fn join(
+        &mut self,
+        window: Window,
+        place: Option<Place>,
+        system: usize,
+        used: usize,
+    ) -> Option<(u32, u64)> {
+        if !self.names.knows(&window) {
+            let name = self.name(place?)?;
+            self.names.open.insert(window, Named { name, pieces: 0 });
+        }
+        let Name { slot, first, .. } = self.names.open.get(&window)?.name;
+        let offset = u64::from(first) * GRAIN + (system - window.at) as u64;
+        if !self.nothing_at(slot_address(slot) + offset, used) {
+            return None;
+        }
+        self.names.open.get_mut(&window)?.pieces += 1;
+        COUNT[PIECES].fetch_add(1, Relaxed);
+        COUNT[PIECES_BYTES].fetch_add(used as u64, Relaxed);
+        Some((slot, offset))
+    }
+
+    pub(super) fn leave(&mut self, window: Window, used: usize) {
+        COUNT[PIECES].fetch_sub(1, Relaxed);
+        COUNT[PIECES_BYTES].fetch_sub(used as u64, Relaxed);
+        let Some(named) = self.names.open.get_mut(&window) else { return };
+        named.pieces -= 1;
+        if named.pieces == 0 {
+            let name = named.name;
+            self.names.open.remove(&window);
+            self.unname(name);
+        }
+    }
+
+    fn name(&mut self, place: Place) -> Option<Name> {
+        let grains = (place.len() / GRAIN) as u32;
         let known = self.names.free.iter().find_map(|(&slot, free)| {
             let (&first, _) = free.iter().find(|&(_, &n)| n >= grains)?;
             Some((slot, first))
@@ -231,7 +242,7 @@ impl State {
             }
         };
         take_range(self.names.free.get_mut(&slot)?, first, grains);
-        let name = Name { slot, first, grains, offset: u64::from(first) * GRAIN + place.offset };
+        let name = Name { slot, first, grains };
         let (start, end) = name.span();
         let copy = Arc::new(Shadow::piece_in_place(place, start));
         if let Some(named) = name.of(&mut SHADOWS.write().unwrap_or_else(|e| e.into_inner())) {
@@ -241,7 +252,7 @@ impl State {
         Some(name)
     }
 
-    pub(super) fn unname(&mut self, name: Name) {
+    fn unname(&mut self, name: Name) {
         if let Some(free) = self.names.free.get_mut(&name.slot) {
             give(free, name.first, name.grains);
         }
@@ -272,15 +283,16 @@ pub(super) fn close(copies: Vec<Arc<Shadow>>) {
 
 pub(crate) fn line() {
     static SAID: Mutex<[u64; 5]> = Mutex::new([0; 5]);
-    let [ever, held, bytes, not_whole, refused, spent, longest] = COUNT.each_ref().map(|n| n.load(Relaxed));
-    let now = [ever, held, bytes, not_whole, refused];
+    let [ever, held, open, not_shared, refused, pieces, bytes] = COUNT.each_ref().map(|n| n.load(Relaxed));
+    let now = [ever, pieces, bytes, not_shared, refused];
     if std::mem::replace(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()), now) == now {
         return;
     }
-    tracing::info!("streamed geometry in place: {held} pieces read where the title keeps them ({} MB); {ever} opened since \
-         the start in {:.1} ms in all, {longest} us at most; copied instead: {not_whole} whose pages were not there whole, \
-         {refused} the host refused",
+    tracing::info!(
+        "streamed geometry in place: {pieces} pieces read where the title keeps them ({} MB), in {held} ranges of its \
+         memory ({} MB), {ever} since the start; copied instead: {not_shared} whose memory could not be moved, {refused} the \
+         host refused",
         bytes >> 20,
-        spent as f64 / 1e3
+        open >> 20,
     );
 }

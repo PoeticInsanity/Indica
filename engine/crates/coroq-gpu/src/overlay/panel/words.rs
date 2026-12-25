@@ -59,6 +59,7 @@ pub(crate) struct Uses {
 pub(crate) struct Path {
     pub render: String,
     pub upscaling: String,
+    pub for_generation: String,
     pub output: String,
     pub generation: String,
     pub screen: String,
@@ -77,6 +78,7 @@ pub(crate) struct Notes {
     pub making_one: String,
     pub low_base: String,
     pub no_room: String,
+    pub paused: String,
 }
 
 impl Words {
@@ -120,6 +122,7 @@ impl Words {
             path: Path {
                 render: t("panel.path.render"),
                 upscaling: t("panel.path.upscaling"),
+                for_generation: t("panel.path.for_generation"),
                 output: t("panel.path.output"),
                 generation: t("panel.path.generation"),
                 screen: t("panel.path.screen"),
@@ -145,6 +148,7 @@ impl Words {
                 making_one: t("panel.note.making_one"),
                 low_base: t("panel.note.low_base"),
                 no_room: t("panel.note.no_room"),
+                paused: t("panel.note.paused"),
             },
         }
     }

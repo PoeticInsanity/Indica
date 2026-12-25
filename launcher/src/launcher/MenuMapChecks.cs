@@ -82,6 +82,7 @@ internal sealed partial class Shell {
             var shell = SettingsWindow(home,"en");
             shell.hardware = card.Value; shell.demoNativeEnabled = true;
             if (card.Key == "RX 9070 XT") shell.demoCapabilities = RegenerationCapabilities();
+            TrueKeys.ForTests = card.Key == "Arc B580" ? new TrueKeys() : null;
             foreach (string upscaler in new[]{"dlss","fsr","xess","off"}) foreach (string generation in new[]{"off","2x"}) {
                 var g = GraphicsSettings.Defaults();
                 g.Upscaler = upscaler; g.FrameGeneration = generation; g.DlssMode = "custom"; g.RenderScale = 70;
@@ -105,6 +106,7 @@ internal sealed partial class Shell {
             }
             foreach (var page in MenuMap.Pages) { shell.RowsShown(page.Id); drawn += shell.pane.Rows.Count; }
         }
+        TrueKeys.ForTests = null;
         need(reasons.Count == 0,"a row that cannot be changed says why (" + String.Join(" | ",reasons.Take(8)) + ")");
         var dead = everywhere.Where(id => !seen.Contains(id) && !HiddenRows.ContainsKey(id)).ToList();
         need(dead.Count == 0,"every row shows with one card or another (" + String.Join(", ",dead) + ")");

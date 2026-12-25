@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::{Class, Op, Registry, TILE, registry, update};
+use super::{Class, Op, Registry, TILE, by_use, gives_way, registry, update};
 use crate::host::{ChunkCopy, Host};
 use crate::memory::card_budget::six_gb;
 use crate::memory::heaps::{Tiles, geometry_on_card};
@@ -37,31 +37,31 @@ fn on() -> bool {
 
 pub(crate) fn asks() -> u64 {
     let waiting = geometry_in_pc();
-    if waiting > 0 && on() { waiting.min(ASKS) } else { 0 }
+    if waiting > 0 && on() && !gives_way::now() { waiting.min(ASKS) } else { 0 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Waiting {
-    id: u64,
-    chunk: u32,
-    bytes: u64,
-    users: u32,
+pub(super) struct Held {
+    pub(super) id: u64,
+    pub(super) chunk: u32,
+    pub(super) bytes: u64,
+    pub(super) users: u32,
 }
 
-fn waiting(r: &Registry) -> Vec<Waiting> {
+fn waiting(r: &Registry) -> Vec<Held> {
     let entries = r.buffers.iter().filter(|(_, e)| e.class == Class::Geometry && !e.dead);
     entries
         .flat_map(|(&id, e)| {
             let in_pc = e.chunks.iter().filter(|(_, k)| k.mapped && k.users > 0 && k.tiles.in_pc());
-            in_pc.map(move |(&chunk, k)| Waiting { id, chunk, bytes: e.chunk, users: k.users })
+            in_pc.map(move |(&chunk, k)| Held { id, chunk, bytes: e.chunk, users: k.users })
         })
         .collect()
 }
 
-fn first(mut waiting: Vec<Waiting>) -> Vec<Waiting> {
+fn first(mut waiting: Vec<Held>) -> Vec<Held> {
     waiting.sort_unstable_by_key(|w| (std::cmp::Reverse(w.users), w.id, w.chunk));
     let mut taken = 0;
-    let within = |w: &Waiting| {
+    let within = |w: &Held| {
         let alone = taken == 0;
         taken += w.bytes;
         alone || taken <= MOST
@@ -73,11 +73,11 @@ static NEXT_MS: AtomicU64 = AtomicU64::new(0);
 static BACK: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 pub(crate) fn send(host: &Host, number: u64) {
-    if geometry_in_pc() == 0 || !on() {
+    if geometry_in_pc() == 0 || gives_way::now() || by_use::sorts() || !(gives_way::ended() || on()) {
         return;
     }
     let now = crate::host::now_ms();
-    if now < NEXT_MS.load(Relaxed) {
+    if now < NEXT_MS.load(Relaxed) || gives_way::on() && !gives_way::copies_begin() {
         return;
     }
     let bytes = bring_back(host, number);
@@ -87,43 +87,48 @@ pub(crate) fn send(host: &Host, number: u64) {
 
 fn bring_back(host: &Host, number: u64) -> u64 {
     let waiting = first(waiting(&registry()));
-    let mut found: Vec<(Waiting, Tiles)> = Vec::new();
+    let [chunks, bytes] = moved(host, number, &waiting, |len| geometry_on_card(&host.device, len));
+    BACK[0].fetch_add(chunks, Relaxed);
+    BACK[1].fetch_add(bytes, Relaxed);
+    bytes
+}
+
+pub(super) fn moved(host: &Host, number: u64, chosen: &[Held], place: impl Fn(u64) -> Option<Tiles>) -> [u64; 2] {
+    let mut found: Vec<(Held, Tiles)> = Vec::new();
     let mut copies = Vec::new();
-    for w in waiting {
-        let Some(tiles) = geometry_on_card(&host.device, w.bytes) else { break };
-        let from = registry().buffers.get(&w.id).map(|e| e.resource.clone());
+    for &held in chosen {
+        let Some(tiles) = place(held.bytes) else { break };
+        let from = registry().buffers.get(&held.id).map(|e| e.resource.clone());
         let (Some(from), Some(into)) = (from, tiles.buffer(&host.device)) else { break };
-        copies.push(ChunkCopy { from, at: u64::from(w.chunk) * w.bytes, into, len: w.bytes });
-        found.push((w, tiles));
+        copies.push(ChunkCopy { from, at: u64::from(held.chunk) * held.bytes, into, len: held.bytes });
+        found.push((held, tiles));
     }
     if found.is_empty() {
-        return 0;
+        return [0; 2];
     }
     let mut left = Vec::new();
-    let mut bytes = 0;
-    let sent = host.geometry_back(number, &copies, || {
+    let mut moved = [0; 2];
+    let sent = host.geometry_moves(number, &copies, || {
         let mut ops = Vec::new();
         let mut r = registry();
-        for (w, tiles) in found.drain(..) {
-            let entry = r.buffers.get_mut(&w.id).filter(|e| !e.dead);
-            let Some((resource, k)) = entry.and_then(|e| Some((e.resource.clone(), e.chunks.get_mut(&w.chunk)?))) else {
+        for (held, tiles) in found.drain(..) {
+            let entry = r.buffers.get_mut(&held.id).filter(|e| !e.dead);
+            let Some((resource, k)) = entry.and_then(|e| Some((e.resource.clone(), e.chunks.get_mut(&held.chunk)?))) else {
                 left.push(tiles);
                 continue;
             };
-            let count = (w.bytes / TILE) as u32;
+            let count = (held.bytes / TILE) as u32;
             let heap = Some((tiles.heap().clone(), (tiles.at() / TILE) as u32));
-            ops.push(Op { resource, tile: w.chunk * count, tiles: count, heap });
+            ops.push(Op { resource, tile: held.chunk * count, tiles: count, heap });
             left.push(std::mem::replace(&mut k.tiles, tiles));
-            bytes += w.bytes;
-            BACK[0].fetch_add(1, Relaxed);
+            moved = [moved[0] + 1, moved[1] + held.bytes];
         }
         Box::new(move |queue| update(queue, &mut ops))
     });
     if sent {
-        BACK[1].fetch_add(bytes, Relaxed);
         crate::host::retire((copies, left));
     }
-    bytes
+    moved
 }
 
 fn report() {
@@ -172,8 +177,8 @@ pub(crate) mod tests {
     #[test]
     fn the_most_used_comes_back_first_and_a_pass_stays_small() {
         const MB: u64 = 1 << 20;
-        let w = |id, chunk, users, mb| Waiting { id, chunk, bytes: mb * MB, users };
-        let names = |waiting: Vec<Waiting>| first(waiting).iter().map(|w| (w.id, w.chunk)).collect::<Vec<_>>();
+        let w = |id, chunk, users, mb| Held { id, chunk, bytes: mb * MB, users };
+        let names = |waiting: Vec<Held>| first(waiting).iter().map(|w| (w.id, w.chunk)).collect::<Vec<_>>();
         assert_eq!(names(vec![w(1, 0, 3, 2), w(1, 4, 90, 2), w(2, 1, 7, 2), w(2, 0, 7, 2)]), [(1, 4), (2, 0)]);
         assert_eq!(names(vec![w(1, 0, 3, 4), w(1, 4, 90, 4)]), [(1, 4)]);
         assert_eq!(names(vec![w(1, 0, 3, 32), w(1, 1, 2, 32)]), [(1, 0)], "a chunk larger than a pass goes alone");

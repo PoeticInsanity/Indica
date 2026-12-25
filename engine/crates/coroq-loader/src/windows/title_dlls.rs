@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 
@@ -10,20 +10,20 @@ use super::{LoadedImage, load, store};
 
 pub fn load_title_dlls(
     main: &coroq_image::Image,
-    title_dir: &Path,
+    file_of: &dyn Fn(&str) -> PathBuf,
     cache_dir: &Path,
     wanted: &dyn Fn(&str) -> bool,
 ) -> anyhow::Result<Vec<(String, LoadedImage)>> {
-    Mapper { title_dir, cache_dir, wanted, met: HashSet::new() }.map_from(imported_dlls(main))
+    Mapper { file_of, cache_dir, wanted, met: HashSet::new() }.map_from(imported_dlls(main))
 }
 
 pub fn load_title_dll(
     name: &str,
-    title_dir: &Path,
+    file_of: &dyn Fn(&str) -> PathBuf,
     cache_dir: &Path,
     wanted: &dyn Fn(&str) -> bool,
 ) -> anyhow::Result<Vec<(String, LoadedImage)>> {
-    Mapper { title_dir, cache_dir, wanted, met: HashSet::new() }.map_from([name])
+    Mapper { file_of, cache_dir, wanted, met: HashSet::new() }.map_from([name])
 }
 
 fn imported_dlls(image: &coroq_image::Image) -> impl Iterator<Item = &str> {
@@ -31,7 +31,7 @@ fn imported_dlls(image: &coroq_image::Image) -> impl Iterator<Item = &str> {
 }
 
 struct Mapper<'a> {
-    title_dir: &'a Path,
+    file_of: &'a dyn Fn(&str) -> PathBuf,
     cache_dir: &'a Path,
     wanted: &'a dyn Fn(&str) -> bool,
     met: HashSet<String>,
@@ -66,7 +66,7 @@ impl Mapper<'_> {
     fn open(&mut self, name: &str) -> anyhow::Result<Option<Open>> {
         let name = name.to_ascii_lowercase();
         let first = self.met.insert(name.clone());
-        let path = self.title_dir.join(&name);
+        let path = (self.file_of)(&name);
         if !first || !(self.wanted)(&name) || !path.is_file() {
             return Ok(None);
         }

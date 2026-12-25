@@ -109,6 +109,7 @@ struct Noted {
 static NOTED: Mutex<Option<Noted>> = Mutex::new(None);
 
 pub(crate) fn note(key: &str, record: &Record, shaders: &[Arc<Shader>]) {
+    super::make::depth_first::described(key, record.state());
     if super::blobs::dir().is_none() {
         return;
     }
@@ -342,7 +343,7 @@ impl Listed {
     }
 }
 
-fn subobjects(state: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
+pub(super) fn subobjects(state: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
     let mut at = Reader(state);
     std::iter::from_fn(move || {
         let kind = at.u32()?;
@@ -351,7 +352,7 @@ fn subobjects(state: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
     })
 }
 
-fn read_state(state: &[u8]) -> GraphicsState {
+pub(super) fn read_state(state: &[u8]) -> GraphicsState {
     let mut graphics = GraphicsState::default();
     for (kind, data) in subobjects(state) {
         if kind == INPUT_LAYOUT {

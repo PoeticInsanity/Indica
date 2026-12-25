@@ -11,7 +11,8 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
-pub(super) mod uploads;
+mod reads;
+pub(crate) mod uploads;
 
 const SIZES_KB: [u64; 6] = [256, 4 << 10, 16 << 10, 64 << 10, 128 << 10, 256 << 10];
 const ROUNDS: u64 = 24;
@@ -32,11 +33,17 @@ struct Way {
     queued: bool,
 }
 
-pub(super) fn device(card: bool) -> ID3D12Device3 {
+pub(crate) fn device(card: bool) -> ID3D12Device3 {
+    crate::diag::card_time::costs::watched();
     unsafe {
         let factory: IDXGIFactory6 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
         let adapter: IDXGIAdapter1 = if card {
-            factory.EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE).expect("a card")
+            let place = crate::diag::card_time::costs::chosen();
+            let adapter: IDXGIAdapter1 =
+                factory.EnumAdapterByGpuPreference(place, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE).expect("a card");
+            let told = adapter.GetDesc1().expect("its name");
+            println!("the card: {}", String::from_utf16_lossy(&told.Description).trim_end_matches('\0'));
+            adapter
         } else {
             factory.EnumWarpAdapter().expect("WARP")
         };
@@ -49,7 +56,7 @@ pub(super) fn device(card: bool) -> ID3D12Device3 {
     }
 }
 
-pub(super) fn buffer_desc(bytes: u64) -> D3D12_RESOURCE_DESC {
+pub(crate) fn buffer_desc(bytes: u64) -> D3D12_RESOURCE_DESC {
     D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: bytes,
@@ -201,7 +208,7 @@ fn small_heaps(device: &ID3D12Device3, name: &str, bytes: u64, count: usize) {
     }
 }
 
-fn card_buffer(device: &ID3D12Device3, bytes: u64) -> ID3D12Resource {
+pub(crate) fn card_buffer(device: &ID3D12Device3, bytes: u64) -> ID3D12Resource {
     let props = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
     let desc = buffer_desc(bytes);
     let mut made: Option<ID3D12Resource> = None;

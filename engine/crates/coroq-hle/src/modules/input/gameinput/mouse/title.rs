@@ -73,7 +73,14 @@ fn install_hooks(blake3_hex: &str, base: usize) {
     }
     super::turn::install(base, found.and_then(|h| h.turn_limit), enabled);
     if !enabled {
-        tracing::info!("mouse: off (the settings' [mouse] enabled, or COROQ_MOUSE=1): no hook in the title");
+        tracing::info!(
+            "mouse: {}: no hook in the title",
+            if super::super::truekeys::in_charge() {
+                "TrueKeys has it"
+            } else {
+                "off (the settings' [mouse] enabled, or COROQ_MOUSE=1)"
+            }
+        );
         return;
     }
     super::raw::start();

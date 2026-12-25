@@ -10,6 +10,7 @@ use super::super::event::{Event, WORDS};
 use super::super::methods::{self, EXECUTE, EXECUTE_X, IN_WORDS, Method, RESET, RESET_X, ROOMS};
 use super::super::record::landed;
 use crate::device::object::{FENCE, LIST, PIPELINE, QUEUE};
+use crate::submission::descriptor::recorded::uncarried;
 
 pub(super) const NONE: u32 = u32::MAX;
 
@@ -223,6 +224,12 @@ fn without_the_codes_never_named(events: &mut [Event]) {
     }
 }
 
+pub(super) fn read_by_any_process(mut events: Vec<Event>) -> Vec<Event> {
+    let seen = events.iter_mut().filter(|event| event.id == SEEN);
+    seen.flat_map(|event| &mut event.blobs).for_each(|blob| uncarried(&mut blob.bytes));
+    events
+}
+
 impl Program {
     pub(super) fn new(events: Vec<Event>, photographed: u64) -> Program {
         let (seen, mut events): (Vec<Event>, Vec<Event>) = events.into_iter().partition(|event| event.id == SEEN);
@@ -254,6 +261,10 @@ impl Program {
 
     pub(super) fn at(&self, order: u64) -> usize {
         self.steps.partition_point(|step| step.order <= order)
+    }
+
+    pub(super) fn is_photographed(&self, n: usize) -> bool {
+        n < self.photographed
     }
 
     pub(super) fn seen_at(&self, order: u64) -> usize {

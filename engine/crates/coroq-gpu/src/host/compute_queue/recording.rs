@@ -1,7 +1,10 @@
+use super::deferred_record::depth_first::Twins;
 use super::deferred_record::{Chunk, Command, NativeSection, Stream};
 use super::notes::Notes;
 use super::rate::HostRate;
+use super::spent::Spent;
 use super::*;
+use crate::host::arc::commands;
 use crate::host::lists::KeptByList;
 use crate::host::lists::finish::Trace;
 use crate::submission::barriers::coalesce::{self, Held};
@@ -73,6 +76,7 @@ pub(crate) struct Recording<T> {
     pub(super) rate: Arc<HostRate>,
     pending: Arc<PendingBarriers>,
     notes: Arc<Notes>,
+    pub(super) spent: Arc<Spent>,
 }
 
 #[derive(Default)]
@@ -431,6 +435,7 @@ impl<T> Recording<T> {
         }
         let last = self.mesh.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(pso) = last {
+            self.spend(commands::MESH_PIPELINE);
             self.bind_kept(&pso);
             self.mesh.bound.store(true, Ordering::Relaxed);
             crate::host::mesh_park::bound_again();
@@ -458,6 +463,7 @@ impl<T> Recording<T> {
 
     fn enter_section(&self, site: &'static Location<'static>) -> NativeSection<'_> {
         self.notes.unknown();
+        self.spend_besides(commands::SECTION);
         self.park_mesh();
         self.shading_rate(0);
         if crate::submission::record_workers::wide() {
@@ -473,6 +479,7 @@ impl<T> Recording<T> {
     #[track_caller]
     pub(crate) fn external_section(&self) -> NativeSection<'_> {
         self.notes.unknown();
+        self.spend_besides(commands::SECTION);
         self.park_mesh();
         self.shading_rate(0);
         if let Some(stream) = &self.stream
@@ -519,6 +526,15 @@ impl<T> Recording<T> {
     pub(super) fn capture_wide(&self, make: impl FnOnce(&mut Chunk) -> Command) -> bool {
         self.stream.is_some() && crate::submission::record_workers::wide() && self.capture(make)
     }
+
+    pub(super) fn run_begins(&self) {
+        self.stream.iter().for_each(|stream| stream.run_begins());
+    }
+
+    pub(crate) fn depth_first_takes(&self, twins: &Twins) -> bool {
+        self.pending_into_stream();
+        self.stream.as_ref().is_some_and(|stream| stream.run_takes(twins))
+    }
 }
 
 impl<T> Deref for Recording<T> {
@@ -527,6 +543,7 @@ impl<T> Deref for Recording<T> {
     #[track_caller]
     fn deref(&self) -> &T {
         self.notes.unknown();
+        self.spend(commands::WORK);
         self.set_apart()
     }
 }
@@ -543,6 +560,7 @@ impl Recording<ID3D12GraphicsCommandList7> {
     #[track_caller]
     pub(crate) fn global_barrier(&self, barrier: crate::submission::barriers::GlobalBarrier) {
         self.notes.barriers(&[barrier]);
+        self.spend_besides(commands::WAIT);
         let _kept = self.keep_contents();
         self.park_mesh();
         coalesce::tally::add(coalesce::tally::ASKED, 1);
@@ -591,6 +609,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let mesh = Arc::new(MeshSlot::default());
         let rate = Arc::new(HostRate::default());
         let notes = Arc::new(Notes::default());
+        let spent = Arc::new(Spent::default());
         let shared = device.filter(|_| !compute).map(|d| {
             Arc::new(Candidate {
                 device: d.clone(),
@@ -613,6 +632,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 rate: rate.clone(),
                 pending: pending.clone(),
                 notes: notes.clone(),
+                spent: spent.clone(),
             },
             Recording {
                 native: extended.clone(),
@@ -627,6 +647,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 rate,
                 pending,
                 notes,
+                spent,
             },
         )
     }

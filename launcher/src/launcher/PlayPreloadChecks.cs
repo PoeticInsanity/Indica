@@ -19,7 +19,7 @@ internal sealed partial class Shell {
             "<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
         string path = Path.Combine(title,"title.exe");
         File.WriteAllText(path,"stand-in");
-        var saved = new[]{scope,skip,"COROQ_PIPELINE_PRECOMPILE",Precompile.PlayScopeVariable}
+        var saved = new[]{scope,skip,"COROQ_PIPELINE_PRECOMPILE",Precompile.PlayScopeVariable,Precompile.NeededVariable,Precompile.MeasuredVariable}
             .ToDictionary(key => key,key => Environment.GetEnvironmentVariable(key));
         bool quiet = NoWindowsNotice;
         ProcessStartInfo play = null;
@@ -105,10 +105,36 @@ internal sealed partial class Shell {
             need(shell.MoveTo(game,"series-s") && game.shaders == "ready" && game.essentialTotal == essential,"what was made for Series S is forgotten after a game on Series X");
             game.shaderCache = "cache-a";
             need(shell.Outdated(null).Contains(game) && game.shaders == "needed","new key ignored");
-            Console.WriteLine("playPreload: second Play checks Essential, 36770 optional pipelines stay in the background");
+            Action<string,bool,string> playNow = (asked,needed,why) => {
+                Environment.SetEnvironmentVariable(Precompile.NeededVariable,asked);
+                play = null; game.autoPrepare = false;
+                shell.Launch(game,true);
+                env = play == null ? null : play.EnvironmentVariables;
+                need(env != null && env[skip] == (needed ? null : "1") && env[scope] == (needed ? "needed" : null),"Play now, " + why);
+                need(game.autoPrepare == needed,"Play now, " + why + ": what is done of the rest after the game");
+            };
+            BackgroundProbe = delegate {};
+            string read = Directory.CreateDirectory(Path.Combine(Engine.CacheFor(p.cache,"series-s"),"pipelines","series-s")).FullName;
+            File.WriteAllText(Path.Combine(read,Engine.PipelinesFile),"VICPSOS1 with records");
+            playNow(null,false,"not asked for: as before");
+            playNow("0",false,"turned off: as before");
+            playNow(" 1 ",true,"those the start waits for are made first");
+            need(env[Precompile.NeededVariable] == " 1 ","the engine is not told");
+            game.prepPaused = true; game.autoPrepare = false;
+            shell.Launch(game,true);
+            need(!game.autoPrepare,"a preparation the player paused goes on after the game");
+            game.prepPaused = false; game.shaders = "ready";
+            playNow("1",false,"what has just been prepared is checked again");
+            env.Remove(skip);
+            Precompile.ConfigurePlay(play,false,true,true);
+            need(env[skip] == "1" && env[scope] == null,"a run that measures waits for a preparation");
+            env.Remove(skip); Environment.SetEnvironmentVariable(Precompile.MeasuredVariable,"1");
+            Precompile.ConfigurePlay(play,true,true,true);
+            need(env[skip] == null && env[scope] == "needed","a run that measures Play now does not start like it");
+            Console.WriteLine("playPreload: second Play checks Essential, 36770 optional pipelines stay in the background; Play now with and without the useful ones first");
         } finally {
             foreach (var pair in saved) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
-            LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null;
+            LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; BackgroundProbe = null;
             Precompile.ReadProbe = null; Precompile.ScopeProbe = null; Precompile.CheckProbe = null; Precompile.RunProbe = null;
             NoWindowsNotice = quiet;
         }

@@ -56,7 +56,11 @@ fn live(prepared: &Prepared, index: u16) -> bool {
 }
 
 pub(crate) fn serving() -> bool {
-    PLACED.get().is_some() && values::active()
+    readers_replaced() && values::active()
+}
+
+pub(super) fn readers_replaced() -> bool {
+    PLACED.get().is_some()
 }
 
 fn follow(enabled: bool) {

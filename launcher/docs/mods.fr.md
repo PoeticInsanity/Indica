@@ -14,7 +14,7 @@ Pour les joueurs, les auteurs de mods et leurs agents. Version anglaise : `mods.
 - **Script hook** : une DLL gardée dans son propre dossier, qui reçoit le jeu avant son premier code, comme un chargeur d'`.asi`.
 - **Les fichiers `.asi`** sont des scripts : Coroq ne les charge pas lui-même. Ajoutez leur chargeur comme script hook et mettez les `.asi` dans le dossier de ce chargeur.
 - Seuls les fichiers que vous ajoutez se chargent ; chacun a son interrupteur.
-- Coroq ne modifie jamais les fichiers du jeu. Ne mettez pas de DLL dans le dossier du jeu.
+- Coroq ne modifie jamais les fichiers du jeu. Ne mettez pas de DLL dans le dossier du jeu, sauf [TrueKeys](f10-controls.fr.md#truekeys), dont c'est la place.
 
 > [!WARNING]
 > Les mods et les script hooks s'exécutent avec tous les droits sur votre PC : n'utilisez que ceux d'auteurs de confiance.
@@ -94,6 +94,7 @@ L'onglet **Mods** de la page d'un jeu est celui de ce jeu :
 - **Liste propre à ce jeu** : désactivé, l'onglet montre et change la liste commune ; activé, il ne change que la liste de ce jeu.
 - **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la suivante.
 - **Mods retirés**, en bas, quand il y en a : les mods retirés vont dans `mods\removed` et ne sont jamais effacés sans question. **Remettre** en rend un ; **Supprimer…** redemande avant de l'effacer. Ajouter un fichier dont le nom existe déjà pose d'abord une question, et l'ancien fichier rejoint les retirés.
+- **TrueKeys** : si ce mod clavier et souris est dans le dossier du jeu, sa version, un lien vers sa page, et qui gère le clavier et la souris, TrueKeys ou Coroq. Coroq ne l'installe pas.
 - **Guide des mods** : ce fichier.
 
 ## 3. Script hooks : `coroq_on_title_mapped`
@@ -200,7 +201,7 @@ Codes de sortie du moteur : 0 normal, 1 erreur de démarrage, 2 PC ou Windows re
 - **ReShade et ses add-ons** (`.addon`, `.addon64`). L'onglet Mods ne charge pas ReShade, et ReShade dans le processus du moteur (DLSS, génération d'images, menu F10) n'est ni testé ni pris en charge.
 - **Le correctif météo de sov87.** Il corrige la logique du jeu lui-même (météo, saisons) : c'est un mod de jeu, pas un défaut de Coroq, car le jeu se comporte de la même façon sur console, et Coroq ne l'intègre pas. Il demande ReShade, que l'onglet Mods ne charge pas : les add-ons ReShade ne sont pas pris en charge, alors qu'une DLL de mod ou un script hook se charge avant le premier code du jeu.
 - **Les mods faits pour une autre version du jeu** (une autre plateforme ou une autre version) : leurs adresses ne correspondent pas. Un mod soigné reste inerte et le dit dans son journal ; les autres plantent.
-- **Des DLL dans le dossier du jeu** : les chargeurs par substitution (`dinput8.dll`, `version.dll`…) ne servent pas, et une DLL ajoutée là ou qui remplace une DLL du jeu est nommée dans les rapports de plantage. Gardez le dossier du jeu tel qu'il a été installé.
+- **Des DLL dans le dossier du jeu** : les chargeurs par substitution (`dinput8.dll`, `version.dll`…) ne servent pas, et une DLL ajoutée là ou qui remplace une DLL du jeu est nommée dans les rapports de plantage. Gardez le dossier du jeu tel qu'il a été installé. [TrueKeys](f10-controls.fr.md#truekeys) fait exception : il remplace le chargeur FidelityFX du jeu et Coroq le connaît.
 - **Les DLL 32 bits** : refusées (`os error 193`).
 
 ## 6. Aide-mémoire pour les agents

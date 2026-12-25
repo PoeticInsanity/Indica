@@ -11,8 +11,7 @@ static TARGETS: AtomicU64 = AtomicU64::new(0);
 static EXTRA: AtomicU64 = AtomicU64::new(0);
 static PROBES: AtomicU64 = AtomicU64::new(0);
 static HITS: AtomicU64 = AtomicU64::new(0);
-static CPU_TICKS: AtomicU64 = AtomicU64::new(0);
-static UNTIMED: AtomicU64 = AtomicU64::new(0);
+static ASKED_NS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 pub fn enable() {
     ACTIVE.store(true, Relaxed);
@@ -31,16 +30,12 @@ pub fn join(elapsed: Duration, queued: bool, stranded: bool, targets: u32, addit
     }
 }
 
-pub fn probe(hit: bool, ticks: Option<u64>) {
+pub fn probe(hit: bool, asked: Duration) {
     PROBES.fetch_add(1, Relaxed);
     if hit {
         HITS.fetch_add(1, Relaxed);
     }
-    if let Some(ticks) = ticks {
-        CPU_TICKS.fetch_add(ticks, Relaxed);
-    } else {
-        UNTIMED.fetch_add(1, Relaxed);
-    }
+    ASKED_NS[usize::from(!hit)].fetch_add(asked.as_nanos() as u64, Relaxed);
 }
 
 pub(super) fn tick(elapsed: Duration) {
@@ -61,8 +56,8 @@ pub(super) fn tick(elapsed: Duration) {
         workers_requested = EXTRA.swap(0, Relaxed),
         probes = PROBES.swap(0, Relaxed),
         satisfied = HITS.swap(0, Relaxed),
-        probe_cpu_us = CPU_TICKS.swap(0, Relaxed) / 10,
-        missing_cpu_samples = UNTIMED.swap(0, Relaxed),
+        satisfied_us = ASKED_NS[0].swap(0, Relaxed) / 1000,
+        in_vain_us = ASKED_NS[1].swap(0, Relaxed) / 1000,
         "guest waits"
     );
 }

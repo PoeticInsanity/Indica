@@ -34,6 +34,7 @@ use crate::presentation::framegen::absence::{self, GiveUp, Refused, Why, refused
 mod cadence;
 mod camera;
 mod card_pace;
+mod every_mode;
 mod frame_hold;
 mod fsr_compute;
 mod late;
@@ -43,7 +44,7 @@ mod pairs;
 mod planes;
 mod replacement;
 #[cfg(test)]
-mod replayed;
+pub(crate) mod replayed;
 mod tries;
 mod under_menu;
 
@@ -51,6 +52,7 @@ pub(crate) use camera::Reset;
 use camera::Sample;
 pub(crate) use camera::{M4, View, perspective, single};
 
+pub(crate) use every_mode::stays as stays_at_a_change;
 pub(crate) use frame_hold::append_present_history;
 pub(crate) use fsr_compute::held_longer;
 pub(crate) use pairs::about_to_submit;
@@ -547,6 +549,14 @@ pub(crate) fn report_start(upscaling: bool) {
 
 fn wanted() -> (Generator, u32, bool) {
     wanted_of(asked_now())
+}
+
+pub(crate) fn waits_for_the_settings_menu() -> bool {
+    waits_of(crate::presentation::framegen::streamline::settings_paused(), running(), wanted())
+}
+
+fn waits_of(paused: bool, running: Option<Generator>, (generator, each, _): (Generator, u32, bool)) -> bool {
+    paused && matches!(running, None | Some(Generator::Dlss)) && generator == Generator::Dlss && each > 0
 }
 
 fn wanted_of(asked: u32) -> (Generator, u32, bool) {
@@ -2432,7 +2442,7 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
     memory("right before the frame generation feature is made");
     let of = match made.generator {
         Generator::Xess => None,
-        Generator::Dlss => make_ngx(list, picture, render).map(Of::Ngx),
+        Generator::Dlss => make_ngx(list, made).map(Of::Ngx),
         Generator::Fsr => match crate::presentation::framegen::fsrfg::Context::make([picture.0, picture.1], DXGI_FORMAT(picture.2), render, made.flags, None) {
             Ok(context) => Some(Of::Fsr(context)),
             Err(why) => {
@@ -2473,7 +2483,7 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
     Some(Feature { of, made_for: made })
 }
 
-fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: [u32; 2]) -> Option<NgxFeature> {
+fn make_ngx(list: &ID3D12GraphicsCommandList, made: Made) -> Option<NgxFeature> {
     use crate::presentation::upscale::{dlss, ngx_lock};
     let ngx = dlss::ngx()?;
     let _inside = ngx_lock::enter()?;
@@ -2486,6 +2496,7 @@ fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: 
         return None;
     }
     let map = Map { params, layout: ngx.layout };
+    let (picture, render) = (made.picture, made.render);
     map.set_u32(c"CreationNodeMask", 1);
     map.set_u32(c"VisibilityNodeMask", 1);
     map.set_u32(c"Width", picture.0);
@@ -2493,12 +2504,15 @@ fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: 
     map.set_u32(c"DLSSG.BackbufferFormat", picture.2 as u32);
     map.set_u32(c"DLSSG.InternalWidth", render[0]);
     map.set_u32(c"DLSSG.InternalHeight", render[1]);
-    map.set_u32(c"DLSSG.DynamicResolution", 0);
+    map.set_u32(c"DLSSG.DynamicResolution", u32::from(made.serves_every_mode()));
     crate::presentation::upscale::ngx_memory::give(&map, crate::memory::card_budget::features::Feature::FrameGeneration);
     let mut handle = std::ptr::null_mut();
     let result = unsafe { (ngx.create)(list.as_raw(), NGX_FEATURE_FRAME_GENERATION, params, &mut handle) };
     if !succeeded(result) || handle.is_null() {
         unsafe { (ngx.destroy)(params) };
+        if made.one_a_mode_instead(&format_args!("NGX did not make it, {result:#x}")) {
+            return None;
+        }
         tracing::error!(
             result = format_args!("{result:#x}"),
             picture = format_args!("{}x{} format {}", picture.0, picture.1, picture.2),
@@ -2879,7 +2893,7 @@ pub(crate) fn present(
             && p.feature.is_none()
             && let Some(render) = crate::presentation::upscale::dlss::context_render()
         {
-            let made = Made { generator, picture: (size[0], size[1], format.0), render, flags: 0 };
+            let made = Made::by_dlss((size[0], size[1], format.0), render);
             if !p.refuses(made, now) && p.ready_for(made, now) {
                 make_ahead(made);
             }
@@ -2921,15 +2935,14 @@ pub(crate) fn present(
     }
     let failed = &FAILED[generator.index()];
     let picture = (size[0], size[1], format.0);
-    let wanted = Made {
-        generator,
-        picture,
-        render: inputs.render,
-        flags: match generator {
-            Generator::Dlss | Generator::Xess => 0,
-            Generator::Fsr => {
-                crate::presentation::framegen::fsrfg::flags(inputs.depth_inverted, inputs.vectors_jittered, inputs.vectors_at_output, format)
-            }
+    let wanted = match generator {
+        Generator::Dlss => Made::by_dlss(picture, inputs.render),
+        Generator::Xess => Made { generator, picture, render: inputs.render, flags: 0 },
+        Generator::Fsr => Made {
+            generator,
+            picture,
+            render: inputs.render,
+            flags: crate::presentation::framegen::fsrfg::flags(inputs.depth_inverted, inputs.vectors_jittered, inputs.vectors_at_output, format),
         },
     };
     if !p.ready_for(wanted, now) {
@@ -3270,7 +3283,9 @@ pub(crate) fn present(
                 );
             }
             p.failures += 1;
-            if p.failures >= FAILURES_TO_GIVE_UP {
+            if p.failures >= FAILURES_TO_GIVE_UP && feature.as_ref().is_some_and(|f| f.made_for.one_a_mode_instead(&why)) {
+                p.failures = 0;
+            } else if p.failures >= FAILURES_TO_GIVE_UP {
                 give_up(
                     generator,
                     GiveUp::Failures,
@@ -3588,7 +3603,7 @@ mod carry_tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DYNAMIC, awaited_of, starts_dlss_beyond_of};
+    use super::{DYNAMIC, Generator, awaited_of, starts_dlss_beyond_of, waits_of};
 
     #[test]
     fn generation_asked_for_counts_from_the_start_while_dlss_starts_beside_the_title() {
@@ -3596,6 +3611,16 @@ mod start_tests {
         assert!(!awaited_of(0, false, true), "nothing is asked for");
         assert!(!awaited_of(1, true, true), "the generators have answered");
         assert!(!awaited_of(1, false, false), "no start is under way");
+    }
+
+    #[test]
+    fn dlss_alone_waits_for_the_settings_menu_to_close() {
+        let dlss = (Generator::Dlss, 1, false);
+        assert!(waits_of(true, Some(Generator::Dlss), dlss) && waits_of(true, None, dlss));
+        assert!(!waits_of(false, Some(Generator::Dlss), dlss), "the menu is closed");
+        assert!(!waits_of(true, None, (Generator::Dlss, 0, false)), "nothing is asked for");
+        assert!(!waits_of(true, Some(Generator::Fsr), (Generator::Fsr, 1, false)), "FSR goes on");
+        assert!(!waits_of(true, Some(Generator::Xess), dlss), "XeSS goes on");
     }
 
     #[test]

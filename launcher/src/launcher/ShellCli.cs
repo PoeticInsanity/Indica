@@ -364,7 +364,7 @@ internal sealed partial class Shell {
         var progress = CliBenchProgress(job);
         try {
             Launch(job.Game,true,run);
-            for (int i = 0; i < 240 && !playing && !ended.Task.IsCompleted && !cliUnmarked; i++) await Task.Delay(250);
+            for (int i = 0; i < 240 && !playing && !ended.Task.IsCompleted && !cliUnmarked; i += warmGame == null ? 1 : 0) await Task.Delay(250);
             if (!playing && !ended.Task.IsCompleted) { CliBenchEnded = null; Cli.Error("the game did not start (see launcher.log)",null,Cli.Failed,"start.not-started"); return new CliRunEnd { Folder = run.Folder }; }
             if (playing && agentBanner != null) agentBanner.Show(job.Step,job.Steps,0,true);
             if (playing) Cli.Say("started",new Dictionary<string,object> { {"command","bench"}, {"game",job.Game.Title}, {"step",job.Step}, {"steps",job.Steps} },

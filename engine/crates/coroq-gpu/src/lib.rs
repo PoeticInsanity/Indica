@@ -43,6 +43,7 @@ pub mod tape;
 
 pub use presentation::display::alt_enter;
 pub use host::arc::{on_discrete_arc, overlap as dispatch_overlap};
+pub use submission::draw::depth_first::on as depth_first_by_phase;
 pub use host::{on_every_report, on_failure, on_frame_thread, on_report};
 pub use host::pgo_reset::{on_pgo_reset, pgo_reset_after_compile};
 pub use diag::stall::{last_report as last_stall_report, on_hang};

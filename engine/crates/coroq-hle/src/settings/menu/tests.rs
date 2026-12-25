@@ -7,10 +7,11 @@ use coroq_gpu::overlay::menu::{Control, Kind, Passage, Timing};
 use coroq_gpu::presentation::display::set_title_output;
 use coroq_gpu::presentation::framegen::offer::{self, Tier};
 
-use super::super::{Opt, editor, profile_text::VehicleKind, switches::SWITCHES};
+use super::super::{Opt, bindings::Action, editor, profile_text::VehicleKind, switches::SWITCHES};
 use super::model::{Look, card, choices::stored, input_rows::InputRow};
 use super::placement::{items_of, table};
 use super::*;
+use crate::modules::input::gameinput::truekeys::{self, Phase};
 
 const NOWHERE: GuestFunction = GuestFunction { rva: 0, entry: &[], rip_relative: &[] };
 
@@ -601,7 +602,7 @@ fn what_the_limit_counts_is_chosen_right_under_it_on_both_pages() {
         .filter(|&page| placement::page(&s, page).position(Item::Setting(limit)).is_some())
         .collect();
     assert_eq!(pages.len(), 2, "the quick settings and the graphics");
-    for (word, counts) in [(None, false), (Some("unlocked"), false), (Some("30"), true), (Some("60"), true), (Some("120"), true)] {
+    for (word, counts) in [(None, false), (Some("unlocked"), false), (Some("30"), true), (Some("60"), true), (Some("75"), true), (Some("144"), true)] {
         s.opts[limit].wanted = word.map(|word| s.opts[limit].def.choices.iter().position(|c| c.text == word).unwrap());
         for &page in &pages {
             let laid = placement::page(&s, page);
@@ -625,6 +626,40 @@ impl Shown {
 impl Drop for Shown {
     fn drop(&mut self) {
         card::shown_as(None);
+    }
+}
+
+struct Output {
+    _held: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Output {
+    fn of(size: [u32; 2]) -> Output {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let held = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        set_title_output(size);
+        Output { _held: held }
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        set_title_output([0, 0]);
+    }
+}
+
+struct TrueKeys;
+
+impl TrueKeys {
+    fn found(phase: Phase) -> TrueKeys {
+        truekeys::found_as(Some(phase));
+        TrueKeys
+    }
+}
+
+impl Drop for TrueKeys {
+    fn drop(&mut self) {
+        truekeys::found_as(None);
     }
 }
 
@@ -762,7 +797,7 @@ fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
         let one = |passage: &&Passage| if pair { matches!(passage, Passage::Pair { .. }) } else { matches!(passage, Passage::Locked(_)) };
         view::sheet(s).help.passages.iter().filter(one).count()
     };
-    set_title_output([2560, 1440]);
+    let _output = Output::of([2560, 1440]);
     nav::go_to(&mut s, mode);
     let row = view::sheet(&s).rows.into_iter().find(|row| row.focused).expect("the mode in focus");
     assert_eq!(row.control, Control::List { value: tr("choice.quality"), figures: false });
@@ -795,7 +830,6 @@ fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
     assert_eq!(s.opts[index].text(model::wanted(&s, index)), "quality");
     nav::click(&mut s, Hit::Value(at));
     assert!(s.menu.list.is_none() && s.menu.open);
-    set_title_output([0, 0]);
 }
 
 #[test]
@@ -805,7 +839,7 @@ fn each_scale_of_the_title_says_the_size_it_renders() {
     put(&mut s, "upscaler", Some("off"));
     put(&mut s, "scaling_mode", Some("3/4"));
     let scale = setting(&s, "scaling_mode");
-    set_title_output([3440, 1440]);
+    let _output = Output::of([3440, 1440]);
     nav::go_to(&mut s, scale);
     let mut told = Vec::new();
     for passage in view::sheet(&s).help.passages {
@@ -817,7 +851,6 @@ fn each_scale_of_the_title_says_the_size_it_renders() {
     assert_eq!(told.len(), 11, "{told:?}");
     assert_eq!(told[..3], [line("1/2", "1728 \u{d7} 720", false), line("2/3", "2304 \u{d7} 960", false), line("3/4", "2592 \u{d7} 1088", true)]);
     assert_eq!(told[10], line("1/1", "3440 \u{d7} 1440", false));
-    set_title_output([0, 0]);
 }
 
 #[test]
@@ -828,7 +861,8 @@ fn choices_between_names_open_as_a_list_and_no_figures_do() {
     items.sort_by_key(|item| item.key());
     items.dedup();
     let keys = ["resolution", "upscaler_mode"].map(|key| setting(&s, key));
-    let switches = ["fsr_version", "rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
+    let named = ["fsr_version", "rr_model", "rt_tuning", "truekeys"];
+    let switches = named.map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
     let inputs = [InputRow::SprintMode, InputRow::Touchpad].into_iter().chain(VehicleKind::ALL.map(InputRow::Camera)).map(Item::Input);
     let system = [Item::DlssModel, Item::Cores, Item::Ecores, Item::Corner, Item::BenchPlace, Item::SoundDevice, Item::Language];
     let pads = [Item::KeyContext, Item::PadContext, Item::IgnoreKbm, Item::VehicleCamera, Item::PadMenu, Item::Prompts];
@@ -1105,6 +1139,16 @@ fn the_row_of_frame_generation_tells_what_the_amd_driver_needs_to_pace_it() {
 }
 
 #[test]
+fn the_row_of_the_console_says_on_a_card_under_ten_gigabytes_that_series_x_does_not_fit() {
+    let s = menu();
+    let told = model::tr("panel.help.console_small_card");
+    for small in [false, true] {
+        model::card::UNDER_TEN_GB.set(small);
+        assert_eq!(model::facts(&s, Item::Console).contains(&told), small);
+    }
+}
+
+#[test]
 fn generated_frames_keep_reflex_on_and_its_row_says_so() {
     let _card = Shown::on(Tier::Rtx50);
     let mut s = menu();
@@ -1158,6 +1202,29 @@ fn an_older_rtx_card_generates_with_fsr_once_its_own_route_is_off() {
     for (route, names) in [(true, ["DLSS", "XeSS"]), (false, ["FSR", "XeSS"])] {
         s.menu.launch = Some(editor::Launch { fg_route: route, ..model::launch(&s) });
         assert_eq!(model::choices(&s, generator).unwrap().names, names, "{route}");
+    }
+}
+
+#[test]
+fn the_rows_of_the_keyboard_and_the_mouse_say_when_truekeys_has_them() {
+    let s = menu();
+    let row = Item::Switch(SWITCHES.iter().position(|sw| sw.key == "truekeys").unwrap() as u8);
+    assert!(!model::visible(&s, row), "not in the game's folder");
+    let (has_it, silent) = (tr("menu.sw.truekeys.has_it"), tr("menu.sw.truekeys.silent"));
+    let sticks = [InputRow::LeftStick, InputRow::LeftCurve, InputRow::RightStick, InputRow::RightCurve, InputRow::Touchpad];
+    let pads = [Item::PadMenu, Item::PadContext, Item::ResetPad].into_iter().chain(sticks.map(Item::Input));
+    let keyed = [Item::Bind(Action::A), Item::KeyLayout, Item::MouseSensitivity, Item::VehicleCamera, Item::Prompts, Item::IgnoreKbm];
+    for (phase, has) in [(Phase::Aside, false), (Phase::Expected, true), (Phase::Running, true), (Phase::Silent, false)] {
+        let _found = TrueKeys::found(phase);
+        assert!(model::visible(&s, row) && model::reason(&s, row).is_none(), "{phase:?}");
+        assert_eq!(model::facts(&s, row).contains(&silent), phase == Phase::Silent, "{phase:?}");
+        let its = |item: Item| model::reason(&s, item).as_ref() == Some(&has_it);
+        for item in keyed {
+            assert_eq!(its(item), has, "{}: {phase:?}", model::label(&s, item));
+        }
+        assert!(!pads.clone().any(its), "the controller stays ours: {phase:?}");
+        let yaw = model::reason(&s, Item::Input(InputRow::BumperYaw));
+        assert_eq!(yaw == Some(tr("menu.sw.truekeys.aside")), has, "{phase:?}");
     }
 }
 

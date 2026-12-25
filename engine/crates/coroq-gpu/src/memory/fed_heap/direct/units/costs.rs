@@ -74,7 +74,7 @@ struct Seen {
 
 fn images(marks: &Marks, title: &[u8], work: Duration) -> Seen {
     let (cut, executed, epoch) = (AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0));
-    let clock = Clock { cut: &cut, executed: &executed, epoch: &epoch };
+    let clock = Clock { cut: &cut, executed: &executed, epoch: &epoch, before: None };
     let lanes: Vec<Lane> = (0..THREADS).map(|_| Lane::new()).collect();
     let (next, open) = (AtomicUsize::new(0), std::sync::Barrier::new(THREADS));
     let before = waited_ns(Lock::FeedAnnounce);

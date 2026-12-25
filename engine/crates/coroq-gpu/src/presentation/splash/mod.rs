@@ -178,9 +178,12 @@ extern "system" fn handle_launch_message(hwnd: HWND, message: u32, wparam: WPARA
 
 static LAUNCH_HWND: AtomicUsize = AtomicUsize::new(0);
 
+pub(crate) fn window() -> Option<usize> {
+    Some(LAUNCH_HWND.load(Ordering::Acquire)).filter(|&w| w != 0)
+}
+
 pub(crate) fn is_window(hwnd: HWND) -> bool {
-    let w = LAUNCH_HWND.load(Ordering::Acquire);
-    w != 0 && w == hwnd.0 as usize
+    window() == Some(hwnd.0 as usize)
 }
 
 pub(crate) fn hide() {

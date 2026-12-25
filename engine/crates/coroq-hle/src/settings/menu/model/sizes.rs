@@ -4,8 +4,8 @@
 use super::{launch, wanted};
 use crate::settings::graphics_live::Flat;
 use crate::settings::{Pick, State, graphics, output_unchosen};
-use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption, Target, unpack_size};
-use coroq_gpu::presentation::display::{self, Planned};
+use coroq_game::settings::{PlayerOption, unpack_size};
+use coroq_gpu::presentation::display::{self, Config, Planned, Shape};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,9 @@ fn listed(def: &PlayerOption) -> impl Iterator<Item = [u32; 2]> {
     })
 }
 
-pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, planned: Planned, screen: &Screen) -> Sizes {
+pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, config: &Config, screen: &Screen) -> Sizes {
+    let planned = display::planned(config, screen.size);
+    let filled = screen.size.filter(|_| Shape::of_config(config) == Shape::Screen).and_then(display::screen_output_size);
     let mut all: Vec<Size> = match planned.stage.filter(|_| display::wide_lines()) {
         Some(stage) => {
             let by_lines = display::stage_sizes(stage, screen.size).into_iter();
@@ -55,7 +57,7 @@ pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, plan
     let known = |all: &[Size], pixels: [u32; 2]| all.iter().any(|size| size.pixels == pixels);
     if display::size_chosen() {
         for &pixels in screen.size.iter().chain(&screen.modes) {
-            if display::supported(pixels) && !known(&all, pixels) {
+            if display::offered(pixels, planned.stage.or(filled)) && !known(&all, pixels) {
                 all.push(Size { pixels, way: Way::Screen });
             }
         }
@@ -72,7 +74,7 @@ pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, plan
 
 pub(in crate::settings::menu) fn sizes(s: &State, i: usize) -> Sizes {
     let screen = Screen { size: display::next_monitor(), modes: display::screen_sizes(), series_s: launch(s).series_s() };
-    sizes_on(s.opts[i].def, wanted(s, i), planned(), &screen)
+    sizes_on(s.opts[i].def, wanted(s, i), &display::next(), &screen)
 }
 
 pub(super) fn waits() -> bool {
@@ -87,14 +89,10 @@ pub(in crate::settings::menu) struct Output {
 
 pub(in crate::settings::menu) fn output_of(fields: &Flat<Value>, monitor: Option<[u32; 2]>, series_s: bool) -> Output {
     let shown = fields.iter().filter_map(|(path, value)| Some((path.strip_prefix("display.")?.to_owned(), value.clone())));
-    let config = graphics::display_quietly(shown.collect());
-    let of_the_game = fields.get("title_settings.resolution").and_then(Value::as_str).and_then(|word| {
-        let def = PLAYER_OPTIONS.iter().find(|def| matches!(def.target, Target::OutputSize { .. }))?;
-        listed(def).nth(def.choices.iter().position(|choice| choice.text == word)?)
-    });
+    let config = graphics::display_quietly(shown.collect(), fields.get("title_settings.resolution"));
     let planned = display::planned(&config, monitor);
     Output {
-        pixels: planned.size.or(of_the_game).unwrap_or_else(|| output_unchosen(series_s, monitor)),
-        chosen: of_the_game.is_some() || config.size.is_some() || config.lines.is_some(),
+        pixels: planned.size.or(config.listed).unwrap_or_else(|| output_unchosen(series_s, monitor)),
+        chosen: config.listed.is_some() || config.size.is_some() || config.lines.is_some(),
     }
 }

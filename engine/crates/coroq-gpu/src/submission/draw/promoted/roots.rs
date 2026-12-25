@@ -25,6 +25,10 @@ pub(super) fn fixed_read_padding(read_end: u32, size: u32) -> Option<u64> {
     (read_end > size && read_end <= coroq_shader::emit::ROOT_CBV_BYTES).then(|| u64::from(read_end).next_multiple_of(256))
 }
 
+pub(super) fn bytes_read(max_bytes: u32) -> u64 {
+    u64::from(max_bytes.max(16)).min(crate::memory::shadow::ZEROS_LEN)
+}
+
 impl State {
     pub(super) fn constant_source(&mut self, list: &HostList, address: u64, len: u64) -> ConstantSource {
         let source = if crate::memory::fed_heap::holds(address, len) {
@@ -273,7 +277,7 @@ impl State {
             why.mark(steady_out);
             Some((zeros()?, 0u32))
         };
-        let need = u64::from(max_bytes.max(16)).min(crate::memory::shadow::ZEROS_LEN);
+        let need = bytes_read(max_bytes);
         let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(table_slot)) else {
             return zeros_for(PromotedNull::Described, steady_out);
         };

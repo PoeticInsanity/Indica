@@ -901,6 +901,7 @@ mod published;
 use maintenance::Table;
 pub(crate) use published::{note_published, published};
 pub(crate) use maintenance::{sweep, sweep_line};
+pub(crate) mod recorded;
 mod released;
 pub(crate) use released::retire_released;
 mod twin;

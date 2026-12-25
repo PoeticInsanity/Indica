@@ -62,7 +62,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `sharpen_xess` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
 | `dlss_sharpener` | Netteté | `nis`, `cas` | `nis` | En direct |
 | `fsr_sharpener` | Netteté | `rcas`, `nis` | `rcas` | Prochain lancement |
-| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `120` | `0` | En direct |
+| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `75`, `90`, `120`, `144` | `0` | En direct |
 | `frame_generation` | Génération d’images | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | En direct |
 | `frame_generation_multiplier` | Génération d’images | `2`, `3`, `4`, `5`, `6`, `8` | `2` | En direct |
 | `frame_generator` | Générateur d’images | `dlss`, `fsr`, `xess` | `auto` | En direct |
@@ -172,6 +172,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
+| `truekeys` | Clavier et souris gérés par, quand TrueKeys est dans le dossier du jeu | `truekeys`, `coroq` | `truekeys` | Prochain lancement |
 | `mouse_raw_reclaim` | Récupérer la souris après un overlay | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
 | `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |

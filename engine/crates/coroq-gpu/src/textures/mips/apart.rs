@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 use std::sync::mpsc::{SyncSender, TrySendError};
 
-use super::Mips;
+use super::{Mips, evacuation};
 use crate::host::vendor_profile::{self, Lever};
 
 fn on() -> bool {
@@ -96,7 +96,7 @@ fn queue() -> Option<&'static SyncSender<()>> {
                 .spawn(move || {
                     for () in woken {
                         let _over = Over(&APART);
-                        super::with_mips(super::look);
+                        pass();
                         COUNTS[1].fetch_add(1, Relaxed);
                     }
                 });
@@ -113,6 +113,27 @@ fn queue() -> Option<&'static SyncSender<()>> {
             }
         })
         .as_ref()
+}
+
+fn pass() {
+    if !evacuation::unlocked() {
+        super::with_mips(super::look);
+        return;
+    }
+    let chosen = super::with_mips(|m| {
+        m.store.trim();
+        if super::evacuation_begins() { evacuation::choose(m) } else { None }
+    });
+    if let Some(chosen) = chosen {
+        let placed = chosen.place();
+        super::with_mips(|m| placed.show(m));
+    }
+    if super::to_card::due()
+        && let Some(chosen) = super::with_mips(super::to_card::choose)
+    {
+        let placed = chosen.place();
+        super::with_mips(|m| placed.show(m));
+    }
 }
 
 fn wake() -> bool {

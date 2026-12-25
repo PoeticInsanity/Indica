@@ -10,6 +10,7 @@ use std::sync::PoisonError;
 
 use anyhow::{Context, Result};
 use coroq_hle::diag::exit_origin::{self, Event};
+use coroq_hle::modules::input::gameinput::truekeys;
 use coroq_loader::LoadedImage;
 
 use crate::{Console, Unimplemented};
@@ -94,7 +95,8 @@ pub fn run(
         tracing::info!(
             said,
             "launcher: the check of the prepared shaders before this start, in milliseconds (kept: nothing the last \
-             check read has changed, its answer stands; read: read again; made: pipelines made first)"
+             check read has changed, its answer stands; read: read again; made: pipelines made first; passed: some \
+             made, the player passed over the others)"
         );
     }
     if execute {
@@ -175,10 +177,13 @@ pub fn run(
         _ => Console::SeriesX,
     });
     coroq_hle::memory::card_budget::ask(card_budget.map(|mb| mb << 20));
-    let dlls = coroq_loader::load_title_dlls(image.info(), title_dir, &images, &wanted)?;
+    truekeys::start(title_dir);
+    let file_of = |name: &str| truekeys::file_in(title_dir, name);
+    let dlls = coroq_loader::load_title_dlls(image.info(), &file_of, &images, &wanted)?;
     for (name, dll) in &dlls {
         println!("title dll      {name} at {:#x}", dll.base());
         coroq_hle::runtime::set_image_path(dll.base(), &title_dir.join(name));
+        truekeys::mapped(name, dll);
     }
 
     let policy = match unimplemented {
@@ -259,7 +264,7 @@ pub fn run(
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
-    crate::hooks::job_waits::install(&hash, image.base());
+    crate::hooks::job_waits::install(&hash, image.base(), image.info());
     unsafe { crate::hooks::water_order::install(&hash, image.base(), image.info().size_of_image as usize) };
     crate::hooks::spin_fixes::install(&hash, image.base());
     crate::hooks::job_queue::install(&hash, image.base());
@@ -287,6 +292,14 @@ pub fn run(
     crate::hooks::reflections::install(&hash, image.base());
     crate::hooks::world_light::install(&hash, image.base());
     crate::hooks::sun_shadows::install(&hash, image.base());
+    crate::hooks::console_pace::install(&hash, image.base());
+    crate::hooks::shadow_census::install(&hash, image.base());
+    crate::hooks::object_distances::install(&hash, image.base());
+    crate::hooks::ray_scene::install(&hash, image.base());
+    crate::hooks::view_margin::install(&hash, image.base());
+    crate::hooks::small_objects::install(&hash, image.base());
+    crate::hooks::stream_pace::install(&hash, image.base());
+    crate::hooks::world_loader::install(&hash, image.base());
     if crate::hooks::first_person::install(&hash, image.base()) {
         coroq_hle::first_person::set_hooked();
     }
@@ -337,7 +350,13 @@ pub fn run(
     );
     coroq_hle::modules::input::gameinput::pad_effects::install(&hash, image.base());
     coroq_hle::modules::input::gameinput::pad_feel::install(&hash, image.base());
-    {
+    if truekeys::in_charge() {
+        const MESSAGES: &str = "ext-ms-win-rtcore-ntuser-message-ansi";
+        let dispatch = coroq_hle::modules::system::lifecycle::DispatchMessageA as *const () as usize;
+        if image.hook_import(MESSAGES, "DispatchMessageA", dispatch)?.is_none() {
+            tracing::warn!("truekeys: no call for the window's messages here: it takes the wheel over our screens too");
+        }
+    } else {
         use coroq_hle::modules::input::gameinput::prompts;
         crate::hooks::prompts::install(&hash, image.base(), prompts::pictures, prompts::keycaps, prompts::glyphs);
     }
@@ -437,10 +456,12 @@ fn dlss_ahead(hash: &str, cache_dir: &Path) {
         return;
     }
     crate::mfg_unlocker::load();
-    if coroq_hle::mfg_unlocker::loaded() || coroq_hle::mfg_unlocker::route_taken() {
+    if !crate::mfg_unlocker::lets_ngx_start_beside(start::beside_the_unlocker()) {
         return;
     }
-    start::begin(cache_dir.join("ngx-starts.txt"), coroq_hle::dlssfg::requested() && dlss::own_asked());
+    let needed_at_once = coroq_hle::dlssfg::requested() && dlss::own_asked();
+    let unlocker = coroq_hle::mfg_unlocker::loaded().then_some(coroq_hle::mfg_unlocker::VERSION);
+    start::begin(cache_dir.join("ngx-starts.txt"), needed_at_once, unlocker);
 }
 
 fn upscaler_found(upscaler: u32, name: &str, found: &Result<String, String>) -> bool {
@@ -486,7 +507,7 @@ fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
     let behind = dlss::start::behind();
     let mut ready = behind;
     if behind {
-        println!("dlss           DLSS: NGX starts beside the title (COROQ_DLSS_START_AHEAD=1)");
+        println!("dlss           DLSS: NGX starts beside the title (COROQ_DLSS_START_AHEAD=0: waited for, as before)");
         dlss::start::then(|found| {
             upscaler_found(dlss::DLSS, "DLSS", found);
         });
@@ -508,10 +529,7 @@ fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
         not_used("the requested upscaler is unavailable");
         return series_s_fallback(image, Some(&mode), &imports);
     }
-    for (symbol, entry) in imports {
-        image.hook_import(FFX_DLL, symbol, entry)?;
-        tracing::debug!("hook: {symbol} (COROQ_UPSCALER)");
-    }
+    take_upscaler_calls(image, &imports)?;
     if crate::hooks::upscaler_mode(image.base(), &mode) {
         crate::hooks::camera_source(hash, image.base());
         if behind {
@@ -533,6 +551,14 @@ fn generation_found() {
 }
 
 const FFX_DLL: &str = "amd_fidelityfx_loader_xbox";
+
+fn take_upscaler_calls(image: &coroq_loader::LoadedImage, imports: &[(&str, usize)]) -> Result<()> {
+    for &(symbol, entry) in imports {
+        image.hook_import(FFX_DLL, symbol, entry)?;
+        tracing::debug!("hook: {symbol} (the upscaler's)");
+    }
+    Ok(())
+}
 
 fn series_s_fallback(
     image: &coroq_loader::LoadedImage,
@@ -560,10 +586,7 @@ fn series_s_fallback(
                 return Ok(());
             }
             dlss::answer_with_spatial();
-            for &(symbol, entry) in imports {
-                image.hook_import(FFX_DLL, symbol, entry)?;
-                tracing::debug!("hook: {symbol} (Series S fallback: NVIDIA Image Scaling)");
-            }
+            take_upscaler_calls(image, imports)?;
             println!("dlss           Series S fallback: NVIDIA Image Scaling, without anti-aliasing");
         }
     }
@@ -698,8 +721,8 @@ impl LateDlls {
 
         let mut mapped = self.mapped.lock().unwrap_or_else(PoisonError::into_inner);
         let wanted = |dll: &str| title_dll(&self.host, dll) && image_named(dll).is_none();
-        let fresh =
-            coroq_loader::load_title_dll(file, &self.title_dir, &self.cache_dir, &wanted)?;
+        let file_of = |name: &str| truekeys::file_in(&self.title_dir, name);
+        let fresh = coroq_loader::load_title_dll(file, &file_of, &self.cache_dir, &wanted)?;
         let engine = coroq_hle::HleResolver::new(self.host.clone());
         let earlier = WithTitleDlls {
             inner: &engine,
@@ -744,6 +767,9 @@ fn attach_in_order(fresh: &[(String, LoadedImage)]) -> Option<(usize, anyhow::Er
     }
     None
 }
+
+#[cfg(test)]
+mod truekeys_tests;
 
 #[cfg(test)]
 mod tests {

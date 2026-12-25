@@ -209,8 +209,8 @@ internal static class FileRepairChecks {
         using (var copy = new UpdateFeedChecks.Server(asked => give(asked)))
         using (var forge = new UpdateFeedChecks.Server(asked => files && asked.Path == "/InternalEXE/coroq/releases/download/" + right.Tag + "/" + ProductNames.Portable ? Answer.Bytes(right.Zip) : UpdateFeedChecks.Serve(asked,new[]{ right }))) {
             var source = UpdateSource.Parse(forge.Prefix + "InternalEXE/coroq",true);
-            source.Mirror = UpdateSource.Parse(copy.Prefix + "EternalEXE/coroq",true);
-            string page = "/EternalEXE/coroq/releases/download/" + right.Tag + "/" + right.PackageName;
+            source.Mirror = UpdateSource.Parse(copy.Prefix + "copy/coroq",true);
+            string page = "/copy/coroq/releases/download/" + right.Tag + "/" + right.PackageName;
             Func<UpdateFeedChecks.Server,string> asks = server => { string all = String.Join(" ",server.Seen.Select(s => s.Path.Substring(s.Path.LastIndexOf('/') + 1))); server.Forget(); return all; };
             Action<string,string,string,bool> repairs = (what,ofCopy,ofForge,said) => {
                 var p = Lay(root,source,true,right); Lose(p);
@@ -316,6 +316,20 @@ internal static class FileRepairChecks {
         Need(end.Phase == RepairPhase.Done && server.Seen.Count == 3 && server.Seen.Last().Range == null,"a bad beginning is downloaded again from zero: " + end.Phase + ", " + server.Seen.Count); place.AsShipped(null,"a bad beginning");
     }
 
+    static void Cuts(Place p,UpdateSource source,Action<Place> harm,string when) {
+        for (int cut = 0; ; cut++) {
+            harm(p); File.WriteAllText(p.At("Coroq.exe"),"broken"); File.WriteAllBytes(p.At(Engine),Text("cut"));
+            int step = 0; bool starter = true;
+            FileSwap.Step = () => { starter &= File.Exists(p.At("Coroq.exe")); if (step++ == cut) throw new Cut(); };
+            try { Again(p,source).Run(); } catch (Cut) {} finally { FileSwap.Step = null; }
+            Need(starter && p.Whole.Keys.All(n => n == Shader || File.Exists(p.At(n))),when + ", cut at step " + cut + ": a file is missing");
+            Need(!Files.Tree(p.Install).Any(FileSwap.Unfinished),when + ", cut at step " + cut + ": a half-made copy is left");
+            bool whole = step <= cut;
+            Need(whole == (Again(p,source).Check().Phase == RepairPhase.Sound),when + ", cut at step " + cut + ": taken for repaired, or not");
+            if (whole) { Need(cut > 5,when + ", no cut tried: " + cut); break; }
+        }
+        p.AsShipped(null,when); p.Clean(when);
+    }
     static void Swaps(string root,UpdateSource source,Published right,Action<Place> harm) {
         var p = Lay(root,source,true,right); harm(p); File.WriteAllBytes(p.At(Engine),Text("cut"));
         using (new FileStream(p.At(Engine),FileMode.Open,FileAccess.Read,FileShare.Read)) {
@@ -334,17 +348,8 @@ internal static class FileRepairChecks {
         Need(end.Phase == RepairPhase.Damaged && !File.Exists(p.At(Shader)) && File.Exists(p.Zip),"stopped while it waits: " + end.Phase);
         Need(Again(p,source).Run().Phase == RepairPhase.Done,"after a stop while waiting"); p.Clean("after a stop while waiting");
 
-        for (int cut = 0; ; cut++) {
-            harm(p); File.WriteAllText(p.At("Coroq.exe"),"broken"); File.WriteAllBytes(p.At(Engine),Text("cut"));
-            int step = 0; bool starter = true;
-            FileSwap.Step = () => { starter &= File.Exists(p.At("Coroq.exe")); if (step++ == cut) throw new Cut(); };
-            try { Again(p,source).Run(); } catch (Cut) {} finally { FileSwap.Step = null; }
-            Need(starter && p.Whole.Keys.All(n => n == Shader || File.Exists(p.At(n))),"cut at step " + cut + ": a file is missing");
-            bool whole = step <= cut;
-            Need(whole == (Again(p,source).Check().Phase == RepairPhase.Sound),"cut at step " + cut + ": taken for repaired, or not");
-            if (whole) { Need(cut > 5,"no cut tried: " + cut); break; }
-        }
-        p.AsShipped(null,"after the cuts"); p.Clean("after the cuts");
+        Cuts(p,source,harm,"after the cuts");
+        UpdateResumeChecks.Linkless(() => Cuts(p,source,harm,"after the cuts on a disk that makes no hard link"));
 
         string desktop = p.At("coroq-desktop.exe"), ping = Path.Combine(Environment.SystemDirectory,"ping.exe");
         File.Copy(ping,desktop,true);

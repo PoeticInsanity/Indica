@@ -485,6 +485,14 @@ fn unlocker_reason(reason_id: &str) -> &'static str {
     }
 }
 
+pub(super) fn lets_ngx_start_beside(with_it: bool) -> bool {
+    !unlocker::route_taken() && beside_by(unlocker::outcome(), with_it)
+}
+
+fn beside_by(found: Option<&Outcome>, with_it: bool) -> bool {
+    found.is_none_or(|found| !found.loaded || (with_it && found.tier == "rtx40"))
+}
+
 pub(super) fn super_resolution_checked(prepared: &Result<String, String>) -> Result<(), String> {
     let loaded_early =
         unlocker::outcome().is_some_and(|o| o.loaded && matches!(o.reason_id, "rtx2030_route" | "rtx2030_route_forced"));
@@ -647,8 +655,8 @@ fn drain() {
 
 #[cfg(test)]
 mod route_tests {
-    use super::{Start, native_route, preload_by, streamline_asked_by};
-    use coroq_hle::mfg_unlocker::RouteState;
+    use super::{Start, beside_by, native_route, preload_by, streamline_asked_by};
+    use coroq_hle::mfg_unlocker::{Outcome, RouteState};
     use coroq_hle::settings::DlssFgAtStart;
 
     fn generating() -> Start {
@@ -700,6 +708,16 @@ mod route_tests {
     fn streamline_is_asked_for_by_name_only() {
         assert!(["1", " on ", "TRUE", "yes"].into_iter().all(|v| streamline_asked_by(Some(v))));
         assert!([None, Some(""), Some("0"), Some("off"), Some("2")].into_iter().all(|v| !streamline_asked_by(v)));
+    }
+
+    #[test]
+    fn ngx_starts_beside_the_title_with_the_unlocker_on_an_rtx_40_only_and_when_asked() {
+        let found = |loaded, tier| Outcome { loaded, reason_id: "loaded", reason: String::new(), tier };
+        assert!(beside_by(None, false) && beside_by(Some(&found(false, "rtx50")), false));
+        assert_eq!([false, true].map(|asked| beside_by(Some(&found(true, "rtx40")), asked)), [false, true]);
+        for tier in ["rtx20", "rtx30", "rtx50"] {
+            assert!(!beside_by(Some(&found(true, tier)), true), "{tier}");
+        }
     }
 
     #[test]

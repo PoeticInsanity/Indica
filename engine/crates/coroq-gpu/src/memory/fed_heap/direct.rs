@@ -4,7 +4,7 @@ use std::sync::atomic::{
 };
 
 use self::units::{Held, Units};
-use super::{EVENTS, Event};
+use super::{EVENTS, Event, image_heaps};
 use crate::diag::lock_waits::{self, Lock};
 use crate::diag::turns::Turns;
 use crate::platform::processors;
@@ -119,8 +119,8 @@ impl Marks {
     ) -> bool {
         let _order = self.hold(from, to);
         let _writing = lane.enter(clock.epoch);
-        let Some(cut) = sent_cut(clock.cut, clock.executed) else { return false };
-        if !free() || self.check(from, to, finished(), cut) != Verdict::InPlace {
+        let Some(cut) = clock.last_cut() else { return false };
+        if !free() || self.check(from, to, finished(), clock.before.unwrap_or(cut)) != Verdict::InPlace {
             return false;
         }
         self.wrote(from, to, cut);
@@ -142,6 +142,10 @@ impl Marks {
             }
         }
         Verdict::InPlace
+    }
+
+    fn copies_landed(&self, from: usize, to: usize, finished: u64) -> bool {
+        spans_of(from, to, self.page).all(|s| self.copy.get(s).is_some_and(|c| c.load(Relaxed) <= finished))
     }
 
     fn wrote(&self, from: usize, to: usize, cut: u64) {
@@ -262,9 +266,20 @@ struct Clock<'a> {
     cut: &'a AtomicU64,
     executed: &'a AtomicU64,
     epoch: &'a AtomicU64,
+    before: Option<u64>,
 }
 
-static CLOCK: Clock<'static> = Clock { cut: &CUT, executed: &EXECUTED, epoch: &EPOCH };
+impl Clock<'_> {
+    fn last_cut(&self) -> Option<u64> {
+        if self.before.is_some() { Some(self.cut.load(Acquire)) } else { sent_cut(self.cut, self.executed) }
+    }
+}
+
+static CLOCK: Clock<'static> = Clock { cut: &CUT, executed: &EXECUTED, epoch: &EPOCH, before: None };
+
+fn clock_for(from: usize, to: usize) -> Clock<'static> {
+    Clock { before: image_heaps::cut_before(from, to), ..CLOCK }
+}
 
 const LANES: usize = 16;
 
@@ -329,7 +344,7 @@ pub(super) fn place(
 ) -> bool {
     let Some(m) = MARKS.get().filter(|_| unlocked()) else { return false };
     let lane = Lane::mine();
-    let placed = m.place(lane, &CLOCK, crate::host::finished, (from, to), free, write);
+    let placed = m.place(lane, &clock_for(from, to), crate::host::finished, (from, to), free, write);
     if placed {
         lane.count(event, to - from);
     }
@@ -359,6 +374,10 @@ fn sent_cut(cut: &AtomicU64, executed: &AtomicU64) -> Option<u64> {
     (executed.load(Acquire) == cut).then_some(cut)
 }
 
+pub(super) fn last_cut() -> u64 {
+    CUT.load(Acquire)
+}
+
 pub(super) fn cut_if_sent() -> Option<u64> {
     sent_cut(&CUT, &EXECUTED)
 }
@@ -369,12 +388,13 @@ pub(super) fn post_cut() -> bool {
 
 pub(super) fn may(from: usize, to: usize) -> bool {
     let Some(m) = MARKS.get() else { return false };
-    if post_cut() {
+    let clock = clock_for(from, to);
+    let Some(cut) = clock.last_cut() else {
         COUNTS[6].fetch_add(1, Relaxed);
         COUNTS[7].fetch_add((to - from) as u64, Relaxed);
         return false;
-    }
-    let verdict = m.check(from, to, crate::host::finished(), CUT.load(Relaxed));
+    };
+    let verdict = m.check(from, to, crate::host::finished(), clock.before.unwrap_or(cut));
     let bytes = (to - from) as u64;
     match verdict {
         Verdict::InPlace => {}
@@ -388,6 +408,11 @@ pub(super) fn may(from: usize, to: usize) -> bool {
         }
     }
     verdict == Verdict::InPlace
+}
+
+pub(super) fn copies_landed(from: usize, to: usize) -> bool {
+    !super::fetched::waiting(from, to)
+        && MARKS.get().is_some_and(|m| m.copies_landed(from, to, crate::host::finished()))
 }
 
 pub(super) fn wrote(from: usize, to: usize) {
@@ -710,7 +735,7 @@ mod tests {
 
     impl Numbers {
         fn clock(&self) -> Clock<'_> {
-            Clock { cut: &self.cut, executed: &self.executed, epoch: &self.epoch }
+            Clock { cut: &self.cut, executed: &self.executed, epoch: &self.epoch, before: None }
         }
     }
 
@@ -755,6 +780,37 @@ mod tests {
         assert_eq!(at(1, true), None, "submission 2 is the first to see it");
         assert_eq!(at(2, true), Some(0x1000 + SPAN - 8));
         assert_eq!(lane.writing.each_ref().map(|w| w.load(SeqCst)), [0, 0]);
+    }
+
+    #[test]
+    fn what_fills_a_piece_waits_only_for_what_was_cut_before_it_was_taken() {
+        let (m, lane, n) = (idle(2, 0x1000), Lane::new(), Numbers::default());
+        let placed = |before: Option<u64>, finished: u64, at: usize| {
+            let clock = Clock { before, ..n.clock() };
+            m.place(&lane, &clock, || finished, (at, at + 92), || true, |_| ())
+        };
+        let numbers = |cut: u64, executed: u64| {
+            n.cut.store(cut, SeqCst);
+            n.executed.store(executed, SeqCst);
+        };
+        assert!(placed(None, 0, 0));
+        numbers(1, 1);
+        assert!(!placed(Some(1), 0, 96), "submission 1 reads what stood there before the piece was taken");
+        numbers(2, 1);
+        assert!(!placed(None, 1, 96), "submission 2 is cut and not sent yet");
+        assert!(placed(Some(1), 1, 96));
+        assert_eq!(m.direct[0].load(SeqCst), 3, "the next submission is the first to see it");
+        numbers(3, 3);
+        assert!(!placed(None, 1, 192), "submission 3 runs");
+        assert!(placed(Some(1), 1, 192));
+        m.queued(4096, 4100);
+        m.sent([(4096, 4)].into_iter(), 4);
+        numbers(4, 4);
+        assert!(!placed(Some(1), 3, 4200), "a copy into the same page has not run");
+        assert!(placed(Some(1), 4, 4200));
+        numbers(5, 5);
+        assert!(!placed(Some(5), 4, 192), "taken again, with submission 5 still running");
+        assert!(placed(Some(5), 5, 192));
     }
 
     #[test]

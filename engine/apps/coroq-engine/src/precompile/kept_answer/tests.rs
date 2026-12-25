@@ -66,7 +66,7 @@ impl Tree {
                 shared: Some(self.0.join(r"cache\shared")),
                 console: "series-x",
                 manifest: Some(self.0.join(r"engine\manifest\pipelines-series-x.cqm")),
-                essential: true,
+                scope: offline::Scope::Essential,
             },
             Around {
                 engine: self.0.join(r"engine\coroq-engine.exe"),

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Windows;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -25,6 +26,18 @@ internal sealed partial class Shell {
         }
         Persist(); UpdateStatus();
         if (moved) AfterConsole();
+    }
+    const string SeriesXShot = "details-series-x";
+    internal const long EnoughForSeriesX = 10;
+    internal static bool SeriesXPast(Gpu gpu) { return gpu != null && gpu.uma != true && gpu.vram >= (2L << 30) && gpu.VideoGiB < EnoughForSeriesX; }
+    FrameworkElement ConsoleStrip(GameEntry g) {
+        if (prefs.seriesXKept || !SeriesXPast(SettingsGpu)) return null;
+        var settings = GraphicsFor(g);
+        if (NextConsoleOf(settings.ConsoleRequest,g.console,prefs.console) == "series-s") return null;
+        return Warning(M("panel.help.console_small_card"),settings.ReadOnly ? null : T("consoleToSeriesS"),delegate {
+            Guard(delegate { ChooseConsole(g,"series-s"); });
+            RenderPage(false);
+        },delegate { prefs.seriesXKept = true; Persist(); RenderPage(false); });
     }
 }
 }

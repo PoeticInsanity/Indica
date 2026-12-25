@@ -6,6 +6,7 @@ pub(crate) mod asset_requests;
 pub(crate) mod audio_start;
 pub(crate) mod bench_menu;
 pub(crate) mod camera_fov;
+pub(crate) mod console_pace;
 pub(crate) mod content_reload;
 pub(crate) mod copy_back;
 pub(crate) mod cutscene_bars;
@@ -15,6 +16,7 @@ pub(crate) mod far_lights;
 pub(crate) mod fence_wait;
 pub(crate) mod first_person;
 pub(crate) mod frame_constants;
+mod frame_pages;
 mod frame_sizes;
 pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
@@ -24,6 +26,7 @@ mod jitter_steps;
 pub(crate) mod job_pool;
 pub(crate) mod job_queue;
 pub(crate) mod job_waits;
+mod lasting_pools;
 pub(crate) mod loading_draw;
 pub(crate) mod map_stage;
 pub(crate) mod mips;
@@ -32,6 +35,7 @@ pub(crate) mod mixer_lock;
 pub(crate) mod model_check;
 pub(crate) mod model_info;
 pub(crate) mod near_detail;
+pub(crate) mod object_distances;
 pub(crate) mod phone_exposure;
 pub(crate) mod pieces;
 pub(crate) mod pool_full;
@@ -39,14 +43,18 @@ pub(crate) mod pool_walk;
 pub(crate) mod population_watch;
 pub(crate) mod prompts;
 pub(crate) mod rain;
+pub(crate) mod ray_scene;
 pub(crate) mod record_pools;
 pub(crate) mod reflections;
 pub(crate) mod release_lists;
 pub(crate) mod scene_queue;
 pub(crate) mod screen;
 pub(crate) mod screen_fx;
+pub(crate) mod shadow_census;
 pub(crate) mod small_constants;
+pub(crate) mod small_objects;
 pub(crate) mod spin_fixes;
+pub(crate) mod stream_pace;
 mod stream_pool;
 mod structure_room;
 pub(crate) mod subrender;
@@ -60,6 +68,7 @@ pub(crate) mod trees;
 mod update_lead;
 mod upscaler_masks;
 pub(crate) mod view_entry;
+pub(crate) mod view_margin;
 mod view_probe;
 pub(crate) mod water_glass;
 pub(crate) mod water_order;
@@ -67,6 +76,7 @@ pub(crate) mod weather;
 pub(crate) mod wide_ui;
 pub(crate) mod worker_pools;
 pub(crate) mod world_light;
+pub(crate) mod world_loader;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
@@ -608,7 +618,7 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
 
 static PHASE_INVOKE: AtomicUsize = AtomicUsize::new(0);
 static PHASE_ID: AtomicUsize = AtomicUsize::new(0);
-static SKINNING_PHASE: AtomicU32 = AtomicU32::new(u32::MAX);
+static OVERLAPPED_PHASES: [AtomicU32; 2] = [const { AtomicU32::new(u32::MAX) }; 2];
 static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
 
 extern "system" fn phase_invoke(phase: usize) -> u64 {
@@ -618,7 +628,8 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let _zone = coroq_telemetry::Zone::named(names.map_or("title records a phase", |n| n.1));
     let _chained = coroq_hle::diag::frame_chain::phase(id, 0);
     let before = coroq_hle::diag::card_time::name_guest_phase(names.map(|n| n.0));
-    let around = coroq_hle::dispatch_overlap::in_skinning(id == SKINNING_PHASE.load(Ordering::Relaxed));
+    let overlapped = OVERLAPPED_PHASES.iter().any(|phase| phase.load(Ordering::Relaxed) == id);
+    let around = coroq_hle::dispatch_overlap::in_skinning(overlapped);
     let noted = coroq_hle::lists_noted::phase(id);
     let result = original(phase);
     drop(noted);
@@ -627,21 +638,31 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     result
 }
 
+fn overlap_phases(phases: &coroq_game::hooks::FramePhases, skinning_alone: bool) {
+    let structures = if skinning_alone { phases.skinning } else { phases.structures };
+    for (phase, id) in OVERLAPPED_PHASES.iter().zip([phases.skinning, structures]) {
+        phase.store(id, Ordering::Relaxed);
+    }
+}
+
 pub fn render_phases(blake3_hex: &str, base: usize) {
     let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
-    let chosen = coroq_hle::dispatch_overlap::follows_skinning() || coroq_hle::lists_noted::by_phase();
+    let chosen = coroq_hle::dispatch_overlap::follows_skinning()
+        || coroq_hle::lists_noted::by_phase()
+        || coroq_hle::depth_first_by_phase();
     let followed = coroq_hle::diag::frame_chain::on() || coroq_hle::tape::on();
     if !chosen && !named && !followed {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, an Intel card runs the \
-                           skinning's dispatches one by one, and no list is noted for other threads";
+                           title's small dispatches one by one, no list is noted for other threads, and no draw goes \
+                           depth first";
     let Some(phases) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
         return;
     };
     PHASE_ID.store(phases.id, Ordering::Relaxed);
-    SKINNING_PHASE.store(phases.skinning, Ordering::Relaxed);
+    overlap_phases(&phases, coroq_hle::dispatch_overlap::skinning_alone());
     coroq_hle::diag::frame_chain::phase_names(phases.names);
     let _ = PHASE_NAMES.set(
         (0..256u32)
@@ -700,7 +721,9 @@ extern "system" fn ingame_ticking(state: usize) -> usize {
     coroq_hle::modules::input::gameinput::native::at_tick();
     drop(held);
     let update = frame_chain::span(Kind::Update);
+    job_waits::opening::begins();
     let result = original(state);
+    job_waits::opening::ends();
     drop(update);
     frame_chain::updated();
     coroq_hle::reflex::tick_end();
@@ -1939,5 +1962,43 @@ pub fn speech(blake3_hex: &str, base: usize) {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (speech lines)", f.rva),
             Err(e) => tracing::warn!("hook: {name} at title+{:#x} not placed: {e} (speech lines)", f.rva),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        static OVERLAPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    extern "system" fn recorded(phase: usize) -> u64 {
+        let within = coroq_hle::dispatch_overlap::in_skinning(false);
+        coroq_hle::dispatch_overlap::in_skinning(within);
+        OVERLAPS.set(within);
+        phase as u64
+    }
+
+    #[test]
+    fn the_dispatches_of_two_phases_may_overlap_and_those_of_no_other() {
+        let build = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+        let phases = coroq_game::hooks::find_build_hooks(build).and_then(|h| h.render_phases).expect("the known build's phases");
+        PHASE_ID.store(phases.id, Ordering::Relaxed);
+        PHASE_INVOKE.store(recorded as *const () as usize, Ordering::Release);
+        let overlapping = |skinning_alone| -> Vec<u32> {
+            overlap_phases(&phases, skinning_alone);
+            let overlaps = |&id: &u32| {
+                let mut phase = [0u32; 16];
+                phase[phases.id / size_of::<u32>()] = id;
+                let at = phase.as_ptr() as usize;
+                assert_eq!(phase_invoke(at), at as u64);
+                assert!(!coroq_hle::dispatch_overlap::in_skinning(false), "phase {id} is over");
+                OVERLAPS.get()
+            };
+            (0..256).filter(overlaps).collect()
+        };
+        assert_eq!(overlapping(false), [58, 78]);
+        assert_eq!(overlapping(true), [58]);
     }
 }

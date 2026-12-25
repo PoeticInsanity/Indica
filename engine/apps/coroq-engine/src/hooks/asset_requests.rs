@@ -10,6 +10,7 @@ use super::title_has;
 use super::trees::read_into;
 
 mod full;
+mod main_heap;
 #[cfg(test)]
 mod tests;
 
@@ -124,6 +125,10 @@ impl HeapFill {
         (self.most * 100 / self.size.max(1)) as u32
     }
 
+    fn percent_now(self) -> u32 {
+        (self.used * 100 / self.size.max(1)) as u32
+    }
+
     fn text(self) -> String {
         format!("{}/{}/{} MB", self.used >> 20, self.most >> 20, self.size >> 20)
     }
@@ -169,6 +174,7 @@ fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
     for look in 1u32.. {
         std::thread::sleep(LOOK_EVERY);
         let mut fills = Vec::new();
+        let mut fullest = 0;
         for (place, pool) in table.pools.iter().enumerate() {
             let Some(fill) = fill(base, &table, pool) else { continue };
             if watch.worth_saying(place, fill) {
@@ -180,9 +186,12 @@ fn watch(base: usize, table: AssetRequests, refuses: bool, lines: bool) {
                     fill.percent()
                 );
             }
+            fullest = fullest.max(fill.percent());
             fills.push(format!("{} {}/{}/{}", pool.holds, fill.used, watch.most[place], fill.room));
         }
         let main = heap_fill(base, &table.heaps, table.heaps.main);
+        fullest = fullest.max(main.map_or(0, HeapFill::percent_now));
+        coroq_hle::settings::title_reserves_fill(fullest);
         if let Some(heap) = main.filter(|&heap| watch.heap_worth_saying(heap)) {
             tracing::warn!(
                 most_mb = heap.most >> 20,
@@ -218,6 +227,7 @@ pub fn install(blake3_hex: &str, base: usize) {
     } else {
         tracing::info!("asset requests: the title's sizes (COROQ_ASSET_POOL_ROOM=0)");
     }
+    main_heap::install(base, &table.heaps);
     let refuses = on(std::env::var("COROQ_ASSET_POOL_FULL").ok().as_deref()) && full::install(base, &table);
     let lines = logged(std::env::var("COROQ_ASSET_POOL_LOG").ok().as_deref());
     let spawned = std::thread::Builder::new()

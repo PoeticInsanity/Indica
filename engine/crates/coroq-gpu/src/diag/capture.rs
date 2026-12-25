@@ -167,6 +167,11 @@ pub fn world_shown() -> bool {
     scene_shown()
 }
 
+#[cfg(test)]
+pub(crate) fn show_the_scene() {
+    SCENE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 struct WorldDraws {
     since_ms: std::sync::atomic::AtomicU64,
     epoch: std::sync::OnceLock<std::time::Instant>,
@@ -195,6 +200,11 @@ static WORLD_RUN: WorldDraws = WorldDraws::new();
 
 pub fn world_drawn_for() -> Option<std::time::Duration> {
     WORLD_RUN.elapsed()
+}
+
+#[cfg(test)]
+pub(crate) fn world_drawn_for_test() {
+    WORLD_RUN.presented(true);
 }
 
 pub(crate) fn track_present_draws(frame: u64, drawn: u64) {

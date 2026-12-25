@@ -27,8 +27,8 @@ A contributor with a sustained record of good changes may be invited to become a
 
 - **`main`** holds the source of the published version. Protected: a pull request targets it, and the maintainers take
   accepted changes into the next version ([what happens next](CONTRIBUTING.md#what-happens-next)).
-- **`downloads`** holds the files of the releases, read by the launcher to update itself. Protected: no commit by hand,
-  no pull request.
+- **`downloads`** holds what the launcher reads there to update itself, made again as one commit at each release; the
+  large files are attached to the releases. Protected: no commit by hand, no pull request.
 
 Work on a change happens in a branch of your own fork.
 

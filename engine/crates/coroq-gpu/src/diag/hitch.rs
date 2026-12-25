@@ -49,9 +49,14 @@ pub enum Activity {
     HeapPasses,
     HeapHelperWaits,
     HeapPassWaits,
+    NewLevels,
+    WrittenSlots,
+    HeldSlots,
+    EndedSlots,
+    LongSlotLists,
 }
 
-const ACTIVITIES: usize = 34;
+const ACTIVITIES: usize = 39;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Amount {
@@ -71,6 +76,11 @@ impl Activity {
         Activity::HeapPassWaits,
         Activity::HeapPasses,
         Activity::HeapHelperWaits,
+        Activity::NewLevels,
+        Activity::WrittenSlots,
+        Activity::HeldSlots,
+        Activity::EndedSlots,
+        Activity::LongSlotLists,
         Activity::FirstDrawMakings,
         Activity::PipelineWaits,
         Activity::WorkerMakings,
@@ -134,6 +144,11 @@ impl Activity {
             Activity::HeapPasses => "heap passes",
             Activity::HeapHelperWaits => "a heap pass's waits for its helpers",
             Activity::HeapPassWaits => "submissions' waits for the heap pass",
+            Activity::NewLevels => "sends of new texture levels",
+            Activity::WrittenSlots => "passes over the texture slots the title wrote",
+            Activity::HeldSlots => "passes over held texture slots",
+            Activity::EndedSlots => "passes over slots of textures let go",
+            Activity::LongSlotLists => "walks through the many slots of one texture",
         }
     }
 
@@ -142,7 +157,12 @@ impl Activity {
             Activity::MipEvacuations | Activity::VramTrimLetGo | Activity::StorageReads => Amount::Bytes,
             Activity::ResidencyPriorities | Activity::DropsInPlace | Activity::DropsApart => Amount::Of("objects"),
             Activity::AudioLateFills => Amount::Of("periods missed"),
-            Activity::HeapPasses => Amount::Of("slots"),
+            Activity::HeapPasses
+            | Activity::WrittenSlots
+            | Activity::HeldSlots
+            | Activity::EndedSlots
+            | Activity::LongSlotLists => Amount::Of("slots"),
+            Activity::NewLevels => Amount::Of("textures"),
             _ => Amount::Nothing,
         }
     }
@@ -209,6 +229,12 @@ pub fn note_timed(kind: Activity, micros: u64, amount: u64) {
         s.amount.fetch_add(amount, Relaxed);
     }
     s.events.fetch_add(1, Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn counted(kind: Activity) -> [u64; 3] {
+    let s = slot(kind);
+    [&s.events, &s.micros, &s.amount].map(|n| n.load(Relaxed))
 }
 
 pub struct Timed(Activity, Instant);
@@ -573,13 +599,14 @@ mod tests {
         deltas[Activity::AudioLateFills as usize] = Delta { events: 1, micros: 0, longest: 0, amount: 2 };
         deltas[Activity::HeapPassWaits as usize] = Delta { events: 1, micros: 7_300, longest: 7_300, amount: 0 };
         deltas[Activity::HeapPasses as usize] = Delta { events: 1, micros: 9_200, longest: 9_200, amount: 4_705 };
+        deltas[Activity::NewLevels as usize] = Delta { events: 2, micros: 8_000, longest: 7_000, amount: 1_416 };
         let host = [0, 0, 3_100, 0, 0, 0];
         let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, None);
         assert!(text.starts_with(
             "frame spike: 87.4 ms between two of the title's presents (median 24.1 ms, frame 18233); meanwhile: \
              the title's execute calls 3 in 81.2 ms (longest 79.6 ms), submissions' waits for the heap pass 1 in \
-             7.3 ms (longest 7.3 ms), heap passes 1 (4705 slots) in 9.2 ms (longest 9.2 ms), mip evacuation passes 1 \
-             (16.0 MB), audio late fills 1 (2 periods missed); submissions: preparing 3.1 ms; at this present, \
+             7.3 ms (longest 7.3 ms), heap passes 1 (4705 slots) in 9.2 ms (longest 9.2 ms), sends of new texture \
+             levels 2 (1416 textures) in 8.0 ms (longest 7.0 ms), mip evacuation passes 1 (16.0 MB), audio late fills 1 (2 periods missed); submissions: preparing 3.1 ms; at this present, \
              pipelines waiting to be made"
         ));
         let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, Some("submit: sweep 9.0 ms".to_owned()));

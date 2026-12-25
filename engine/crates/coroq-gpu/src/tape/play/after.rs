@@ -201,11 +201,10 @@ impl Player {
 
     pub(super) fn memory_after(&self, frame: u64) -> Result<Compared> {
         let mut found = Found { compared: Compared { table: "the title's memory", ..Compared::default() }, ..Found::default() };
-        let heaps = self.heap_ranges();
         let compared = |at: usize, page: &[u8]| {
             let mut now = [0; pages::PAGE];
             let read = pages::read(at, &mut now);
-            let parts = memory::outside(&heaps, at, page.len()).into_iter().map(|(from, to)| (from - at, to - at));
+            let parts = memory::of_the_title(&self.heaps, at, page).into_iter().map(|part| (part.from - at, part.to - at));
             let gaps: Vec<_> = parts.filter_map(|(from, to)| apart(&page[from..to], &now[from..to]).map(|(first, n)| (from + first, n))).collect();
             let gap = gaps.first().map(|&(first, _)| (first, gaps.iter().map(|gap| gap.1).sum()));
             (at, if read { gap } else { Some((0, page.len())) })

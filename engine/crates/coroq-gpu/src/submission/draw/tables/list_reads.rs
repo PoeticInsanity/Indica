@@ -3,8 +3,10 @@
 
 use std::sync::OnceLock;
 
+use super::one_pass::{Recipe, lists_in_one_pass};
 use super::packed_shifts;
 use crate::diag::turns::Turns;
+use crate::pipeline::host::TablePlan;
 
 const SWITCH: &str = "COROQ_LISTS_AS_READ";
 static TURNS: Turns = Turns::of(SWITCH);
@@ -34,9 +36,14 @@ pub(in crate::submission::draw) fn on_now() -> bool {
     lists_as_read() && TURNS.on()
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) fn reads_wanted() -> bool {
+    lists_as_read() || lists_in_one_pass()
+}
+
+#[derive(Debug, Default)]
 pub(crate) struct ListReads {
     words: Box<[u64]>,
+    recipe: OnceLock<Option<Box<Recipe>>>,
 }
 
 impl ListReads {
@@ -56,7 +63,12 @@ impl ListReads {
             }
             words[at] |= 1 << (entry % 64);
         }
-        ListReads { words: words.into_boxed_slice() }
+        ListReads { words: words.into_boxed_slice(), recipe: OnceLock::new() }
+    }
+
+    #[inline]
+    pub(super) fn recipe(&self, tables: &[TablePlan]) -> Option<&Recipe> {
+        self.recipe.get_or_init(|| Recipe::of(tables, self).map(Box::new)).as_deref()
     }
 
     pub(in crate::submission::draw) fn words(&self) -> &[u64] {
@@ -93,7 +105,7 @@ mod tests {
 
     #[test]
     fn what_a_program_reads_is_told_for_each_table_apart() {
-        assert_eq!(ListReads::of(Vec::new()), ListReads::default());
+        assert!(ListReads::of(Vec::new()).entries().is_empty() && ListReads::default().words().is_empty());
         let entries = vec![(1, 130), (0, 147), (1, 0), (7, 63), (1, 0), (0, 64), (7, 64)];
         let reads = ListReads::of(entries);
         assert_eq!(reads.entries(), [(0, 64), (0, 147), (1, 0), (1, 130), (7, 63), (7, 64)]);

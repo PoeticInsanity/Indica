@@ -18,6 +18,7 @@ use std::time::Instant;
 
 use super::List;
 use crate::device::object::This;
+use crate::diag::frame_chain;
 use crate::diag::turns::Turns;
 use crate::platform::processors;
 use counts::{N, add};
@@ -242,6 +243,7 @@ struct Title {
 #[repr(align(64))]
 struct Turn {
     now: AtomicU32,
+    by: AtomicU32,
     waited: AtomicU32,
     bell: AtomicU32,
     wanted: AtomicU64,
@@ -254,6 +256,7 @@ struct Player {
     float: Cell<u32>,
     closed: Cell<bool>,
     looks: RefCell<Vec<again::Look>>,
+    phase: Cell<Option<frame_chain::Name>>,
 }
 
 pub(super) struct Notes {
@@ -363,6 +366,7 @@ pub(crate) fn done_all(lists: &[This]) {
     }
     if noted().next().is_some() {
         let from = Instant::now();
+        noted().for_each(|notes| notes.goes_first());
         noted().for_each(|notes| notes.finish());
         counts::waited(N::SubmitWaits, from);
     }
@@ -413,6 +417,7 @@ impl Turn {
     fn passed(&self, played: u64) {
         let wanted = self.wanted.load(Relaxed);
         if played >= wanted && self.wanted.compare_exchange(wanted, u64::MAX, SeqCst, Relaxed).is_ok() {
+            frame_chain::wakes(self.key());
             self.ring();
         }
         #[cfg(test)]
@@ -422,6 +427,10 @@ impl Turn {
     fn ring(&self) {
         self.bell.fetch_add(1, SeqCst);
         wake(&self.bell);
+    }
+
+    fn key(&self) -> u64 {
+        std::ptr::from_ref(self) as u64
     }
 }
 
@@ -437,6 +446,7 @@ impl Notes {
             },
             turn: Turn {
                 now: AtomicU32::new(FREE),
+                by: AtomicU32::new(0),
                 waited: AtomicU32::new(0),
                 bell: AtomicU32::new(0),
                 wanted: AtomicU64::new(u64::MAX),
@@ -447,6 +457,7 @@ impl Notes {
                 float: Cell::new(0),
                 closed: Cell::new(false),
                 looks: RefCell::new(Vec::new()),
+                phase: Cell::new(None),
             },
             list: AtomicUsize::new(0),
         }
@@ -454,6 +465,10 @@ impl Notes {
 
     fn owes(&self) -> bool {
         self.tape.owes()
+    }
+
+    fn asked_key(&self) -> u64 {
+        self.turn.key() | 1
     }
 
     fn begin(self: &Arc<Self>) {
@@ -465,6 +480,7 @@ impl Notes {
         self.player.closed.set(false);
         self.player.looks.borrow_mut().clear();
         self.player.around.set(Around::default());
+        self.player.phase.set(frame_chain::phase_here());
         self.let_go();
         self.title.around.set(None);
         self.title.works.set(0);
@@ -502,6 +518,7 @@ impl Notes {
     }
 
     fn let_go(&self) {
+        frame_chain::wakes(self.turn.key());
         self.turn.now.swap(FREE, SeqCst);
         if self.turn.waited.load(SeqCst) != 0 {
             self.turn.ring();
@@ -536,7 +553,17 @@ impl Notes {
     }
 
     fn take(&self, from: u32) -> bool {
-        self.turn.now.compare_exchange(from, TAKEN, SeqCst, SeqCst).is_ok()
+        let taken = self.turn.now.compare_exchange(from, TAKEN, SeqCst, SeqCst).is_ok();
+        if taken {
+            self.turn.by.store(translators::here(), Relaxed);
+        }
+        taken
+    }
+
+    fn goes_first(&self) {
+        if self.turn.now.load(SeqCst) == TAKEN {
+            translators::goes_first(self.turn.by.load(Relaxed));
+        }
     }
 
     fn carry_out(&self) {
@@ -546,6 +573,7 @@ impl Notes {
     fn play(&self) -> bool {
         let this = self.list.load(Relaxed) as This;
         let _zone = coroq_telemetry::zone!("list: carry out the title's calls");
+        let _chained = frame_chain::noted(self.player.phase.get());
         let playing = Playing::enter(self);
         while unsafe { self.tape.play(this, |played| self.turn.passed(played)) } {}
         drop(playing);
@@ -583,16 +611,22 @@ impl Notes {
     }
 
     fn catch_up(self: &Arc<Self>, upto: u64) {
+        let chained = frame_chain::mark();
         while self.tape.played() < upto {
             if self.turn.now.load(Acquire) == FREE {
                 self.ask();
             }
             self.wait_while(upto, |now| now != FREE);
         }
+        frame_chain::waited(chained, self.turn.key());
     }
 
     fn while_taken(&self) {
-        self.wait_while(u64::MAX, |now| now == TAKEN);
+        let chained = frame_chain::mark();
+        while self.turn.now.load(SeqCst) == TAKEN {
+            self.wait_while(u64::MAX, |now| now == TAKEN);
+        }
+        frame_chain::waited(chained, self.turn.key());
     }
 
     fn wait_while(&self, upto: u64, busy: impl Fn(u32) -> bool) {
@@ -607,6 +641,7 @@ impl Notes {
         self.turn.waited.fetch_add(1, SeqCst);
         self.turn.wanted.fetch_min(upto, SeqCst);
         if still() {
+            self.goes_first();
             wait(&self.turn.bell, bell);
         }
         self.turn.waited.fetch_sub(1, SeqCst);
@@ -755,6 +790,41 @@ mod tests {
         notes.let_go();
         waits.join().unwrap();
         assert!(alone, "it slept until it was woken, long after the calls it waited for");
+    }
+
+    #[test]
+    fn the_chain_goes_back_from_a_submission_to_the_phase_that_noted_its_calls() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        const NOTES: Duration = Duration::from_millis(30);
+        const CARRIES_OUT: Duration = Duration::from_millis(20);
+        static BEGUN: AtomicU32 = AtomicU32::new(0);
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_chain_goes_back_from_a_submission_to_the_phase_that_noted_its_calls", false);
+        }
+        unsafe fn play(_: This, _: *const u8) -> usize {
+            BEGUN.store(1, SeqCst);
+            until(|| playing().turn.waited.load(SeqCst) != 0);
+            std::thread::sleep(CARRIES_OUT);
+            tape::one::<u64>()
+        }
+        unsafe { std::env::set_var("COROQ_FRAME_CHAIN", "1") };
+        assert!(translators::there_are());
+        let notes = Arc::new(Notes::new());
+        let scene = || {
+            BEGUN.store(0, SeqCst);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let _phase = frame_chain::phase(1, 0);
+                    notes.begin();
+                    std::thread::sleep(NOTES);
+                    notes.tape.write(play, 0u64);
+                    notes.ask();
+                });
+                assert!(until(|| BEGUN.load(SeqCst) != 0));
+                notes.finish();
+            });
+        };
+        frame_chain::chain_for_test(scene, &[("noted calls of phase 1", 19.0), ("phase 1", 29.0)]);
     }
 
     #[test]

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, ensure};
 use coroq_base::logging::{PRECOMPILE, PRECOMPILE_WARNINGS};
 use coroq_hle::modules::graphics::d3d12x::manifest::{self, BuildId, Manifest};
-use coroq_hle::modules::graphics::d3d12x::offline::{self, Built, Counts, ManifestFile, Plan, Role, Taken};
+use coroq_hle::modules::graphics::d3d12x::offline::{self, Built, Counts, ManifestFile, Plan, Role, Taken, Told};
 use coroq_hle::modules::graphics::d3d12x;
 pub(super) use kept_answer::note_variables;
 use progress::{Phase, Progress};
@@ -382,7 +382,7 @@ fn precompile(
                 shared: shared.clone(),
                 console: manifest::Console::from(console).name(),
                 manifest: named.map(Path::to_owned),
-                essential: offline::scope_essential(),
+                scope: offline::scope(),
             })
         })
         .flatten();
@@ -454,7 +454,7 @@ fn precompile(
             plan.finish()?;
         }
         let manifest = named.is_some().then(|| counts.filter(|_| chosen.refused.is_none()).unwrap_or_default());
-        let answer = shipped::count_lines(total, plan.essential().map(|e| e.total), apart, manifest);
+        let answer = shipped::count_lines(total, plan.essential().map(|e| (e.scope, e.total)), apart, manifest);
         println!("{answer}");
         if total == 0
             && let Some(mut asked) = asked
@@ -470,7 +470,7 @@ fn precompile(
         && let Some(e) = plan.essential()
     {
         let mut out = io::stdout().lock();
-        writeln!(out, "{}", shipped::scope_line(total, e.total))?;
+        writeln!(out, "{}", shipped::scope_line(e.scope, total, e.total))?;
     }
     let mut report = |done, failed| -> io::Result<()> {
         let mut out = io::stdout().lock();
@@ -484,6 +484,7 @@ fn precompile(
     progress.counts(0, total, 0);
     progress.phase(Phase::Building)?;
     let mut built = match split {
+        Some(_) if offline::hurried(&STOP) => plan.none_made(),
         Some(split) if total > 0 => {
             progress.threads(split.threads);
             progress.time_left(None);
@@ -494,7 +495,7 @@ fn precompile(
                 progress.counts(done, total, failed);
                 report(done, failed)
             })?;
-            let (said, whole) = offline::merge_shards(true);
+            let (said, whole) = offline::merge_shards(!offline::hurried(&STOP));
             if whole {
                 tracing::info!(target: PRECOMPILE, "precompile: the workers' shards merged: {said}");
             } else {
@@ -506,7 +507,7 @@ fn precompile(
             built
         }
         _ => {
-            if total > 0 {
+            if total > 0 && !offline::hurried(&STOP) {
                 if let Some(w) = worker.filter(|w| w.disable_dxcache) {
                     match offline::disable_driver_disk_cache() {
                         Ok(status) => tracing::info!(
@@ -525,7 +526,11 @@ fn precompile(
                 d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
             }
             let (mut last, mut said) = (Instant::now(), Instant::now());
-            let built = plan.build(&STOP, |done, failed| {
+            let built = plan.build(&STOP, |told| {
+                let (done, failed) = match told {
+                    Told::Counts(done, failed) => (done, failed),
+                    Told::Leaves(built) => leave(worker, built, total, &mut report, progress),
+                };
                 if done == total || last.elapsed() >= Duration::from_millis(200) {
                     let at_work = plan.at_work();
                     progress.at_work(at_work);
@@ -542,7 +547,7 @@ fn precompile(
             })?;
             if total > 0
                 && !STOP.load(Ordering::Acquire)
-                && let Some(said) = offline::drain_driver_work()
+                && let Some(said) = offline::drain_driver_work(&STOP)
             {
                 tracing::info!(target: PRECOMPILE, "precompile: {said}");
             }
@@ -554,6 +559,7 @@ fn precompile(
         return worker_end(w, &built, total, &mut report);
     }
     if split.is_none()
+        && !offline::hurried(&STOP)
         && let Some(said) = offline::tidy_caches()
     {
         tracing::info!(target: PRECOMPILE, "precompile: {said}");
@@ -644,6 +650,27 @@ fn precompile(
     Ok(())
 }
 
+fn leave(
+    worker: Option<&workers::Worker>,
+    built: &mut Built,
+    total: usize,
+    report: &mut impl FnMut(usize, usize) -> io::Result<()>,
+    progress: &mut Progress,
+) -> ! {
+    if let Some(w) = worker {
+        built.done += w.keys.len().saturating_sub(total);
+        let _ = worker_end(w, built, total, report);
+    } else {
+        let failed = built.failed.saturating_sub(built.waiting_for_containers());
+        progress.counts(built.done, total, failed);
+        let _ = progress.phase(Phase::Cancelled);
+        let _ = report(built.done, failed);
+        tracing::info!(target: PRECOMPILE, "precompile: summary: {built}; cancelled");
+    }
+    coroq_base::logging::flush();
+    std::process::exit(0)
+}
+
 fn worker_end(
     w: &workers::Worker,
     built: &Built,
@@ -665,5 +692,8 @@ fn worker_end(
         built.done,
         if STOP.load(Ordering::Acquire) { "stopped" } else { "ended" }
     );
+    if let Some(files) = offline::driver_files() {
+        tracing::info!(target: PRECOMPILE, "precompile: worker {}: {files}", w.slot);
+    }
     Ok(())
 }

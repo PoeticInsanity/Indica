@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 
 use crate::diag::turns::Turns;
 
+mod ahead;
 #[cfg(test)]
 mod card_tests;
 mod frame;
@@ -145,7 +146,9 @@ static EDGES: AtomicU8 = AtomicU8::new(Edges::Mirror as u8);
 pub fn set_setting(on: bool) {
     if SETTING.swap(on, Relaxed) != on {
         tracing::info!(on, "frame warp: setting changed");
-        if !on {
+        if on {
+            ahead::ask();
+        } else {
             frame::trim_later();
         }
     }

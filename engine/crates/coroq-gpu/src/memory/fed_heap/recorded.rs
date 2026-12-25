@@ -55,6 +55,10 @@ pub(crate) fn sent_again(ranges: impl Iterator<Item = (usize, usize)>) {
     cards_own(&own);
 }
 
+pub(crate) fn gives_back(event: u64) -> bool {
+    event == Event::TransientRelease as u64
+}
+
 pub(crate) fn written_again(address: u64, len: u64, event: u64) {
     if let Some(&event) = ANNOUNCED.get(event as usize) {
         written(address as usize, len as usize, event);

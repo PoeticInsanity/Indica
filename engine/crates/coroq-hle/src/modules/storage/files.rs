@@ -606,6 +606,9 @@ pub extern "system" fn ReadFile(
         let error = unsafe { GetLastError() };
         #[cfg(feature = "diagnostics")]
         title_io::read(len, began.elapsed().as_nanos() as u64);
+        if done == 0 && error == ERROR_IO_PENDING {
+            coroq_gpu::memory::unified::written_later(buffer as usize, len as usize);
+        }
         (done, error)
     };
     if done == 0 && error == ERROR_IO_PENDING {

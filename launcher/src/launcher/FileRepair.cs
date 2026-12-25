@@ -364,7 +364,7 @@ internal sealed class FileRepair {
         string aside = Path.Combine(install,AsideName);
         int back = 0;
         try {
-            foreach (string old in Files.Tree(aside).Where(File.Exists).ToList()) {
+            foreach (string old in Files.Tree(aside).Where(f => File.Exists(f) && !FileSwap.Unfinished(f)).ToList()) {
                 string at = Path.Combine(install,old.Substring(aside.Length + 1));
                 if (File.Exists(at)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(at));

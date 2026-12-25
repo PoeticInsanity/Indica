@@ -1,17 +1,24 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod first;
+
 use std::collections::VecDeque;
+use std::os::windows::io::IntoRawHandle;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use super::counts::{N, add};
 use super::{ASKED, Notes, ends};
+use crate::diag::frame_chain;
 use crate::diag::turns::Turns;
 use crate::platform::processors;
 
+pub(super) use first::{goes_first, here};
+
 const SPINS: u32 = 1000;
+const MOST: usize = 16;
 
 enum Work {
     List(Arc<Notes>),
@@ -42,7 +49,7 @@ fn by_processors(usable: usize, many: bool) -> usize {
 }
 
 pub(super) fn count_for(many: bool) -> usize {
-    number("COROQ_LIST_TRANSLATORS").map_or_else(|| by_processors(processors::usable(), many), |n| n.clamp(1, 16))
+    number("COROQ_LIST_TRANSLATORS").map_or_else(|| by_processors(processors::usable(), many), |n| n.clamp(1, MOST))
 }
 
 pub(super) fn each() -> u32 {
@@ -91,6 +98,7 @@ pub(super) fn there_are() -> bool {
 }
 
 pub(super) fn ask(notes: Arc<Notes>) {
+    frame_chain::wakes(notes.asked_key());
     add_work(|ready| ready.lists.push_back(notes));
 }
 
@@ -99,13 +107,17 @@ pub(super) fn look_at_the_ends() {
 }
 
 fn start() -> usize {
-    let started = |index: &usize| {
-        let thread = std::thread::Builder::new().name(format!("coroq-lists-{index}")).spawn(|| translate());
-        if let Err(error) = &thread {
-            tracing::warn!(%error, index, "command lists: a thread that carries out the title's calls could not be started; without one, none is noted");
+    let started = |&index: &usize| match std::thread::Builder::new().name(format!("coroq-lists-{index}")).spawn(move || translate(index)) {
+        Ok(thread) => {
+            first::known(index, thread.into_raw_handle() as usize);
+            true
         }
-        thread.is_ok()
+        Err(error) => {
+            tracing::warn!(%error, index, "command lists: a thread that carries out the title's calls could not be started; without one, none is noted");
+            false
+        }
     };
+    first::on();
     (0..count_for(super::asked().many())).filter(started).count()
 }
 
@@ -140,10 +152,12 @@ fn move_to(mask: usize) -> usize {
     unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) }
 }
 
-extern "system" fn translate() {
+extern "system" fn translate(index: usize) {
     crate::host::frame_thread();
+    first::begin(index);
     let mut left = 0;
     loop {
+        let idle = frame_chain::mark();
         let notes = match asked() {
             Work::List(notes) => notes,
             Work::Ends => {
@@ -153,6 +167,7 @@ extern "system" fn translate() {
                 continue;
             }
         };
+        frame_chain::waited(idle, notes.asked_key());
         if notes.take(ASKED) {
             let apart = apart();
             if (apart != 0) != (left != 0) {
@@ -162,9 +177,11 @@ extern "system" fn translate() {
                     move_to(std::mem::take(&mut left));
                 }
             }
+            first::as_before();
             let from = Instant::now();
             notes.carry_out();
             add(N::CarriedNs, from.elapsed().as_nanos() as u64);
+            first::as_before();
         }
     }
 }

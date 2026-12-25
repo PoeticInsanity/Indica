@@ -36,7 +36,7 @@ pub(in crate::pipeline) fn part(elements: &[(&str, u32, u32, u8)]) -> Vec<u8> {
     out
 }
 
-fn container(parts: [(FourCC, Vec<u8>); 2]) -> Vec<u8> {
+pub(in crate::pipeline) fn container(parts: [(FourCC, Vec<u8>); 2]) -> Vec<u8> {
     let mut body = Vec::new();
     let mut offsets = Vec::new();
     for (name, data) in &parts {
@@ -167,8 +167,18 @@ impl Pictures {
         pixel: &HostShader,
         state: D3D12_DEPTH_STENCIL_DESC,
     ) -> ID3D12PipelineState {
+        let mut desc = self.described(pixel, state);
+        desc.pRootSignature = unsafe { std::mem::transmute_copy(root) };
+        unsafe { self.device.CreateGraphicsPipelineState(&desc) }.expect("a pipeline")
+    }
+
+    pub(in crate::pipeline) fn described(
+        &self,
+        pixel: &HostShader,
+        state: D3D12_DEPTH_STENCIL_DESC,
+    ) -> D3D12_GRAPHICS_PIPELINE_STATE_DESC {
         let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
-            pRootSignature: unsafe { std::mem::transmute_copy(root) },
+            pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
             VS: bytecode(&self.corner),
             PS: bytecode(pixel),
             SampleMask: u32::MAX,
@@ -189,7 +199,7 @@ impl Pictures {
             desc.RTVFormats[n] = DXGI_FORMAT_R32G32B32A32_FLOAT;
             desc.BlendState.RenderTarget[n].RenderTargetWriteMask = 15;
         }
-        unsafe { self.device.CreateGraphicsPipelineState(&desc) }.expect("a pipeline")
+        desc
     }
 
     pub(in crate::pipeline) fn list(&self, pipeline: &ID3D12PipelineState) -> (ID3D12CommandAllocator, ID3D12GraphicsCommandList) {
@@ -290,8 +300,11 @@ impl Pictures {
     }
 
     pub(in crate::pipeline) fn drawn(&self, pixel: &HostShader, state: D3D12_DEPTH_STENCIL_DESC, depth: f32) -> [Vec<u32>; 4] {
+        self.drawn_with(&self.pipeline(&self.root, pixel, state), depth)
+    }
+
+    pub(in crate::pipeline) fn drawn_with(&self, pipeline: &ID3D12PipelineState, depth: f32) -> [Vec<u32>; 4] {
         let device = &self.device;
-        let pipeline = self.pipeline(&self.root, pixel, state);
         let Targets { pictures: targets, views, .. } = &self.targets();
         unsafe {
             let colour = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -305,7 +318,7 @@ impl Pictures {
                 ..Default::default()
             };
             device.CreateDepthStencilView(&surface, Some(&view), deep);
-            let (_allocator, list) = self.list(&pipeline);
+            let (_allocator, list) = self.list(pipeline);
             for &view in views {
                 list.ClearRenderTargetView(view, &[CLEARED; 4], None);
             }

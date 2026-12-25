@@ -23,7 +23,8 @@ const MAKES_A_HEAP: usize = 0x1D1_4170;
 const TAKES_FROM_A_HEAP: usize = 0x6_9D80;
 const GIVES_BACK_TO_A_HEAP: usize = 0x1_87B0;
 const COUNTS_IN_A_HEAP: usize = 0x13_9780;
-const CODE: [(usize, usize); 40] = [
+const READS_THE_SIZES: usize = 0x1E1_CED0;
+const CODE: [(usize, usize); 42] = [
     (MAKES_THE_RESERVES, 0x204),
     (0x1D4_B840, 0x90),
     (0x5DC_1000, 0x7F),
@@ -64,6 +65,8 @@ const CODE: [(usize, usize); 40] = [
     (0x55A_A4A0, 0x14E),
     (0x4D9_F9D0, 0x20),
     (0x615_9E40, 0x20),
+    (READS_THE_SIZES, 0x88),
+    (0x618_6250, 0xA0),
 ];
 const HEAP_OF: usize = 0x4FC_99C0;
 const HEAP_GIVES: usize = 0x4FA_C3C0;
@@ -74,8 +77,9 @@ const SETS: usize = 0x5F4_0580;
 const SORTS: usize = 0x1A4_2420;
 const SLOT_OF_A_KEY: usize = 0x3E4_29B0;
 const SAME: usize = 0x3BD_CF50;
-const NOTHING: [usize; 8] =
-    [0x4D9_C130, 0x4FD_9DD0, 0x4FD_9D80, 0x55D_B994, 0x4B40, 0x4D9_DAB0, 0x50E_2130, 0x501_F1A0];
+const NOTHING: [usize; 9] =
+    [0x4D9_C130, 0x4FD_9DD0, 0x4FD_9D80, 0x55D_B994, 0x4B40, 0x4D9_DAB0, 0x50E_2130, 0x501_F1A0, 0x221_03B0];
+const IS_THE_SMALLER_CONSOLE: usize = 0x7_5140;
 
 const CONFIGURATION: usize = 0xABB_EEF0;
 const QUEUE_ROOM: usize = 0x98C_C268;
@@ -88,8 +92,20 @@ const TRACKED: usize = 0x9C3_E118;
 const STREAMER: usize = 0x9C3_E110;
 const COUNTING_OF_HEAPS: usize = 0x618_7FF8;
 const HEAP_BYTES: usize = 0x1298;
-const DATA: [usize; 9] =
-    [LISTED, NEW_ENTRIES, ASSET_KINDS, SLOT_KINDS, TRACKERS, TRACKED, CONFIGURATION, 0x6E0_8B2C, COUNTING_OF_HEAPS];
+const SIZES: usize = 0x71B_F9B0;
+const DATA: [usize; 11] = [
+    LISTED,
+    NEW_ENTRIES,
+    ASSET_KINDS,
+    SLOT_KINDS,
+    TRACKERS,
+    TRACKED,
+    CONFIGURATION,
+    0x6E0_8B2C,
+    COUNTING_OF_HEAPS,
+    SIZES,
+    IS_THE_SMALLER_CONSOLE,
+];
 
 const REQUESTS: usize = 0;
 const ASSETS: usize = 1;
@@ -199,9 +215,6 @@ fn a_title(asked: [u32; 3], larger: bool) -> Option<Title> {
     let base = title_image::with_pages(CONFIGURATION + 0x1000, &pages);
     for (rva, len) in CODE {
         title_image::write(base + rva, image.at(rva, len)?);
-    }
-    for (rva, size) in table.heap {
-        write(base + rva, size);
     }
     for (at, to) in [
         (HEAP_OF, heap_of as *const () as usize),
@@ -494,6 +507,89 @@ fn the_title_s_heaps_say_what_they_hold_and_the_most_they_held() {
 }
 
 #[test]
+fn the_larger_size_reaches_the_main_heap_and_no_other_changes() {
+    let Some(title) = a_title([100, 200, 300], false) else { return };
+    let sizes = |smaller: u8| {
+        title_image::write(title.base + IS_THE_SMALLER_CONSOLE, &[0xB0, smaller, 0xC3]);
+        let reads: extern "system" fn() = unsafe { std::mem::transmute(title.base + READS_THE_SIZES) };
+        reads();
+        read::<[u64; 9]>(title.base + SIZES)
+    };
+    let before = [sizes(0), sizes(1)];
+    unsafe { main_heap::place(title.base, &title.table.heaps) }.expect("placed");
+    let after = [sizes(0), sizes(1)];
+    for ((before, after), (_, own)) in before.into_iter().zip(after).zip(title.table.heaps.main_sizes) {
+        assert_eq!(before[0], own);
+        assert_eq!(after[0], own + main_heap::MORE);
+        assert_eq!(before[1..], after[1..]);
+    }
+    assert!(unsafe { main_heap::place(title.base, &title.table.heaps) }.is_err());
+}
+
+#[test]
+fn the_title_fills_its_larger_main_heap_to_the_end_and_gives_it_all_back() {
+    const BLOCK: usize = 1 << 20;
+    let Some(title) = a_title([100, 200, 300], false) else { return };
+    let heaps = title.table.heaps;
+    let code = |rva: usize| title.base + rva;
+    let makes: extern "system" fn(usize, usize, usize) -> usize = unsafe { std::mem::transmute(code(MAKES_A_HEAP)) };
+    let takes: extern "system" fn(usize, usize, usize) -> usize = unsafe { std::mem::transmute(code(TAKES_FROM_A_HEAP)) };
+    let gives_back: extern "system" fn(usize, usize) = unsafe { std::mem::transmute(code(GIVES_BACK_TO_A_HEAP)) };
+    for (_, own) in heaps.main_sizes {
+        let bytes = (own + main_heap::MORE) as usize;
+        assert!(bytes < 1 << 31, "the title keeps places in this heap on 31 bits");
+        let (at, memory) = (title.base + heaps.main, room(bytes));
+        makes(at, memory, bytes);
+        let fill = || heap_fill(title.base, &heaps, heaps.main).expect("made");
+        let mut blocks = Vec::new();
+        loop {
+            match takes(at, BLOCK - 0x10, 16) {
+                0 => break,
+                block => blocks.push(block),
+            }
+        }
+        assert!(blocks.len() * BLOCK > bytes - 2 * BLOCK, "{} blocks", blocks.len());
+        assert!(blocks.windows(2).all(|two| two[1] - two[0] == BLOCK));
+        assert!(blocks[0] >= memory && blocks[blocks.len() - 1] + BLOCK <= memory + bytes + 0x10);
+        assert!(blocks[blocks.len() - 1] - memory > own as usize);
+        assert_eq!(fill().percent(), 99);
+        for block in blocks {
+            gives_back(at, block);
+        }
+        assert!(fill().used < 0x100 && fill().percent() == 99);
+        assert_ne!(takes(at, bytes - 0x100, 16), 0);
+    }
+}
+
+#[test]
+fn the_title_keeps_places_in_its_main_heap_on_31_bits() {
+    let kept_at = 0x9FE_64F0;
+    title_image::assert_holds(0x2_D4C2, &[0x49, 0x81, 0xE0, 0xFF, 0xFF, 0xFF, 0x7F]);
+    let base_read = [0x48, 0x8B, 0x15, 0x17, 0x90, 0xFB, 0x09];
+    title_image::assert_holds(0x2_D4D2, &base_read);
+    assert_eq!(aims_at(0x2_D4D2, &base_read, 3, 0), kept_at);
+    let base_written = [0x48, 0x89, 0x05, 0x50, 0xC0, 0x1D, 0x08];
+    title_image::assert_holds(0x1E0_A499, &base_written);
+    assert_eq!(aims_at(0x1E0_A499, &base_written, 3, 0), kept_at);
+}
+
+#[test]
+fn the_main_heap_is_larger_with_a_farther_world_or_when_asked() {
+    for (value, farther, larger) in [
+        (None, false, false),
+        (None, true, true),
+        (Some("0"), true, false),
+        (Some(" off "), true, false),
+        (Some("1"), false, true),
+        (Some("1"), true, true),
+        (Some("yes"), true, true),
+        (Some("yes"), false, false),
+    ] {
+        assert_eq!(main_heap::larger(value, farther), larger, "{value:?} {farther}");
+    }
+}
+
+#[test]
 fn a_heap_is_said_nearly_full_once_and_once_more_before_its_end() {
     let mut watch = Watch::default();
     let heap = |most| HeapFill { used: 0, most, size: 1_000 };
@@ -652,7 +748,7 @@ fn the_title_holds_the_code_and_the_sizes_that_were_read() {
         title_image::assert_holds(pool.size_call.rva, &pool.size_call.bytes);
         assert_eq!(aims_at(pool.size_call.rva, &pool.size_call.bytes, 1, 0), table.lookup);
     }
-    for (rva, size) in table.heap {
+    for (rva, size) in table.heap.into_iter().chain(table.heaps.main_sizes) {
         title_image::assert_holds(rva, &size.to_le_bytes());
     }
     assert_eq!(table.lookup, LOOKUP);

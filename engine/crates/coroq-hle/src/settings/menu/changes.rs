@@ -101,15 +101,21 @@ pub(super) fn acts(s: &State) -> Vec<Act> {
 }
 
 fn lines(held: Vec<String>, launch: Vec<String>) -> Vec<String> {
+    let count = held.len() + launch.len();
     let mut lines = Vec::new();
-    if !held.is_empty() && !launch.is_empty() {
+    let mut last = None;
+    let names = if held.is_empty() || launch.is_empty() {
+        [held, launch].concat()
+    } else {
         let pause = held.iter().map(|name| tell("menu.changes.pause", &[name]));
-        let next = launch.iter().map(|name| tell("menu.changes.next", &[name]));
-        lines.push(pause.chain(next).collect::<Vec<_>>().join(", "));
-    }
-    let names = [held, launch].concat();
+        let next: Vec<String> = launch.iter().map(|name| tell("menu.changes.next", &[name])).collect();
+        lines.push(pause.chain(next.iter().cloned()).collect::<Vec<_>>().join(", "));
+        last = Some(format!("{}, +{}", launch[0], count - 1));
+        [next, held].concat()
+    };
     lines.push(names.join(", "));
-    lines.extend((1..names.len().min(NAMED)).rev().map(|k| format!("{}, +{}", names[..k].join(", "), names.len() - k)));
+    lines.extend((1..count.min(NAMED)).rev().map(|k| format!("{}, +{}", names[..k].join(", "), count - k)));
+    lines.extend(last);
     lines
 }
 
@@ -253,14 +259,26 @@ pub(super) fn run(s: &mut State, act: Act) {
 
 #[cfg(test)]
 mod tests {
-    use super::lines;
+    use super::{lines, tell};
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|&name| name.to_owned()).collect()
+    }
 
     #[test]
     fn the_bar_has_a_shorter_line_for_every_width() {
-        let names = |list: &[&str]| list.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
         assert_eq!(lines(names(&["A", "B"]), Vec::new()), ["A, B", "A, +1"]);
-        let both = lines(names(&["A"]), names(&["B", "C"]));
-        assert_eq!(both[1..], ["A, B, C", "A, B, +1", "A, +2"]);
-        assert!(both[0].len() > both[1].len());
+        assert_eq!(lines(Vec::new(), names(&["A", "B"])), ["A, B", "A, +1"]);
+        assert_eq!(lines(names(&["A"]), Vec::new()), ["A"]);
+    }
+
+    #[test]
+    fn a_short_line_still_says_what_waits_for_the_next_launch() {
+        let next = |name: &str| tell("menu.changes.next", &[name]);
+        let both = lines(names(&["A", "B"]), names(&["C"]));
+        assert!(both[0].ends_with(&next("C")), "{both:?}");
+        assert_eq!(both[1..], [format!("{}, A, B", next("C")), format!("{}, A, +1", next("C")), format!("{}, +2", next("C")), "C, +2".to_owned()]);
+        let many = lines(names(&["A", "B", "C", "D", "E", "F"]), names(&["G", "H"]));
+        assert_eq!(many[many.len() - 3..], [format!("{}, {}, +6", next("G"), next("H")), format!("{}, +7", next("G")), "G, +7".to_owned()]);
     }
 }

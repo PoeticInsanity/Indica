@@ -47,6 +47,7 @@ pub(super) enum N {
     PutOffNs,
     LookedForLate,
     BuffersOver,
+    WentFirst,
     Length,
 }
 
@@ -103,7 +104,7 @@ pub(super) fn put_off(since: Instant) {
     LONGEST_PUT_OFF_NS.fetch_max(ns, Relaxed);
 }
 
-fn priority() -> i32 {
+pub(super) fn priority() -> i32 {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
     unsafe { GetThreadPriority(GetCurrentThread()) }
 }
@@ -187,7 +188,8 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
          in {}, constants written after it in {} (what the card reads of those is taken when the list is sent); objects let \
          go while calls noted before were still to be carried out, ended after them without a wait {:.2}, {:.3} ms later, \
          the longest {:.2} ms from the start; calls noted before that looked for one of them at its address {} from the start, \
-         buffers among them that left theirs sooner to another made there {}",
+         buffers among them that left theirs sooner to another made there {}; threads that carry calls out put first for one that \
+         waited {:.2} times",
         phase(N::PhaseNoted, N::PhaseNotedNs),
         phase(N::PhaseDirect, N::PhaseDirectNs),
         ended(N::PhaseNoted, N::EndedNoted, N::EndedNotedHere),
@@ -220,7 +222,8 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
         of(N::PutOffNs) / of(N::PutOff).max(1e-9) / 1e6,
         LONGEST_PUT_OFF_NS.load(Relaxed) as f64 / 1e6,
         long(N::LookedForLate),
-        long(N::BuffersOver)
+        long(N::BuffersOver),
+        of(N::WentFirst)
     )
 }
 

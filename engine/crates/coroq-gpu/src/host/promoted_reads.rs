@@ -17,6 +17,11 @@ impl HostList {
         self.deferred().gpu_written.iter().any(|&(from, to)| from < end && address < to)
     }
 
+    #[cfg(test)]
+    pub(crate) fn gpu_writes_for_test(&self) -> Vec<(usize, usize)> {
+        self.deferred().gpu_written.clone()
+    }
+
     pub(crate) fn card_srv_padded(
         &self,
         shadow: &crate::memory::shadow::Shadow,

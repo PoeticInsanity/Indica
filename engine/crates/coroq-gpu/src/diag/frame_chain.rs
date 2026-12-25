@@ -127,7 +127,7 @@ pub(crate) fn frequency() -> i64 {
     *HZ
 }
 
-fn cycles() -> u64 {
+pub(super) fn cycles() -> u64 {
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::Threading::GetCurrentThread;
     #[link(name = "kernel32")]
@@ -136,6 +136,17 @@ fn cycles() -> u64 {
     }
     let mut cycles = 0u64;
     if unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) } == 0 { 0 } else { cycles }
+}
+
+fn program_cycles() -> u64 {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn QueryProcessCycleTime(process: HANDLE, cycles: *mut u64) -> i32;
+    }
+    let mut cycles = 0u64;
+    if unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut cycles) } == 0 { 0 } else { cycles }
 }
 
 #[cold]
@@ -277,9 +288,23 @@ impl Drop for Span {
 }
 
 #[inline]
-pub fn span(kind: Kind) -> Span {
-    let name = Name::of(kind);
+fn span_named(name: Name) -> Span {
     if on() { Span { from: counter(), cycles: cycles(), name } } else { Span { from: 0, cycles: 0, name } }
+}
+
+#[inline]
+pub fn span(kind: Kind) -> Span {
+    span_named(Name::of(kind))
+}
+
+#[inline]
+pub(crate) fn phase_here() -> Option<Name> {
+    IN_PHASE.get()
+}
+
+#[inline]
+pub(crate) fn noted(of: Option<Name>) -> Span {
+    span_named(Name::noted(of))
 }
 
 pub struct Phase {
@@ -372,6 +397,17 @@ pub fn phases_end() {
     let kind = if wave.opened != 0 { Kind::AfterWave } else { Kind::BeforeWave };
     wave_over(&mut wave, to);
     put(Role::Render, Event { what: What::Ran, name: Name::of(kind), from: wave.from, to, key: 0 });
+}
+
+pub fn worked(frame: u32) {
+    if file_asked().is_some() {
+        put_worked(frame);
+    }
+}
+
+fn put_worked(frame: u32) {
+    let (at, name) = (counter(), Name { id: frame as u16, ..Name::default() });
+    put(Role::Render, Event { what: What::Worked, name, from: at, to: at, key: program_cycles() });
 }
 
 #[inline]

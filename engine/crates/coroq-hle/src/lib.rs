@@ -38,8 +38,8 @@ pub mod settings;
 
 pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};
-pub use coroq_gpu::raytracing::{absent, bvh, reflections};
-pub use coroq_gpu::{device, diag, dispatch_overlap, heap, memory, platform, tape, textures};
+pub use coroq_gpu::raytracing::{absent, bvh, reflections, structures};
+pub use coroq_gpu::{depth_first_by_phase, device, diag, dispatch_overlap, heap, memory, platform, tape, textures};
 pub use coroq_gpu::presentation::upscale::{dlss, nr, refusal};
 pub use coroq_gpu::presentation::framegen::dlssfg;
 pub use coroq_gpu::presentation::framewarp;
@@ -51,6 +51,7 @@ pub use coroq_gpu::presentation::upscale::sharpen;
 pub use coroq_gpu::presentation::upscale::xess;
 pub use coroq_gpu::submission::descriptor::translate_as_host;
 pub use coroq_gpu::presentation::antilag;
+pub use coroq_gpu::submission::clear_part;
 pub use coroq_gpu::submission::list::notes as lists_noted;
 pub use coroq_gpu::submission::record_lean;
 pub use coroq_gpu::presentation::reflex;

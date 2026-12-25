@@ -17,6 +17,7 @@ use coroq_hle::modules::graphics::d3d12x::offline::{self, AtWork, Bound, Built, 
 
 pub(super) const WORKER_VAR: &str = "COROQ_PRECOMPILE_WORKER";
 const PROCS_VAR: &str = "COROQ_PRECOMPILE_PROCS";
+const MORE_PROCS_VAR: &str = "COROQ_PRECOMPILE_MORE_PROCS";
 const DXCACHE_VAR: &str = "COROQ_PRECOMPILE_DISABLE_DXCACHE";
 const SHARES_VAR: &str = "COROQ_PRECOMPILE_SHARES";
 const HEADER: &str = "coroq precompile worker 2";
@@ -25,8 +26,11 @@ const AT_WORK: &str = "precompile-at-work";
 const JOBS_PER_WORKER: usize = 16;
 const MOST_PROCS: usize = 16;
 const LITTLE_RAM_GIB: u64 = 24;
+const MUCH_RAM_GIB: u64 = 48;
+const PROC_MB: u64 = 1024;
 const REPORT_EVERY: Duration = Duration::from_millis(200);
 const SAY_EVERY: Duration = Duration::from_secs(30);
+const STOP_GRACE: Duration = Duration::from_secs(8);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +54,21 @@ pub(super) fn default_split(logical: usize, ram_gib: Option<u64>) -> Split {
             Split::each(procs, (logical / procs).clamp(2, 4))
         }
     }
+}
+
+fn split_by_twos(before: Split, logical: usize, ram_gib: Option<u64>, free_mb: u64) -> Split {
+    let most = if ram_gib.is_none_or(|ram| ram >= MUCH_RAM_GIB) { MOST_PROCS } else { 8 };
+    let held = usize::try_from(free_mb.saturating_sub(offline::KEPT_FREE_MB) / PROC_MB).unwrap_or(usize::MAX);
+    let procs = (logical / 2).min(most).min(held);
+    if procs <= before.procs { before } else { Split::each(procs, (logical / procs).clamp(2, 4)) }
+}
+
+fn more_procs_switch(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+fn by_twos() -> bool {
+    more_procs_switch(std::env::var(MORE_PROCS_VAR).ok().as_deref()) && offline::maximum() && offline::driver_goes_on_behind()
 }
 
 fn whole_processor(default: Split, logical: usize, ram_gib: Option<u64>, exact: bool) -> usize {
@@ -103,7 +122,9 @@ pub(super) fn split(asked: usize) -> Option<Split> {
     let ram = total_ram_gib();
     let set = std::env::var(PROCS_VAR).ok();
     let most = offline::most_compiles_on_the_pc();
-    let default = within_the_pc(default_split(logical, ram), most);
+    let default = default_split(logical, ram);
+    let default = if by_twos() { split_by_twos(default, logical, ram, offline::free_memory_mb()) } else { default };
+    let default = within_the_pc(default, most);
     let whole = if offline::all_cores() && most.is_none() { whole_processor(default, logical, ram, exact()) } else { 0 };
     WHOLE.store(unbounded(default, whole, exact()), Ordering::Relaxed);
     let wanted = if asked == 0 { whole } else { asked };
@@ -369,6 +390,13 @@ struct Slot {
     ended: bool,
 }
 
+fn end_the_last(slots: &mut [Slot]) {
+    for (slot, s) in slots.iter_mut().enumerate().filter(|(_, s)| !s.ended) {
+        let ended = s.child.as_mut().map(|child| child.kill());
+        tracing::warn!(target: PRECOMPILE, slot, ?ended, "precompile: a worker still there long after the stop, ended");
+    }
+}
+
 fn spawn(keys: &Path, threads: usize) -> io::Result<Child> {
     use std::os::windows::process::CommandExt;
     let mut command = Command::new(std::env::current_exe()?);
@@ -482,6 +510,7 @@ pub(super) fn run(
     };
     let (mut reported, mut said) = (Instant::now(), Instant::now());
     let mut changed = false;
+    let (mut asked_to_stop, mut patience) = (None::<Instant>, offline::stop_wait().map(|wait| wait + STOP_GRACE));
     while slots.iter().any(|s| !s.ended) {
         match events.recv_timeout(REPORT_EVERY) {
             Ok((slot, event)) => {
@@ -505,6 +534,11 @@ pub(super) fn run(
         }
         if stop.load(Ordering::Acquire) {
             close_inputs();
+            let since = asked_to_stop.get_or_insert_with(Instant::now).elapsed();
+            if patience.is_some_and(|most| since >= most) {
+                patience = None;
+                end_the_last(&mut slots);
+            }
         }
         if changed && reported.elapsed() >= REPORT_EVERY {
             let (done, failed) = sum(&slots);
@@ -528,6 +562,9 @@ pub(super) fn run(
         if s.last.is_none() {
             let made = s.done.saturating_sub(s.failed);
             built.done += made;
+            if offline::hurried(stop) {
+                continue;
+            }
             built.ended_early(
                 s.jobs - made,
                 match code {
@@ -558,6 +595,32 @@ mod tests {
         assert_eq!(default_split(32, Some(63)), Split::each(8, 4));
         assert_eq!(default_split(64, None), Split::each(8, 4));
         assert_eq!(default_split(4, Some(64)), Split::each(2, 2));
+    }
+
+    #[test]
+    fn a_process_for_every_two_threads_where_the_memory_free_holds_them() {
+        for (logical, ram, free_mb, before, now) in [
+            (12, Some(15), 3_900, (2, 4), (2, 4)),
+            (12, Some(15), 5_200, (2, 4), (3, 4)),
+            (16, Some(15), 7_200, (2, 4), (5, 3)),
+            (16, Some(23), 9_000, (3, 4), (6, 2)),
+            (8, Some(31), 18_000, (2, 4), (4, 2)),
+            (12, Some(31), 18_000, (3, 4), (6, 2)),
+            (16, Some(31), 6_000, (4, 4), (4, 4)),
+            (16, Some(31), 18_000, (4, 4), (8, 2)),
+            (24, Some(31), 18_000, (6, 4), (8, 3)),
+            (32, Some(31), 24_000, (8, 4), (8, 4)),
+            (32, Some(63), 14_000, (8, 4), (11, 2)),
+            (32, Some(63), 40_000, (8, 4), (16, 2)),
+            (4, Some(64), 40_000, (2, 2), (2, 2)),
+            (64, None, u64::MAX >> 20, (8, 4), (16, 4)),
+        ] {
+            let old = default_split(logical, ram);
+            assert_eq!(old, Split::each(before.0, before.1), "{logical} threads, {ram:?} GB, before");
+            let new = split_by_twos(old, logical, ram, free_mb);
+            assert_eq!(new, Split::each(now.0, now.1), "{logical} threads, {ram:?} GB, {free_mb} MB free");
+        }
+        assert!(more_procs_switch(Some(" 1 ")) && !more_procs_switch(None) && !more_procs_switch(Some("0")));
     }
 
     fn shares(threads: usize, workers: usize) -> Vec<usize> {

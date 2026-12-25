@@ -29,6 +29,7 @@ thread_local! {
 pub fn filled(table: u64, layout: u64) {
     add(N::Fills, 1);
     recorded::noted(table, layout);
+    crate::textures::mips::by_use::table_filled(table, layout);
     if layout != 0 {
         let [a, b] = unsafe { [((layout + 10) as *const u8).read(), ((layout + 12) as *const u8).read()] };
         if a | b != 0 {
@@ -66,7 +67,7 @@ pub(crate) fn unfilled(table: u64) -> Described {
     load_persistent().and_then(|p| p.at(table)).map_or(Described::None, Described::Persistent)
 }
 
-pub(super) fn size_of(layout: u64) -> u32 {
+pub(crate) fn size_of(layout: u64) -> u32 {
     u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() })
 }
 
@@ -79,6 +80,22 @@ pub(super) fn layout_of(described: Described) -> Option<u64> {
     (layout != 0).then_some(layout)
 }
 
+#[inline]
+pub(super) fn runs_of(described: Described, layout: u64) -> [u32; 3] {
+    let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
+    if matches!(described, Described::Persistent(_)) {
+        [byte(10) + byte(11), byte(12) + byte(13), byte(15)]
+    } else {
+        [byte(11), byte(13), byte(15)]
+    }
+}
+
+#[inline]
+pub(super) fn entry_at(at: u64) -> u32 {
+    let word = unsafe { (at as *const u32).read_unaligned() };
+    word >> 16 & 0x3FF
+}
+
 pub(crate) fn entries(described: Described, out: &mut Vec<u32>) -> Option<u32> {
     entries_with(described, out, plan::enabled())
 }
@@ -86,13 +103,9 @@ pub(crate) fn entries(described: Described, out: &mut Vec<u32>) -> Option<u32> {
 pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bool) -> Option<u32> {
     let layout = layout_of(described)?;
     let persistent = matches!(described, Described::Persistent(_));
-    let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
     let count = size_of(layout);
-    let runs = if persistent {
-        [(SRV, byte(10) + byte(11)), (UAV, byte(12) + byte(13)), (CBV, byte(15))]
-    } else {
-        [(SRV, byte(11)), (UAV, byte(13)), (CBV, byte(15))]
-    };
+    let [read, written, constants] = runs_of(described, layout);
+    let runs = [(SRV, read), (UAV, written), (CBV, constants)];
     if planned && !persistent && plan::append(layout, count, runs, out) {
         return Some(count);
     }
@@ -100,9 +113,8 @@ pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bo
     out.reserve(runs.iter().map(|r| r.1 as usize).sum());
     for (class, n) in runs {
         for _ in 0..n {
-            let word = unsafe { (at as *const u32).read_unaligned() };
+            let k = entry_at(at);
             at += 4;
-            let k = word >> 16 & 0x3FF;
             if k >= count {
                 static ONCE: std::sync::Once = std::sync::Once::new();
                 ONCE.call_once(|| {
@@ -315,9 +327,19 @@ pub(crate) enum N {
     Unlisted,
     ByNeed,
     AddedByNeed,
+    Passes,
+    PassRead,
+    PassUnread,
+    PassApart,
+    PassFilled,
+    PassWords,
+    PassRefused,
+    StagesAtOnce,
+    GivenAtOnce,
+    GivenApart,
 }
 
-const COUNTER_COUNT: usize = N::AddedByNeed as usize + 1;
+const COUNTER_COUNT: usize = N::GivenApart as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -400,7 +422,9 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          entries named from their record alone: {:.0} constants and {:.0} raw views in the fed heap, {:.0} shared views \
          the list had named, {:.0} it had not (COROQ_ENTRIES_AT_ONCE); {:.0} tables bound without a list, their programs \
          read none of its entries there, {:.0} lists made of the entries read alone, {:.0} entries added to such lists for \
-         another program (COROQ_LISTS_AS_READ){}{}",
+         another program (COROQ_LISTS_AS_READ); {:.0} programs' lists made in one pass: {:.0} records read, {:.0} of them \
+         by the steps of the others, {:.0} of these copied from the title's memory, {:.0} left alone that no program reads \
+         there, {:.0} words written, {:.0} programs left to the other way (COROQ_LISTS_ONE_PASS){}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -443,6 +467,13 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::Unlisted),
         at(N::ByNeed),
         at(N::AddedByNeed),
+        at(N::Passes),
+        at(N::PassRead),
+        at(N::PassApart),
+        at(N::PassFilled),
+        at(N::PassUnread),
+        at(N::PassWords),
+        at(N::PassRefused),
         format_promoted(v),
         format_carry_check(v),
     )
@@ -456,7 +487,8 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
          staged slot without the list's maps; {:.0} of these staged views asked to be readable, the others still were \
          (COROQ_BUNDLE_FROM_STAGED); bundles the list had already made: {:.0} with nothing to ask of their views, {:.0} \
          whose views were asked for again; promoted bindings of a stage: {:.0} times bound again as the list had kept \
-         them, {:.0} times found afresh (COROQ_STREAMED_READY); {:.0} views shown again as the list had found them at \
+         them, {:.0} times found afresh (COROQ_STREAMED_READY), {:.0} times with {:.0} of its constants and bytes given \
+         from their records in one loop and {:.0} looked for (COROQ_PROMOTED_AT_ONCE); {:.0} views shown again as the list had found them at \
          their place, {:.0} bundles bound where one of the same views stood (COROQ_VIEWS_BY_PLACE); programs set: {:.0} the \
          one awaited after the two before it, {:.0} another (COROQ_PROGRAM_MEMORY_AHEAD)",
         at(N::Bundles),
@@ -470,6 +502,9 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::BundlesAsked),
         at(N::StagesKept),
         at(N::StagesFound),
+        at(N::StagesAtOnce),
+        at(N::GivenAtOnce),
+        at(N::GivenApart),
         at(N::ByPlace),
         at(N::BundlesAlike),
         at(N::ProgramsAwaited),

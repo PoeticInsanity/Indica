@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError, RwLock, RwLockReadGuard, TryLockError};
+use std::sync::{Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 use std::time::{Duration, Instant};
+
+use crate::diag::lock_waits::{self, Lock, Site};
 
 #[derive(Clone, Copy)]
 pub(super) enum Path {
@@ -35,15 +37,16 @@ impl Counts {
         self.0.each_ref().map(|n| n.swap(0, Relaxed))
     }
 
-    fn read<'a, T>(&self, lock: &'a RwLock<T>, lookup: bool) -> RwLockReadGuard<'a, T> {
+    fn read<'a, T>(&self, lock: &'a RwLock<T>, lookup: bool, site: Site) -> RwLockReadGuard<'a, T> {
         match lock.try_read() {
             Ok(guard) => guard,
             Err(TryLockError::Poisoned(err)) => err.into_inner(),
             Err(TryLockError::WouldBlock) => {
-                let start = Instant::now();
+                let (start, ahead) = (Instant::now(), lock_waits::ahead(Lock::Copies));
                 let guard = lock.read().unwrap_or_else(PoisonError::into_inner);
                 self.0[5 + usize::from(lookup)]
                     .fetch_add(start.elapsed().as_nanos() as u64, Relaxed);
+                lock_waits::waited_behind(Lock::Copies, start, ahead, site);
                 guard
             }
         }
@@ -69,8 +72,21 @@ pub(super) fn opened(cause: Cause) {
     WRITERS.0[cause as usize].fetch_add(1, Relaxed);
 }
 
-pub(super) fn read<T>(lock: &RwLock<T>, lookup: bool) -> RwLockReadGuard<'_, T> {
-    LANE.with(|lane| lane.read(lock, lookup))
+pub(super) fn read<T>(lock: &RwLock<T>, lookup: bool, site: Site) -> RwLockReadGuard<'_, T> {
+    LANE.with(|lane| lane.read(lock, lookup, site))
+}
+
+pub(super) fn write<T>(lock: &RwLock<T>, site: Site) -> RwLockWriteGuard<'_, T> {
+    match lock.try_write() {
+        Ok(guard) => guard,
+        Err(TryLockError::Poisoned(err)) => err.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            let (start, ahead) = (Instant::now(), lock_waits::ahead(Lock::Copies));
+            let guard = lock.write().unwrap_or_else(PoisonError::into_inner);
+            lock_waits::waited_behind(Lock::Copies, start, ahead, site);
+            guard
+        }
+    }
 }
 
 fn totals(readers: &[Counts]) -> [u64; 7] {

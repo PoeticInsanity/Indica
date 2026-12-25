@@ -5,7 +5,7 @@ is refused, and what happens to your change. Everyone taking part follows the [C
 [GOVERNANCE.md](GOVERNANCE.md) says who decides what.
 
 You can help without writing code, too: [open a bug report or a feature
-request](https://github.com/EternalEXE/coroq/issues/new/choose).
+request](https://git.gtahub.st/InternalEXE/coroq/issues/new/choose).
 
 **On this page:** [Six steps](#six-steps) · [What is checked](#what-is-checked) · [What is refused](#what-is-refused) ·
 [What happens next](#what-happens-next) · [Commits](#commits) · [Code style](#code-style) · [Checks](#checks) ·
@@ -13,20 +13,20 @@ request](https://github.com/EternalEXE/coroq/issues/new/choose).
 
 ## Six steps
 
-You need [Git](https://git-scm.com/) and an account on [GitHub](https://github.com).
+You need [Git](https://git-scm.com/) and an account on the [forge](https://git.gtahub.st).
 
 1. **Talk first when it is more than a fix.** For a new feature, a new dependency or a change of structure, open a
    feature request and agree on the approach there before you write the code. A bug fix or a correction in the
    documentation can go straight to a pull request.
-2. **Fork.** Press **Fork** on the [repository's page](https://github.com/EternalEXE/coroq). Keep **Copy the `main`
-   branch only** ticked.
+2. **Fork.** Press **Fork** on the [repository's page](https://git.gtahub.st/InternalEXE/coroq). Under **Branch to be
+   cloned to the fork**, choose `main`: with all branches, your fork also copies the release files.
 3. **Clone your fork and make a branch**, one per change. These commands leave out `bin/`, a prebuilt package that
    weighs more than everything else and that the build does not need:
 
    ```bash
-   git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/<you>/coroq.git
+   git clone --single-branch --branch main --filter=blob:none --sparse https://git.gtahub.st/<you>/coroq.git
    cd coroq
-   git sparse-checkout set .github benchmarks docs engine launcher
+   git sparse-checkout set .gitea benchmarks docs engine launcher
    git switch -c fix/library-offline-drive
    ```
 
@@ -43,7 +43,7 @@ You need [Git](https://git-scm.com/) and an account on [GitHub](https://github.c
 
 ## What is checked
 
-GitHub runs no automatic check here: run them on your PC, and say in the pull request which ones you ran and which ones
+The forge runs no automatic check: run them on your PC, and say in the pull request which ones you ran and which ones
 you could not. A maintainer then reads the change, builds it and looks at five points:
 
 - **One change.** The pull request does what its title says and leaves the rest of the code as it was.
@@ -61,6 +61,7 @@ you could not. A maintainer then reads the change, builds it and looks at five p
 - **What you have no right to share:** proprietary or confidential material, and code with no license or with an
   [incompatible one](#third-party-code).
 - **Secrets and personal data:** tokens, passwords, private keys, people's names and addresses.
+- **Files over 5 MB:** they slow the forge down for everyone who uses it. What a release needs is attached to it.
 - **Mass reformatting, renaming or moving of code**, alone or mixed with a change of behavior.
 - **Changes to what a release makes:** version numbers, release notes, `launcher/changelog.json`, the profile in
   `engine/pgo/`, the package in `bin/`, and everything on the `downloads` branch.

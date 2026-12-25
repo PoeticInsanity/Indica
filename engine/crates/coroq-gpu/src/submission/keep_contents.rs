@@ -6,6 +6,7 @@ pub(crate) mod announced;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use crate::diag::turns::Turns;
 use crate::memory::alias_pool::seats::{self, Said, Seat};
 use crate::submission::barriers::{
     ACCESS_COMMON, ACCESS_NO_ACCESS, GlobalBarrier, LAYOUT_COMMON, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_NONE,
@@ -13,6 +14,8 @@ use crate::submission::barriers::{
 };
 
 pub(crate) const FLAG_DISCARD: u32 = 0x1;
+const FLAG_SCOPED: u32 = 1 << 31;
+const SCOPE: &str = "COROQ_KEEP_TITLE_SCOPE";
 
 fn forced() -> Option<bool> {
     static ASKED: OnceLock<Option<bool>> = OnceLock::new();
@@ -41,10 +44,15 @@ pub(crate) fn on() -> bool {
     on
 }
 
-pub(crate) fn title_scope() -> bool {
+fn title_scope() -> bool {
+    static TURNS: Turns = Turns::of(SCOPE);
+    scope_asked() && TURNS.on()
+}
+
+fn scope_asked() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = scoped_of(std::env::var("COROQ_KEEP_TITLE_SCOPE").ok().as_deref());
+        let on = scoped_of(std::env::var(SCOPE).ok().as_deref());
         tracing::info!(
             on,
             "contents kept at the title's barriers: a texture taken into use {} (COROQ_KEEP_TITLE_SCOPE: off by default, \
@@ -66,7 +74,7 @@ fn scoped_of(value: Option<&str>) -> bool {
 pub(crate) fn drops_idle() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = title_scope() || asked(std::env::var("COROQ_DROP_IDLE_BARRIERS").ok().as_deref()) != Some(false);
+        let on = scope_asked() || asked(std::env::var("COROQ_DROP_IDLE_BARRIERS").ok().as_deref()) != Some(false);
         tracing::info!(
             on,
             "contents kept at the title's barriers: a texture let go with no wait and no change of layout {} \
@@ -371,8 +379,9 @@ pub(crate) fn entries(
             }
             Keep::Start(from) => {
                 let from = crate::submission::barriers::compute_side::starts_in(list, from);
-                list.kept_from_start(copy, sub, from, textures[i].flags);
-                apply(&mut textures[i], from, title_scope());
+                let scoped = title_scope();
+                list.kept_from_start(copy, sub, from, marked(textures[i].flags, scoped));
+                apply(&mut textures[i], from, scoped);
                 COUNT[START].fetch_add(1, Relaxed);
             }
             Keep::Left(why) => {
@@ -386,21 +395,30 @@ pub(crate) fn entries(
     }
 }
 
+fn marked(flags: u32, scoped: bool) -> u32 {
+    if scoped { flags | FLAG_SCOPED } else { flags }
+}
+
+fn waits_ahead(flags: u32, named_in: u64, submission: u64) -> bool {
+    flags & FLAG_SCOPED != 0 && named_in == submission
+}
+
 pub(crate) fn ahead(
     starts: &[(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)],
     submission: u64,
 ) -> (Option<GlobalBarrier>, Vec<TextureBarrier>) {
     use windows::core::Interface;
     let mut barriers = Vec::new();
-    let named = title_scope() && starts.iter().any(|(copy, ..)| copy.named_in() == submission);
+    let named = starts.iter().any(|(copy, _, _, flags)| waits_ahead(*flags, copy.named_in(), submission));
     let mut written_over = false;
     if named {
         COUNT[WAITED_AHEAD].fetch_add(1, Relaxed);
     }
     for (copy, sub, to, flags) in starts {
+        let flags = flags & !FLAG_SCOPED;
         let mut gone = false;
         for (range, from) in moves(copy.shape(), *sub, &copy.layouts(), *to) {
-            let mut barrier = onto(copy.texture.as_raw(), range, from, *to, *flags);
+            let mut barrier = onto(copy.texture.as_raw(), range, from, *to, flags);
             COUNT[MOVED].fetch_add(1, Relaxed);
             announced::moved(copy, [from, *to]);
             if from == LAYOUT_UNDEFINED {
@@ -413,7 +431,7 @@ pub(crate) fn ahead(
             barriers.push(barrier);
         }
         if copy.keeps_on_shared_pages() {
-            seats::taken_at_the_start(!gone, *flags & FLAG_DISCARD != 0);
+            seats::taken_at_the_start(!gone, flags & FLAG_DISCARD != 0);
         }
         written_over |= gone;
         copy.stated(*sub, *to);
@@ -542,6 +560,14 @@ mod tests {
             after(true),
             ([SYNC_NONE, SYNC_ALL_SHADING], [ACCESS_NO_ACCESS, ACCESS_UNORDERED_ACCESS], to, 0)
         );
+    }
+
+    #[test]
+    fn a_list_recorded_with_the_titles_own_waits_keeps_its_wait_ahead_after_the_turn_ends() {
+        for (recorded, named_in, waits) in [(true, 7, true), (true, 6, false), (false, 7, false)] {
+            assert_eq!(waits_ahead(marked(FLAG_DISCARD, recorded), named_in, 7), waits, "{recorded} {named_in}");
+        }
+        assert_eq!(marked(FLAG_DISCARD, true) & !FLAG_SCOPED, FLAG_DISCARD);
     }
 
     #[test]

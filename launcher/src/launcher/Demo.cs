@@ -396,7 +396,7 @@ internal sealed partial class Shell {
         TextSize.Choose(prefs.textSize);
         var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none",
             "session","session-settings","journal","journal-error","session-console","crash-report","crash-freeze","crash-unsupported","error-toast","driver-toast"};
-        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots).ToArray();
+        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot,SeriesXShot}).Concat(HeavyShots).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
         shots = shots.Concat(new[]{"crash-start-diagnosis"}).ToArray();
         if (Product.Enabled(CommitAdvice.Switch)) {
@@ -470,6 +470,7 @@ internal sealed partial class Shell {
                 prefs.sort = "recent";
                 hardware = Hardware.Sample();
                 if (HeavyShots.Contains(shot)) { hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; hardware.gpus[0].vram = 12L << 30; }
+                if (shot == SeriesXShot) { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; }
                 if (shot == "details-optimize-8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 3060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; hardware.ram = 16L << 30; }
                 if (shot == "details-optimize-rx9000") {
                     hardware.gpus[0].name = "AMD Radeon RX 9070 XT"; hardware.gpus[0].vendor = 0x1002; hardware.gpus[0].driver = "32.0.32029.2010";

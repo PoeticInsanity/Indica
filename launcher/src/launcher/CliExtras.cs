@@ -222,13 +222,11 @@ internal static class CliExtras {
         return Cli.Ok;
     }
 
-    internal static VramFit.Card CardFor(GraphicsSettings gs,Gpu gpu,GameEntry g,Preferences prefs) {
-        if (gpu == null || gpu.uma == true || gpu.vram < (2L << 30)) return null;
+    internal static VramFit.Card CardFor(GraphicsSettings gs,Hardware hw,GameEntry g,Preferences prefs) {
         string console = Shell.NextConsoleOf(gs.ConsoleRequest,g.console,prefs.console) ?? "series-x";
         var screen = Primary();
         var output = OutputShapes.OutputOf(gs,console,screen != null ? screen.Width : 1920,screen != null ? screen.Height : 1080);
-        if (output == null) return null;
-        return new VramFit.Card { Vram = gpu.vram, Rtx = gpu.Rtx, Arch = GpuFamily.Architecture(gpu.name), Console = console, Width = output[0], Height = output[1] };
+        return VramFit.CardOf(hw.Preferred,gs,console,output,prefs.cardBudget,Tuning.Floored(prefs.streamBudget,console),hw.ram);
     }
     static int Vram(Cli.Request r,string home,Preferences prefs) {
         var g = CliInfo.Game(prefs,r.Game);
@@ -243,7 +241,7 @@ internal static class CliExtras {
         var asked = CliSettings.Read(r.Sets,"--set ",out code);
         if (asked == null) return code;
         CliSettings.Apply(gs,asked);
-        var card = CardFor(gs,gpu,g,prefs);
+        var card = CardFor(gs,hw,g,prefs);
         if (card == null) return Cli.Fail(Cli.Refused,null,"the card has less than 2 GB of video memory, or no output size is known");
         var fit = VramFit.Measure(card,VramFit.Choice.Of(gs,gpu));
         var parts = new List<object>();

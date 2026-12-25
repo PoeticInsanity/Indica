@@ -3,15 +3,18 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, TryLockError};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use crate::diag::hitch::{self, Activity};
+use crate::diag::{lock_waits, submit_zones};
 use crate::memory::ask_again::{Of, Refusal};
 use crate::submission::descriptor::View;
 
 mod capture;
 mod shown;
+mod written;
 pub(crate) use capture::{Detile, enabled as defer_detile};
 pub(crate) mod recorded;
 pub(crate) mod retry;
@@ -860,7 +863,6 @@ struct TextureTracker {
     entries: BTreeMap<u64, Entry>,
     retries: retry::Pending,
     by_handle: shown::Counted<SlotView>,
-    written: BTreeMap<u64, u64>,
     by_address: BTreeMap<u64, Vec<(u64, Arc<Hosted>)>>,
     lingering: shown::Counted<(SlotView, Arc<Hosted>)>,
     waiting: BTreeMap<u64, Vec<Entry>>,
@@ -887,6 +889,7 @@ impl TextureTracker {
         self.lingering.remove(&handle);
         let Some(SlotView { address: at, .. }) = self.by_handle.remove(&handle) else { return };
         if let Some(slots) = self.by_address.get_mut(&at) {
+            walks(slots.len());
             slots.retain(|(h, _)| *h != handle);
             if slots.is_empty() {
                 self.by_address.remove(&at);
@@ -928,10 +931,30 @@ impl TextureTracker {
 
 static TRACKER: Mutex<Option<TextureTracker>> = Mutex::new(None);
 
+const MANY_SLOTS: usize = 64;
+
+fn walks(slots: usize) {
+    if slots >= MANY_SLOTS {
+        hitch::note(Activity::LongSlotLists, slots as u64);
+    }
+}
+
+fn slot_among(slots: &[(u64, Arc<Hosted>)], handle: u64) -> Option<&Arc<Hosted>> {
+    walks(slots.len());
+    slots.iter().find(|(h, _)| *h == handle).map(|(_, hosted)| hosted)
+}
+
 static SHOWN: shown::Filter = shown::Filter::new();
 
 fn with_tracker<R>(f: impl FnOnce(&mut TextureTracker) -> R) -> R {
-    let mut g = TRACKER.lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = match TRACKER.try_lock() {
+        Ok(g) => g,
+        Err(TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            let _waiting = submit_zones::enter_inner_zone(submit_zones::Kind::ShownTextures);
+            lock_waits::lock(lock_waits::Lock::ShownTextures, &TRACKER)
+        }
+    };
     f(g.get_or_insert_with(|| TextureTracker::counted(&SHOWN)))
 }
 
@@ -1428,6 +1451,7 @@ struct SharedUploadBuffer {
 struct DrainWork {
     uploads: Vec<QueuedUpload>,
     mirrors: Vec<u64>,
+    mirrors_ahead: usize,
     unbind: Vec<(u64, Arc<Hosted>)>,
     bytes: u64,
     bytes_epoch: u64,
@@ -1833,11 +1857,27 @@ pub(crate) fn placed(view: &View) {
 }
 
 pub(crate) fn slot_writing(handle: u64, key: u64) {
-    with_tracker(|r| r.written.insert(handle, key));
+    written::note(handle, key);
 }
 
 pub(crate) fn slot_written(handle: u64) {
-    with_drain_work(|q| q.mirrors.push(handle));
+    let left = with_drain_work(|q| {
+        q.mirrors.push(handle);
+        q.mirrors.len() - q.mirrors_ahead
+    });
+    crate::submission::descriptor::written_ahead::written(left);
+}
+
+pub(crate) fn written_left() -> usize {
+    with_drain_work(|q| q.mirrors.len() - q.mirrors_ahead)
+}
+
+pub(crate) fn written_part(most: usize) -> Vec<u64> {
+    with_drain_work(|q| {
+        let from = q.mirrors_ahead;
+        q.mirrors_ahead = q.mirrors.len().min(from + most);
+        q.mirrors[from..q.mirrors_ahead].to_vec()
+    })
 }
 
 #[cfg(feature = "diagnostics")]
@@ -2123,6 +2163,7 @@ fn lock_holds() -> std::sync::MutexGuard<'static, BTreeMap<u64, SlotHold>> {
 
 pub(crate) enum Hold {
     Keep,
+    Leave,
     Make(Option<Making>, Found),
 }
 
@@ -2198,35 +2239,39 @@ fn same_view_elsewhere(old_key: &[u32; 14], old: &[u32; 10], new_key: &[u32; 14]
         && crate::textures::resource::first_mip(old) == crate::textures::resource::first_mip(new)
 }
 
-pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool) -> Hold {
+pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool, ahead: bool) -> Hold {
     let View::Placed(false, resource, desc) = view else { return Hold::Make(None, Found::absent(Miss::Other, None)) };
+    let mut due = false;
     if HOLD_COUNT.load(Relaxed) > 0
         && let Some(h) = lock_holds().get(&handle)
         && h.key == key
-        && !h.due
     {
-        if for_draw {
-            add(HELD_BINDS, 1);
+        let by_the_submission = !ahead && !for_draw && !crate::host::slots_shown_apart();
+        due = h.due || by_the_submission && h.hosted.copy_precedes_readers();
+        if !due {
+            if for_draw {
+                add(HELD_BINDS, 1);
+            }
+            return Hold::Keep;
         }
-        return Hold::Keep;
     }
     let address = address(desc);
     let new_key = crate::textures::resource::placed_desc_key(resource);
+    let own = written::is(handle, key);
     let claim = SHOWN.claim(handle);
     let (texture, found) = with_tracker(|r| {
         let texture = resolve_view(r, view);
         let (showing, released) = match r.by_handle.get(&handle) {
-            Some(s) => (r.by_address.get(&s.address).and_then(|v| v.iter().find(|(h, _)| *h == handle)).map(|(_, old)| (s, old)), false),
+            Some(s) => (r.by_address.get(&s.address).and_then(|v| slot_among(v, handle)).map(|old| (s, old)), false),
             None => (r.lingering.get(&handle).map(|(s, old)| (s, old)), true),
         };
         let Some(new) = r.entries.get(&address).filter(|e| e.key == new_key).map(|e| e.hosted.clone()) else {
             let released = released && showing.is_some();
-            if !released {
+            if !released && !ahead {
                 r.record_shown(handle, view, &texture);
             }
             return (texture, Err(released));
         };
-        let own = r.written.get(&handle) == Some(&key);
         let same_mip_handle = |s: &SlotView| s.address == address && crate::textures::mips::is_handle(address);
         let class = match showing {
             None => PRIOR_EMPTY,
@@ -2272,13 +2317,20 @@ pub(crate) fn hold(handle: u64, key: u64, view: &View, for_draw: bool) -> Hold {
         #[cfg(not(feature = "diagnostics"))]
         let diag = ();
         let early = if class == PRIOR_SAME { None } else { assess_exposure(&new) };
-        let keep = early.is_some() && matches!(class, PRIOR_IN_PLACE | PRIOR_MOVED | PRIOR_EMPTY);
-        if !keep {
+        let unfilled = early.is_some() && matches!(class, PRIOR_IN_PLACE | PRIOR_MOVED | PRIOR_EMPTY);
+        let later = !due && !(ahead && early.is_none());
+        let apart = later && matches!(class, PRIOR_IN_PLACE | PRIOR_MOVED) && crate::host::slots_shown_apart();
+        let keep = unfilled || apart;
+        let leave = ahead && !keep && early.is_some();
+        if !keep && !leave {
             r.record_shown(handle, view, &texture);
         }
         (texture, Ok((new, class, early, keep, diag)))
     });
     drop(claim);
+    if ahead && !matches!(found, Ok((_, _, None, ..) | (_, _, _, true, _))) {
+        return Hold::Leave;
+    }
     let mut held = if HOLD_COUNT.load(Relaxed) > 0 { Some(lock_holds()) } else { None };
     let (new, class, early, keep, diag) = match found {
         Ok(found) => found,
@@ -2370,16 +2422,27 @@ fn is_residency_change(old_key: &[u32; 14], old: &[u32; 10], new_key: &[u32; 14]
         && (big[6] >> shift).max(1) == small[6]
 }
 
+pub(crate) fn slots_wait() -> bool {
+    HOLD_COUNT.load(Relaxed) > 0 || KEPT_RELEASED_COUNT.load(Relaxed) > 0
+}
+
 pub(crate) fn due() -> Vec<u64> {
+    due_among(|_| true)
+}
+
+pub(crate) fn due_unshown() -> Vec<u64> {
+    due_among(|h| h.nothing)
+}
+
+fn due_among(wanted: impl Fn(&SlotHold) -> bool) -> Vec<u64> {
     let mut due = Vec::new();
     if HOLD_COUNT.load(Relaxed) > 0 {
         let mut held = lock_holds();
-        due.extend(held.iter_mut().filter(|(_, h)| h.hosted.left.load(Relaxed) || h.hosted.copy_precedes_readers()).map(
-            |(&handle, h)| {
-                h.due = true;
-                handle
-            },
-        ));
+        let ready = |h: &SlotHold| h.hosted.left.load(Relaxed) || h.hosted.copy_precedes_readers();
+        due.extend(held.iter_mut().filter(|(_, h)| wanted(h) && ready(h)).map(|(&handle, h)| {
+            h.due = true;
+            handle
+        }));
     }
     due
 }
@@ -2514,13 +2577,13 @@ pub(crate) fn slot_freed(handle: u64) {
     let frame = crate::submission::frame::current();
     let claim = SHOWN.claim(handle);
     let showed = with_tracker(|r| {
-        r.written.remove(&handle);
         let lingering = r.lingering.get(&handle).map(|(_, hosted)| hosted.clone());
         let shows = r.by_handle.get(&handle).and_then(|s| {
             let slots = r.by_address.get(&s.address)?;
             slots.iter().find(|(h, _)| *h == handle).map(|(_, hosted)| hosted.clone())
         });
         r.clear_slot(handle);
+        written::forget(handle);
         if let Some(hosted) = &shows {
             with_drain_work(|q| q.unbind.push((handle, hosted.clone())));
         }
@@ -2736,8 +2799,17 @@ pub(crate) fn handle_refused(handle: u64, hosted: &Arc<Hosted>) -> bool {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn slots_showing(address: u64) -> Vec<u64> {
     with_tracker(|r| r.by_address.get(&address).map(|v| v.iter().map(|(h, _)| *h).collect()).unwrap_or_default())
+}
+
+pub(crate) fn slots_to_remake(address: u64) -> Vec<u64> {
+    with_tracker(|r| {
+        let now = r.entries.get(&address).map(|e| &e.hosted);
+        let views = r.by_address.get(&address).into_iter().flatten();
+        views.filter(|(_, shown)| !now.is_some_and(|now| Arc::ptr_eq(shown, now))).map(|(slot, _)| *slot).collect()
+    })
 }
 
 pub(crate) fn slots_for_handles(addresses: impl Iterator<Item = u64>) -> Vec<u64> {
@@ -3676,6 +3748,7 @@ pub(crate) fn take(defer: bool, mut issue: impl FnMut(Box<Detile>)) -> Option<Dr
                 return Some(None);
             }
             q.clear_bytes();
+            q.mirrors_ahead = 0;
             Some(Some((std::mem::take(&mut q.uploads), std::mem::take(&mut q.mirrors), std::mem::take(&mut q.unbind))))
         });
         match taken {
@@ -4815,6 +4888,20 @@ pub mod mips {
 
 #[cfg(test)]
 mod released_tests;
+
+#[cfg(test)]
+pub(in crate::textures) fn a_crowd_for_test(shown: impl Iterator<Item = (u64, u64)>) {
+    let key = [3, 0, 0, 0, 64, 0, 64, 0x10001, 28, 1, 0, 1, 0, 0];
+    let shape = Arc::new(make_shape(&key, 0, true).unwrap());
+    for (address, slot) in shown {
+        let hosted = Hosted::unallocated_handle();
+        handle_shows(address, key, 0, shape.clone(), hosted.clone());
+        with_tracker(|r| {
+            r.by_handle.insert(slot, SlotView { address, key, view: [0; 10] });
+            r.by_address.entry(address).or_default().push((slot, hosted));
+        });
+    }
+}
 
 #[cfg(test)]
 mod reader_tests {

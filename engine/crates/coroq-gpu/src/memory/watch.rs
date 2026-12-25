@@ -449,7 +449,7 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
         let first = start / BLOCK;
         g.protected.contains(first) || g.absent.contains(first) || g.views.contains(first)
     };
-    if !known && !is_view(start, end) {
+    if crate::memory::unified::unwatched(start, end) || !known && !is_view(start, end) {
         return None;
     }
     {
@@ -458,19 +458,22 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
             g.views.insert_span(start / BLOCK, end.div_ceil(BLOCK));
         }
     }
-    Some(guard_view(start, end))
+    guard_view(start, end)
 }
 
-fn guard_view(start: usize, end: usize) -> Vec<usize> {
+fn guard_view(start: usize, end: usize) -> Option<Vec<usize>> {
     let _zone = coroq_telemetry::zone_fine!("guards: guard a view");
     install();
     let mut g = guards();
+    if crate::memory::unified::on() && crate::memory::pager::in_arena(start, 1) && SPANS.changing_over(start, end) {
+        return None;
+    }
     let mut written = Vec::new();
     let mut run: Option<usize> = None;
     let (first, last) = (start / BLOCK, end.div_ceil(BLOCK));
     let (mut clean, whole) = CleanWalk::of(&g.clean, first, last);
     if whole {
-        return written;
+        return Some(written);
     }
     let mut uncommitted_until = first;
     for block in first..=last {
@@ -499,7 +502,7 @@ fn guard_view(start: usize, end: usize) -> Vec<usize> {
         }
     }
     drop(g);
-    written
+    Some(written)
 }
 
 enum CleanWalk {
@@ -844,11 +847,26 @@ fn write_told(at: usize, len: usize) {
 }
 
 pub(crate) fn our_write<R>(at: usize, len: usize, write: impl FnOnce() -> R) -> R {
+    our_write_sent(at, len, write, || crate::memory::fed_heap::layer_wrote(at, len))
+}
+
+pub(crate) fn our_write_in<R>(
+    at: usize,
+    span: (usize, usize),
+    runs: impl Iterator<Item = (usize, usize)>,
+    write: impl FnOnce() -> R,
+) -> R {
+    let sent = || crate::memory::fed_heap::frame_pages::layer_wrote_in(at, span, runs);
+    our_write_sent(at + span.0, span.1 - span.0, write, sent)
+}
+
+fn our_write_sent<R>(at: usize, len: usize, write: impl FnOnce() -> R, sent: impl FnOnce()) -> R {
     crate::memory::finals::written(at, len, true);
     crate::memory::buffer_objects::layer_writes(at, len);
     let end = at.saturating_add(len);
     let told = Writing(at, len);
     let r = {
+        let _held = crate::memory::unified::held(at, len);
         let mut g = guards();
         open(&mut g, at, end);
         #[cfg(feature = "diagnostics")]
@@ -856,7 +874,7 @@ pub(crate) fn our_write<R>(at: usize, len: usize, write: impl FnOnce() -> R) -> 
         write()
     };
     drop(told);
-    crate::memory::fed_heap::layer_wrote(at, len);
+    sent();
     r
 }
 
@@ -975,9 +993,7 @@ impl Drop for Remapping {
 
 pub fn title_memory_remapping(at: usize, len: usize) -> Remapping {
     use std::sync::atomic::Ordering::Relaxed;
-    install_gap();
-    CHANGED[0].fetch_min(at, Relaxed);
-    CHANGED[1].fetch_max(at.saturating_add(len), Relaxed);
+    faults_wait_over(at, len);
     CHANGING.set(CHANGING.get() + 1);
     let started = std::time::Instant::now();
     let held = SPANS.change(at, at.saturating_add(len));
@@ -987,6 +1003,33 @@ pub fn title_memory_remapping(at: usize, len: usize) -> Remapping {
         _held: held,
         since: std::time::Instant::now(),
     }
+}
+
+fn faults_wait_over(at: usize, len: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    install_gap();
+    CHANGED[0].fetch_min(at, Relaxed);
+    CHANGED[1].fetch_max(at.saturating_add(len), Relaxed);
+}
+
+pub(crate) struct Moving(#[allow(dead_code)] spans::Entry);
+
+impl Drop for Moving {
+    fn drop(&mut self) {
+        CHANGING.set(CHANGING.get().saturating_sub(1));
+    }
+}
+
+pub(crate) fn title_memory_moving(at: usize, len: usize, most: std::time::Duration) -> Option<Moving> {
+    faults_wait_over(at, len);
+    let moving = SPANS.change_within(at, at.saturating_add(len), most)?;
+    CHANGING.set(CHANGING.get() + 1);
+    unguarded(at, len);
+    Some(Moving(moving))
+}
+
+pub(crate) fn moves_end(at: usize, len: usize) -> bool {
+    SPANS.ended_over(at, at.saturating_add(len))
 }
 
 pub struct Reading(#[allow(dead_code)] spans::Read);

@@ -14,7 +14,7 @@ For players, mod authors and their agents. French version: `mods.fr.md`.
 - **Script hook**: a DLL kept in its own folder that receives the game before its first code, such as an `.asi` loader.
 - **`.asi` files** are scripts: Coroq does not load them itself. Add their loader as a script hook and put the `.asi` files in that loader's folder.
 - Only the files you add load; each has its own switch.
-- Coroq never changes the game's files. Do not put DLLs in the game's folder.
+- Coroq never changes the game's files. Do not put DLLs in the game's folder, except [TrueKeys](f10-controls.md#truekeys), which goes there.
 
 > [!WARNING]
 > Mods and script hooks run with full rights on your PC: only use those from authors you trust.
@@ -94,6 +94,7 @@ The **Mods** tab of a game's page is that game's:
 - **This game's own list**: off, the tab shows and changes the common list; on, it changes this game's list alone.
 - **Play once without mods**: starts this game now without its mods and script hooks; they stay on for the next session.
 - **Removed mods**, at the foot, when there are any: mods taken off go to `mods\removed`, never deleted without asking. **Put back** returns one; **Delete…** asks again before erasing it. Adding a file whose name is already there asks first, and the earlier file goes to the removed ones.
+- **TrueKeys**: whether this keyboard and mouse mod is in the game's folder, its version, a link to its page, and who handles the keyboard and the mouse, TrueKeys or Coroq. Coroq does not install it.
 - **Mods guide**: this file.
 
 ## 3. Script hooks: `coroq_on_title_mapped`
@@ -200,7 +201,7 @@ Engine exit codes: 0 normal, 1 start-up error, 2 this PC or Windows refused, 3 c
 - **ReShade and its add-ons** (`.addon`, `.addon64`). The Mods tab does not load ReShade, and ReShade in the engine's process (DLSS, frame generation, the F10 menu) is untested and unsupported.
 - **sov87's weather fix.** It corrects the game's own logic (weather, seasons): it is a game mod, not a fault of Coroq, since the game behaves the same way on console, and Coroq does not build it in. It needs ReShade, which the Mods tab does not load: ReShade add-ons are not supported, whereas a mod DLL or a script hook loads before the game's first code.
 - **Mods made for another version of the game** (another platform or another build): their addresses do not match. A careful one stays inert and says so in its log; others crash.
-- **DLLs in the game's folder**: proxy loaders (`dinput8.dll`, `version.dll`…) are not used, and a DLL added there or replacing one of the game's is named in crash reports. Keep the game's folder as installed.
+- **DLLs in the game's folder**: proxy loaders (`dinput8.dll`, `version.dll`…) are not used, and a DLL added there or replacing one of the game's is named in crash reports. Keep the game's folder as installed. [TrueKeys](f10-controls.md#truekeys) is the exception: it replaces the game's FidelityFX loader and Coroq knows it.
 - **32-bit DLLs**: refused (`os error 193`).
 
 ## 6. Quick reference for agents

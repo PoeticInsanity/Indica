@@ -1,7 +1,20 @@
 use super::*;
 use std::ptr::NonNull;
 
-struct FileRef(NonNull<Instance<File>>);
+pub(super) struct FileRef(NonNull<Instance<File>>);
+
+unsafe impl Send for FileRef {}
+
+impl FileRef {
+    pub(super) fn to(file: NonNull<Instance<File>>) -> Self {
+        add_object_ref(file.as_ptr());
+        Self(file)
+    }
+
+    pub(super) fn file(&self) -> &File {
+        &unsafe { self.0.as_ref() }.state
+    }
+}
 
 impl Drop for FileRef {
     fn drop(&mut self) {
@@ -18,6 +31,7 @@ pub(super) struct QueuedRead {
     pub(super) request: Request,
     into: Option<Destination>,
     file: Option<FileRef>,
+    ahead: Option<ahead::Asked>,
 }
 
 struct Again {
@@ -38,6 +52,7 @@ impl Again {
             request,
             into: destination(&request),
             file: Some(self.file),
+            ahead: None,
         };
         let _ = read.run(SubmitTime::now(), false, || ());
     }
@@ -52,10 +67,7 @@ fn destination(request: &Request) -> Option<Destination> {
 impl QueuedRead {
     pub(super) fn new(request: Request) -> Self {
         let file = if request.options & !(OPT_ZLIB | OPT_BCPACK) == 0 && hold_files() {
-            NonNull::new(request.source.cast_mut().cast::<Instance<File>>()).map(|file| {
-                add_object_ref(file.as_ptr());
-                FileRef(file)
-            })
+            NonNull::new(request.source.cast_mut().cast::<Instance<File>>()).map(FileRef::to)
         } else {
             None
         };
@@ -63,7 +75,14 @@ impl QueuedRead {
             request,
             into: destination(&request),
             file,
+            ahead: None,
         }
+    }
+
+    pub(super) fn place(&mut self, room: impl FnOnce(u64) -> Option<ahead::Asked>) -> Option<ahead::Place> {
+        let (file, at, size) = (self.file.as_ref()?, self.request.offset, u64::from(self.request.source_size));
+        self.ahead = if size == 0 { None } else { room(size) };
+        self.ahead.is_some().then(|| ahead::Place { file: FileRef::to(file.0), at, size })
     }
 
     pub(super) fn is_for_a_texture(&self) -> bool {
@@ -71,7 +90,7 @@ impl QueuedRead {
     }
 
     pub(super) fn file_opened(&self) -> u64 {
-        self.file.as_ref().map_or(0, |file| unsafe { file.0.as_ref() }.state.generation)
+        self.file.as_ref().map_or(0, |file| file.file().generation)
     }
 
     fn has_no_memory(&self) -> bool {
@@ -108,12 +127,14 @@ impl QueuedRead {
             request,
             into: None,
             file: None,
+            ahead: None,
         }
     }
 
     pub(super) fn run(mut self, queued: SubmitTime, urgent: bool, release_staging: impl FnOnce()) -> Result<(), HRESULT> {
         #[cfg(test)]
         crew::at_work(self.request.tag);
+        self.ahead = None;
         if let Some(Destination::Buffer(hold)) = &mut self.into {
             hold.started();
         }

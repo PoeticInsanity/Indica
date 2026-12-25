@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{KeyState, PadState, harness, mouse, prompts};
+use super::{KeyState, PadState, harness, mouse, prompts, truekeys};
 use crate::settings::{profile, profile_text};
 
 pub(crate) fn forced() -> Option<bool> {
@@ -31,7 +31,8 @@ pub(super) struct Filter {
 
 impl Filter {
     pub(super) fn begin_poll(&mut self, connected: bool) {
-        let ignore = connected && forced().unwrap_or_else(|| profile::current().ignore_kbm);
+        let ignore =
+            connected && forced().unwrap_or_else(|| !truekeys::in_charge() && profile::current().ignore_kbm);
         let next = should_block(connected, ignore, harness::real_input_kept());
         if self.ignored == next {
             return;

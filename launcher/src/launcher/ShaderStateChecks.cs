@@ -100,7 +100,7 @@ internal static class ShaderStateChecks {
 
     internal static void Pace() {
         Func<double,int> min = s => (int)Math.Round(s / 60);
-        foreach (var x in new[]{ Tuple.Create("fast",32,4,6,8,12), Tuple.Create("quiet",24,5,7,11,16), Tuple.Create("gentle",16,7,11,16,25) }) {
+        foreach (var x in new[]{ Tuple.Create("fast",32,5,8,10,15), Tuple.Create("quiet",24,7,10,13,19), Tuple.Create("gentle",16,10,16,19,29) }) {
             int threads = ShaderPace.Threads(x.Item1,32);
             Need(threads == x.Item2,x.Item1 + ": " + threads + " threads of 32");
             var essential = ShaderPace.Time(9997,false,0,threads,32); var complete = ShaderPace.Time(104329 - 9997,true,0,threads,32);
@@ -109,11 +109,16 @@ internal static class ShaderStateChecks {
             Need(min(all.Low) == x.Item5 && min(all.High) == x.Item6,x.Item1 + ": both levels " + min(all.Low) + " to " + min(all.High) + " min");
         }
         Need(ShaderPace.Threads("fast",8) == 8 && ShaderPace.Threads("quiet",8) == 6 && ShaderPace.Threads("gentle",8) == 4 && ShaderPace.Threads("fast",0) == 1,"the threads of a small processor");
+        foreach (var x in new[]{ Tuple.Create(0x10de,16,16,16), Tuple.Create(0x1002,32,16,16), Tuple.Create(0x1002,64,32,32), Tuple.Create(0x1002,16,32,16), Tuple.Create(0x1002,24,32,24),
+            Tuple.Create(0x1002,32,8,8), Tuple.Create(0x8086,16,16,3), Tuple.Create(0x8086,24,16,4), Tuple.Create(0x8086,32,16,6), Tuple.Create(0x8086,0,4,4) }) {
+            int threads = ShaderPace.CardThreads(x.Item1,((long)x.Item2 << 30) - (x.Item2 > 0 ? 200L << 20 : 0),x.Item3,x.Item3);
+            Need(threads == x.Item4,"0x" + x.Item1.ToString("x") + ", " + x.Item2 + " GB: " + threads + " of " + x.Item3 + " threads");
+        }
         Need(ShaderPace.Time(0,false,0,8,8).Known == false && ShaderPace.Time(100,false,Double.PositiveInfinity,8,8).Measured == false,"no work, or a broken rate");
         var measured = ShaderPace.Time(10000,false,40,16,32);
         Need(measured.Measured && measured.Low == measured.High && Math.Abs(measured.Low - 500) < 0.001,"half the threads take twice as long: " + measured.Low);
 
-        double rate = ShaderPace.Learn(0,false,100,100 / 0.7,32), start = 1.4 * 32;
+        double rate = ShaderPace.Learn(0,false,100,100 / 0.7,32), start = ShaderPace.EssentialThread * 32;
         Need(rate < start && rate > start * 0.9,"a short run moves the pace a little: " + rate);
         Need(ShaderPace.Learn(0,false,49,10,32) == 0 && ShaderPace.Learn(12,false,500,0,32) == 12,"too short to count");
         double held = 0;
@@ -128,7 +133,29 @@ internal static class ShaderStateChecks {
         Need(Math.Abs(early.Low - 150) < 0.001 && Math.Abs(early.High - 200) < 0.001 && !early.Measured,"the first tenth leans on the model: " + early.Low + " to " + early.High);
         var late = ShaderPace.Left(before,10,1000,0.2);
         Need(late.Low == 100 && late.High == 100 && late.Measured && !ShaderPace.Left(before,10,0,0.2).Known && ShaderPace.Left(before,null,1000,0.2).High == 300,"then on the run itself");
-        Console.WriteLine("shaderPace: a range from the threads before any run, corrected by short runs too, the run's own pace after its first tenth");
+
+        double last = 0;
+        for (int i = 1; i <= 1000; i++) { double at = ShaderPace.SpentAt(i / 1000.0); Need(at > last && at <= 1,"the time spent at " + i + " of 1000: " + at); last = at; }
+        Need(ShaderPace.SpentAt(0) == 0 && ShaderPace.SpentAt(1) == 1 && ShaderPace.SpentAt(-1) == 0 && ShaderPace.SpentAt(2) == 1 && ShaderPace.SpentAt(Double.NaN) == 0,"the ends of the curve");
+        var runs = new[]{
+            new[]{ 9946, 358, 0, 0, 15, 1, 31, 22, 60, 107, 90, 210, 121, 312, 180, 704, 240, 2011, 300, 7680 },
+            new[]{ 10113, 362, 0, 0, 16, 3, 31, 29, 60, 114, 90, 220, 120, 329, 180, 688, 240, 1544, 300, 4561, 330, 6670 } };
+        foreach (var run in runs) for (int i = 2; i < run.Length; i += 2) {
+            int real = run[1] - run[i];
+            var said = ShaderPace.LongestFirst(ShaderPace.Time(run[0],false,0,32,32),run[i],0,(double)run[i + 1] / run[0]);
+            Need(said.Low - 40 <= real && real <= said.High + 40,"a first preparation of " + run[0] + ", after " + run[i] + " s: " + (int)said.Low + " to " + (int)said.High + " s said, " + real + " s left");
+        }
+        var whole = ShaderPace.Time(9946,false,0,32,32);
+        var paused = ShaderPace.LongestFirst(whole,0,0.0445,0.0445); var taken = ShaderPace.LongestFirst(whole,60,0.0445,0.1);
+        Need(paused.High < whole.High * 0.6 && taken.High < paused.High && !ShaderPace.LongestFirst(default(ShaderTime),10,0,0.5).Known,"taken up after a pause, the longest ones are done: " + (int)paused.Low + " to " + (int)paused.High + " s, then " + (int)taken.High);
+        Need(ShaderPace.Follows(whole,900,0,0.0001) && ShaderPace.Follows(whole,60,0.0445,0.1) && ShaderPace.Follows(whole,20,0.925,0.925),"a preparation cut before its end goes on as it began");
+        Need(!ShaderPace.Follows(whole,60,0.925,0.935) && !ShaderPace.Follows(whole,120,0.6,0.62),"other shaders than its rest, such as those of a setting turned on: their own pace");
+        Need(ShaderPace.LongestFirst(whole,400,0,1).High == 0 && ShaderPace.Worth(9946,0,9946) == 9946 && ShaderPace.Worth(0,0,0) == 0 && ShaderPace.Worth(9946,9946,9946) == 0,"nothing left");
+        var cut = new PaceMeter();
+        cut.Add(0,0,32); cut.Add(15,1,32); cut.Add(180,704,32);
+        double after = ShaderPace.Learn(0,false,cut.Worth(0,9946),cut.ThreadSeconds,32) / 32;
+        Need(after > 0.75 && after < 1.25,"half a preparation, its longest shaders alone, gives the pace of a whole one: " + after);
+        Console.WriteLine("shaderPace: a range from the threads before any run, corrected by short runs too; the longest shaders come first, and the time left follows that");
     }
 }
 
@@ -336,7 +363,7 @@ internal sealed partial class Shell {
             play = null;
             shell.DoShaders(b,ShaderAct.Prepare);
             Pump(() => play != null,30000);
-            need(play != null && play.EnvironmentVariables["COROQ_SKIP_PRELOAD"] == "1","Play now: the game's own shader step is kept");
+            need(play != null && (Precompile.NeededFirst ? play.EnvironmentVariables["COROQ_PRECOMPILE_SCOPE"] == "needed" : play.EnvironmentVariables["COROQ_SKIP_PRELOAD"] == "1"),"Play now: the game's own shader step prepares more than it says");
             need(shell.warmQueue.Contains(b) && shell.ShadersOf(b).Phase == ShaderPhase.Queued,"Play now: its preparation is lost");
             need(shell.GoOnPreparing(),"after the game: nothing goes on"); settle("after the game");
             need(b.shaders == "ready" && runs.SequenceEqual(new[]{"b essential","b essential"}),"after the game: " + String.Join(", ",runs));

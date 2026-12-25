@@ -367,6 +367,15 @@ pub fn step() -> u8 {
     }
 }
 
+pub(crate) fn lowers(step: u8, drop: u32) -> bool {
+    (1..=3u32).any(|band| band.saturating_sub(band_drop(step, band)) < band.saturating_sub(drop))
+}
+
+pub fn lowering() -> Option<u8> {
+    let step = step();
+    lowers(step, super::texture_drop()).then_some(step)
+}
+
 pub(crate) fn second(s: &Sample) {
     if !armed() || PLAYER_FULL.load(Relaxed) {
         return;
@@ -415,5 +424,18 @@ pub(crate) fn second(s: &Sample) {
             "small configuration profile: the step taken for the card's time saved under {MIN_GAIN_MS} ms, given back \
              and not tried again for {BLOCK_S} s (card busy {busy} a frame)"
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_counts_only_where_it_goes_below_the_level_chosen() {
+        let counts = |drop: u32| (0..=MOST).map(|step| lowers(step, drop)).collect::<Vec<_>>();
+        assert_eq!(counts(0), [false, true, true, true, true]);
+        assert_eq!(counts(1), [false, false, false, false, true], "only the near steps go below one level less");
+        assert_eq!(counts(2), [false; 5]);
     }
 }

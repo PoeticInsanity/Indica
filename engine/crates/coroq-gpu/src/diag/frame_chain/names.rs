@@ -9,6 +9,7 @@ pub enum Role {
     #[default]
     Other,
     Job,
+    Noted,
     Recording,
     Submitting,
     Relay,
@@ -18,9 +19,10 @@ pub enum Role {
 }
 
 impl Role {
-    const ALL: [Role; 8] = [
+    const ALL: [Role; 9] = [
         Role::Other,
         Role::Job,
+        Role::Noted,
         Role::Recording,
         Role::Submitting,
         Role::Relay,
@@ -37,6 +39,7 @@ impl Role {
         match self {
             Role::Other => "another thread",
             Role::Job => "a job thread",
+            Role::Noted => "a thread of noted lists",
             Role::Recording => "a recording thread",
             Role::Submitting => "the submitting thread",
             Role::Relay => "the relay",
@@ -76,6 +79,7 @@ pub enum Kind {
     Turn,
     Lock,
     HeapPass,
+    Noted,
 }
 
 impl Kind {
@@ -84,6 +88,7 @@ impl Kind {
             Kind::Held | Kind::Update | Kind::Built | Kind::Join => Role::Update,
             Kind::BeforeWave | Kind::Wave | Kind::AfterWave => Role::Render,
             Kind::Phase => Role::Recording,
+            Kind::Noted => Role::Noted,
             Kind::Submission | Kind::Present | Kind::Pace | Kind::Evened => Role::Submitting,
             Kind::CardCalls => Role::CardCalls,
             Kind::Landing => Role::Relay,
@@ -108,12 +113,25 @@ impl Name {
         Name { kind: Kind::Phase, part, id: id as u16 }
     }
 
+    pub(super) fn noted(of: Option<Name>) -> Name {
+        Name { kind: Kind::Noted, ..of.unwrap_or_default() }
+    }
+
     pub(super) const fn by(kind: Kind, role: Role) -> Name {
         Name { kind, part: 0, id: role as u16 }
     }
 
     pub(super) const fn card(origin: Origin, queue: usize) -> Name {
         Name { kind: Kind::Card, part: queue as u8, id: origin as u16 }
+    }
+
+    fn phase_said(self, phases: &[(u32, &str)]) -> String {
+        let name = phases.iter().find(|(id, _)| *id == u32::from(self.id)).map_or("", |(_, name)| *name);
+        let part = match self.part {
+            0 => String::new(),
+            n => format!(" part {n}"),
+        };
+        format!("phase {}{part}{}{name}", self.id, if name.is_empty() { "" } else { " " })
     }
 
     pub(super) fn said(self, phases: &[(u32, &str)]) -> String {
@@ -127,14 +145,7 @@ impl Name {
             Kind::BeforeWave => "the render thread before the wave".to_owned(),
             Kind::Wave => "the render thread closing the wave".to_owned(),
             Kind::AfterWave => "the render thread after the wave".to_owned(),
-            Kind::Phase => {
-                let name = phases.iter().find(|(id, _)| *id == u32::from(self.id)).map_or("", |(_, name)| *name);
-                let part = match self.part {
-                    0 => String::new(),
-                    n => format!(" part {n}"),
-                };
-                format!("phase {}{part}{}{name}", self.id, if name.is_empty() { "" } else { " " })
-            }
+            Kind::Phase => self.phase_said(phases),
             Kind::Submission => "submissions".to_owned(),
             Kind::Present => "the present".to_owned(),
             Kind::CardCalls => "the card's calls".to_owned(),
@@ -151,6 +162,8 @@ impl Name {
             Kind::Turn => "a send behind another thread's".to_owned(),
             Kind::Lock => format!("{role} waiting for a lock"),
             Kind::HeapPass => "the heap pass".to_owned(),
+            Kind::Noted if self.id == 0 => "noted calls of no phase".to_owned(),
+            Kind::Noted => format!("noted calls of {}", self.phase_said(phases)),
         }
     }
 }

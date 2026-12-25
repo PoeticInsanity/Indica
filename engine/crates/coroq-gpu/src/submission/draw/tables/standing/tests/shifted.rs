@@ -11,14 +11,16 @@ use windows::core::Interface;
 
 use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
 use super::super::super::super::memo::COUNTED_BY_EACH_DRAW;
+use super::super::super::super::promoted::GIVEN_AT_ONCE;
 use super::super::super::list_reads::{MADE_WHOLE, WHOLE};
+use super::super::super::one_pass::IN_ONE_PASS;
 use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
 use super::super::super::straight::STEP_BY_STEP;
 use super::*;
 use crate::submission::descriptor::host::by_register;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Way {
     read_at_a_bind: bool,
     one_by_one: bool,
@@ -30,6 +32,9 @@ struct Way {
     noted: bool,
     whole: bool,
     made_whole: bool,
+    one_pass: bool,
+    at_once: bool,
+    by_turns: bool,
 }
 
 const NOW: Way = Way {
@@ -43,7 +48,11 @@ const NOW: Way = Way {
     noted: false,
     whole: false,
     made_whole: false,
+    one_pass: false,
+    at_once: false,
+    by_turns: false,
 };
+const PASS: Way = Way { one_pass: true, ..NOW };
 const BEFORE: Way = Way {
     read_at_a_bind: true,
     one_by_one: true,
@@ -55,9 +64,13 @@ const BEFORE: Way = Way {
     noted: true,
     whole: true,
     made_whole: false,
+    one_pass: false,
+    at_once: false,
+    by_turns: false,
 };
 
 mod bound;
+mod counters;
 
 impl Way {
     fn goes(self) {
@@ -71,6 +84,8 @@ impl Way {
         by_register::NOTED.set(self.noted);
         WHOLE.set(self.whole);
         MADE_WHOLE.set(self.made_whole);
+        IN_ONE_PASS.set(self.one_pass);
+        GIVEN_AT_ONCE.set(self.at_once);
     }
 }
 
@@ -78,6 +93,7 @@ struct Stage {
     host: HostShader,
     tables: Vec<TablePlan>,
     read: Option<(ListReads, Vec<TablePlan>)>,
+    counters: Option<Counters>,
 }
 
 fn shader(packed_shifts: bool) -> HostShader {
@@ -158,7 +174,7 @@ impl Stage {
     }
 
     fn of(host: HostShader, tables: Vec<TablePlan>) -> Self {
-        Stage { host, tables, read: None }
+        Stage { host, tables, read: None, counters: None }
     }
 
     fn that_reads(mut self, mut read: impl FnMut(u8, u32) -> bool) -> Self {
@@ -237,6 +253,8 @@ impl Side {
             host: &stage.host,
             tables,
             reads,
+            way: super::super::super::Way { as_read: true, one_pass: way.one_pass },
+            counters: stage.counters,
             direct_rows: false,
             #[cfg(feature = "diagnostics")]
             translated: None,
@@ -250,7 +268,7 @@ impl Side {
     fn owes_what_it_holds(&self, compute: bool, slot: u8) {
         let SlotTable { described, .. } = self.state.table_slots[usize::from(compute)][usize::from(slot)];
         let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
-        let Built { made, partial, held, owing, owed, .. } = self.state.built_ref(compute, at);
+        let Some(Built { made, partial, held, owing, owed, .. }) = self.state.built_at(compute, at) else { return };
         if *made && *partial {
             let owes: u32 = owing.iter().map(|bits| bits.count_ones()).sum();
             assert_eq!(owes, *owed, "a list of what is read miscounts what it owes");
@@ -273,7 +291,10 @@ impl Side {
     fn list_told(&self, compute: bool, slot: u8) -> String {
         let SlotTable { described, .. } = self.state.table_slots[usize::from(compute)][usize::from(slot)];
         let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
-        let Built { made, partial, held, filled, shifts, bytes, words, entries, counts, .. } = self.state.built_ref(compute, at);
+        let Some(Built { made, partial, held, filled, shifts, bytes, words, entries, counts, .. }) = self.state.built_at(compute, at)
+        else {
+            return format!("{described:?}, no list of its own");
+        };
         let words: Vec<String> = words.iter().map(|word| format!("{word:x}")).collect();
         let entries: Vec<String> = entries.iter().map(|entry| format!("{entry:x}")).collect();
         let Counts { moved, buffers, textures, objects } = counts;
@@ -317,7 +338,7 @@ impl Side {
             let described = self.state.table_slots[usize::from(compute)][usize::from(slot)].described;
             let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
             let picked = plan.halves.iter().copied().chain(plan.indexed.iter().map(|index| index.byte_offset / 32));
-            let every = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(compute, at).count);
+            let every = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_at(compute, at).map_or(0, |built| built.count));
             let words = Read::now(&chunk, dword, last.unwrap_or(every) as usize);
             let words: Vec<(u32, u32)> =
                 (0..).zip(words).filter(|&(k, _)| read.is_none_or(|bits| bits[k as usize / 64] & 1 << (k % 64) != 0)).collect();
@@ -485,6 +506,50 @@ fn a_list_takes_up_no_slot_of_the_one_its_state_served_before() {
 }
 
 #[test]
+fn a_slot_a_list_made_for_itself_is_named_again_in_one_pass_until_a_view_moves() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_slot_a_list_made_for_itself_is_named_again_in_one_pass_until_a_view_moves",
+            true,
+        );
+    }
+    stage::LEFT_OUT_ONE_IN.store(2, std::sync::atomic::Ordering::Relaxed);
+    on_warp();
+    let (title, _objects) = Title::fed(0x5BE0_CD19_137E_2179, 96, 24);
+    let layouts = vec![Layout::with(&title, 0, 40, 0..40)];
+    let tables = Tables { title, layouts, kept: Vec::new() };
+    tables.settle();
+    let title = &tables.title;
+    let layout = &tables.layouts[0];
+    let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]).that_reads(|_, _| true);
+    let null = title::heap(title.heap as This).host().expect("a view heap").title_null();
+    let mut side = Side::new(title, false);
+    side.set_table(title, 0, title.at(0), Some(layout.at));
+    let mut slots_of_its_own = || {
+        let lists = side.lists(&stage, PASS);
+        let mut given = Vec::new();
+        side.seen(&tables, &[Bound { first: 0, layout: Some(0) }], &stage, lists, &mut given);
+        let words = given.remove(0).words.into_iter().filter(|(_, word)| word & (BYTES_IN_HEAP | CONSTANTS_IN_HEAP) == 0);
+        let slots = words.map(|(k, word)| (k, word & TABLE_SLOT_MASK));
+        slots.filter(|&(_, slot)| slot != null && stage::numbered(slot).is_none()).collect::<BTreeMap<_, _>>()
+    };
+    let named_again = |was: &BTreeMap<u32, u32>, now: &BTreeMap<u32, u32>| was.iter().filter(|(k, slot)| now.get(k) == Some(slot)).count();
+    let mut was = slots_of_its_own();
+    assert!(was.len() > 8);
+    for _ in 0..8 {
+        let now = slots_of_its_own();
+        assert!(named_again(&was, &now) > was.len() / 2, "{was:?}, now {now:?}");
+        let moved = stage::moved();
+        stage::changed(0, u64::MAX);
+        assert_ne!(stage::moved(), moved);
+        was = slots_of_its_own();
+        assert_eq!((was.len(), named_again(&now, &was)), (now.len(), 0), "{now:?}, now {was:?}");
+    }
+    side.end();
+}
+
+#[test]
 fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
     if !is_the_child() {
         return in_a_process_of_its_own(
@@ -596,11 +661,30 @@ fn lists_of_what_a_program_reads_there_read_as_lists_of_the_whole_table() {
 }
 
 #[test]
-fn a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_table() {
+fn lists_made_in_one_pass_over_what_a_program_reads_read_as_lists_of_the_whole_tables() {
     if !is_the_child() {
         return in_a_process_of_its_own(
             module_path!(),
-            "a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_table",
+            "lists_made_in_one_pass_over_what_a_program_reads_read_as_lists_of_the_whole_tables",
+            true,
+        );
+    }
+    programs_that_read([Way { whole: true, ..NOW }, Way { in_a_room: true, ..PASS }], true);
+    let [passes, read, apart, unread, refused] =
+        [N::Passes, N::PassRead, N::PassApart, N::PassUnread, N::PassRefused].map(counted_for_test);
+    println!(
+        "{passes} programs' lists made in one pass, {read} records read, {apart} of them by the steps of the others, \
+         {unread} that no program reads there, {refused} programs left to the other way"
+    );
+    assert!(passes > 5_000 && read > 5_000 && apart > 1_000 && unread > 5_000 && refused > 1_000 && rooms::landed() > 300);
+}
+
+#[test]
+fn a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_tables() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_tables",
             true,
         );
     }
@@ -608,31 +692,35 @@ fn a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_w
     let (title, mut objects) = Title::fed(0x428A_2F98_D728_AE22, 64, 64);
     read_and_written(&title, &mut objects);
     let mut dice = Dice(0x7137_4491_23EF_65CD);
-    let layouts = vec![Layout::with(&title, 0, 48, 0..48)];
+    let layouts = vec![Layout::with(&title, 0, 48, 0..48), Layout::with(&title, 8, 48, 0..48)];
     let tables = Tables { title, layouts, kept: Vec::new() };
     tables.settle();
     let title = &tables.title;
-    let layout = &tables.layouts[0];
     let object_shown = |slot: u32| match title.view(slot) {
         Some(View::Shader(object, Some(_))) => Some((object, false)),
         Some(View::Unordered(object, ..)) => Some((object, true)),
         _ => None,
     };
-    let mut sides = [(); 2].map(|()| Side::new(title, false));
+    let mut sides = [(); 3].map(|()| Side::new(title, false));
     let mut both = 0;
     for step in 0..2_000 {
         for side in &mut sides {
             side.opened_again(title);
-            side.set_table(title, 0, title.at(0), Some(layout.at));
+            for (root, layout) in (0..).zip(&tables.layouts) {
+                side.set_table(title, root, title.at(8 * u32::from(root)), Some(layout.at));
+            }
         }
-        let read = dice.roll() & dice.roll();
-        let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]).that_reads(|_, k| read & 1 << k != 0);
-        for (side, way) in sides.iter_mut().zip([Way { made_whole: true, ..NOW }, NOW]) {
+        let read = [dice.roll() & dice.roll(), dice.roll() & dice.roll() & dice.roll()];
+        let named = (0..).zip(&tables.layouts).map(|(root, layout)| read_table(root, Named::every(&layout.entries))).collect();
+        let stage = Stage::of(shader(true), named).that_reads(|root, k| read[usize::from(root)] & 1 << k != 0);
+        for (side, way) in sides.iter_mut().zip([Way { made_whole: true, ..NOW }, NOW, PASS]) {
             side.lists(&stage, way);
         }
-        let [whole, as_read] = sides.each_ref().map(|side| side.list.asked_for_test().textures);
-        assert_eq!(whole, as_read, "step {step}, reads {read:#x}");
-        let shown: Vec<(usize, bool)> = (0..48).filter(|k| read & 1 << k != 0).filter_map(object_shown).collect();
+        let [whole, as_read, in_one_pass] = sides.each_ref().map(|side| side.list.asked_for_test().textures);
+        assert_eq!(whole, as_read, "step {step}, reads {read:#x?}");
+        assert_eq!(whole, in_one_pass, "step {step}, reads {read:#x?}, in one pass");
+        let shown: Vec<(usize, bool)> =
+            (0..96).filter(|k| read[k / 48] & 1 << (k % 48) != 0).filter_map(|k| object_shown((k % 48 + 8 * (k / 48)) as u32)).collect();
         both += shown.iter().filter(|&&(object, written)| written && shown.contains(&(object, false))).count();
     }
     println!("{both} textures read and written by a program");

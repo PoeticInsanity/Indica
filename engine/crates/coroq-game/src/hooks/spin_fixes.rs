@@ -6,6 +6,7 @@ use super::GuestFunction;
 #[derive(Debug, Clone, Copy)]
 pub struct SpinFixes {
     pub critical_lock: GuestFunction,
+    pub critical_lock_next: &'static [u8],
     pub critical_slow_wait: usize,
     pub get_current_tid: usize,
     pub tls_tid_at: usize,
@@ -28,6 +29,8 @@ pub struct JobWaits {
     pub run_rva: usize,
     pub run: &'static [u8],
     pub steps: &'static [JobStep],
+    pub system_step: usize,
+    pub loop_piece: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -43,6 +46,7 @@ pub(super) const SPIN_FIXES: SpinFixes = SpinFixes {
         entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28],
         rip_relative: &[],
     },
+    critical_lock_next: &[0x8B, 0x69, 0x1C, 0x48, 0x8B, 0x19],
     critical_slow_wait: 0xA7_C330,
     get_current_tid: 0x10D_65A0,
     tls_tid_at: 0x1454,
@@ -89,6 +93,8 @@ pub(super) const JOB_WAITS: JobWaits = JobWaits {
         JobStep { rva: 0x256_FB75, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
         JobStep { rva: 0x256_FBD1, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
     ],
+    system_step: 1,
+    loop_piece: 0x512_9810,
 };
 
 const LOOP_ARGUMENTS: &[u8] = &[0x48, 0x8D, 0x4E, 0x2F, 0x48, 0x83, 0xE1, 0xF0];

@@ -7,6 +7,7 @@ use std::ops::Range;
 use super::trim::{self, Candidate, Gone, Sources};
 use super::{Grow, Kind, SPARSE_PCT, evacuate_fits, level_of, rules};
 use crate::memory::host_pools::{Pool, under_seven_gigabytes};
+use crate::memory::sparse::gives_way::{self, AT_ONCE, Look, Watch};
 use crate::memory::sparse::to_card::{A_SECOND, ASKS};
 use crate::textures::heap::refused::{SIZE_POOL, SIZES, size_class};
 use crate::textures::mips::{self, Aside, ReadyRoom, WIDE_PCT, to_card};
@@ -208,9 +209,10 @@ struct Moved {
 struct Rules {
     returns: bool,
     every_ms: Option<u64>,
+    textures_first: bool,
 }
 
-const ALL: Rules = Rules { returns: true, every_ms: Some(250) };
+const ALL: Rules = Rules { returns: true, every_ms: Some(250), textures_first: false };
 
 struct City {
     budget: u64,
@@ -228,6 +230,9 @@ struct City {
     returned: [u32; 2],
     moved: Vec<Moved>,
     most: u64,
+    watch: Watch,
+    keeps_off: bool,
+    gone: u32,
 }
 
 impl City {
@@ -248,6 +253,9 @@ impl City {
             returned: [0; 2],
             moved: Vec::new(),
             most: 0,
+            watch: Watch::new(),
+            keeps_off: false,
+            gone: 0,
         };
         (0..28).for_each(|_| city.pieces.add(What::Target, 0, 100 * MB, Place::Alone));
         (0..6).for_each(|_| city.pieces.add(What::Rays, 0, 50 * MB, Place::Alone));
@@ -264,6 +272,9 @@ impl City {
     }
 
     fn geometry(&mut self, block: u32) {
+        if self.keeps_off {
+            return self.pieces.add(What::Geometry, block, GEOMETRY, Place::Pc);
+        }
         let fits = self.room(GEOMETRY);
         if !fits {
             self.asked = self.asked.max(GEOMETRY);
@@ -343,7 +354,8 @@ impl City {
         let reserve = rules::reserve(budget);
         let recent = if used <= budget { 10 * TICKS } else { 0 };
         while self.pieces.sum(|p| p.what == What::Kept) > mips::kept_most(target) && self.pieces.drop_oldest_kept(recent, None) > 0 {}
-        let geometry = if self.rules.returns { self.in_pc(What::Geometry).min(ASKS) } else { 0 };
+        self.textures_first();
+        let geometry = if self.geometry_returns() { self.in_pc(What::Geometry).min(ASKS) } else { 0 };
         self.pressed = rules::pressed(used, target, reserve, self.pressed) || geometry > 0;
         let asked = if self.pressed { rules::kept_asked(used, reserve, target) + geometry } else { 0 };
         while self.pieces.free().iter().sum::<u64>() < asked && self.pieces.drop_oldest_kept(recent, None) > 0 {}
@@ -364,8 +376,35 @@ impl City {
         self.geometry_back();
     }
 
+    fn look(&self) -> Look {
+        let [textures, geometry] = [What::Streamed, What::Geometry].map(|what| self.in_pc(what));
+        Look { used: self.pieces.on_card(), target: rules::target(self.budget), textures, geometry }
+    }
+
+    fn textures_first(&mut self) {
+        if !self.rules.textures_first {
+            return;
+        }
+        let look = self.look();
+        self.watch.turns(&look, false);
+        self.keeps_off = self.watch.gives_way && !look.geometry_may_grow();
+        for _ in 0..1000 / u64::from(TICKS) / gives_way::PASS_MS {
+            if !self.watch.gives_way || !self.look().textures_need_room() {
+                return;
+            }
+            let mut geometry = self.pieces.all.iter_mut().filter(|p| p.what == What::Geometry && p.place == Place::Alone);
+            let Some(leaves) = geometry.next() else { return };
+            leaves.place = Place::Pc;
+            self.gone += 1;
+        }
+    }
+
+    fn geometry_returns(&self) -> bool {
+        if self.rules.textures_first { !self.watch.gives_way && self.watch.turns > 0 } else { self.rules.returns }
+    }
+
     fn geometry_back(&mut self) {
-        let mut left = if self.rules.returns { A_SECOND / u64::from(TICKS) } else { 0 };
+        let mut left = if self.geometry_returns() { A_SECOND / u64::from(TICKS) } else { 0 };
         for i in 0..self.pieces.all.len() {
             let Piece { what, place, bytes, .. } = self.pieces.all[i];
             if what != What::Geometry || place != Place::Pc || bytes > left {
@@ -435,6 +474,9 @@ impl City {
             return;
         }
         let mut pass = to_card::Pass::new(self.pieces.free(), std::array::from_fn(|i| before[i] == now[i]));
+        if self.rules.textures_first {
+            pass = pass.within(AT_ONCE);
+        }
         let in_pc = |p: &Piece| p.what == What::Streamed && p.place == Place::Pc;
         let mut waiting: Vec<usize> = (0..self.pieces.all.len()).filter(|&i| in_pc(&self.pieces.all[i])).collect();
         waiting.sort_by_key(|&i| std::cmp::Reverse(self.pieces.all[i].bytes));
@@ -545,6 +587,42 @@ fn a_city_holds_on_a_card_of_6_gb_and_nothing_goes_back_and_forth() {
         assert!(city.most <= rules::ceiling(card.0), "never past the ceiling: {}", city.told());
         assert!(city.moved.is_empty(), "the system never has to choose: {}", city.told());
     }
+}
+
+#[test]
+fn textures_go_first_on_a_full_card_of_8_gb_and_nothing_changes_where_everything_fits() {
+    const SERIES_S: u32 = 9;
+    const SERIES_X: u32 = 16;
+    let before = Rules { returns: false, every_ms: None, textures_first: false };
+    let first = Rules { returns: true, textures_first: true, ..before };
+    let drives = |rules: Rules, density: u32| {
+        let mut city = City::new(7_209 * MB, EACH_COPY[1], rules);
+        city.drive(30, 0, ROAD);
+        city.drive(20, 15, density);
+        let mut sums = [0; 2];
+        for from in (25..85).step_by(10) {
+            city.drive(20, from, density);
+            println!("textures first {}, density {density}, {} left the card: {}", rules.textures_first, city.gone, city.told());
+            let look = city.look();
+            sums = [sums[0] + look.textures / MB / 6, sums[1] + look.geometry / MB / 6];
+        }
+        assert!(city.most <= rules::ceiling(city.budget) && city.moved.is_empty(), "{}", city.told());
+        (city, sums)
+    };
+    let [(as_before, _), (city, _)] = [before, first].map(|rules| drives(rules, SERIES_S));
+    assert_eq!((city.watch.turns, city.gone, city.told()), (0, 0, as_before.told()), "everything fits: the same city");
+
+    let [(as_before, kept), (mut city, given)] = [before, first].map(|rules| drives(rules, SERIES_X));
+    println!("in the PC on average, MB of textures and of geometry: {kept:?} as before, {given:?} with the textures first");
+    assert!(kept[0] >= 300, "{}", as_before.told());
+    assert!(given[0] * 4 <= kept[0], "{}", city.told());
+    assert_eq!(city.watch.turns, 1, "no back and forth: {}", city.told());
+    city.drive(60, 90, ROAD);
+    println!("a minute on the road: {}", city.told());
+    assert_eq!((city.watch.turns, city.look().geometry), (2, 0), "the geometry is back: {}", city.told());
+    let gone = city.gone;
+    city.drive(60, 120, ROAD);
+    assert_eq!((city.watch.turns, city.gone), (2, gone), "and stays: {}", city.told());
 }
 
 #[test]

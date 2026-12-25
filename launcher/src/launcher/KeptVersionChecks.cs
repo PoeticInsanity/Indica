@@ -57,6 +57,12 @@ internal static class KeptVersionChecks {
                 && File.ReadAllText(Path.Combine(Install,"user.toml")) == "mine";
         }
         internal string KeptFolder(string version) { return KeptVersion.FolderOf(Install,version); }
+        internal string Copied(string folder,IEnumerable<string> files) {
+            string link = Path.Combine(Root,"linked");
+            bool links = FileSwap.Link(link,Path.Combine(Install,"user.toml"));
+            File.Delete(link);
+            return String.Join(", ",files.Where(x => File.GetCreationTimeUtc(Path.Combine(folder,x)) != Made && (links || !ProductNames.IsDesktop(x) && !ProductNames.IsLauncher(x))));
+        }
         internal System.Diagnostics.Process Run(string args) {
             return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),args) { UseShellExecute = false, CreateNoWindow = true });
         }
@@ -147,12 +153,14 @@ internal static class KeptVersionChecks {
             var expected = f.Old.Files.Keys.Where(k => k != "shared.dll").Select(UpdateManifest.Local).OrderBy(x => x,StringComparer.Ordinal).ToList();
             Need(suite,inside.SequenceEqual(expected,StringComparer.OrdinalIgnoreCase),"the files kept: " + String.Join(", ",inside));
             Need(suite,inside.All(x => File.ReadAllText(Path.Combine(files,x)) == f.Old.Files[x.Replace('\\','/')]),"a kept file changed");
-            Need(suite,inside.All(x => File.GetCreationTimeUtc(Path.Combine(files,x)) == f.Made),"a kept file copied instead of moved");
+            string copied = f.Copied(files,inside);
+            Need(suite,copied == "","kept files copied instead of moved: " + copied);
             Need(suite,KeptVersion.Channel(KeptVersion.InstalledPath(f.Store),Newer) != null,"the new version's channel file not the installed one");
             var found = KeptVersion.Find(f.Install,Newer);
             Need(suite,found != null && found.Version == f.Current && KeptVersion.Find(f.Install,f.Current) == null,"the kept version not found, or offered to itself");
             Need(suite,KeptVersion.Verify(found,f.Install,Newer).Version == f.Current,"the kept version's whole check");
             Console.WriteLine("keptVersion: " + f.Current + " kept beside " + Newer + ", " + inside.Count + " files moved, none copied");
+            Taken(f,kept,suite);
 
             string stale = f.KeptFolder("0.0.1"), junk = Path.Combine(f.Install,KeptVersion.Prefix + "x");
             Directory.CreateDirectory(Path.Combine(stale,KeptVersion.FilesFolder)); File.WriteAllText(Path.Combine(stale,KeptVersion.FilesFolder,"a.txt"),"a");
@@ -165,6 +173,19 @@ internal static class KeptVersionChecks {
                 target = f.Current, from = Newer, state = "switching", incoming = new List<string>(), outgoing = new List<string>() }));
             Need(suite,StoreClean.StaleKept(places).Count == 0 && StoreClean.Updating(f.Updates),"the clean during a switch");
             File.Delete(Path.Combine(f.Store.Root,VersionSwitch.JournalName));
+            string listed = Path.Combine(KeptVersion.FolderOf(f.Install,f.Current),KeptVersion.RecordName);
+            int tries = Updater.LockedRetries;
+            try {
+                Updater.LockedRetries = 1;
+                using (Hold(listed)) StoreClean.Run(places,() => false,DateTime.UtcNow,null);
+            } finally { Updater.LockedRetries = tries; }
+            Need(suite,KeptVersion.Find(f.Install,Newer) != null && KeptVersion.Verify(KeptVersion.Find(f.Install,Newer),f.Install,Newer).Version == f.Current,"the clean removed the kept version while another program held its list");
+            using (var held = Hold(listed)) {
+                var letGo = System.Threading.Tasks.Task.Run(delegate { System.Threading.Thread.Sleep(1600); held.Dispose(); });
+                Need(suite,KeptVersion.Find(f.Install,Newer) == null && KeptVersion.Find(f.Install,Newer,true) != null,"a list held for 1.6 s: the kept version not found");
+                letGo.Wait();
+            }
+            Console.WriteLine("keptVersion: a list that another program holds: waited for at the start, and nothing removed by the clean");
             StoreClean.Run(places,() => false,DateTime.UtcNow,null);
             Need(suite,!Directory.Exists(stale) && !Directory.Exists(junk) && KeptVersion.Find(f.Install,Newer) != null,"the clean removed the kept version, or left the others");
             KeptVersion.DropOthers(f.Install,f.Current);
@@ -180,9 +201,28 @@ internal static class KeptVersionChecks {
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
             First(Path.Combine(root,"first"),suite);
             Small(Path.Combine(root,"small"),suite);
+            HeldAside(Path.Combine(root,"read"),suite);
             Waiting(Path.Combine(root,"waiting"),suite);
             Slow(Path.Combine(root,"slow"),suite);
         } finally { Environment.SetEnvironmentVariable(KeptVersion.Switch,saved); f.Restore(); }
+    }
+
+    static void Taken(Fixture f,string kept,string suite) {
+        string aside = Path.Combine(f.Root,"aside");
+        Directory.Move(kept,aside);
+        try {
+            if (!CliPromiseChecks.Junction(kept,aside)) { Console.WriteLine(suite + ": no junction made here (mklink /J): that case not run"); return; }
+            FolderPath.CloudProbe = path => false;
+            Need(suite,KeptVersion.Folders(f.Install).Count == 0,"a true link taken for a kept version");
+            FolderPath.CloudProbe = path => true;
+            var found = KeptVersion.Find(f.Install,Newer);
+            Need(suite,found != null && found.Version == f.Current,"a kept version whose folder OneDrive took not found");
+            Console.WriteLine(suite + ": found in a folder that OneDrive took, never behind a true link");
+        } finally {
+            FolderPath.CloudProbe = null;
+            if (Directory.Exists(kept)) Directory.Delete(kept);
+            Directory.Move(aside,kept);
+        }
     }
 
     static void First(string root,string suite) {
@@ -222,6 +262,46 @@ internal static class KeptVersionChecks {
         }
         Need(suite,kept[0] == kept[1] && kept[0].Contains(UpdateManifest.FileList),"what a small archive keeps of the version before:\n" + kept[1] + "\n\nthe full one:\n" + kept[0]);
         Console.WriteLine(suite + ": the version before kept the same after a small archive as after the full one");
+    }
+    internal static FileStream Hold(string file,FileShare share = FileShare.None) {
+        for (int attempt = 0; ; attempt++) {
+            try { return new FileStream(file,FileMode.Open,FileAccess.Read,share); }
+            catch (IOException) { if (attempt == 100) throw; Thread.Sleep(50); }
+        }
+    }
+    static void HeldAside(string root,string suite) {
+        int tries = Updater.LockedRetries;
+        foreach (string how in new[]{ "a moment","all along","all along, never to be moved","all along, for itself" }) {
+            bool letGo = how == "a moment", kept = how != "all along, for itself";
+            var f = Prepare(Path.Combine(root,how.Replace(",","")),suite,false);
+            var r = Stage(f,"v" + Newer);
+            string record = Path.Combine(f.KeptFolder(f.Current),KeptVersion.RecordName);
+            FileStream read = null;
+            try {
+                if (!letGo) Updater.LockedRetries = 2;
+                string outcome = Updater.Run(f.Store,r.tag,0,folder => {
+                    read = Hold(Path.Combine(r.backup,"native","coroq-engine.exe"),
+                        !kept ? FileShare.None : how.EndsWith("moved",StringComparison.Ordinal) ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete);
+                    if (letGo) System.Threading.Tasks.Task.Run(delegate { for (int i = 0; i < 2400 && !File.Exists(record); i++) Thread.Sleep(25); Thread.Sleep(700); read.Dispose(); });
+                    Updater.Confirm(f.Store,Newer);
+                    return f.Run("/c ping -n 2 127.0.0.1 >nul");
+                },TimeSpan.FromSeconds(30));
+                Need(suite,outcome == "confirmed" && f.Holds(f.New) && f.Store.Load().state == "done",how + ": an update whose files set aside another program reads: " + outcome);
+                var found = KeptVersion.Find(f.Install,Newer,true);
+                Need(suite,kept == (found != null) && KeptVersion.Folders(f.Install).Count == (kept ? 1 : 0),how + ": kept " + (found == null ? "nothing" : found.Version));
+                Need(suite,!kept || KeptVersion.Verify(found,f.Install,Newer).Version == f.Current,how + ": what is kept");
+            } finally { Updater.LockedRetries = tries; if (read != null) read.Dispose(); }
+        }
+        var alone = Prepare(Path.Combine(root,"said"),suite,false);
+        var staged = Stage(alone,"v" + Newer);
+        string mine = Path.Combine(staged.backup,"coroq-desktop.exe"), said = null;
+        Directory.CreateDirectory(staged.backup); File.WriteAllText(mine,"mine");
+        try {
+            Updater.LockedRetries = 1;
+            using (Hold(mine))
+                Need(suite,!KeptVersion.Keep(staged,alone.Store,line => said = line) && said != null && said.Contains(alone.Current) && KeptVersion.Folders(alone.Install).Count == 0,"a version that cannot be kept: " + (said ?? "nothing said"));
+        } finally { Updater.LockedRetries = tries; }
+        Console.WriteLine(suite + ": a file of the version before that another program reads is waited for, then moved apart from the others or copied; held for that program alone, the update goes on without that version and the journal says so");
     }
     static void Waiting(string root,string suite) {
         var f = Prepare(root,suite,false);
@@ -313,13 +393,13 @@ internal static class KeptVersionChecks {
                 string outcome;
                 if (failing == "locked") {
                     Updater.LockedRetries = 3;
-                    using (new FileStream(Path.Combine(f.Install,"native","coroq-engine.exe"),FileMode.Open,FileAccess.Read,FileShare.None))
+                    using (Hold(Path.Combine(f.Install,"native","coroq-engine.exe")))
                         outcome = VersionSwitch.Run(f.Store,plan.target,0,folder => { starts++; return f.Run("/c exit 0"); },TimeSpan.FromSeconds(3));
                     Updater.LockedRetries = lockedBefore;
                 } else outcome = VersionSwitch.Run(f.Store,plan.target,0,folder => {
                     starts++;
                     return f.Run(starts == 1 ? (failing == "exited" ? "/c exit 3" : "/c ping -n 30 127.0.0.1 >nul") : "/c exit 0");
-                },TimeSpan.FromSeconds(3));
+                },TimeSpan.FromSeconds(failing == "timeout" ? 3 : 60));
                 var after = VersionSwitch.Load(f.Store);
                 string reason = failing == "locked" ? @"locked:native\coroq-engine.exe" : failing;
                 Need(suite,outcome == "restored" && after.state == "restored" && after.reason == reason && starts == (failing == "locked" ? 1 : 2),
@@ -341,6 +421,24 @@ internal static class KeptVersionChecks {
             Need(suite,VersionSwitch.Underway(f.Store),"a journal held for 1.6 s: not planned");
             VersionSwitch.Drop(f.Store);
             Console.WriteLine("versionSwitch: the journal held by another program for more than a second: the switch planned all the same");
+            foreach (string busy in new[]{ record, engine }) {
+                string what = busy == record ? "the kept version's list" : "a kept file";
+                using (var held = Hold(busy)) {
+                    var letGo = System.Threading.Tasks.Task.Run(delegate { System.Threading.Thread.Sleep(1600); held.Dispose(); });
+                    var soon = VersionSwitch.Plan(f.Store,kept,Newer);
+                    letGo.Wait();
+                    Need(suite,soon.target == f.Current && VersionSwitch.Underway(f.Store),what + " held for 1.6 s: not planned");
+                }
+                VersionSwitch.Drop(f.Store);
+                Updater.LockedRetries = 2;
+                using (Hold(busy)) {
+                    try { VersionSwitch.Plan(f.Store,kept,Newer); Need(suite,false,what + " held all along: accepted"); }
+                    catch (Problem e) { Need(suite,e.Message == KeptVersion.HeldFile && e.Args.Length == 1 && ((string)e.Args[0]).EndsWith(Path.GetFileName(busy),StringComparison.Ordinal),what + " held all along: " + e.Message + " " + String.Join(" ",e.Args)); }
+                }
+                Updater.LockedRetries = lockedBefore;
+                Need(suite,untouched(),what + " held all along: the installation changed");
+            }
+            Console.WriteLine("versionSwitch: the kept version's list or one of its files held by another program for more than a second: the switch planned all the same; held all along: refused, with the name of the file, nothing moved");
 
             var cut = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
             string aside = Path.Combine(f.KeptFolder(Newer),KeptVersion.FilesFolder);
@@ -365,7 +463,8 @@ internal static class KeptVersionChecks {
             var journal = VersionSwitch.Load(f.Store);
             Need(suite,done == "done" && opened == 1 && journal.state == "done","the switch: " + done + " " + (journal == null ? "?" : journal.state));
             Need(suite,f.Holds(f.Old),"the kept version not in place");
-            Need(suite,f.Old.Files.Keys.All(k => File.GetCreationTimeUtc(Path.Combine(f.Install,UpdateManifest.Local(k))) == f.Made),"a file copied instead of moved");
+            string copied = f.Copied(f.Install,f.Old.Files.Keys.Select(UpdateManifest.Local));
+            Need(suite,copied == "","files copied instead of moved: " + copied);
             Need(suite,!Directory.Exists(f.KeptFolder(f.Current)),"the kept version's folder left");
             var left = KeptVersion.Find(f.Install,f.Current);
             Need(suite,left != null && left.Version == Newer && KeptVersion.Verify(left,f.Install,f.Current) != null,"the version left not kept in turn");
@@ -395,11 +494,11 @@ internal static class KeptVersionChecks {
         try {
             Update(f,suite,true);
             for (int turn = 0; turn < 2; turn++) {
-                var plan = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
+                var plan = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer,true),Newer);
                 string back = VersionSwitch.Run(f.Store,plan.target,0,folder => { VersionSwitch.Confirm(f.Store,f.Current); return f.Run("/c ping -n 2 127.0.0.1 >nul"); },TimeSpan.FromSeconds(30));
                 Need(suite,back == "done" && f.Holds(f.Old) && KeptVersion.Left(f.Store,f.Current) == Newer,"back from a version a small archive brought: " + back);
                 Update(f,suite,true);
-                Need(suite,f.Holds(f.New) && KeptVersion.Verify(KeptVersion.Find(f.Install,Newer),f.Install,Newer).Version == f.Current,"a small archive over the version put back");
+                Need(suite,f.Holds(f.New) && KeptVersion.Verify(KeptVersion.Find(f.Install,Newer,true),f.Install,Newer).Version == f.Current,"a small archive over the version put back");
             }
             Console.WriteLine("versionSwitch: back from an update a small archive brought, then that update again from the small archive, twice");
         } finally { f.Restore(); }
@@ -461,6 +560,18 @@ internal sealed partial class Shell {
         shell.SwitchTo(shell.keptVersion);
         need(LogicalTexts(shell.toastHost).Contains(shell.T("rollbackBusy")),"going back while a game holds the launcher: nothing says why it waits");
         shell.working = false;
+        var beside = new Kept { Version = previous, Folder = Directory.CreateDirectory(Path.Combine(home,KeptVersion.Prefix + previous)).FullName };
+        string record = Path.Combine(beside.Folder,KeptVersion.RecordName);
+        File.WriteAllText(record,"{}");
+        int tries = Updater.LockedRetries;
+        try {
+            Updater.LockedRetries = 1;
+            shell.keptVersion = beside;
+            using (KeptVersionChecks.Hold(record)) { shell.SwitchTo(beside); Pump(() => !shell.working,20000); }
+            need(shell.keptVersion == beside && LogicalTexts(shell.toastHost).Any(t => t.Contains(KeptVersion.RecordName)),"a list that another program holds: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            shell.SwitchTo(beside); Pump(() => !shell.working,20000);
+            need(shell.keptVersion == null && LogicalTexts(shell.toastHost).Contains(shell.T("rollbackUntrusted",previous)),"a list that says nothing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+        } finally { Updater.LockedRetries = tries; Files.RemoveTree(beside.Folder); }
         shell.prefs.library = new List<GameEntry> { new GameEntry { path = @"C:\none\game.exe", title = "Game" } };
         shell.changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } };
         foreach (string seen in new[]{ previous, Product.Version, left }) {

@@ -296,6 +296,47 @@ fn ray_tracing_goes_back_to_what_the_card_starts_with() {
     child("ray_tracing_put_back");
 }
 
+#[test]
+#[ignore = "alone in its process"]
+fn fps_first_while_the_game_traces() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    model::card::shown_as(Some(Tier::Rtx50));
+    let waits = |bench: &Bench| model::waits(&bench.s, Item::RayTracing);
+    for start in [GAME.to_owned(), GAME.replace("\"version\":1", "\"version\":1,\"ray_tracing_mode\":\"dxr\"")] {
+        bench.start(&start, PANEL);
+        let before = fields();
+        assert_eq!(waits(&bench), Timing::None);
+        let listed = presets::picker(&bench.s).list;
+        let at = listed.iter().position(|one| one.name == model::tr("preset.fps")).unwrap();
+        assert_eq!(listed[at - 1].name, model::tr("choice.performance"));
+
+        assert!(presets::choose(&mut bench.s, at), "{:?}", bench.s.menu.note);
+        assert_eq!(fields()["ray_tracing_mode"], "off");
+        assert_eq!(waits(&bench), Timing::Launch, "ray tracing goes at the next launch");
+        let bar = changes::bar(&bench.s, String::new()).expect("a bar that says so");
+        let next = model::tell("menu.changes.next", &[&model::tr("menu.rt")]);
+        let (last, longer) = bar.lines.split_last().unwrap();
+        assert!(bar.waits == Timing::Launch && longer.iter().all(|line| line.contains(&next)), "{:?}", bar.lines);
+        assert!(last.starts_with(&model::tr("menu.rt")), "{last}");
+
+        assert!(presets::undo(&mut bench.s), "{:?}", bench.s.menu.note);
+        assert_eq!(fields().get("ray_tracing_mode"), before.get("ray_tracing_mode"));
+        assert!(waits(&bench) == Timing::None && !changes::shown(&bench.s), "undone: nothing waits any more");
+
+        assert!(presets::choose(&mut bench.s, at), "{:?}", bench.s.menu.note);
+        changes::run(&mut bench.s, changes::Act::Discard);
+        assert_eq!((waits(&bench), model::choices(&bench.s, Item::RayTracing).unwrap().now), (Timing::None, Some(1)), "given up from the bar");
+    }
+}
+
+#[test]
+fn fps_first_turns_ray_tracing_off_at_the_next_launch_and_undo_puts_it_back() {
+    child("fps_first_while_the_game_traces");
+}
+
 fn asking(console: &str) -> String {
     GAME.replace("\"version\":1", &format!("\"version\":1,\"console_request\":\"{console}\""))
 }

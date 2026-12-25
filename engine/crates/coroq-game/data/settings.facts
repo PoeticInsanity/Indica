@@ -22,7 +22,7 @@ page = picture
 label = "Frame-rate cap"
 about = "Frames a second the title aims for: the frame interval it asks for and the least step of its game clock."
 target = [field, 0x660, u32]
-choices = [["20", 20.0], ["30", 30.0], ["40", 40.0], ["60", 60.0], ["120", 120.0], ["unlocked", 1000.0]]
+choices = [["20", 20.0], ["30", 30.0], ["40", 40.0], ["60", 60.0], ["75", 75.0], ["90", 90.0], ["120", 120.0], ["144", 144.0], ["unlocked", 1000.0]]
 when = now
 env = "COROQ_FRAME_RATE"
 

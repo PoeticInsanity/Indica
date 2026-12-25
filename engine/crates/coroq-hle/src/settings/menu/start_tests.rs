@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use serde_json::Value;
 
-use super::super::{applying, get, graphics, keep_choices_for_next_start, load, put, title_menu};
+use super::super::{applying, get, graphics, keep_choices_for_next_start, load, put, title_menu, world_lod};
 use super::sync_tests::NO_DEVICE;
 use super::tests::{MANAGER, that_waits};
 use super::*;
@@ -208,6 +208,7 @@ fn a_start() {
     let mut left = Vec::new();
     if let Ok(steps) = std::env::var(TITLE) {
         left.push(title_plays(&steps));
+        left.push(format!("a world farther than the title's: {}", world_lod::held_farther()));
     }
     if std::env::var_os(LEAVES).is_some() {
         let mut guard = state();
@@ -253,6 +254,19 @@ fn a_file_that_can_be_written_is_the_one_in_use() {
     let pc = Pc::new();
     has(&pc.played(&[]), &TAKEN);
     assert!(!pc.0.join("data").exists());
+}
+
+#[test]
+fn a_farther_world_is_held_with_a_draw_distance_and_without() {
+    let pc = Pc::new();
+    for (scale, part, farther) in [("1", 100, false), ("4", 100, true), ("1", 200, true), ("0.5", 125, false)] {
+        launcher_sets(&pc.graphics(), "lod_scale", scale);
+        let mut own = fields(&pc.graphics());
+        own["draw_distance"] = part.into();
+        fs::write(pc.graphics(), own.to_string()).unwrap();
+        let line = format!("a world farther than the title's: {farther}");
+        has(&pc.played(&[(TITLE, "lod_scale=1")]), &[&line]);
+    }
 }
 
 #[test]

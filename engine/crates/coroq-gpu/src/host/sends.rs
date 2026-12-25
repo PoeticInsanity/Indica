@@ -5,12 +5,21 @@ use super::*;
 use super::lists::Prelude;
 use super::objects::uploads::retire_read;
 use super::submit::FINISHED;
+use crate::diag::hitch::{self, Activity};
 use crate::diag::submit_zones::{self, SubmitZone};
+use crate::diag::turns::Turns;
 use crate::submission::barriers::card_writes;
 
+mod level_lists;
 mod mip_plan;
 mod mip_slots;
 mod read_now;
+mod slots_apart;
+#[cfg(test)]
+pub(crate) use level_lists::{LEAST_FOR_TEST, LISTS_FOR_TEST};
+pub(crate) use slots_apart::{landed, slots_shown_apart};
+#[cfg(test)]
+pub(crate) use slots_apart::SHOWN_APART_FOR_TEST;
 
 pub(crate) struct ChunkCopy {
     pub(crate) from: ID3D12Resource,
@@ -28,6 +37,8 @@ fn tiles_after_copies() -> bool {
         vendor_profile::state(lever, value.as_deref(), vendor_profile::vendor()) == Some(true)
     })
 }
+
+const IN_CALL: &str = "COROQ_UPLOADS_IN_CALL";
 
 pub(crate) fn texture_send_lean() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -58,9 +69,14 @@ pub(crate) fn prologue_in_call() -> bool {
 }
 
 pub(crate) fn uploads_in_call() -> bool {
+    static TURNS: Turns = Turns::of(IN_CALL);
+    uploads_wait() && TURNS.on()
+}
+
+fn uploads_wait() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let asked = matches!(std::env::var("COROQ_UPLOADS_IN_CALL").ok().as_deref().map(str::trim), Some("1" | "on" | "true"));
+        let asked = matches!(std::env::var(IN_CALL).ok().as_deref().map(str::trim), Some("1" | "on" | "true"));
         let on = asked && prologue_in_call();
         tracing::info!(
             on,
@@ -205,7 +221,7 @@ pub(crate) fn prologue_line(frames: f64) {
     };
     let [held, carried, alone, idle] = HELD_COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
     let split = super::compute_queue::take_prelude_splits() as f64 / frames;
-    let idle = if uploads_in_call() {
+    let idle = if uploads_wait() {
         format!(", {idle:.2} sent alone as the card had run out of work (COROQ_UPLOADS_IN_CALL)")
     } else {
         String::new()
@@ -294,13 +310,38 @@ impl mip_plan::MipOp for crate::textures::mips::Op {
     }
 }
 
+const LEVEL_COPIES: &str = "layer: mip handles' copies";
+
 struct MipList<'a> {
-    list: &'a ID3D12GraphicsCommandList,
+    host: &'a Host,
+    several: bool,
+    lists: Vec<Small>,
+    recorded: windows::core::Result<()>,
     barriers: Vec<D3D12_RESOURCE_BARRIER>,
     buffers: Vec<ID3D12Resource>,
     scratch: Vec<(ID3D12Resource, Box<dyn Send>)>,
     shows: Vec<(u64, Option<u64>, std::sync::Arc<crate::textures::events::Hosted>)>,
     kept: Vec<(u64, std::sync::Arc<crate::textures::events::Hosted>, std::sync::Arc<crate::textures::events::Hosted>)>,
+}
+
+impl MipList<'_> {
+    fn list(&self) -> &ID3D12GraphicsCommandList {
+        &self.lists[self.lists.len() - 1].1
+    }
+
+    fn keeps(&mut self, op: &crate::textures::mips::Op) {
+        use crate::textures::mips::Op;
+        match op {
+            Op::GpuUpload { prepared, .. } => {
+                self.buffers.push(prepared.raw.clone());
+                if !self.scratch.iter().any(|(arena, _)| arena.as_raw() == prepared.output.as_raw()) {
+                    self.scratch.push((prepared.output.clone(), Box::new(prepared.scratch_hold()) as Box<dyn Send>));
+                }
+            }
+            Op::Upload { buffer, .. } => self.buffers.push(buffer.clone()),
+            Op::Copy { .. } | Op::Shows { .. } => {}
+        }
+    }
 }
 
 impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
@@ -310,57 +351,18 @@ impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
 
     fn flush(&mut self) {
         if !self.barriers.is_empty() {
-            unsafe { self.list.ResourceBarrier(&self.barriers) };
+            unsafe { self.list().ResourceBarrier(&self.barriers) };
             self.barriers.clear();
         }
     }
 
     fn upload(&mut self, op: &crate::textures::mips::Op, into: Option<&ID3D12Resource>) {
-        if let crate::textures::mips::Op::GpuUpload { prepared, .. } = op {
-            self.buffers.push(prepared.raw.clone());
-            if !self.scratch.iter().any(|(arena, _)| arena.as_raw() == prepared.output.as_raw()) {
-                self.scratch.push((prepared.output.clone(), Box::new(prepared.scratch_hold()) as Box<dyn Send>));
-            }
-            let Some(into) = into else { return };
-            unsafe { crate::textures::detile_gpu::copy_targets(self.list, prepared, into) };
-            return;
-        }
-        let crate::textures::mips::Op::Upload { buffer, copies, .. } = op else { return };
-        self.buffers.push(buffer.clone());
-        let Some(into) = into else { return };
-        for &crate::textures::mips::UploadCopy { subresource, z, footprint } in copies {
-            unsafe {
-                let to = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(into),
-                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: subresource },
-                };
-                let from = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(buffer),
-                    Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
-                };
-                self.list.CopyTextureRegion(&to, 0, 0, z, &from, None);
-            }
-        }
+        self.keeps(op);
+        unsafe { level_lists::record_upload(self.list(), op, into) };
     }
 
     fn copy(&mut self, from: &ID3D12Resource, into: &ID3D12Resource, subresources: &[(u32, u32)]) {
-        for &(source, destination) in subresources {
-            unsafe {
-                let to = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(into),
-                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: destination },
-                };
-                let from = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(from),
-                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: source },
-                };
-                self.list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-            }
-        }
+        unsafe { level_lists::record_copy(self.list(), from, into, subresources) };
     }
 
     fn shows(&mut self, handle: u64, change: Option<u64>, hosted: &std::sync::Arc<crate::textures::events::Hosted>) {
@@ -378,23 +380,22 @@ impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
     }
 
     fn wave(&mut self, steps: &[mip_plan::Step<'_, crate::textures::mips::Op, ID3D12Resource>]) {
-        use crate::textures::mips::Op;
-        use mip_plan::Step;
-        let list = self.list;
-        unsafe {
-            crate::textures::detile_gpu::record_wave(
-                list,
-                steps,
-                |step| match step {
-                    &Step::Upload { op: Op::GpuUpload { prepared, .. }, into: Some(_) } => Some(prepared),
-                    _ => None,
-                },
-                |step| match *step {
-                    Step::Upload { op, into } => self.upload(op, into),
-                    Step::Copy { from, into, subresources } => self.copy(from, into, subresources),
-                },
-            )
-        };
+        for step in steps {
+            if let mip_plan::Step::Upload { op, .. } = step {
+                self.keeps(op);
+            }
+        }
+        let first = self.lists.len() - 1;
+        let wanted = first + if self.several { level_lists::count(steps.len()) } else { 1 };
+        while self.lists.len() < wanted
+            && let Some(list) = self.host.open_prologue_list()
+        {
+            crate::diag::card_time::open_engine_list_timing(&list.1, true, LEVEL_COPIES);
+            self.lists.push(list);
+        }
+        if let Err(e) = unsafe { level_lists::record(&self.lists[first..], steps) } {
+            self.recorded = Err(e);
+        }
     }
 }
 
@@ -578,32 +579,12 @@ impl Host {
         let drained = crate::textures::events::take(defer, |job| {
             super::issue::record(self, super::issue::Call::Detile(job));
         });
-        submit_zones::to(SubmitZone::TextureSend);
+        submit_zones::to(SubmitZone::TextureUploads);
         if let Some(drained) = drained {
             self.texture_drain(number, drained);
         }
-        let due = crate::textures::events::due();
-        if !due.is_empty() {
-            let began = std::time::Instant::now();
-            for handle in due {
-                crate::submission::descriptor::mirror_now(handle);
-                crate::textures::events::tried(handle);
-            }
-            crate::textures::events::flips_took(began.elapsed().as_micros() as u64);
-        }
-        for (handle, hosted) in crate::textures::events::lingered(finished()) {
-            if let Some(texture) = hosted.made()
-                && crate::submission::descriptor::unmake_shown(handle, texture)
-            {
-                crate::submission::slotfree::nulled(
-                    handle,
-                    false,
-                    || "a released texture of the registry".to_string(),
-                    || "by the end of a linger".to_string(),
-                );
-                crate::textures::events::nulled();
-            }
-        }
+        slots_apart::submission(number);
+        submit_zones::to(SubmitZone::TextureSend);
     }
 
     fn texture_drain(&self, number: u64, drained: crate::textures::events::Drained) {
@@ -703,10 +684,17 @@ impl Host {
                 retire_read(prepared.scratch_hold());
             }
         }
+        if drained.mirrors.is_empty() {
+            return;
+        }
+        submit_zones::to(SubmitZone::WrittenSlots);
+        let began = std::time::Instant::now();
         crate::submission::descriptor::mirror_batch(&drained.mirrors);
+        hitch::note_timed(Activity::WrittenSlots, began.elapsed().as_micros() as u64, drained.mirrors.len() as u64);
     }
 
     fn mips_send(&self, number: u64) {
+        submit_zones::to(SubmitZone::LevelLook);
         let options = mip_slots::options();
         let began = options.timing.then(std::time::Instant::now);
         crate::textures::mips::submission();
@@ -719,17 +707,21 @@ impl Host {
             return;
         }
         let look = mip_slots::elapsed(began);
+        let sending = std::time::Instant::now();
         submit_zones::to(SubmitZone::LevelCopies);
         let _zone = coroq_telemetry::zone!("mips: the handles' copies");
         self.graphics_send(crate::submission::queue::host_queues::SEND_MIP_HANDLES, |_| false);
-        let Some((lease, list)) = self.open_prologue_list() else {
+        let Some(list) = self.open_prologue_list() else {
             fail(format_args!("no host list for the mip handles' copies"));
         };
-        crate::diag::card_time::open_engine_list_timing(&list, true, "layer: mip handles' copies");
+        crate::diag::card_time::open_engine_list_timing(&list.1, true, LEVEL_COPIES);
         let in_call = self.upload_joins();
         let mut seen = mip_plan::MipTargets::new(mip_plan::mip_index());
         let mut record = MipList {
-            list: &list,
+            host: self,
+            several: level_lists::several(),
+            lists: vec![list],
+            recorded: Ok(()),
             barriers: Vec::new(),
             buffers: Vec::new(),
             scratch: Vec::new(),
@@ -737,19 +729,22 @@ impl Host {
             kept: Vec::new(),
         };
         mip_plan::replay(&ops, &mut seen, &mut record);
-        let MipList { buffers, scratch, mut shows, kept, .. } = record;
+        let MipList { lists, recorded, buffers, scratch, mut shows, kept, .. } = record;
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
+                recorded?;
+                let last = &lists[lists.len() - 1].1;
                 if in_call {
-                    end_of_call(&list, &[]);
+                    end_of_call(last, &[]);
                 }
-                crate::diag::card_time::close_engine_list_timing(&list);
+                crate::diag::card_time::close_engine_list_timing(last);
                 crate::diag::submit_zones::time_engine_call(|| -> windows::core::Result<()> {
-                    list.Close()?;
+                    last.Close()?;
+                    let sent = lists.iter().map(|(_, list)| list.cast().map(Some)).collect::<windows::core::Result<Vec<_>>>()?;
                     if in_call {
-                        hold(list.cast()?);
+                        sent.into_iter().flatten().for_each(hold);
                     } else {
-                        self.execute_lists_from(super::frame_time::Origin::Texture, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast()?)]);
+                        self.execute_lists_from(super::frame_time::Origin::Texture, crate::submission::queue::host_queues::GRAPHICS, &sent);
                     }
                     Ok(())
                 })?;
@@ -787,7 +782,9 @@ impl Host {
         if notify {
             crate::textures::mips::sent();
         }
-        park_prologue(number, (lease, list), Vec::new());
+        for list in lists {
+            park_prologue(number, list, Vec::new());
+        }
         for buffer in buffers {
             retire_read(buffer);
         }
@@ -800,6 +797,7 @@ impl Host {
         let count = shows.len();
         submit_zones::to(SubmitZone::LevelSlots);
         let (slots, batch) = mip_slots::rebuild(shows, options.wide);
+        hitch::note_timed(Activity::NewLevels, sending.elapsed().as_micros() as u64, count as u64);
         if let Some(start) = began {
             mip_slots::Drain {
                 look,
@@ -1008,14 +1006,14 @@ impl Host {
         super::issue::put(self, super::issue::Call::Tiles(send));
     }
 
-    pub(crate) fn geometry_back(
+    pub(crate) fn geometry_moves(
         &self,
         number: u64,
         copies: &[ChunkCopy],
         maps: impl FnOnce() -> Box<dyn FnOnce(&ID3D12CommandQueue) + Send>,
     ) -> bool {
         let Some((lease, list)) = self.open_prologue_list() else { return false };
-        crate::diag::card_time::open_engine_list_timing(&list, true, "layer: streamed geometry back on the card");
+        crate::diag::card_time::open_engine_list_timing(&list, true, "layer: streamed geometry moved");
         let into: Vec<&ID3D12Resource> = copies.iter().map(|c| &c.into).collect();
         let closed = unsafe {
             card_writes::finish(&list, card_writes::Before::Copies);
@@ -1028,7 +1026,7 @@ impl Host {
         };
         let closed = match closed {
             Ok(closed) => closed,
-            Err(e) => fail_hr(e.code(), format_args!("streamed geometry could not be copied back to the card ({e})")),
+            Err(e) => fail_hr(e.code(), format_args!("streamed geometry could not be moved ({e})")),
         };
         let graphics = crate::submission::queue::host_queues::GRAPHICS;
         self.graphics_send(crate::submission::queue::host_queues::SEND_TILES, |_| true);
@@ -1040,12 +1038,12 @@ impl Host {
         true
     }
 
-    pub(crate) fn pool_tiles_send(&self, fence: &ID3D12Fence, value: u64, send: impl FnOnce(&ID3D12CommandQueue)) {
-        let graphics = &self.queues[crate::submission::queue::host_queues::GRAPHICS];
-        crate::diag::submit_zones::time_engine_call(|| send(graphics));
-        if let Err(e) = unsafe { graphics.Signal(fence, value) } {
-            fail_hr(e.code(), format_args!("the alias pool's tile mappings could not be followed by a signal ({e})"));
-        }
+    pub(crate) fn pool_tiles_send(&self, fence: &ID3D12Fence, value: u64, send: Box<dyn FnOnce(&ID3D12CommandQueue) + Send>) {
+        use super::issue::{Call, put_from_any_thread};
+        let on = self.queues[crate::submission::queue::host_queues::GRAPHICS].clone();
+        let failed = "the alias pool's tile mappings could not be followed by a signal";
+        put_from_any_thread(self, Call::Tiles(send));
+        put_from_any_thread(self, Call::Signal { on, fence: fence.clone(), value, failed });
     }
 
     pub(crate) fn compute_behind_pool_tiles(&self, fence: &ID3D12Fence, value: u64) {

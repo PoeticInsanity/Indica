@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
@@ -19,6 +19,7 @@ const ALIGN: u64 = super::STEP;
 const SLACK: u64 = 64 << 20;
 const CLEAR_BATCH: usize = 64;
 const SPARES: usize = 6;
+const LONGEST_WAIT: Duration = Duration::from_millis(8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -83,6 +84,21 @@ fn spares() -> usize {
     })
 }
 
+fn wait_for_another() -> Option<Duration> {
+    static WAIT: OnceLock<Option<Duration>> = OnceLock::new();
+    *WAIT.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_COPY_SLAB_ONE_MAKER").ok().as_deref(), false);
+        tracing::info!(
+            on,
+            "small copies: threads that need a new reusable heap at the same moment {} (COROQ_COPY_SLAB_ONE_MAKER=1: one \
+             makes it, the others wait for it, {} ms at most; unset or =0: each makes its own)",
+            if on { "share one" } else { "make one each" },
+            LONGEST_WAIT.as_millis()
+        );
+        on.then_some(LONGEST_WAIT)
+    })
+}
+
 fn switch_on(value: Option<&str>, default: bool) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("1" | "on" | "true" | "yes") => true,
@@ -114,6 +130,8 @@ struct Counts {
     reused: AtomicU64,
     cleared: AtomicU64,
     opened: AtomicU64,
+    waits: AtomicU64,
+    waited_us: AtomicU64,
 }
 
 struct Book<'a> {
@@ -216,8 +234,11 @@ struct Dirty<H> {
     bytes: u64,
 }
 
+type Pools<H> = ([Vec<ReuseHeap<H>>; 2], u64, [u32; 2]);
+
 pub(super) struct Slabs<H: 'static> {
-    pools: Mutex<([Vec<ReuseHeap<H>>; 2], u64)>,
+    pools: Mutex<Pools<H>>,
+    made: Condvar,
     counts: Counts,
     dirty: Mutex<Vec<Dirty<H>>>,
     wake: Condvar,
@@ -226,15 +247,19 @@ pub(super) struct Slabs<H: 'static> {
     zero: Option<fn(&H, u64, u64)>,
     grain: fn() -> u64,
     spares: fn() -> usize,
+    shared: fn() -> Option<Duration>,
 }
 
 pub(super) static SLABS: Slabs<Arc<SlabHeap>> =
-    Slabs::new(tight_over_budget, None, super::packed::grain).keeping(spares);
-pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(|| false, Some(zero_mapped), || ALIGN);
+    Slabs::new(tight_over_budget, None, super::packed::grain).keeping(spares).sharing(wait_for_another);
+pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> =
+    Slabs::new(|| false, Some(zero_mapped), || ALIGN).sharing(wait_for_another);
 pub(super) static MAPPED_SLABS: Slabs<Arc<SlabHeap>> = mapped_slabs();
 
 pub(super) const fn mapped_slabs() -> Slabs<Arc<SlabHeap>> {
-    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain).keeping(super::mapped::spares)
+    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain)
+        .keeping(super::mapped::spares)
+        .sharing(wait_for_another)
 }
 
 fn tight_over_budget() -> bool {
@@ -244,7 +269,8 @@ fn tight_over_budget() -> bool {
 impl<H> Slabs<H> {
     const fn new(over_budget: fn() -> bool, zero: Option<fn(&H, u64, u64)>, grain: fn() -> u64) -> Self {
         Self {
-            pools: Mutex::new(([Vec::new(), Vec::new()], 1)),
+            pools: Mutex::new(([Vec::new(), Vec::new()], 1, [0; 2])),
+            made: Condvar::new(),
             counts: Counts {
                 live: AtomicU64::new(0),
                 kept: AtomicU64::new(0),
@@ -253,6 +279,8 @@ impl<H> Slabs<H> {
                 reused: AtomicU64::new(0),
                 cleared: AtomicU64::new(0),
                 opened: AtomicU64::new(0),
+                waits: AtomicU64::new(0),
+                waited_us: AtomicU64::new(0),
             },
             dirty: Mutex::new(Vec::new()),
             wake: Condvar::new(),
@@ -261,6 +289,7 @@ impl<H> Slabs<H> {
             zero,
             grain,
             spares: || 0,
+            shared: || None,
         }
     }
 
@@ -269,8 +298,25 @@ impl<H> Slabs<H> {
         self
     }
 
-    fn pools(&self) -> MutexGuard<'_, ([Vec<ReuseHeap<H>>; 2], u64)> {
+    const fn sharing(mut self, shared: fn() -> Option<Duration>) -> Self {
+        self.shared = shared;
+        self
+    }
+
+    fn pools(&self) -> MutexGuard<'_, Pools<H>> {
         self.pools.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn begins(&self, mut pools: MutexGuard<'_, Pools<H>>, producer: Producer) -> Making<'_, H> {
+        pools.2[producer as usize] += 1;
+        Making { slabs: self, producer }
+    }
+
+    pub(super) fn waits(&self) -> String {
+        match self.counts.waits.swap(0, Relaxed) {
+            0 => String::new(),
+            n => format!(" waited_for_another={n} ({:.1} ms)", self.counts.waited_us.swap(0, Relaxed) as f64 / 1e3),
+        }
     }
 
     pub(super) fn stats(&self) -> [u64; 3] {
@@ -312,6 +358,18 @@ impl<H> Slabs<H> {
     }
 }
 
+struct Making<'a, H: 'static> {
+    slabs: &'a Slabs<H>,
+    producer: Producer,
+}
+
+impl<H> Drop for Making<'_, H> {
+    fn drop(&mut self) {
+        self.slabs.pools().2[self.producer as usize] -= 1;
+        self.slabs.made.notify_all();
+    }
+}
+
 fn empty<H>(heaps: &[ReuseHeap<H>]) -> usize {
     heaps.iter().filter(|h| h.live_bytes == 0).count()
 }
@@ -322,7 +380,7 @@ impl<H: Clone> Slabs<H> {
         Book { counts: &self.counts, capacity, published: false }
     }
 
-    fn publish(&self, pools: &mut ([Vec<ReuseHeap<H>>; 2], u64), producer: Producer, heap: H, mut book: Book<'static>, spare: bool) {
+    fn publish(&self, pools: &mut Pools<H>, producer: Producer, heap: H, mut book: Book<'static>, spare: bool) {
         let (id, size) = (pools.1, book.capacity);
         pools.1 += 1;
         self.counts.kept.fetch_add(size, Relaxed);
@@ -357,10 +415,11 @@ impl<H: Clone> Slabs<H> {
             return false;
         }
         let mut book = self.reserve(capacity);
-        drop(pools);
+        let making = self.begins(pools, producer);
         let Some((heap, made)) = make(capacity) else { return false };
         book.came(made);
         self.publish(&mut self.pools(), producer, heap, book, true);
+        drop(making);
         true
     }
 
@@ -397,15 +456,25 @@ impl<H: Clone> Slabs<H> {
             slot
         };
         let mut pools = self.pools();
-        if let Some(hit) = place(&mut pools.0[producer as usize]) {
-            drop(pools);
-            return Some(zeroed(hit));
+        let mut waits = None;
+        loop {
+            if let Some(hit) = place(&mut pools.0[producer as usize]) {
+                drop(pools);
+                return Some(zeroed(hit));
+            }
+            if pools.2[producer as usize] == 0 {
+                break;
+            }
+            let Some(longest) = (self.shared)() else { break };
+            let began = *waits.get_or_insert_with(Instant::now);
+            let Some(left) = longest.checked_sub(began.elapsed()).filter(|left| !left.is_zero()) else { break };
+            pools = self.wait_for_the_one_being_made(pools, left);
         }
         if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity) || !allow(capacity) {
             return None;
         }
         let mut book = self.reserve(capacity);
-        drop(pools);
+        let making = self.begins(pools, producer);
         let (heap, made) = make(capacity)?;
         if made < bytes {
             return None;
@@ -416,13 +485,23 @@ impl<H: Clone> Slabs<H> {
         let hit = place(&mut pools.0[producer as usize]);
         if hit.is_some() && empty(&pools.0[producer as usize]) >= spares {
             drop(pools);
+            drop(making);
             drop(heap);
             return hit.map(zeroed);
         }
         self.publish(&mut pools, producer, heap, book, hit.is_some());
         let hit = hit.or_else(|| place(&mut pools.0[producer as usize]));
         drop(pools);
+        drop(making);
         hit.map(zeroed)
+    }
+
+    fn wait_for_the_one_being_made<'a>(&'a self, pools: MutexGuard<'a, Pools<H>>, left: Duration) -> MutexGuard<'a, Pools<H>> {
+        let began = Instant::now();
+        let pools = self.made.wait_timeout(pools, left).unwrap_or_else(|e| e.into_inner()).0;
+        self.counts.waits.fetch_add(1, Relaxed);
+        self.counts.waited_us.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+        pools
     }
 
     fn retired(&self, slot: &Slot<H>) {
@@ -836,6 +915,159 @@ mod tests {
             let (slabs, slots) = made_at_once(5, over_budget, spares);
             assert_eq!(slabs.stats(), [5 * ALIGN, 4 << 20, 4 << 20]);
             drop(slots);
+        }
+    }
+
+    const NOT_IN_A_TEST: Duration = Duration::from_secs(60);
+
+    fn asked_at_once(threads: usize, bytes: u64, slabs: &'static Slabs<u32>, make: impl Fn(u32) -> Option<u32> + Sync) -> (u32, Vec<Slot<u32>>) {
+        let (all, made) = (std::sync::Barrier::new(threads), std::sync::atomic::AtomicU32::new(0));
+        let slots = std::thread::scope(|s| {
+            let asked: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        all.wait();
+                        slabs.allocate(Producer::Owned, bytes, 4 << 20, |_| true, |cap| {
+                            Some((make(made.fetch_add(1, Relaxed))?, cap))
+                        })
+                    })
+                })
+                .collect();
+            asked.into_iter().filter_map(|t| t.join().unwrap()).collect::<Vec<_>>()
+        });
+        (made.load(Relaxed), slots)
+    }
+
+    fn sharing(shared: fn() -> Option<Duration>) -> &'static Slabs<u32> {
+        Box::leak(Box::new(Slabs::new(never, None, || ALIGN).sharing(shared)))
+    }
+
+    fn no_place_is_given_twice(slots: &[Slot<u32>]) {
+        let places: std::collections::BTreeSet<_> = slots.iter().map(|s| (s.heap, s.offset)).collect();
+        assert_eq!(places.len(), slots.len());
+    }
+
+    #[test]
+    fn threads_that_need_a_heap_at_once_share_the_one_being_made() {
+        let slabs = sharing(|| Some(NOT_IN_A_TEST));
+        let slow = |heap| {
+            std::thread::sleep(Duration::from_millis(30));
+            Some(heap)
+        };
+        let (made, slots) = asked_at_once(7, ALIGN, slabs, slow);
+        assert_eq!((made, slots.len()), (1, 7), "one heap for seven threads");
+        assert_eq!(slabs.stats(), [7 * ALIGN, 4 << 20, 4 << 20]);
+        no_place_is_given_twice(&slots);
+        let slabs = sharing(|| Some(NOT_IN_A_TEST));
+        let (made, slots) = asked_at_once(7, 1 << 20, slabs, slow);
+        assert_eq!((made, slots.len()), (2, 7), "four large copies in each");
+        no_place_is_given_twice(&slots);
+        assert_eq!(slabs.pools().2, [0, 0], "nobody makes one any more");
+    }
+
+    #[test]
+    fn a_heap_that_could_not_be_made_leaves_the_others_to_try() {
+        let slabs = sharing(|| Some(NOT_IN_A_TEST));
+        let (tried, slots) = asked_at_once(7, ALIGN, slabs, |heap| (heap >= 2).then_some(heap));
+        assert_eq!((tried, slots.len()), (3, 5), "two failed, the third served all who were left");
+        let slabs = sharing(|| Some(NOT_IN_A_TEST));
+        let (tried, slots) = asked_at_once(7, ALIGN, slabs, |_| None);
+        assert_eq!((tried, slots.len()), (7, 0), "each was told no by its own call, none waits for ever");
+        assert_eq!((slabs.stats(), slabs.pools().2), ([0; 3], [0, 0]));
+    }
+
+    #[test]
+    fn a_thread_makes_its_own_when_the_one_it_waits_for_does_not_come() {
+        let slabs = sharing(|| Some(Duration::from_millis(20)));
+        let (begun, is_begun) = std::sync::mpsc::channel();
+        let (go, told) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|s| {
+            let stuck = s.spawn(move || {
+                slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |cap| {
+                    begun.send(()).unwrap();
+                    told.recv().unwrap();
+                    Some((1, cap))
+                })
+            });
+            is_begun.recv().unwrap();
+            let other = slabs.allocate(Producer::Uploaded, ALIGN, 4 << 20, |_| true, |cap| Some((2, cap))).unwrap();
+            assert_eq!(slabs.counts.waits.load(Relaxed), 0, "the other kind's heaps are not waited for");
+            let began = Instant::now();
+            let own = slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |cap| Some((3, cap))).unwrap();
+            assert!(own.heap == 3 && began.elapsed() >= Duration::from_millis(20));
+            go.send(()).unwrap();
+            let late = stuck.join().unwrap().unwrap();
+            assert_eq!((late.heap, late.offset), (3, ALIGN), "the late one finds room in the heap made meanwhile");
+            drop((other, own, late));
+        });
+        assert_eq!(slabs.pools().2, [0, 0]);
+    }
+
+    #[test]
+    fn the_heap_made_ahead_serves_those_who_came_while_it_was_made() {
+        let slabs: &'static Slabs<u32> =
+            Box::leak(Box::new(Slabs::new(never, None, || ALIGN).keeping(|| 1).sharing(|| Some(NOT_IN_A_TEST))));
+        let (begun, is_begun) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                assert!(slabs.stock(Producer::Owned, 4 << 20, |cap| {
+                    begun.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(30));
+                    Some((7, cap))
+                }))
+            });
+            is_begun.recv().unwrap();
+            let slot = slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |_| panic!("one is on its way")).unwrap();
+            assert_eq!((slot.heap, slot.offset), (7, 0));
+        });
+    }
+
+    #[test]
+    #[ignore = "a measure: how long the copies of one pass wait for their heaps, each thread making its own or one for all"]
+    fn what_a_pass_waits_for_its_heaps_each_way() {
+        fn busy(us: u64) {
+            let began = Instant::now();
+            while began.elapsed() < Duration::from_micros(us) {
+                std::hint::spin_loop();
+            }
+        }
+        let kernel = Mutex::new(());
+        let ways: [(&str, fn() -> Option<Duration>); 2] = [("each its own", || None), ("one for all", || Some(LONGEST_WAIT))];
+        for copies in [20usize, 60, 120, 300, 3_300] {
+            for (name, shared) in ways {
+                let mut took: Vec<_> = (0..15)
+                    .map(|_| {
+                        let slabs = sharing(shared);
+                        let (next, made) = (AtomicU64::new(0), AtomicU64::new(0));
+                        let began = Instant::now();
+                        let kept: Vec<Vec<Slot<u32>>> = std::thread::scope(|s| {
+                            let helpers: Vec<_> = (0..7)
+                                .map(|_| {
+                                    s.spawn(|| {
+                                        let mut kept = Vec::new();
+                                        while next.fetch_add(1, Relaxed) < copies as u64 {
+                                            let slot = slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |cap| {
+                                                let _one = kernel.lock().unwrap();
+                                                busy(2_700);
+                                                Some((made.fetch_add(1, Relaxed) as u32, cap))
+                                            });
+                                            busy(40);
+                                            kept.extend(slot);
+                                        }
+                                        kept
+                                    })
+                                })
+                                .collect();
+                            helpers.into_iter().map(|t| t.join().unwrap()).collect()
+                        });
+                        let ms = began.elapsed().as_secs_f64() * 1e3;
+                        no_place_is_given_twice(&kept.into_iter().flatten().collect::<Vec<_>>());
+                        (ms, made.load(Relaxed))
+                    })
+                    .collect();
+                took.sort_by(|a, b| a.0.total_cmp(&b.0));
+                println!("{copies:5} copies, {name:12}: {:6.1} ms, {} heaps (middle of 15); longest {:.1} ms", took[7].0, took[7].1, took[14].0);
+            }
         }
     }
 

@@ -14,6 +14,7 @@ using System.Windows.Forms;
 
 namespace Coroq {
 internal static class DiagnosticSystem {
+    const int GamesMost = 64;
     static string Show(object value) {
         return value == null || String.IsNullOrWhiteSpace(value.ToString()) ? "unknown" :
             Convert.ToString(value,CultureInfo.InvariantCulture);
@@ -82,6 +83,9 @@ internal static class DiagnosticSystem {
         }
         foreach (var monitor in Screen.AllScreens)
             s.AppendLine("Monitor: " + monitor.Bounds.Width + "x" + monitor.Bounds.Height + (monitor.Primary ? " (primary)" : ""));
+        int game = 0;
+        foreach (var g in (p.library ?? new List<GameEntry>()).Take(GamesMost))
+            s.AppendLine(ProductNames.KeysTool + ", game " + (++game).ToString(CultureInfo.InvariantCulture) + ": " + TrueKeys.Report(g.path));
         EnvironmentReport(s,p,h,locale,dark,privacy);
         Space(s,"Cache",p.ActiveCache); Space(s,"Data",p.ActiveData);
         return s.ToString();

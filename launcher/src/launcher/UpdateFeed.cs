@@ -20,8 +20,8 @@ internal sealed class UpdatePlace {
     internal UpdateSource Of;
     internal bool Mirror, Page;
     internal string Name { get { return Page ? "the release's page" : Url.Host; } }
-    internal int Hops { get { return Page ? 2 : UpdateHttp.Hops; } }
-    internal bool Holds(Uri url) { return Page ? Of.Sends(url) : Mirror ? Of.Serves(url) : Of.SameOrigin(url); }
+    internal int Hops { get { return Mirror ? 2 : UpdateHttp.Hops; } }
+    internal bool Holds(Uri url) { return Mirror ? Of.Sends(url) : Of.SameOrigin(url); }
 }
 
 internal sealed class UpdateSource {
@@ -60,17 +60,13 @@ internal sealed class UpdateSource {
             bool own = !String.IsNullOrWhiteSpace(asked);
             var source = Reached(own ? Parse(asked,true) : Parse(Default,false));
             if (source == null) return null;
-            source.Mirror = MirrorOf(Environment.GetEnvironmentVariable(MirrorVariable),own);
+            source.Mirror = Reached(Parse(Environment.GetEnvironmentVariable(MirrorVariable),true));
             string attached = Environment.GetEnvironmentVariable(AttachedVariable);
             source.Attachments = own ? attached == "1" : attached != "0";
             return source;
         }
     }
     static UpdateSource Reached(UpdateSource source) { return source == null || (ForTests && !source.Root.IsLoopback) ? null : source; }
-    internal static UpdateSource MirrorOf(string asked,bool own) {
-        if (String.IsNullOrWhiteSpace(asked)) return own ? null : Reached(Parse(ProductNames.Mirror,false));
-        return Reached(Parse(asked,true));
-    }
 
     internal Uri Releases(bool latest) {
         return new Uri(Root,"api/v1/repos/" + Owner + "/" + Repo + (latest ? "/releases/latest" : "/releases?draft=false&limit=20"));
@@ -100,10 +96,6 @@ internal sealed class UpdateSource {
         return places.Where(p => !p.Mirror || wrong == null || !wrong.Contains(p.Name)).ToArray();
     }
     internal bool Redirect(Uri url) { return SameOrigin(url); }
-    internal bool Serves(Uri url) {
-        return SameOrigin(url) || (Root.Host == "github.com" && url != null && url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort &&
-            url.UserInfo.Length == 0 && url.Fragment.Length == 0 && url.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase));
-    }
     internal bool Sends(Uri url) {
         return SameOrigin(url) || (url != null && url.IsAbsoluteUri && url.Scheme == Root.Scheme && url.UserInfo.Length == 0 &&
             (Root.IsLoopback ? url.IsLoopback : !url.IsLoopback && url.HostNameType == UriHostNameType.Dns));
@@ -484,7 +476,7 @@ internal static class UpdateFeed {
     internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Crowded = "crowded", Server = "server", Answer = "answer", Undone = "undone", Left = "left", Held = "updateHeld";
     internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Crowded,Server,Answer };
     const string HeldMark = ".held";
-    internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
+    internal const int ApiLimit = 4 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1), MissesApart = TimeSpan.FromMinutes(5);
     internal const int MostMisses = 6;

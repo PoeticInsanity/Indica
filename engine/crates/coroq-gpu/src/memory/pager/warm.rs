@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -595,8 +596,23 @@ fn query(addr: usize) -> Option<windows_sys::Win32::System::Memory::MEMORY_BASIC
     Some(mbi)
 }
 
-pub(super) fn region_of(addr: usize) -> Option<(usize, usize)> {
-    query(addr).map(|m| (m.AllocationBase as usize, (m.BaseAddress as usize).saturating_add(m.RegionSize)))
+pub(crate) fn region_of(addr: usize) -> Option<(usize, usize)> {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Memory::{MemoryRegionInfo, WIN32_MEMORY_REGION_INFORMATION};
+    type Ask = unsafe extern "system" fn(HANDLE, *const c_void, i32, *mut c_void, usize, *mut usize) -> i32;
+    static ASK: OnceLock<Option<Ask>> = OnceLock::new();
+    let ask = *ASK.get_or_init(|| {
+        let found = unsafe { crate::platform::proc_address("kernelbase.dll", c"QueryVirtualMemoryInformation") };
+        found.map(|at| unsafe { std::mem::transmute::<*const c_void, Ask>(at) })
+    });
+    let Some(ask) = ask else {
+        return query(addr).map(|m| (m.AllocationBase as usize, (m.BaseAddress as usize).saturating_add(m.RegionSize)));
+    };
+    let (mut region, mut told) = (WIN32_MEMORY_REGION_INFORMATION::default(), 0);
+    let (me, len) = (unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() }, size_of_val(&region));
+    let known = unsafe { ask(me, addr as *const c_void, MemoryRegionInfo, (&raw mut region).cast(), len, &mut told) } != 0;
+    let base = region.AllocationBase as usize;
+    (known && base != 0).then(|| (base, base.saturating_add(region.RegionSize)))
 }
 
 pub(super) fn single_reservation(base: usize, len: usize) -> bool {

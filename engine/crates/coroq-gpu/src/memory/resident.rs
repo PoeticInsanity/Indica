@@ -47,7 +47,7 @@ impl Others {
 static OTHERS: Others = Others::new();
 
 pub(crate) fn moved_out() -> u64 {
-    MOVED.load(Relaxed)
+    MOVED.load(Relaxed).saturating_sub(crate::textures::resource::cold::resting())
 }
 
 pub(crate) fn others() -> Option<u64> {

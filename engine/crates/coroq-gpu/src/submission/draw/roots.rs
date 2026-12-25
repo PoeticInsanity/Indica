@@ -400,6 +400,7 @@ const SENT_PARAMS: usize = 64;
 #[derive(Clone, Copy, Default)]
 struct SentSlot {
     value: u64,
+    under: u32,
     kind: u8,
 }
 
@@ -443,6 +444,16 @@ impl Sent {
     }
 
     #[inline]
+    pub(super) fn fixed_under(&mut self, compute: bool, param: u32, number: u32) {
+        let side = usize::from(compute);
+        if let Some(slot) = self.slots[side].get_mut(param as usize)
+            && std::mem::replace(&mut slot.under, number) != number
+        {
+            self.valid[side] &= !(1u64 << param);
+        }
+    }
+
+    #[inline]
     fn known(&self, compute: bool, param: u32) -> Option<SentSlot> {
         let side = usize::from(compute);
         ((param as usize) < SENT_PARAMS && self.valid[side] & (1u64 << param) != 0)
@@ -453,7 +464,8 @@ impl Sent {
     fn note(&mut self, compute: bool, param: u32, kind: Arg, value: u64) {
         let side = usize::from(compute);
         if (param as usize) < SENT_PARAMS {
-            self.slots[side][param as usize] = SentSlot { value, kind: kind as u8 };
+            let slot = &mut self.slots[side][param as usize];
+            (slot.value, slot.kind) = (value, kind as u8);
             self.valid[side] |= 1u64 << param;
         }
     }

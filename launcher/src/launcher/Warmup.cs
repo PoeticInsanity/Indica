@@ -260,15 +260,23 @@ internal static class Precompile {
         }
         return null;
     }
-    internal const string Essential = "essential", ScopeVariable = "COROQ_PRECOMPILE_SCOPE";
-    internal const string PlayScopeVariable = "COROQ_PLAY_ESSENTIAL";
+    internal const string Essential = "essential", Needed = "needed", ScopeVariable = "COROQ_PRECOMPILE_SCOPE";
+    internal const string PlayScopeVariable = "COROQ_PLAY_ESSENTIAL", NeededVariable = "COROQ_NEEDED_FIRST", MeasuredVariable = "COROQ_BENCH_PLAY_NOW";
+    internal static bool NeededFirst {
+        get {
+            int asked;
+            return Int32.TryParse((Environment.GetEnvironmentVariable(NeededVariable) ?? "").Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out asked) && asked > 0;
+        }
+    }
 
-    internal static void ConfigurePlay(ProcessStartInfo command,bool prepared,bool playNow) {
+    internal static bool NeededFor(bool measured) { return NeededFirst && (!measured || Environment.GetEnvironmentVariable(MeasuredVariable) == "1"); }
+    internal static void ConfigurePlay(ProcessStartInfo command,bool prepared,bool playNow,bool measured = false) {
         var env = command.EnvironmentVariables;
-        if (playNow) { env["COROQ_SKIP_PRELOAD"] = "1"; return; }
-        if (prepared && Product.Enabled(PlayScopeVariable) && env["COROQ_SKIP_PRELOAD"] != "1"
+        bool needed = playNow && NeededFor(measured) && (measured || !prepared);
+        if (playNow && !needed) { env["COROQ_SKIP_PRELOAD"] = "1"; return; }
+        if ((needed || (prepared && Product.Enabled(PlayScopeVariable))) && env["COROQ_SKIP_PRELOAD"] != "1"
             && env["COROQ_PIPELINE_PRECOMPILE"] == "1" && String.IsNullOrEmpty(env[ScopeVariable]))
-            env[ScopeVariable] = Essential;
+            env[ScopeVariable] = needed ? Needed : Essential;
     }
 
     internal static ScopeCount ParseScope(string output) {

@@ -6,28 +6,28 @@ use super::shade::cleared;
 use super::title::{COMMON, DEPTH, DEPTHS, RGBA8, SIDE, at, call, committed, descriptor_heap, device, made, shaped, slots, turned};
 use crate::device::object::This;
 
-const R32G8X24_TYPELESS: u32 = 19;
-const D32_S8: u32 = 20;
+pub(super) const R32G8X24_TYPELESS: u32 = 19;
+pub(super) const D32_S8: u32 = 20;
 const DEPTH_AND_STENCIL: u32 = 3;
 const BAND: [u32; 2] = [SIDE / 8, SIDE / 16 * 5];
 
 const NEARER: [f32; 8] = [0.3, 0.6, 0.2, 0.5, 0.7, 0.1, 0.4, 0.65];
 const LOOKED_AT_FROM: f32 = 0.45;
 
-const BOTH_SIDES: u32 = 1;
-const BACK_FACES: u32 = 3;
+pub(super) const BOTH_SIDES: u32 = 1;
+pub(super) const BACK_FACES: u32 = 3;
 const KEEP: u32 = 1;
-const REPLACE: u32 = 3;
+pub(super) const REPLACE: u32 = 3;
 const GREATER: u32 = 5;
-const NOT_EQUAL: u32 = 6;
-const GREATER_OR_EQUAL: u32 = 7;
+pub(super) const NOT_EQUAL: u32 = 6;
+pub(super) const GREATER_OR_EQUAL: u32 = 7;
 const ALWAYS: u32 = 8;
 
-fn pair(low: u32, high: u32) -> u64 {
+pub(super) fn pair(low: u32, high: u32) -> u64 {
     u64::from(low) | u64::from(high) << 32
 }
 
-fn rasterizer(left_out: u32) -> [u64; 6] {
+pub(super) fn rasterizer(left_out: u32) -> [u64; 6] {
     const SOLID: u32 = 3;
     [pair(10, SOLID), pair(left_out, 1), 0, pair(0, 1), 0, 0]
 }
@@ -37,7 +37,7 @@ fn depth_and_stencil([written, nearer]: [u32; 2], [passed, looked_at]: [u32; 2])
     [pair(21, 1), pair(written, nearer), pair(1, 0xffff), face[0], face[1], face[0], face[1], 0]
 }
 
-fn made_of(stream: &[u64]) -> This {
+pub(super) fn made_of(stream: &[u64]) -> This {
     made(device(), 86, &[at(&[stream.len() as u64 * 8, stream.as_ptr() as u64])])
 }
 

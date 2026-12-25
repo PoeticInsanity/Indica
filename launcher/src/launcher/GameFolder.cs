@@ -20,6 +20,7 @@ internal static class GameFolder {
     internal sealed class Contents {
         internal readonly List<string> Missing = new List<string>();
         internal long? TtpfLength;
+        internal TrueKeys TrueKeys;
     }
     internal static string RootOf(string image) {
         try {
@@ -53,6 +54,7 @@ internal static class GameFolder {
             found.Missing.AddRange(Needed.Where(name => !File.Exists(Path.Combine(root,name))));
             var ttpf = new FileInfo(Path.Combine(root,Ttpf));
             found.TtpfLength = ttpf.Exists ? (long?)ttpf.Length : null;
+            found.TrueKeys = TrueKeys.In(root);
         } catch (Exception e) {
             if (!(Expected(e) || e is PathTooLongException || e is System.Security.SecurityException)) throw;
             return null;
@@ -65,6 +67,9 @@ internal static class GameFolder {
         if (c.Missing.Count > 0)
             rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",l.Series(c.Missing)),
                 State = CheckState.Fail, Advice = l.T("adviceGameFiles") });
+        if (c.TrueKeys != null && !c.TrueKeys.LoaderKept)
+            rows.Add(new HardwareCheck { Key = TrueKeys.Key, Glyph = "\uE8B7", Label = ProductNames.KeysTool, Value = l.T("gameFilesMissing",TrueKeys.GameLoader),
+                State = CheckState.Warn, Advice = l.T("truekeysLoader") });
         if (c.TtpfLength != TtpfBytes) {
             string size = TtpfBytes.ToString("N0",l.Culture);
             rows.Add(new HardwareCheck { Key = "gameBuild", Glyph = "\uE8B7", Label = l.T("checkGameBuild"), Value = l.T("gameBuildOther"), State = CheckState.Warn,

@@ -248,9 +248,9 @@ internal sealed partial class Shell {
         bool paper = !pal.Dark && title.Foreground == P("Ink");
         var words = new StackPanel();
         words.Children.Add(Words(T("playNow"),15,20,P(paper ? "Ink" : "OnArt"),600));
-        var note = Words(T("playNowSub"),12.5,14,P(paper ? "Muted" : "OnArtSoft"),500); note.Margin = new Thickness(0,3,0,0); words.Children.Add(note);
+        var note = Words(NowNote,12.5,14,P(paper ? "Muted" : "OnArtSoft"),500); note.Margin = new Thickness(0,3,0,0); words.Children.Add(note);
         var now = new Button { Style = S(paper ? "GlassPaper" : "GlassStyle"), Content = words, MinHeight = split.Height, Padding = new Thickness(18,0,18,0) };
-        AutomationProperties.SetName(now,T("playNow") + " " + g.Title); AutomationProperties.SetHelpText(now,T("playNowSub"));
+        AutomationProperties.SetName(now,T("playNow") + " " + g.Title); AutomationProperties.SetHelpText(now,NowNote);
         now.Click += delegate { var act = split.Face.Now; if (act != null) Guard(act); };
         var row = new HeadRow(title,line,now,split);
         bool? offered = null;

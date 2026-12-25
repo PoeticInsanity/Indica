@@ -16,6 +16,7 @@ const HEAD: &str = "coroq-check 1";
 const NOTHING_LEFT: &str = "answer precompile-check 0";
 const END: &str = "end";
 const NAME: &str = "check-answer";
+const PARTS: [&str; 2] = ["essential", "needed"];
 const BASIC_RENDER: (u32, u32) = (0x1414, 0x008C);
 
 pub(super) fn stands(check: &Command) -> bool {
@@ -62,9 +63,9 @@ impl Asked {
 
     fn place(&self) -> Option<PathBuf> {
         let cache = Path::new(self.variables.get("COROQ_CACHE_DIR")?);
-        let scope = self.variables.get("COROQ_PRECOMPILE_SCOPE");
-        let essential = scope.is_some_and(|v| v.to_string_lossy().trim() == "essential");
-        let file = format!("{NAME}{}.txt", if essential { "-essential" } else { "" });
+        let scope = self.variables.get("COROQ_PRECOMPILE_SCOPE").map(|v| v.to_string_lossy().trim().to_owned());
+        let part = scope.filter(|v| PARTS.contains(&v.as_str())).map_or_else(String::new, |v| format!("-{v}"));
+        let file = format!("{NAME}{part}.txt");
         Some(cache.join("pipelines").join(&self.console).join(file))
     }
 

@@ -147,7 +147,7 @@ internal static class Journal {
     static readonly Regex Noise = new Regex(@"^\d+(\.\d+)? fps,|^frame interval:|^shader replaced\b|ignored by the engine",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex Wanted = new Regex(@"precompil|pipelines?\b|shaders?\b|\bmods?\b|host dll|script hook|load_dlls|settings?\b|graphics|title:|launch|window|display|device made|dlss|fsr|xess|console",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    static readonly Regex Failure = new Regex(@"\b(error|erreur|panicked|panic|fatal|failed|échec)\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Failure = new Regex(@"(?<!\b0 )\b(error|erreur|panicked|panic|fatal|failed|échec)\b(?!(=|: )(0|false)\b)",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex Warning = new Regex(@"\bwarn(ing)?\b|\bavertissement\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly string[] Table = {"settings","resolution","console","dlss","fsr","xess","mod","mods","hook","hooks","language"};
 

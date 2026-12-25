@@ -40,7 +40,8 @@ void main(uint3 at : SV_DispatchThreadID) {
     if (any(at.xy >= size)) return;
     uint2 guide = at.xy * guides / size;
     float4 now = colour[at.xy];
-    int2 from = clamp(int2(at.xy) + int2(round(moved[guide] * to_pixels)), 0, int2(size) - 1);
+    float2 way = moved[guide] * to_pixels * size / guides;
+    int2 from = clamp(int2(at.xy) + int2(round(way)), 0, int2(size) - 1);
     float4 past = reset ? now : before[from];
     float far = frac(depth[guide] * 37);
     float4 mixed = float4(lerp(now.rgb, past.rgb, kind ? 0.5 : 0.25) * (0.75 + 0.25 * far), now.a);
@@ -252,8 +253,8 @@ impl Made {
         let (before, after) = (&self.before[turn as usize % 2], &self.before[(turn as usize + 1) % 2]);
         let guides = crate::host::desc_of(&depth);
         let reset = sheet.word(&format!("{of}.Reset")) as u32;
-        let [x, y] = ["DLSSG.MvecScaleX", "DLSSG.MvecScaleY"]
-            .map(|name| if self.model { 1f32.to_bits() } else { sheet.word(name) as u32 });
+        let scale = if self.model { "MVecScale" } else { "MvecScale" };
+        let [x, y] = ["X", "Y"].map(|axis| sheet.word(&format!("{of}.{scale}{axis}")) as u32);
         let constants =
             [self.size[0], self.size[1], guides.Width as u32, guides.Height, reset, u32::from(!self.model), x, y];
         unsafe {

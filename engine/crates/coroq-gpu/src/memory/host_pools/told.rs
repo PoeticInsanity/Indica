@@ -19,7 +19,7 @@ pub(super) fn note(objects: &[Option<ID3D12Pageable>], priorities: &[Priority]) 
     }
 }
 
-fn last(object: &ID3D12Pageable) -> Option<Priority> {
+pub(super) fn last(object: &ID3D12Pageable) -> Option<Priority> {
     let (mut size, mut priority) = (size_of::<i32>() as u32, 0i32);
     unsafe { object.GetPrivateData(&KEY, &mut size, Some((&raw mut priority).cast())) }.ok()?;
     Some(D3D12_RESIDENCY_PRIORITY(priority))

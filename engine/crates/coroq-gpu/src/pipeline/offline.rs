@@ -27,6 +27,7 @@ use super::blobs::{self, Left};
 use super::{created, host::HostPipeline, make, pressure};
 use crate::raytracing::structures::first_builds::{self, Ahead};
 use anyhow::{Context, Result, ensure};
+pub use crate::diag::start_memory::driver_files;
 pub use crate::host::adapter::cards_present;
 pub use build_key::installed as build_key;
 use coroq_base::logging::PRECOMPILE;
@@ -45,6 +46,10 @@ pub fn thread_cap() -> usize {
 
 pub fn most_compiles_on_the_pc() -> Option<usize> {
     super::guard::card_cap().filter(|c| c.rule.by_pc).map(|c| c.cap)
+}
+
+pub fn driver_goes_on_behind() -> bool {
+    crate::host::background_threads::freed()
 }
 
 pub fn set_quiet(on: bool) {
@@ -84,13 +89,13 @@ pub fn disable_driver_disk_cache() -> std::result::Result<i32, String> {
     disk_cache::disable(&host.device)
 }
 
-pub fn drain_driver_work() -> Option<String> {
+pub fn drain_driver_work(stop: &AtomicBool) -> Option<String> {
     let limit = drain::limit_of(std::env::var(drain::SWITCH).ok().as_deref())?;
-    let drained = drain::drain(limit);
+    let told = drain::told(limit, &|| hurried(stop));
     Some(format!(
         "the driver asked to finish the background compiles of the pipelines this process made before it ends, so \
          that they reach its own cache: {} ({}: seconds at most, 300 by default, 0 off)",
-        drain::words(&drained),
+        drain::words(&told),
         drain::SWITCH
     ))
 }
@@ -412,6 +417,7 @@ fn floor_in_mode(free_mb: u64, logical: usize, started: usize, cap: usize, all: 
 }
 
 const FLOOR_FREE_MB: u64 = 2048;
+pub const KEPT_FREE_MB: u64 = FLOOR_FREE_MB;
 
 fn floor_of(free_mb: u64, logical: usize, started: usize, cap: usize) -> usize {
     if free_mb < FLOOR_FREE_MB {
@@ -506,6 +512,28 @@ fn logical() -> usize {
     crate::platform::processors::usable()
 }
 
+const STOP_SWITCH: &str = "COROQ_PREP_STOP_S";
+const STOP_WAIT_S: u64 = 2;
+
+fn stop_wait_of(value: Option<&str>) -> Option<std::time::Duration> {
+    let seconds = value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(STOP_WAIT_S);
+    (seconds > 0).then(|| std::time::Duration::from_secs(seconds))
+}
+
+pub fn stop_wait() -> Option<std::time::Duration> {
+    static WAIT: OnceLock<Option<std::time::Duration>> = OnceLock::new();
+    *WAIT.get_or_init(|| stop_wait_of(std::env::var(STOP_SWITCH).ok().as_deref()))
+}
+
+pub fn hurried(stop: &AtomicBool) -> bool {
+    stop.load(Ordering::Acquire) && stop_wait().is_some()
+}
+
+struct Stop<'a> {
+    asked: &'a AtomicBool,
+    wait: Option<std::time::Duration>,
+}
+
 const SAY_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn say_due(since_last: std::time::Duration, ended: bool) -> bool {
@@ -572,6 +600,10 @@ fn next_allowed(allowed: usize, free_mb: u64, kept_mb: u64, per_thread_mb: u64, 
     } else {
         allowed.clamp(1, most)
     }
+}
+
+pub fn free_memory_mb() -> u64 {
+    free_mb()
 }
 
 fn free_mb() -> u64 {
@@ -793,6 +825,10 @@ pub(super) fn noted(key: &str, blob: &str) -> bool {
     keys().get(key).is_some_and(|e| e.blob == blob && e.ready())
 }
 
+pub(super) fn made_before(key: &str) -> bool {
+    keys().get(key).is_some_and(|e| e.blob == NO_BLOB || e.ready())
+}
+
 fn verified(key: &str) -> bool {
     keys().get(key).is_some_and(Entry::verified)
 }
@@ -803,9 +839,34 @@ fn kept_by_the_game(key: &str) -> bool {
 
 const COMPLETE: &str = "precompile-complete.txt";
 
-pub fn scope_essential() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("COROQ_PRECOMPILE_SCOPE").is_ok_and(|v| v.trim() == "essential"))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Complete,
+    Essential,
+    Needed,
+}
+
+impl Scope {
+    fn of(value: Option<&str>) -> Scope {
+        match value.map(str::trim) {
+            Some("essential") => Scope::Essential,
+            Some("needed") => Scope::Needed,
+            _ => Scope::Complete,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Scope::Complete => "complete",
+            Scope::Essential => "essential",
+            Scope::Needed => "needed",
+        }
+    }
+}
+
+pub fn scope() -> Scope {
+    static SCOPE: OnceLock<Scope> = OnceLock::new();
+    *SCOPE.get_or_init(|| Scope::of(std::env::var("COROQ_PRECOMPILE_SCOPE").ok().as_deref()))
 }
 
 pub const MANIFEST_VAR: &str = "COROQ_PIPELINE_MANIFEST";
@@ -918,8 +979,9 @@ struct Job {
     cost: u32,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Essential {
+    pub scope: Scope,
     pub total: usize,
     pub made: usize,
 }
@@ -1132,6 +1194,40 @@ impl Built {
 }
 
 const WORKER_LINE: &str = "precompile-worker";
+
+pub enum Told<'a> {
+    Counts(usize, usize),
+    Leaves(&'a mut Built),
+}
+
+enum Step {
+    Made(usize, Result<Left, Failure>),
+    Leaves(usize),
+}
+
+const LEAVE_FLUSH: std::time::Duration = std::time::Duration::from_secs(20);
+
+fn leave(
+    built: &mut Built,
+    under_way: usize,
+    began: Instant,
+    progress: &mut impl FnMut(Told<'_>) -> io::Result<()>,
+) -> Result<()> {
+    super::guard::journal_stop();
+    let written = blobs::flush_packs(LEAVE_FLUSH);
+    built.seconds = began.elapsed().as_secs_f64();
+    tracing::info!(
+        target: PRECOMPILE,
+        under_way,
+        made = built.done - built.failed,
+        written,
+        "precompile: asked to stop: the pipelines still being made after {} s are left there, the next preparation makes \
+         them ({STOP_SWITCH}: the seconds a stop waits for them, {STOP_WAIT_S} when not set, 0 until the last one is made)",
+        stop_wait().unwrap_or_default().as_secs()
+    );
+    progress(Told::Leaves(built))?;
+    Ok(())
+}
 
 impl std::fmt::Display for Built {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1508,11 +1604,26 @@ impl Plan {
                 }
             }
         }
-        let order = manifest::play::Order::new(dir, known.as_ref(), &quads);
-        let essential = scope_essential().then(|| {
+        let mut order = manifest::play::Order::new(dir, known.as_ref(), &quads);
+        let scope = if known.is_none() && scope() == Scope::Needed { Scope::Essential } else { scope() };
+        if let Some(known) = known.as_ref().filter(|_| make::needed::on() || scope == Scope::Needed) {
+            let needed = make::needed::Needed::of(dir, known);
+            let [here, met] = needed.counts();
+            tracing::info!(
+                target: PRECOMPILE,
+                here,
+                met,
+                "precompile: those this PC met last and the others most often met are made first (COROQ_NEEDED_FIRST)"
+            );
+            order.needed_first(needed);
+        }
+        let essential = (scope != Scope::Complete).then(|| {
             let held_ms = make::undispatched_hold_ms();
             let keeps = |job: &Job| {
                 let base = job.quad.then(|| read[job.record].0.as_str());
+                if scope == Scope::Needed {
+                    return order.needs(&job.key, base).is_some();
+                }
                 match order.of(&job.key, base).0 {
                     manifest::play::Class::Slow | manifest::play::Class::Drawn => true,
                     _ => {
@@ -1525,17 +1636,29 @@ impl Plan {
             };
             jobs.retain(|job| keeps(job));
             let made = done.iter().filter(|job| keeps(job)).count();
-            let e = Essential { total: jobs.len() + made, made };
-            tracing::info!(
-                target: PRECOMPILE,
-                pipelines = e.total,
-                made_already = e.made,
-                to_make = jobs.len(),
-                undispatched_hold_ms = held_ms,
-                "precompile: the essential scope (COROQ_PRECOMPILE_SCOPE=essential): the start's set (drawn, \
-                 dispatched, quad mask keys and their variants) and the never dispatched compute pipelines the menu's \
-                 hold waits for; the rest is the complete scope's"
-            );
+            let e = Essential { scope, total: jobs.len() + made, made };
+            if scope == Scope::Needed {
+                tracing::info!(
+                    target: PRECOMPILE,
+                    pipelines = e.total,
+                    made_already = e.made,
+                    to_make = jobs.len(),
+                    "precompile: the needed scope (COROQ_PRECOMPILE_SCOPE=needed): what the start waits for with \
+                     COROQ_NEEDED_FIRST=1, those this PC met last and the others most often met, and their quad mask \
+                     variants; the rest is made behind the game"
+                );
+            } else {
+                tracing::info!(
+                    target: PRECOMPILE,
+                    pipelines = e.total,
+                    made_already = e.made,
+                    to_make = jobs.len(),
+                    undispatched_hold_ms = held_ms,
+                    "precompile: the essential scope (COROQ_PRECOMPILE_SCOPE=essential): the start's set (drawn, \
+                     dispatched, quad mask keys and their variants) and the never dispatched compute pipelines the menu's \
+                     hold waits for; the rest is the complete scope's"
+                );
+            }
             e
         });
         let (estimates, containers) = if !jobs.is_empty() && make::slow::on() {
@@ -1545,7 +1668,7 @@ impl Plan {
         } else {
             (vec![0; list.len()], OnceLock::new())
         };
-        let mut classes = [0usize; 4];
+        let mut classes = [0usize; 5];
         for job in &mut jobs {
             job.cost = order.cost(&job.key);
         }
@@ -1561,10 +1684,11 @@ impl Plan {
             if make::slow::on() {
                 tracing::info!(
                     target: PRECOMPILE,
-                    first = classes[0],
+                    needed = classes[0],
+                    first = classes[1],
                     estimated = jobs.iter().filter(|job| job.cost == 0 && estimates[job.record] > 0).count(),
-                    drawn = classes[1],
-                    rest = classes[3],
+                    drawn = classes[2],
+                    rest = classes[4],
                     manifest_drawn = known.as_ref().map_or(0, |k| k.drawn.len()),
                     "precompile: the jobs' order: measured costs the longest first, then shader size and stage \
                      estimates; the start's set next, then the rest"
@@ -1572,10 +1696,11 @@ impl Plan {
             } else {
                 tracing::info!(
                     target: PRECOMPILE,
-                    slow = classes[0],
-                    drawn = classes[1],
-                    costed = classes[2],
-                    rest = classes[3],
+                    needed = classes[0],
+                    slow = classes[1],
+                    drawn = classes[2],
+                    costed = classes[3],
+                    rest = classes[4],
                     manifest_drawn = known.as_ref().map_or(0, |k| k.drawn.len()),
                     "precompile: the jobs' order: the start's set (drawn, dispatched, quad mask keys) first, its slow \
                      ones the longest first, then the rest of it in the order of the first draws; then the others with \
@@ -1756,10 +1881,10 @@ impl Plan {
         which: &[usize],
         threads: usize,
         name: &str,
-        stop: &AtomicBool,
+        stop: &Stop<'_>,
         gone: &AtomicBool,
-        containers: &created::Containers,
-        mut each: impl FnMut(usize, Result<Left, Failure>) -> Result<()>,
+        attempt: &(impl Fn(&Job, &mut created::Resolution) -> Result<Left, Failure> + Sync),
+        mut each: impl FnMut(Step) -> Result<()>,
     ) -> Result<()> {
         let jobs = std::sync::Mutex::new(
             which
@@ -1774,6 +1899,7 @@ impl Plan {
         pass_begins(which.iter().map(|&i| self.jobs[i].cost));
         let mut workers = vec![created::Resolution::default(); threads];
         let walk = Instant::now();
+        let (stop, mut wait) = (stop.asked, stop.wait);
         let passed = std::thread::scope(|scope| -> Result<()> {
             let (send, results) = std::sync::mpsc::sync_channel(threads);
             for (n, resolution) in workers.iter_mut().enumerate() {
@@ -1806,7 +1932,7 @@ impl Plan {
                             };
                             busy.fetch_add(1, Ordering::Relaxed);
                             let began = Instant::now();
-                            let outcome = self.attempt(&self.jobs[i], containers, resolution);
+                            let outcome = attempt(&self.jobs[i], resolution);
                             let took = began.elapsed();
                             measured::ended(busy.load(Ordering::Relaxed));
                             busy.fetch_sub(1, Ordering::Release);
@@ -1835,15 +1961,25 @@ impl Plan {
             }
             drop(send);
             let mut said = Instant::now();
+            let mut asked = None::<Instant>;
             loop {
                 use std::sync::mpsc::RecvTimeoutError;
-                match results.recv_timeout(SAY_EVERY.saturating_sub(said.elapsed())) {
+                let one_came = match results.recv_timeout(SAY_EVERY.saturating_sub(said.elapsed()).min(CAP_POLL)) {
                     Ok((i, outcome, took)) => {
                         job_made(self.jobs[i].cost, took);
-                        each(i, outcome)?
+                        each(Step::Made(i, outcome))?;
+                        true
                     }
-                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Timeout) => false,
                     Err(RecvTimeoutError::Disconnected) => break,
+                };
+                if stop.load(Ordering::Acquire) {
+                    let since = asked.get_or_insert_with(Instant::now).elapsed();
+                    let under_way = busy.load(Ordering::Acquire);
+                    if !one_came && under_way > 0 && wait.is_some_and(|most| since >= most) {
+                        wait = None;
+                        each(Step::Leaves(under_way))?;
+                    }
                 }
                 if say_due(said.elapsed(), false) {
                     say_at_work(busy.load(Ordering::Relaxed), threads);
@@ -1871,11 +2007,18 @@ impl Plan {
         passed
     }
 
+    pub fn none_made(&self) -> Built {
+        Built::new(self.jobs.len(), 0)
+    }
+
     pub fn build(
         &self,
         stop: &AtomicBool,
-        mut progress: impl FnMut(usize, usize) -> io::Result<()>,
+        mut progress: impl FnMut(Told<'_>) -> io::Result<()>,
     ) -> Result<Built> {
+        if hurried(stop) {
+            return Ok(self.none_made());
+        }
         super::guard::settle_last_end();
         super::guard::journal_start();
         struct Journal;
@@ -1934,6 +2077,8 @@ impl Plan {
             Ok(Ok(Kept::Blob))
         };
         let gone = AtomicBool::new(false);
+        let attempt = |job: &Job, resolution: &mut created::Resolution| self.attempt(job, containers, resolution);
+        let halt = Stop { asked: stop, wait: stop_wait() };
 
         let settle = |built: &mut Built, cause: Cause| {
             built.causes[cause as usize] += 1;
@@ -1947,7 +2092,11 @@ impl Plan {
         let mut said = [0usize; CAUSES.len()];
         let all: Vec<usize> = (0..total).collect();
         let threads = built.threads;
-        self.pass(&all, threads, "precompile", stop, &gone, containers, |i, outcome| {
+        self.pass(&all, threads, "precompile", &halt, &gone, &attempt, |step| {
+            let (i, outcome) = match step {
+                Step::Made(i, outcome) => (i, outcome),
+                Step::Leaves(under_way) => return leave(&mut built, under_way, began, &mut progress),
+            };
             tried[i] = true;
             let job = &self.jobs[i];
             let outcome = match outcome {
@@ -1962,7 +2111,7 @@ impl Plan {
                     again.push((i, failure.cause));
                 }
             }
-            progress(built.done, built.failed - built.waiting_for_containers())?;
+            progress(Told::Counts(built.done, built.failed - built.waiting_for_containers()))?;
             Ok(())
         })?;
         let untried = tried.iter().filter(|&&t| !t).count();
@@ -1997,7 +2146,11 @@ impl Plan {
             let which: Vec<usize> = again.iter().map(|&(i, _)| i).collect();
             let mut tried = vec![false; total];
             let mut said = [0usize; CAUSES.len()];
-            self.pass(&which, built.retry_threads, "precompile-retry", stop, &gone, containers, |i, outcome| {
+            self.pass(&which, built.retry_threads, "precompile-retry", &halt, &gone, &attempt, |step| {
+                let (i, outcome) = match step {
+                    Step::Made(i, outcome) => (i, outcome),
+                    Step::Leaves(under_way) => return leave(&mut built, under_way, began, &mut progress),
+                };
                 tried[i] = true;
                 let job = &self.jobs[i];
                 let outcome = match outcome {
@@ -2017,7 +2170,7 @@ impl Plan {
                         }
                     }
                 }
-                progress(built.done, built.failed - built.waiting_for_containers())?;
+                progress(Told::Counts(built.done, built.failed - built.waiting_for_containers()))?;
                 Ok(())
             })?;
             if stop.load(Ordering::Acquire) {

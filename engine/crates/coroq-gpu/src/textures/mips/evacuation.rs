@@ -2,14 +2,17 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::core::Interface;
 
 use super::{EVACUATED, Hosted, Mips, Op, Slot, Store, exchange, handle_of, say_evacuated, subresource};
 use crate::host::FastMap;
 use crate::memory::card_budget;
-use crate::textures::{events::Maker, heap};
+use crate::textures::{
+    events::{Maker, Shape},
+    heap,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::textures) enum Mode {
@@ -51,6 +54,7 @@ pub(in crate::textures) struct Pass {
     moves: usize,
     copied: u64,
     resume: Option<usize>,
+    held: Option<Duration>,
 }
 
 impl Pass {
@@ -62,6 +66,7 @@ impl Pass {
             moves: 0,
             copied: 0,
             resume: None,
+            held: None,
         }
     }
 
@@ -109,9 +114,11 @@ impl Pass {
         }
         EVACUATED[1].fetch_add(self.moves as u64, Relaxed);
         EVACUATED[2].fetch_add(self.copied, Relaxed);
+        #[cfg(test)]
+        MOVED.fetch_add(self.moves as u64, Relaxed);
         crate::diag::hitch::note_timed(
             crate::diag::hitch::Activity::MipEvacuations,
-            start.map_or(0, |s| s.elapsed().as_micros() as u64),
+            self.held.or(start.map(|s| s.elapsed())).map_or(0, |held| held.as_micros() as u64),
             self.copied,
         );
         if let Some(start) = start {
@@ -128,6 +135,7 @@ impl Pass {
                 copied_bytes = self.copied,
                 deferred = self.resume.is_some(),
                 elapsed_us = start.elapsed().as_micros() as u64,
+                held_us = self.held.map(|held| held.as_micros() as u64),
                 "mip evacuation"
             );
         }
@@ -139,18 +147,15 @@ fn cached_only(mode: Mode, taken: u64, kept: u64) -> bool {
     mode == Mode::Bounded && taken != 0 && taken == kept
 }
 
-pub(super) fn run(m: &mut Mips) {
-    let mode = Mode::current();
-    let lean = super::kept_scan::on();
-    CUT_AT.store(0, Relaxed);
-    let start = (mode != Mode::Off).then(Instant::now);
-    let mut pass = Pass::new(mode);
-    let Mips {
-        slots,
-        store,
-        evacuation_start,
-        ..
-    } = m;
+struct Picked {
+    target: usize,
+    cached: bool,
+    compact: bool,
+    live: u64,
+    dropped: u64,
+}
+
+fn pick(store: &mut Store, mode: Mode) -> Option<Picked> {
     let frame = crate::submission::frame::current();
     let pieces = store.kept_pieces();
     let mut kept: FastMap<usize, u64> = FastMap::default();
@@ -174,9 +179,7 @@ pub(super) fn run(m: &mut Mips) {
     } else {
         card_budget::evacuate_first(&heaps)
     };
-    let Some((target, cached)) = picked else {
-        return;
-    };
+    let (target, cached) = picked?;
     let live = heaps.iter().find(|h| h.0.0 == target).map_or(0, |h| h.1);
     EVACUATED[0].fetch_add(1, Relaxed);
     let all = heap::bytes().map_or(0, |[all, _]| all);
@@ -188,11 +191,45 @@ pub(super) fn run(m: &mut Mips) {
             dropped += 1;
         }
     }
+    Some(Picked { target, cached, compact, live, dropped })
+}
+
+fn movable<'a>(slot: &'a Slot, shown: &HashMap<*const Hosted, u32>, target: usize) -> Option<(&'a Arc<Hosted>, u64)> {
+    let old = settled(slot)?;
+    if shown.get(&Arc::as_ptr(old)) != Some(&1) {
+        return None;
+    }
+    let (texture, bytes) = (old.made()?, old.bytes()?);
+    (heap::piece_of(texture).map(|p| p.0) == Some(target)).then_some((old, bytes))
+}
+
+fn placed_elsewhere(new: &Hosted, target: usize) -> bool {
+    heap::drain(&[target]);
+    let placed = heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of));
+    heap::drain(&[]);
+    let elsewhere = placed.is_some_and(|p| p.0 != target);
+    if !elsewhere {
+        EVACUATED[4].fetch_add(1, Relaxed);
+    }
+    elsewhere
+}
+
+pub(super) fn run(m: &mut Mips) {
+    let mode = Mode::current();
+    let lean = super::kept_scan::on();
+    let frame = crate::submission::frame::current();
+    CUT_AT.store(0, Relaxed);
+    let start = (mode != Mode::Off).then(Instant::now);
+    let mut pass = Pass::new(mode);
+    let Some(Picked { target, cached, compact, live, dropped }) = pick(&mut m.store, mode) else {
+        return;
+    };
     if cached {
         set_aside_if_left(compact, target, live, 0, dropped);
         pass.finish(m, start, true, lean);
         return;
     }
+    let Mips { slots, store, evacuation_start, .. } = m;
     let (shown, order): (_, Box<dyn Iterator<Item = usize>>) = if lean {
         let (shown, order) = candidates(slots, pass.first(*evacuation_start, slots.len()), target);
         (shown, Box::new(order.into_iter()))
@@ -214,32 +251,13 @@ pub(super) fn run(m: &mut Mips) {
             cut = true;
             break;
         }
-        let Some(old) = settled(&slots[index]) else {
+        let Some((_, bytes)) = movable(&slots[index], &shown, target) else {
             continue;
         };
-        if shown.get(&Arc::as_ptr(old)) != Some(&1) {
-            continue;
-        }
-        let (Some(texture), Some(bytes)) = (old.made(), old.bytes()) else {
-            continue;
-        };
-        if heap::piece_of(texture).map(|p| p.0) != Some(target) {
-            continue;
-        }
         if !pass.admit(index, bytes) {
             break;
         }
-        let moved = replace(store, &mut slots[index], index, |new| {
-            heap::drain(&[target]);
-            let placed = heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of));
-            heap::drain(&[]);
-            let elsewhere = placed.is_some_and(|p| p.0 != target);
-            if !elsewhere {
-                EVACUATED[4].fetch_add(1, Relaxed);
-            }
-            elsewhere
-        });
-        if moved {
+        if replace(store, &mut slots[index], index, |new| placed_elsewhere(new, target)) {
             pass.moved(bytes);
         }
     }
@@ -250,6 +268,141 @@ pub(super) fn run(m: &mut Mips) {
     pass.finish(m, start, false, lean);
 }
 
+pub(super) fn unlocked() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = unlocked_of(std::env::var("COROQ_EVACUATION_UNLOCKED").ok().as_deref());
+        let on = asked && super::kept_scan::on() && Mode::current() == Mode::Bounded;
+        tracing::info!(
+            on,
+            "mip evacuation: a pass on its own thread makes the new textures {} the lock of the handles' map \
+             (COROQ_EVACUATION_UNLOCKED: off unless 1)",
+            if on { "without" } else { "under" }
+        );
+        on
+    })
+}
+
+fn unlocked_of(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+pub(super) struct Move {
+    index: usize,
+    handle: u64,
+    bytes: u64,
+    shape: Arc<Shape>,
+    old: Arc<Hosted>,
+    new: Option<Arc<Hosted>>,
+}
+
+pub(super) struct Chosen {
+    pass: Pass,
+    picked: Picked,
+    start: Instant,
+    held: Duration,
+    moves: Vec<Move>,
+    cut: bool,
+}
+
+pub(super) fn choose(m: &mut Mips) -> Option<Chosen> {
+    let start = Instant::now();
+    CUT_AT.store(0, Relaxed);
+    let mut pass = Pass::new(Mode::Bounded);
+    let picked = pick(&mut m.store, Mode::Bounded)?;
+    if picked.cached {
+        set_aside_if_left(picked.compact, picked.target, picked.live, 0, picked.dropped);
+        pass.finish(m, Some(start), true, true);
+        return None;
+    }
+    let (shown, order) = candidates(&m.slots, pass.first(m.evacuation_start, m.slots.len()), picked.target);
+    let mut moves = Vec::new();
+    for index in order {
+        let slot = &m.slots[index];
+        let Some((_, bytes)) = movable(slot, &shown, picked.target) else {
+            continue;
+        };
+        if !pass.admit(index, bytes) {
+            break;
+        }
+        moves.extend(Move::of(slot, index, bytes));
+    }
+    Some(Chosen { pass, picked, start, held: start.elapsed(), moves, cut: false })
+}
+
+impl Chosen {
+    pub(super) fn place(mut self) -> Self {
+        let budget = slice();
+        let began = Instant::now();
+        (self.pass.attempts, self.pass.requested) = (0, 0);
+        for one in &mut self.moves {
+            if budget.is_some_and(|s| self.pass.attempts > 0 && began.elapsed() >= s) {
+                self.pass.resume = Some(one.index);
+                self.cut = true;
+                break;
+            }
+            self.pass.attempts += 1;
+            self.pass.requested += one.bytes;
+            one.make(|new| placed_elsewhere(new, self.picked.target));
+        }
+        self
+    }
+
+    pub(super) fn show(mut self, m: &mut Mips) {
+        let began = Instant::now();
+        let Mips { slots, store, .. } = m;
+        for one in std::mem::take(&mut self.moves).into_iter().filter(|one| one.new.is_some()) {
+            let bytes = one.bytes;
+            if one.show(store, slots) {
+                self.pass.moved(bytes);
+            } else {
+                EVACUATED[4].fetch_add(1, Relaxed);
+            }
+        }
+        if self.cut {
+            CUT_AT.store(crate::submission::frame::current() + 1, Relaxed);
+        }
+        let Picked { target, compact, live, dropped, .. } = self.picked;
+        set_aside_if_left(compact, target, live, self.pass.moves, dropped);
+        self.pass.held = Some(self.held + began.elapsed());
+        self.pass.finish(m, Some(self.start), false, true);
+    }
+}
+
+impl Move {
+    pub(super) fn of(slot: &Slot, index: usize, bytes: u64) -> Option<Move> {
+        let (_, shape, old) = slot.record.as_ref()?.shown.as_ref()?;
+        let handle = handle_of(index as u32, slot.generation);
+        Some(Move { index, handle, bytes, shape: shape.clone(), old: old.clone(), new: None })
+    }
+
+    pub(super) fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    pub(super) fn make(&mut self, place: impl FnOnce(&Hosted) -> bool) -> bool {
+        self.new = Hosted::for_handle(&self.shape).filter(|new| place(new));
+        self.new.is_some()
+    }
+
+    pub(super) fn show(self, store: &mut Store, slots: &mut [Slot]) -> bool {
+        let Some(slot) = slots.get_mut(self.index).filter(|slot| self.stands(store, slot)) else {
+            return false;
+        };
+        self.new.is_some_and(|new| put(store, slot, self.index, new))
+    }
+
+    fn stands(&self, store: &Store, slot: &Slot) -> bool {
+        let Some(r) = slot.record.as_ref() else {
+            return false;
+        };
+        handle_of(self.index as u32, slot.generation) == self.handle
+            && settled(slot).is_some_and(|now| Arc::ptr_eq(now, &self.old))
+            && r.shown.as_ref().is_some_and(|(_, shape, _)| Arc::ptr_eq(shape, &self.shape))
+            && r.shown_name.is_none_or(|name| store.shown_once(name))
+    }
+}
+
 pub(super) fn settled(slot: &Slot) -> Option<&Arc<Hosted>> {
     let r = slot.record.as_ref()?;
     let (_, _, shown) = r.shown.as_ref()?;
@@ -257,6 +410,16 @@ pub(super) fn settled(slot: &Slot) -> Option<&Arc<Hosted>> {
 }
 
 pub(super) fn replace(store: &mut Store, slot: &mut Slot, index: usize, place: impl FnOnce(&Hosted) -> bool) -> bool {
+    let Some((_, shape, _)) = slot.record.as_ref().and_then(|r| r.shown.as_ref()) else {
+        return false;
+    };
+    let Some(new) = Hosted::for_handle(shape) else {
+        return false;
+    };
+    place(&new) && put(store, slot, index, new)
+}
+
+fn put(store: &mut Store, slot: &mut Slot, index: usize, new: Arc<Hosted>) -> bool {
     let handle = handle_of(index as u32, slot.generation);
     let Some(r) = slot.record.as_mut() else {
         return false;
@@ -264,12 +427,6 @@ pub(super) fn replace(store: &mut Store, slot: &mut Slot, index: usize, place: i
     let Some((first, shape, old)) = r.shown.clone() else {
         return false;
     };
-    let Some(new) = Hosted::for_handle(&shape) else {
-        return false;
-    };
-    if !place(&new) {
-        return false;
-    }
     let layout = shape.layout();
     let slices = if layout.desc.dimension == coroq_formats::texture::Dimension::Tex3d {
         1
@@ -416,7 +573,7 @@ pub(crate) fn every_ms(asked: Option<u64>, waits: bool) -> u64 {
     asked.filter(|_| waits).unwrap_or(EVERY_MS)
 }
 
-pub(super) fn every() -> std::time::Duration {
+pub(super) fn every() -> Duration {
     static ASKED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     let asked = *ASKED.get_or_init(|| {
         let asked = std::env::var("COROQ_EVACUATION_EVERY_MS").ok().and_then(|v| v.trim().parse().ok());
@@ -428,11 +585,11 @@ pub(super) fn every() -> std::time::Duration {
         asked
     });
     let waits = crate::memory::host_pools::geometry_in_pc() + crate::memory::host_pools::streamed_in_pc() > 0;
-    std::time::Duration::from_millis(every_ms(asked, waits))
+    Duration::from_millis(every_ms(asked, waits))
 }
 
-fn slice() -> Option<std::time::Duration> {
-    static SLICE: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
+fn slice() -> Option<Duration> {
+    static SLICE: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
     *SLICE.get_or_init(|| {
         let slice = slice_of(std::env::var("COROQ_EVACUATION_SLICE_US").ok().as_deref());
         tracing::info!(
@@ -444,18 +601,21 @@ fn slice() -> Option<std::time::Duration> {
     })
 }
 
-fn slice_of(value: Option<&str>) -> Option<std::time::Duration> {
+fn slice_of(value: Option<&str>) -> Option<Duration> {
     const DEFAULT_US: u64 = 3_000;
     let us = match value.map(str::trim) {
         None | Some("") => DEFAULT_US,
         Some(v) => v.parse().unwrap_or(DEFAULT_US),
     };
-    (us != 0).then(|| std::time::Duration::from_micros(us))
+    (us != 0).then(|| Duration::from_micros(us))
 }
 
 mod aside;
 #[cfg(test)]
 pub(crate) use aside::{Aside, WIDE_PCT};
+
+#[cfg(test)]
+pub(super) static MOVED: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
 mod every_tests {
@@ -482,32 +642,61 @@ mod pass_tests {
     const QUARTER_OF_A_HEAP: u32 = 2_048;
     const MORE_THAN_A_QUARTER: u32 = 2_304;
     const SMALL: u32 = 1_152;
+    const SMALLEST: u32 = 960;
+    const APART: &str = "without the lock";
 
     fn play(scan: &str) {
+        play_as(scan, "0", "under the lock");
+    }
+
+    fn play_as(scan: &str, slice_us: &str, way: &str) {
         let child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", std::thread::current().name().unwrap()])
             .env("COROQ_MIP_SCAN_LEAN", scan)
-            .env("COROQ_EVACUATION_SLICE_US", "0")
+            .env("COROQ_EVACUATION_SLICE_US", slice_us)
             .env("COROQ_CARD_SMALL_GRAIN", "0")
             .env("COROQ_D3D12_WARP", "1")
-            .env(PLAYED, "1")
+            .env(PLAYED, way)
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&child.stdout);
-        assert!(child.status.success() && said.contains("1 passed;"), "{scan:?}: {said}{}", String::from_utf8_lossy(&child.stderr));
+        assert!(
+            child.status.success() && said.contains("1 passed;"),
+            "{scan:?} {slice_us:?} {way:?}: {said}{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+    }
+
+    fn heap_of(slot: &Slot) -> usize {
+        let texture = texture_of(slot).texture(Maker::Thread).expect("a texture").clone();
+        heap::piece_of(&texture).expect("a texture in a heap that is followed").0
+    }
+
+    fn landed(slots: &[Slot]) {
+        for slot in slots {
+            texture_of(slot).drained();
+            texture_of(slot).set_sent(1);
+        }
+    }
+
+    fn copies() -> Vec<(Arc<Hosted>, Arc<Hosted>)> {
+        std::mem::take(&mut OPS.lock().unwrap().ops)
+            .into_iter()
+            .filter_map(|op| match op {
+                Op::Copy { from, into, .. } => Some((from, into)),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
     fn a_sparse_heap_gives_its_live_texture_to_another_and_drops_its_kept_ones() {
-        if std::env::var_os(PLAYED).is_none() {
-            return ["", "1", "0"].into_iter().for_each(play);
-        }
+        let Some(way) = std::env::var_os(PLAYED) else {
+            ["", "1", "0"].into_iter().for_each(play);
+            return play_as("", "0", APART);
+        };
         crate::host::install_warp_or_say_why();
         crate::host::host().expect("a device");
-        let heap_of = |slot: &Slot| {
-            let texture = texture_of(slot).texture(Maker::Thread).expect("a texture").clone();
-            heap::piece_of(&texture).expect("a texture in a heap that is followed").0
-        };
         let mut m = Mips { slots: [QUARTER_OF_A_HEAP; 3].map(shown).into(), ..Default::default() };
         let full = heap_of(&m.slots[0]);
         assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
@@ -519,10 +708,7 @@ mod pass_tests {
         let kept = [first, shown(SMALL)];
         assert!(m.slots[3..].iter().chain(&kept).all(|slot| heap_of(slot) == sparse));
         heap::drain(&[]);
-        for slot in &m.slots {
-            texture_of(slot).drained();
-            texture_of(slot).set_sent(1);
-        }
+        landed(&m.slots);
         for (path, slot) in (0..).zip(&kept) {
             let (name, hosted) = (Name { path, index: 0, first: 0 }, texture_of(slot));
             assert!(m.store.enter(name, [0; 14], hosted));
@@ -531,21 +717,94 @@ mod pass_tests {
         let before: Vec<Arc<Hosted>> = m.slots.iter().map(|slot| texture_of(slot).clone()).collect();
         OPS.lock().unwrap().ops.clear();
 
-        run(&mut m);
+        if way == APART {
+            choose(&mut m).expect("a heap to empty").place().show(&mut m);
+        } else {
+            run(&mut m);
+        }
         let same: Vec<bool> = m.slots.iter().zip(&before).map(|(slot, old)| Arc::ptr_eq(texture_of(slot), old)).collect();
         assert_eq!(same, [true, true, true, false, false]);
         assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
         assert_eq!((m.store.kept.len(), m.store.kept_bytes), (0, 0));
-        let ops = std::mem::take(&mut OPS.lock().unwrap().ops);
-        let copied: Vec<bool> = ops
+        let copied: Vec<bool> = copies()
             .iter()
-            .filter_map(|op| match op {
-                Op::Copy { from, into, .. } => Some((from, into)),
-                _ => None,
-            })
             .zip([3, 4])
             .map(|((from, into), slot)| Arc::ptr_eq(from, &before[slot]) && Arc::ptr_eq(into, texture_of(&m.slots[slot])))
             .collect();
         assert_eq!(copied, [true; 2]);
+    }
+
+    fn a_heap_to_empty() -> (Mips, usize, usize) {
+        crate::host::install_warp_or_say_why();
+        crate::host::host().expect("a device");
+        let mut m = Mips { slots: [QUARTER_OF_A_HEAP; 3].map(shown).into(), ..Default::default() };
+        let full = heap_of(&m.slots[0]);
+        assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
+        let first = shown(MORE_THAN_A_QUARTER);
+        let sparse = heap_of(&first);
+        heap::drain(&[full]);
+        m.slots.extend([SMALLEST; 4].map(shown));
+        assert!(m.slots[3..].iter().all(|slot| heap_of(slot) == sparse) && sparse != full);
+        heap::drain(&[]);
+        landed(&m.slots);
+        let (name, hosted) = (Name { path: 1, index: 0, first: 0 }, texture_of(&first));
+        assert!(m.store.enter(name, [0; 14], hosted));
+        m.store.release_with(name, hosted, || hosted.bytes(), |_| {}, false);
+        OPS.lock().unwrap().ops.clear();
+        (m, full, sparse)
+    }
+
+    #[test]
+    fn a_texture_that_changed_while_its_new_place_was_made_stays_where_it_is() {
+        if std::env::var_os(PLAYED).is_none() {
+            return play_as("", "0", APART);
+        }
+        let (mut m, full, sparse) = a_heap_to_empty();
+        let twice = Name { path: 7, index: 0, first: 0 };
+        let hosted = texture_of(&m.slots[5]).clone();
+        assert!(m.store.enter(twice, [0; 14], &hosted));
+        m.slots[5].record.as_mut().unwrap().shown_name = Some(twice);
+        let before: Vec<Arc<Hosted>> = m.slots.iter().map(|slot| texture_of(slot).clone()).collect();
+        let placed = choose(&mut m).expect("a heap to empty").place();
+        assert_eq!(placed.moves.iter().filter(|one| one.new.is_some()).count(), 4);
+        assert!(m.slots.iter().zip(&before).all(|(slot, old)| Arc::ptr_eq(texture_of(slot), old)));
+        assert!(copies().is_empty());
+
+        m.slots[3].generation += 1;
+        let other = shown(SMALLEST);
+        landed(std::slice::from_ref(&other));
+        m.slots[4].record.as_mut().unwrap().shown = other.record.unwrap().shown;
+        assert!(m.store.find(twice, &[0; 14], 0).is_some());
+        placed.show(&mut m);
+
+        let same: Vec<bool> = m.slots.iter().zip(&before).map(|(slot, old)| Arc::ptr_eq(texture_of(slot), old)).collect();
+        assert_eq!(same, [true, true, true, true, false, true, false]);
+        assert_eq!([3, 5, 6].map(|slot| heap_of(&m.slots[slot])), [sparse, sparse, full]);
+        let copied = copies();
+        assert_eq!(copied.len(), 1);
+        assert!(Arc::ptr_eq(&copied[0].0, &before[6]) && Arc::ptr_eq(&copied[0].1, texture_of(&m.slots[6])));
+    }
+
+    #[test]
+    fn a_pass_past_its_slice_goes_on_at_the_next_image() {
+        if std::env::var_os(PLAYED).is_none() {
+            return play_as("", "1", APART);
+        }
+        let (mut m, full, _) = a_heap_to_empty();
+        let mut left = 4;
+        while left > 0 {
+            choose(&mut m).expect("a heap to empty").place().show(&mut m);
+            assert_eq!(copies().len(), 1, "one texture a pass, its slice being gone at the second");
+            left -= 1;
+            let frame = crate::submission::frame::current();
+            assert_eq!(resume_due(frame + 1), left > 0);
+            landed(&m.slots);
+        }
+        assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
+    }
+
+    #[test]
+    fn the_pass_keeps_the_lock_unless_asked() {
+        assert_eq!([None, Some(""), Some("0"), Some(" 1 "), Some("on")].map(unlocked_of), [false, false, false, true, false]);
     }
 }

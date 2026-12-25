@@ -189,16 +189,23 @@ pub(crate) fn run(
         extra.extend(["--manifest", path.as_str()]);
     }
     let mut said = None;
+    let mut passed = false;
     if std::env::var_os("COROQ_DESKTOP_LOG").is_some() {
         let began = std::time::Instant::now();
         match crate::preload_process::before_play(&configure, &extra) {
-            Ok(checked) => said = Some(format!("{} {}", checked.word(), began.elapsed().as_millis())),
+            Ok(checked) => {
+                said = Some(format!("{} {}", checked.word(), began.elapsed().as_millis()));
+                passed = checked == crate::preload_process::Checked::Passed;
+            }
             Err(error) => eprintln!("{}", tf("cliPreloadStopped", &[&format!("{error:#}")])),
         }
     }
     let mut game = configure()?;
     if let Some(said) = said {
         game.env("COROQ_CHECK_SAID", said);
+    }
+    if passed {
+        game.env("COROQ_SKIP_SHADERS", "1");
     }
     let budget = |var: &str| {
         std::env::var(var)

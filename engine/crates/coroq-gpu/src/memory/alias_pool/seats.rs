@@ -12,16 +12,18 @@ const DEPTH: u32 = 0x2;
 const UNORDERED: u32 = 0x4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sharing {
+pub(super) enum Sharing {
     None,
     UnderWhole,
     Every,
 }
 
-fn sharing_from(setting: Option<&str>) -> Sharing {
+fn sharing_from(setting: Option<&str>, for_this_card: bool) -> Sharing {
     match setting.map(str::trim) {
+        Some("0") => Sharing::None,
         Some("1") => Sharing::UnderWhole,
         Some("2") => Sharing::Every,
+        _ if for_this_card => Sharing::UnderWhole,
         _ => Sharing::None,
     }
 }
@@ -30,11 +32,12 @@ fn sharing() -> Sharing {
     static SHARING: OnceLock<Sharing> = OnceLock::new();
     *SHARING.get_or_init(|| {
         let setting = std::env::var("COROQ_ALIAS_KEEPERS_SHARE").ok();
-        let sharing = sharing_from(setting.as_deref());
+        let sharing = sharing_from(setting.as_deref(), super::tiles::for_this_card());
         tracing::info!(
             asked = setting,
             "alias pool tiles: the textures the title goes on with after it let go of them {} (COROQ_ALIAS_KEEPERS_SHARE: \
-             off by default, 1 those that only textures covering them whole lie over, 2 those another lies over in part too)",
+             0 none, 1 those that only textures covering them whole lie over, 2 those another lies over in part too; unless \
+             set, 1 where COROQ_ALIAS_TILES=auto takes pages, and 0 elsewhere)",
             match sharing {
                 Sharing::None => "have memory of their own",
                 Sharing::UnderWhole =>
@@ -126,7 +129,7 @@ impl Seat {
         &self.among.there[self.at]
     }
 
-    fn lets_a_keeper_in(&self, sharing: Sharing, flags: u32) -> bool {
+    pub(super) fn lets_a_keeper_in(&self, sharing: Sharing, flags: u32) -> bool {
         let written_by_the_title = flags & (TARGET | UNORDERED) != 0 && flags & DEPTH == 0;
         written_by_the_title
             && !self.there().under_filled
@@ -138,6 +141,7 @@ impl Seat {
     }
 
     pub(crate) fn taken_by(&self, keeper: &Arc<HostTexture>, bytes: u64) {
+        super::tiles::dump::let_in(self.at);
         COUNT[LET_IN].fetch_add(1, Relaxed);
         COUNT[LET_IN_BYTES].fetch_add(bytes, Relaxed);
         let mut keepers = lock(&self.there().keepers);
@@ -239,15 +243,15 @@ mod tests {
     }
 
     #[test]
-    fn the_members_that_go_on_from_undefined_share_only_when_asked() {
-        for (setting, sharing) in [
-            (None, Sharing::None),
-            (Some("0"), Sharing::None),
-            (Some("yes"), Sharing::None),
-            (Some(" 1 "), Sharing::UnderWhole),
-            (Some("2"), Sharing::Every),
+    fn the_members_that_go_on_from_undefined_share_where_the_card_or_the_switch_says_so() {
+        for (setting, [on_others, on_this_one]) in [
+            (None, [Sharing::None, Sharing::UnderWhole]),
+            (Some("yes"), [Sharing::None, Sharing::UnderWhole]),
+            (Some("0"), [Sharing::None; 2]),
+            (Some(" 1 "), [Sharing::UnderWhole; 2]),
+            (Some("2"), [Sharing::Every; 2]),
         ] {
-            assert_eq!(sharing_from(setting), sharing, "{setting:?}");
+            assert_eq!([false, true].map(|on| sharing_from(setting, on)), [on_others, on_this_one], "{setting:?}");
         }
         let [torn, whole, ..] = seats();
         for flags in [TARGET, UNORDERED, TARGET | UNORDERED] {

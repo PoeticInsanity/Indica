@@ -1,14 +1,43 @@
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
-    FILETIME, GetLastError, SetLastError, WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    GetLastError, SetLastError, WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
-use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes, INFINITE};
+use windows_sys::Win32::System::Threading::INFINITE;
 
-pub(super) fn budget(value: &str, processors: impl FnOnce() -> usize) -> u32 {
-    if matches!(value, "" | "auto") {
-        return if processors() >= 12 { 50 } else { 0 };
+#[cfg(test)]
+mod tests;
+
+pub(super) const ROOM_FROM: usize = 24;
+
+#[derive(Debug)]
+pub(super) struct Budget(Vec<u32>);
+
+impl Budget {
+    pub(super) fn of(value: &str, processors: impl FnOnce() -> usize) -> Budget {
+        let usual = if processors() >= ROOM_FROM { 50 } else { 0 };
+        let read = |one: &str| match one.trim() {
+            "" | "auto" => usual,
+            one => one.parse::<u64>().unwrap_or_default().min(200) as u32,
+        };
+        let mut in_turn: Vec<u32> = value.split('/').map(read).collect();
+        if in_turn.len() == 1 && in_turn[0] != usual {
+            in_turn.push(usual);
+        }
+        Budget(in_turn)
     }
-    value.parse::<u64>().unwrap_or_default().min(200) as u32
+
+    #[inline]
+    pub(super) fn us(&self, turn: impl FnOnce() -> Option<u32>) -> u32 {
+        match self.0.as_slice() {
+            &[us] => us,
+            in_turn => in_turn[turn().unwrap_or(0) as usize % in_turn.len()],
+        }
+    }
+
+    pub(super) fn ever(&self, takes_turns: bool) -> bool {
+        let met = if takes_turns { self.0.len() } else { 1 };
+        self.0[..met].iter().any(|&us| us != 0)
+    }
 }
 
 fn eligible(us: u32, ms: u32, alertable: bool) -> bool {
@@ -50,16 +79,12 @@ pub(super) fn wait(us: u32, ms: u32, alertable: bool, mut native: impl FnMut(u32
     if !eligible(us, ms, alertable) {
         return native(ms);
     }
-    let before = thread_ticks();
     let start = Instant::now();
     let result = poll(us, || start.elapsed(), || native(0));
     let error = (result == Some(WAIT_FAILED)).then(|| unsafe { GetLastError() });
-    let cpu = before
-        .zip(thread_ticks())
-        .and_then(|(a, b)| b.checked_sub(a));
     coroq_gpu::diag::guest_waits::probe(
         matches!(result, Some(WAIT_OBJECT_0 | WAIT_ABANDONED)),
-        cpu,
+        start.elapsed(),
     );
     if let Some(error) = error {
         unsafe { SetLastError(error) };
@@ -68,20 +93,4 @@ pub(super) fn wait(us: u32, ms: u32, alertable: bool, mut native: impl FnMut(u32
         0 => WAIT_TIMEOUT,
         left => native(left),
     })
-}
-
-fn thread_ticks() -> Option<u64> {
-    let [mut born, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
-    let ok = unsafe {
-        GetThreadTimes(
-            GetCurrentThread(),
-            &mut born,
-            &mut ended,
-            &mut kernel,
-            &mut user,
-        )
-    };
-    let ticks =
-        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
-    (ok != 0).then(|| ticks(kernel) + ticks(user))
 }

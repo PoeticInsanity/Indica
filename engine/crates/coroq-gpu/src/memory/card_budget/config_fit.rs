@@ -296,15 +296,15 @@ mod tests {
     #[test]
     fn the_estimate_follows_the_calibrated_model() {
         let mut cfg = series_s();
-        assert_eq!(cfg.estimate_mib(7200 << 20, ampere(8)), 5650);
+        assert_eq!(cfg.estimate_mib(7200 << 20, ampere(8)), 6400);
         assert_eq!(cfg.fit(7209 << 20, ampere(8)), "fits");
         cfg.rr = true;
         cfg.fg = 2;
         cfg.generator = Some("dlss");
         cfg.warp = true;
-        assert_eq!(cfg.estimate_mib(7209 << 20, ampere(8)), 5650 + 310 + 290 + 90);
-        assert_eq!(cfg.fit(6600 << 20, ampere(8)), "tight");
-        assert_eq!(cfg.fit(6000 << 20, ampere(8)), "over");
+        assert_eq!(cfg.estimate_mib(7209 << 20, ampere(8)), 6400 + 310 + 290 + 90);
+        assert_eq!(cfg.fit(7209 << 20, ampere(8)), "tight");
+        assert_eq!(cfg.fit(6900 << 20, ampere(8)), "over");
     }
 
     #[test]

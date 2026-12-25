@@ -47,11 +47,11 @@ internal sealed partial class Shell {
         bool shaped = stage != null, wideLines = shaped && OutputShapes.WideLinesWanted();
         var row = Line(n,"resolution",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),SettingRow.Next).Locked(MenuLock(s));
         if (shaped && !wideLines) row.Locked(GameMenu.Format(M("resolution.screen"),M("menu.shape." + n.Shape.Replace(":","_"))));
-        var own = stage ?? OutputShapes.ScreenFit(console,mw,mh);
+        var own = stage ?? OutputShapes.ScreenFit(console,mw,mh); var filled = stage ?? OutputShapes.ShapeOutput(n.Shape,mw,mh);
         var names = new List<string>(); var picks = new List<Action>(); var sizes = new List<int[]>(); var off = new List<string>();
         Action<int[],string,string,Action> add = (size,name,refused,pick) => { sizes.Add(size); names.Add(name); off.Add(refused); picks.Add(pick); };
         if (wideLines) {
-            foreach (int? lines in OutputShapes.LineChoices(mh).Where(l => l.HasValue).Concat(OutputShapes.ChosenSize || OutputShapes.DefaultLinesWanted() ? new int?[]{2160} : new int?[0]).Distinct()) {
+            foreach (int? lines in OutputShapes.LineChoices(mh,OutputShapes.Taller(stage)).Where(l => l.HasValue).Concat(OutputShapes.ChosenSize || OutputShapes.DefaultLinesWanted() ? new int?[]{2160} : new int?[0]).Distinct()) {
                 int? chosen = lines; var size = OutputShapes.WideAt(stage,lines.Value);
                 add(size,SizeText(size),null,() => OutputShapes.ChooseResolution(g,null,stage,chosen));
             }
@@ -63,9 +63,9 @@ internal sealed partial class Shell {
         if (OutputShapes.ChosenSize && n.Screen != null)
             foreach (var one in new[]{new[]{mw,mh}}.Concat(n.Screen.Sizes.Select(z => new[]{z.Key,z.Value}))) {
                 var size = one; bool native = size[0] == mw && size[1] == mh;
-                if (OutputShapes.Supported(size[0],size[1]) && !sizes.Any(z => z.SequenceEqual(size))) add(size,SizeText(size),null,() => OutputShapes.ChooseDisplay(g,size,native));
+                if (OutputShapes.Offered(size[0],size[1],filled) && !sizes.Any(z => z.SequenceEqual(size))) add(size,SizeText(size),null,() => OutputShapes.ChooseDisplay(g,size,native));
             }
-        int[] now = plan.Selected || shaped && !wideLines ? plan.Size : wideLines ? OutputShapes.WideAt(stage,OutputShapes.LinesOf(g) ?? OutputShapes.UnchosenLines(mh) ?? stage[1]) : OutputShapes.Parse(g.Resolution) ?? own;
+        int[] now = plan.Selected || shaped && !wideLines ? plan.Size : wideLines ? OutputShapes.WideAt(stage,OutputShapes.LinesOf(g) ?? OutputShapes.UnchosenLines(stage,mw,mh,g.Resolution) ?? stage[1]) : OutputShapes.Parse(g.Resolution) ?? own;
         if (!sizes.Any(z => z.SequenceEqual(now))) add(now,SizeText(now),null,null);
         var order = Enumerable.Range(0,sizes.Count).OrderBy(i => (long)sizes[i][0] * sizes[i][1]).ToArray();
         row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? GameMenu.Format(M("menu.size.native"),names[i]) : names[i]).ToArray(),
@@ -93,7 +93,7 @@ internal sealed partial class Shell {
     SettingRow AspectLine(RowsNow n) {
         var row = Line(n,"display.aspect",M("panel.aspect"),M("panel.help.aspect"),EffectOf("display.aspect"))
             .Segments(new[]{M("panel.aspects.1"),M("panel.aspects.2")},OutputShapes.Stretched(n.G) ? 1 : 0,i => { OutputShapes.SetFit(n.G,i == 1); SaveGraphics(n.G); },0);
-        return n.Shape == "16:9" && n.Screen != null && n.Screen.Wide ? row.Note(T("aspectUseShape",M("menu.shape.screen"),M("menu.shape"))) : row;
+        return n.Shape == "16:9" && OutputShapes.ScreenOutput(n.Width,n.Height) != null ? row.Note(T("aspectUseShape",M("menu.shape.screen"),M("menu.shape"))) : row;
     }
     SettingRow MonitorLine(RowsNow n) {
         var g = n.G; var monitors = Monitors();

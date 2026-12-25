@@ -67,6 +67,7 @@ internal sealed partial class Shell {
         var mods = ModEntries(g);
         var removed = demoModsEmpty ? new List<ModFile>() : RemovedMods();
         if (mods.Count == 0) NoMods(body); else ModsPane(body,g,mods);
+        TrueKeysPane(body,g);
         if (removed.Count > 0) RemovedFold(body,removed);
         WatchMods();
         return TabView(TabKey(g,"mods"),body);

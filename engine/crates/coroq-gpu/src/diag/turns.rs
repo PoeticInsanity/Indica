@@ -66,14 +66,27 @@ impl Turns {
         self.on() && self.length.get().is_some_and(|&length| length.in_use(second(length)))
     }
 
-    pub fn on_at(&self, frame: u32) -> bool {
-        let length = *self.length.get_or_init(|| {
+    pub fn takes_turns(&self) -> bool {
+        self.length() != Length::Whole
+    }
+
+    pub fn turn(&self) -> Option<u32> {
+        let length = self.length();
+        (length != Length::Whole).then(|| length.turn_at(second(length), frame())).flatten()
+    }
+
+    fn length(&self) -> Length {
+        *self.length.get_or_init(|| {
             let length = length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
             if length != Length::Whole {
                 TAKEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.switch);
             }
             length
-        });
+        })
+    }
+
+    pub fn on_at(&self, frame: u32) -> bool {
+        let length = self.length();
         if length == Length::Whole {
             return true;
         }
@@ -107,12 +120,17 @@ impl Length {
         self == Length::Whole || second.is_some()
     }
 
+    fn turn_at(self, second: Option<i64>, frame: u32) -> Option<u32> {
+        let second = second?;
+        match self {
+            Length::Whole => None,
+            Length::Seconds(seconds) | Length::Anywhere(seconds) => Some((second / seconds) as u32),
+            Length::Frames(frames) => Some(frame / frames),
+        }
+    }
+
     fn on_at(self, second: Option<i64>, frame: u32) -> bool {
-        second.is_none_or(|second| match self {
-            Length::Whole => true,
-            Length::Seconds(seconds) | Length::Anywhere(seconds) => second / seconds % 2 == 0,
-            Length::Frames(frames) => frame / frames % 2 == 0,
-        })
+        self.turn_at(second, frame).is_none_or(|turn| turn % 2 == 0)
     }
 }
 
@@ -157,6 +175,14 @@ mod tests {
     }
 
     #[test]
+    fn turns_are_counted_from_the_start_of_the_flight() {
+        let turns = |length: Length| [None, Some(0), Some(19), Some(20), Some(61)].map(|second| length.turn_at(second, 7));
+        assert_eq!(turns(Length::Seconds(20)), [None, Some(0), Some(0), Some(1), Some(3)]);
+        assert_eq!(turns(Length::Frames(2)), [None, Some(3), Some(3), Some(3), Some(3)]);
+        assert_eq!(turns(Length::Whole), [None; 5]);
+    }
+
+    #[test]
     fn turns_begin_with_the_flight_and_its_pictures_are_taken_with_the_switch_on() {
         let on = |second| Length::Seconds(7).on_at(second, 3);
         assert!(on(None) && on(Some(0)) && on(Some(6)));
@@ -186,6 +212,7 @@ mod tests {
         let of = |frames| Turns { length: Length::Frames(frames).into(), ..Turns::of("COROQ_ONE") };
         let (one, other) = (of(1), of(2));
         assert!(one.on() && other.on());
+        assert!(one.takes_turns() && !Turns::of("COROQ_ONE").takes_turns());
         let on = [0, 1, 2, 3].map(|turn| {
             super::of_a_replay(turn);
             [one.on(), other.on()]

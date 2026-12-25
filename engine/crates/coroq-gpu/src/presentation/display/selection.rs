@@ -1,6 +1,6 @@
 use super::{
-    Aspect, Config, Layout, SCREEN_LINES, SCREEN_WIDTH_MAX, Shape, fit, imposed_output, larger,
-    screen_output_size, shapes_match,
+    Aspect, Config, Layout, SCREEN_LINES, SCREEN_WIDTH_MAX, Shape, TALL, TALL_LINES_LEAST, fit,
+    imposed_output, larger, screen_output_size, shapes_match, taller,
 };
 use std::sync::OnceLock;
 
@@ -20,6 +20,23 @@ pub fn supported([w, h]: [u32; 2]) -> bool {
         && w.is_multiple_of(8)
         && w * 9 >= h * 16
         && w * 9 <= h * 32
+}
+
+pub fn offered(size: [u32; 2], stage: Option<[u32; 2]>) -> bool {
+    let [w, h] = size;
+    let tall = (TALL_LINES_LEAST..=SCREEN_LINES).contains(&h)
+        && w >= 1280
+        && w.is_multiple_of(8)
+        && shapes_match(size, TALL);
+    supported(size) || tall && stage.is_some_and(taller)
+}
+
+fn unchosen_lines(config: &Config, shape: Shape, monitor: Option<[u32; 2]>, snap: bool) -> Option<u32> {
+    if stage(shape, monitor, snap).is_some_and(taller) {
+        let listed = config.listed.map(|[columns, _]| columns / TALL[0] * TALL[1]);
+        return listed.or_else(|| super::default_lines_on().then(|| super::default_tall_lines(monitor)));
+    }
+    super::unchosen_lines(monitor.map(|m| m[1]))
 }
 
 fn stage(shape: Shape, size: Option<[u32; 2]>, snap: bool) -> Option<[u32; 2]> {
@@ -53,7 +70,8 @@ fn resolve(
         }
         None => return None,
     };
-    (supported(size) && (lines_on || stage(shape, Some(size), snap).is_none())).then_some(size)
+    let own = stage(shape, Some(size), snap);
+    (offered(size, own) && (lines_on || own.is_none())).then_some(size)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,7 +82,7 @@ pub struct Planned {
 
 pub fn planned(config: &Config, monitor: Option<[u32; 2]>) -> Planned {
     let (shape, snap, lines_on) = (Shape::of_config(config), super::snap_wanted(), super::wide_lines_on());
-    let unchosen = super::unchosen_lines(monitor.map(|m| m[1]));
+    let unchosen = unchosen_lines(config, shape, monitor, snap);
     let size = resolve(config, shape, monitor, enabled(), snap, lines_on, unchosen);
     let stage = stage(shape, size.or(monitor), snap);
     let by_lines = |full| super::lines_output(full, config.lines.or(unchosen), lines_on);
@@ -80,9 +98,10 @@ pub fn wide_lines() -> bool {
 }
 
 pub fn stage_sizes(stage: [u32; 2], monitor: Option<[u32; 2]>) -> Vec<(u32, [u32; 2])> {
-    let own = monitor.map(|m| m[1]).filter(|lines| (720..SCREEN_LINES).contains(lines));
+    let steps = if taller(stage) { [TALL_LINES_LEAST, 1200, 1600] } else { [720, 1080, 1440] };
+    let own = monitor.map(|m| m[1]).filter(|lines| (steps[0]..SCREEN_LINES).contains(lines));
     let whole = (enabled() || super::default_lines_on()).then_some(SCREEN_LINES);
-    let mut lines: Vec<u32> = [720, 1080, 1440].into_iter().chain(own).chain(whole).collect();
+    let mut lines: Vec<u32> = steps.into_iter().chain(own).chain(whole).collect();
     lines.sort_unstable();
     lines.dedup();
     lines.into_iter().map(|n| (n, super::lines_output(stage, Some(n), true))).collect()
@@ -124,14 +143,15 @@ pub fn output_of(config: &Config, shape: Shape) -> Output {
     if let Some(scene) = super::native_x::scene(config, shape, monitor) {
         return super::native_x::centred(scene);
     }
+    let snap = super::snap_wanted();
     plan(
         config,
         shape,
         monitor,
         enabled(),
-        super::snap_wanted(),
+        snap,
         super::wide_lines_on(),
-        super::unchosen_lines(monitor.map(|m| m[1])),
+        unchosen_lines(config, shape, monitor, snap),
     )
 }
 
@@ -152,7 +172,7 @@ fn scene(full: [u32; 2], size: [u32; 2]) -> [u32; 2] {
         return size;
     }
     let [_, _, w, h] = fit(full, size);
-    if h < 720 {
+    if h < 720 || w < 1280 {
         return super::lines_output(full, Some(720), true);
     }
     [
@@ -186,4 +206,91 @@ pub(super) fn place(
         [x + dx, y + dy, pw, ph]
     };
     Layout { buffers, picture }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{TALL_STAGE, tall_from};
+    use super::*;
+
+    fn by_default() -> Config {
+        Config { aspect: Aspect::Screen, ..Config::default() }
+    }
+
+    fn sized(size: [u32; 2]) -> Config {
+        Config { size: Some(size), shape: Some(Shape::Screen), ..by_default() }
+    }
+
+    #[test]
+    fn a_16_by_10_screen_is_filled_at_its_shape() {
+        for (monitor, scene) in [
+            ([2560, 1600], [2560, 1600]),
+            ([1920, 1200], [1920, 1200]),
+            ([2880, 1800], [2560, 1600]),
+            ([3840, 2400], [2560, 1600]),
+            ([1680, 1050], [1680, 1050]),
+            ([1440, 900], [1440, 900]),
+            ([1280, 800], [1280, 800]),
+        ] {
+            for shape in [None, Some(Shape::Screen)] {
+                let config = Config { shape, ..by_default() };
+                let made = planned(&config, Some(monitor));
+                assert_eq!(made, Planned { stage: Some(TALL_STAGE), size: Some(scene) }, "{monitor:?} {shape:?}");
+            }
+        }
+        let own = Config { shape: Some(Shape::Own), ..by_default() };
+        assert_eq!(planned(&own, Some([2560, 1600])), Planned::default());
+        assert!(tall_from(None) && tall_from(Some("1")) && !tall_from(Some(" 0 ")));
+    }
+
+    #[test]
+    fn a_16_by_10_size_is_offered_and_kept_only_on_a_screen_of_that_shape() {
+        for size in [[1280, 800], [1920, 1200], [2560, 1600], [2880, 1800], [3456, 2160]] {
+            assert!(offered(size, Some(TALL_STAGE)) && !offered(size, None) && !offered(size, Some([5160, 2160])), "{size:?}");
+            let kept = Planned { stage: Some(TALL_STAGE), size: Some(size) };
+            assert_eq!(planned(&sized(size), Some([2560, 1600])), kept);
+        }
+        for size in [[3840, 2400], [1152, 720], [2560, 1700], [1600, 1200]] {
+            assert!(!offered(size, Some(TALL_STAGE)), "{size:?}");
+        }
+        assert_eq!(planned(&sized([3840, 2400]), Some([3840, 2400])).size, Some([2560, 1600]));
+        assert_eq!(planned(&sized([2560, 1440]), Some([2560, 1600])), Planned { stage: None, size: Some([2560, 1440]) });
+        let sizes: Vec<[u32; 2]> = stage_sizes(TALL_STAGE, Some([2880, 1800])).into_iter().map(|(_, size)| size).collect();
+        assert_eq!(sizes, [[1280, 800], [1920, 1200], [2560, 1600], [2880, 1800], [3456, 2160]]);
+    }
+
+    #[test]
+    fn a_listed_size_keeps_its_width_on_a_16_by_10_screen() {
+        for (listed, scene) in [
+            ([1280, 720], [1280, 800]),
+            ([1664, 936], [1664, 1040]),
+            ([1920, 1080], [1920, 1200]),
+            ([2560, 1440], [2560, 1600]),
+            ([3840, 2160], [3456, 2160]),
+        ] {
+            let config = Config { listed: Some(listed), ..by_default() };
+            assert_eq!(planned(&config, Some([2560, 1600])), Planned { stage: Some(TALL_STAGE), size: Some(scene) });
+            let lines = Config { lines: Some(1200), ..config.clone() };
+            assert_eq!(planned(&lines, Some([2560, 1600])).size, Some([1920, 1200]));
+            assert_eq!(planned(&config, Some([2560, 1440])), Planned::default());
+            assert_eq!(planned(&config, Some([3440, 1440])).size, Some([3440, 1440]));
+        }
+    }
+
+    #[test]
+    fn other_screens_are_left_as_they_were() {
+        for monitor in [[1280, 720], [1366, 768], [1920, 1080], [2560, 1440], [3840, 2160], [2256, 1504], [1024, 768]] {
+            assert_eq!(planned(&by_default(), Some(monitor)), Planned::default(), "{monitor:?}");
+        }
+        for (monitor, stage, scene) in [
+            ([3440, 1440], [5160, 2160], [3440, 1440]),
+            ([2560, 1080], [5120, 2160], [2560, 1080]),
+            ([5120, 1440], [7680, 2160], [5120, 1440]),
+        ] {
+            let made = planned(&by_default(), Some(monitor));
+            assert_eq!(made, Planned { stage: Some(stage), size: Some(scene) }, "{monitor:?}");
+        }
+        let wide = Config { shape: Some(Shape::Wide21), ..by_default() };
+        assert_eq!(planned(&wide, Some([2560, 1600])).stage, Some([5040, 2160]));
+    }
 }

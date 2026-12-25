@@ -22,7 +22,7 @@ use crate::diag::card_time::name_guest_phase;
 use crate::host::arc::overlap::in_skinning;
 use crate::textures::resource::PAGEABLE_IIDS;
 
-const CLOSE: usize = 9;
+pub(super) const CLOSE: usize = 9;
 
 pub(super) fn call<const N: usize>(this: This, slot: usize, args: [u64; N]) -> u64 {
     let mut all = [0; 11];
@@ -97,6 +97,12 @@ fn list(kind: u32, allocator: This) -> This {
 
 pub(super) fn descriptor_heap(kind: u32, count: u32, visible: bool) -> This {
     made(device(), 14, &[at(&[kind, count, u32::from(visible), 0, 0, 0, 0, 0])])
+}
+
+fn view_heap_over(memory: std::ops::Range<u64>) -> This {
+    let (views, visible, len) = (0u32, 1u32, memory.end - memory.start);
+    let count = (len / VIEW) as u32;
+    made(device(), 14, &[at(&[u64::from(views) | u64::from(count) << 32, visible.into(), memory.start, len])])
 }
 
 pub(super) fn heap(bytes: u64) -> This {
@@ -207,10 +213,10 @@ pub(super) fn slots(heap: This) -> u64 {
 
 pub(super) const VERTEX_CONSTANTS: Parameter = Parameter { kind: DESCRIPTOR, registers: 2, at: 0, slot: 0 };
 pub(super) const VERTICES: Parameter = Parameter { kind: DESCRIPTOR, registers: 2, at: 2, slot: 1 };
-const PIXEL_TABLE: Parameter = Parameter { kind: TABLE, registers: 1, at: 0, slot: 2 };
+pub(super) const PIXEL_TABLE: Parameter = Parameter { kind: TABLE, registers: 1, at: 0, slot: 2 };
 pub(super) const VARIED: Element = Element { name: "TEXCOORD", value: 0, row: 1 };
 
-fn view(resource: u8, table: u8, slot: u8, offset: u32) -> Used {
+pub(super) fn view(resource: u8, table: u8, slot: u8, offset: u32) -> Used {
     Used { resource, root: TABLE, offset, stride: 0, words: 8, at: table, slot }
 }
 
@@ -486,8 +492,17 @@ pub(super) const INDICES: u64 = 0x2c0;
 const TEXELS: u64 = 0x1_0000;
 const FRAME_BYTES: u64 = 0x1000;
 const FRAMES: u64 = 0x4000;
+const VIEW: u64 = 32;
+const TABLES: u64 = 4;
+const VIEWS: u64 = FRAMES - TABLES * TABLE_SLOTS * VIEW;
+const VIEWS_END: u64 = FRAMES + 4 * FRAME_BYTES;
+const VIEW_ENDED: u64 = 0x100;
+const FIRST_CORNER: u64 = VIEW_ENDED + VIEW / 2;
 const ASIDE: u64 = 0x400;
 pub(super) const MESHED: u64 = 0x500;
+const NEVER_BOUND: u64 = 0x600;
+const WRITTEN_OVER: u64 = 0x700;
+const GIVEN_BACK: u64 = 0x800;
 const SUMS: u64 = 0x4_0000;
 const SUMS_ROW: u64 = SIDE as u64 * 16;
 
@@ -504,6 +519,12 @@ impl Scene {
         let heap = heap(1 << 20);
         let buffer = placed(heap, 0, &bytes(1 << 20));
         let beside = (has == Has::Rays).then(|| Beside { queue: queue(COMPUTES), fence: fence() });
+        let memory = address(buffer);
+        let views = if has == Has::Streams {
+            view_heap_over(memory + VIEWS..memory + VIEWS_END)
+        } else {
+            descriptor_heap(0, (TABLES * TABLE_SLOTS) as u32, true)
+        };
         let kinds = [DRAWS, if beside.is_some() { COMPUTES } else { DRAWS }];
         let kinds: [u32; 4] = std::array::from_fn(|n| kinds[n % 2]);
         let allocators = kinds.map(allocator);
@@ -514,11 +535,11 @@ impl Scene {
             lists: std::array::from_fn(|n| list(kinds[n], allocators[n])),
             allocators,
             buffer,
-            memory: address(buffer),
+            memory,
             picture: committed(&plane(SIDE, SIDE, TARGET)),
             history: committed(&plane(SIDE, SIDE, STORES)),
             sources: [const { Cell::new(std::ptr::null()) }; 2],
-            views: descriptor_heap(0, 4 * TABLE_SLOTS as u32, true),
+            views,
             samplers: descriptor_heap(1, 8, true),
             targets: descriptor_heap(2, 2, false),
             drawing: drawing_pipeline(&vertex, &pixel, false),
@@ -533,7 +554,7 @@ impl Scene {
         };
         scene.describe();
         if newer() {
-            let of_shade = [0, 1, 2, 3].map(|n| slots(scene.views) + 32 * (2 * TABLE_SLOTS + n));
+            let of_shade = [0, 1, 2, 3].map(|n| scene.view(2 * TABLE_SLOTS + n));
             let tested = drawing_pipeline(&vertex, &pixel, true);
             scene.shade = Some(Shade::new(tested, [scene.picture, scene.history], of_shade));
         }
@@ -594,22 +615,54 @@ impl Scene {
     pub(super) fn constants(&self, frame: u64) {
         let at = self.memory + FRAMES + frame % 4 * FRAME_BYTES;
         let turn = moved(frame);
+        if self.stock.is_some() {
+            shown_view([self.history, self.picture][frame as usize / 8 % 2], at + VIEW_ENDED);
+        }
         write(at, &[turn, -turn, 0.0, 0.0]);
         write(at + 512, &[0.875f32, 0.75, 1.0, 1.0]);
-        write(at + 256, &corners(turn));
+        write(self.corners(frame), &corners(turn));
         write(at + ASIDE, &[0.4 + turn, 0.5, 0.0, 0.0]);
         mesh::sized(at + MESHED, turn);
         if let Some(stock) = &self.stock {
+            self.filled_but_never_bound(frame, at + NEVER_BOUND);
             stock.wrote(frame, at, FRAME_BYTES as usize);
         }
+    }
+
+    fn filled_but_never_bound(&self, frame: u64, table: u64) {
+        let views = [frame / 4 % 2, 1 - frame / 4 % 2].map(|n| unsafe { (self.slot(0, 1 + n) as *const [u32; 8]).read() });
+        write(table, &views);
+        crate::submission::tablefill::filled(table, self.memory + LAYOUTS);
+    }
+
+    fn constants_over_a_table(&self, frame: u64) -> u64 {
+        let Some(stock) = &self.stock else { return self.of_frame(frame) + ASIDE };
+        let at = self.of_frame(frame) + WRITTEN_OVER;
+        self.filled_but_never_bound(frame, at);
+        write(at, &[0.4 + moved(frame), 0.5, 0.0, 0.0]);
+        stock.wrote(frame, at, 256);
+        at
+    }
+
+    fn given_back(&self, frame: u64) {
+        let Some(stock) = &self.stock else { return };
+        let at = self.of_frame(frame) + GIVEN_BACK;
+        [0, 2].into_iter().for_each(|slot| self.filled_but_never_bound(frame, at + slot * VIEW));
+        write(at + VIEW + 12, &[0.25 + moved(frame); 5]);
+        write(at + 2 * VIEW + 4, &[0.5 + moved(frame); 7]);
+        stock.given_back(at, 4 * VIEW as usize);
     }
 
     pub(super) fn of_frame(&self, frame: u64) -> u64 {
         self.memory + FRAMES + frame % 4 * FRAME_BYTES
     }
 
+    pub(super) fn corners(&self, frame: u64) -> u64 {
+        self.of_frame(frame) + FIRST_CORNER
+    }
+
     pub(super) fn view(&self, n: u64) -> u64 {
-        slots(self.views) + 32 * n
+        slots(self.views) + VIEW * n
     }
 
     pub(super) fn slot(&self, frame: u64, n: u64) -> u64 {
@@ -620,7 +673,7 @@ impl Scene {
         [self.buffer as u64, 1, TEXELS, u64::from(RGBA8) | u64::from(SIDE) << 32, u64::from(SIDE) | 1 << 32, 512]
     }
 
-    fn renewed(&self, frame: u64) -> This {
+    pub(super) fn renewed(&self, frame: u64) -> This {
         let source = &self.sources[frame as usize % 2];
         if !source.get().is_null() {
             released(source.get());
@@ -694,7 +747,7 @@ impl Scene {
             constants = call(list, 148, [256, 256]);
             write(constants, &[moved(frame), -moved(frame), 0.0, 0.0]);
         }
-        let vertices = vertices.unwrap_or(self.of_frame(frame) + 256);
+        let vertices = vertices.unwrap_or(self.corners(frame));
         self.bound(list, frame, constants, vertices);
         match &self.indirect {
             Some(indirect) => {
@@ -735,7 +788,7 @@ impl Scene {
         if let Some(shade) = &self.shade {
             shade.opened(list, frame);
             call(list, 50, [1, at(&[slots(self.targets)]), 0, at(&[shade.target])]);
-            self.bound(list, frame, self.of_frame(frame) + ASIDE, vertices);
+            self.bound(list, frame, self.constants_over_a_table(frame), vertices);
             call(list, 12, [3, 1, 0, 0]);
             shade.ended(list);
         }
@@ -824,9 +877,10 @@ impl Scene {
         let row = self.memory + SUMS + frame * 9 % u64::from(SIDE) * SUMS_ROW;
         write(row, &[0u32; 4 * SIDE as usize]);
         if let Some(stock) = &self.stock {
-            stock.wrote(frame, row, SUMS_ROW as usize);
+            stock.wrote(frame & !1, row, SUMS_ROW as usize);
             stock.sent(frame);
         }
+        self.given_back(frame);
         let lists = &self.lists[self.turn(frame)..];
         match &self.beside {
             Some(beside) => {
@@ -846,7 +900,7 @@ impl Scene {
         self.used_again(frame);
     }
 
-    fn ended(&self, value: u64) {
+    pub(super) fn ended(&self, value: u64) {
         queued(self.queue, 14, [self.fence as u64, value]);
         waited(self.fence, value);
     }

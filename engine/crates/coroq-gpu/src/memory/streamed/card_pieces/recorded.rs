@@ -21,14 +21,14 @@ pub(crate) fn rows() -> (Vec<u64>, Vec<Run>) {
     let Some(state) = held.as_ref() else { return (words, runs) };
     let shadows = SHADOWS.read().unwrap_or_else(|e| e.into_inner());
     for (&address, piece) in &state.pieces {
-        let what = u64::from(piece.bind) | (piece.kind as u64) << 16 | u64::from(piece.written) << 24 | u64::from(!piece.can_be_read()) << NOT_SENT;
+        let what = u64::from(piece.bind) | (piece.kind as u64) << 16 | u64::from(piece.marks.written()) << 24 | u64::from(!piece.can_be_read()) << NOT_SENT;
         let [system, used, object] = [piece.system, piece.used, piece.object].map(|n| n as u64);
         words.extend([address, piece.id, piece.len, system, used, object, what]);
         let Some(shadow) = shadows.get(piece.slot as usize).and_then(|slot| slot.as_ref()?.of(address)) else { continue };
         runs.push(Run {
             owner: piece.id as u32,
             class: PIECE,
-            flags: u32::from(piece.written),
+            flags: u32::from(piece.marks.written()),
             at: address,
             len: piece.used as u64,
             buffer: shadow.buffer.clone(),
@@ -99,21 +99,15 @@ fn put(address: u64, [id, len, system, used, object, what]: [u64; 6]) -> bool {
         bind: what as u16,
         kind,
         sent: what >> NOT_SENT & 1 == 0,
-        written: what >> 24 & 1 != 0,
-        read: Default::default(),
-        lately: Default::default(),
+        marks: apart::Marks::new(what >> 24 & 1 != 0),
         aside: Default::default(),
         span,
         in_place: None,
         #[cfg(feature = "diagnostics")]
         bound: false,
     };
-    state.pieces.insert(address, piece);
+    state.keep(address, piece);
     state.next_id = state.next_id.max(id);
-    for part in system / REACH..=(system + used.max(1) - 1) / REACH {
-        state.by_system.entry(part).or_default().push(address);
-    }
-    state.by_object.insert(object, address);
     true
 }
 

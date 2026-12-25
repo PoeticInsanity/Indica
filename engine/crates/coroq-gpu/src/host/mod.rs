@@ -65,7 +65,7 @@ pub(crate) mod runtime_for_test;
 mod scatter;
 mod scratch;
 mod sends;
-pub(crate) use sends::{ChunkCopy, texture_send_lean};
+pub(crate) use sends::{ChunkCopy, slots_shown_apart, texture_send_lean};
 mod shaders;
 mod states;
 pub(crate) mod structure_access;
@@ -102,12 +102,13 @@ pub(crate) use behind_flights::{CARD_CONSTANTS, CONSTANTS_IN_PLACE};
 pub(crate) use bind_trim::bind_trimmed;
 pub(crate) use capabilities::{Compute, compute_features, log as log_capabilities};
 pub(crate) use clock::{long_ago, moment, note_used, now_ms, now_us, tick};
-pub(crate) use copy_queue::{CopyClass, CopyLent, CopyUp, copy_pieces, execute_timed, presenting};
+pub(crate) use copy_queue::{CopiesSent, CopyClass, CopyLent, CopyUp, copy_pieces, execute_timed, presenting};
 pub(crate) use deferred::StepFrom;
 pub(crate) use flights::{
     SignalSent, flights_write, flights_write_only, flying, late, late_met, late_signal, settle_for_fence, settle_for_sync,
     signal_sent,
 };
+pub(crate) use landing::after_copies::told as fences_after_copies;
 pub(crate) use lists::touched::minute_line as list_resets_line;
 pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, KeptByList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
 pub(crate) use objects::{
@@ -120,7 +121,7 @@ pub(crate) use present::{
 };
 pub(crate) use present_queue::{Place, PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{
-    diagnostics_after_trouble, dred_by_card, log_removal_context, lost_before, submitting_now,
+    diagnostics_after_trouble, dred_by_card, ended_well, log_removal_context, lost_before, submitting_now,
     submitting_phase, thread_id, trail, try_snapshot,
 };
 #[cfg(test)]
@@ -131,6 +132,10 @@ pub(crate) use shaders::{
 pub(crate) use states::{compute_state, legal_for, texture_state, transition, use_class};
 pub(crate) use submit::turn::call_over as submission_call_over;
 pub(crate) use submit::{finished, send_early_said, started, submissions};
+#[cfg(test)]
+pub(crate) use sends::{LEAST_FOR_TEST, LISTS_FOR_TEST, SHOWN_APART_FOR_TEST};
+#[cfg(test)]
+pub(crate) use submit::SAID_LATE_FOR_TEST;
 pub(crate) use submit_check::early_slot;
 pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};
 pub(crate) use video_memory::{

@@ -140,7 +140,8 @@ internal static class StoreClean {
     internal static List<string> StaleKept(Places p) {
         var found = new List<string>();
         if (String.IsNullOrEmpty(p.Install) || !Directory.Exists(p.Install) || Updating(p.Updates)) return found;
-        var kept = KeptVersion.Find(p.Install,p.Version);
+        Kept kept;
+        try { kept = KeptVersion.Find(p.Install,p.Version,true); } catch (Updater.LockedFile) { return found; }
         foreach (string folder in KeptVersion.Folders(p.Install))
             if (kept == null || !Files.Names.Equals(Full(folder) ?? folder,Full(kept.Folder) ?? kept.Folder)) found.Add(folder);
         return found;

@@ -3,20 +3,20 @@
 
 use std::fmt;
 
-use coroq_hle::modules::graphics::d3d12x::offline::Counts;
+use coroq_hle::modules::graphics::d3d12x::offline::{Counts, Scope};
 
-pub(crate) fn scope_line(left: usize, total: usize) -> String {
-    format!("precompile scope essential {left} {total}")
+pub(crate) fn scope_line(scope: Scope, left: usize, total: usize) -> String {
+    format!("precompile scope {} {left} {total}", scope.word())
 }
 
 pub(crate) fn count_lines(
     left: usize,
-    essential: Option<usize>,
+    level: Option<(Scope, usize)>,
     waiting: Option<usize>,
     manifest: Option<Counts>,
 ) -> String {
     let mut lines = vec![format!("precompile-check {left}")];
-    lines.extend(essential.map(|total| scope_line(left, total)));
+    lines.extend(level.map(|(scope, total)| scope_line(scope, left, total)));
     lines.extend(waiting.map(|waiting| format!("precompile-waiting {waiting}")));
     lines.extend(manifest.map(|m| format!("precompile-manifest {} {} {}", m.total, m.buildable, m.waiting)));
     lines.join("\n")
@@ -74,7 +74,8 @@ mod tests {
     #[test]
     fn a_count_says_what_can_be_made_now_and_what_waits_for_the_game() {
         let manifest = Counts { total: 104_400, buildable: 104_345, waiting: 55 };
-        assert_eq!(COUNT.replace('\r', "").trim_end(), count_lines(10, Some(9_509), Some(54), Some(manifest)));
+        assert_eq!(COUNT.replace('\r', "").trim_end(), count_lines(10, Some((Scope::Essential, 9_509)), Some(54), Some(manifest)));
         assert_eq!(count_lines(0, None, None, None), "precompile-check 0");
+        assert_eq!(scope_line(Scope::Needed, 3, 9), "precompile scope needed 3 9");
     }
 }

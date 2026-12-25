@@ -70,13 +70,14 @@ internal static class Mods {
         }
         (want ? off : on).RemoveAll(p => Files.Names.Equals(p,path));
     }
-    internal static DllKind KindOf(string path) {
+    internal static DllKind KindOf(string path) { return KindOf(path,name => name.EndsWith(HookEntry,StringComparison.Ordinal)); }
+    internal static DllKind KindOf(string path,Func<string,bool> entry) {
         using (var disk = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read | FileShare.Delete))
         using (var read = new BinaryReader(disk)) {
-            try { return KindOf(disk,read); } catch (EndOfStreamException) { return DllKind.Wrong; }
+            try { return KindOf(disk,read,entry); } catch (EndOfStreamException) { return DllKind.Wrong; }
         }
     }
-    static DllKind KindOf(Stream disk,BinaryReader read) {
+    static DllKind KindOf(Stream disk,BinaryReader read,Func<string,bool> entry) {
         if (read.ReadUInt16() != 0x5A4D) return DllKind.Wrong;
         disk.Position = 0x3C;
         long head = read.ReadUInt32();
@@ -114,7 +115,7 @@ internal static class Mods {
             long at = place(BitConverter.ToUInt32(addresses,i));
             if (at < 0) continue;
             disk.Position = at;
-            if (Name(read).EndsWith(HookEntry,StringComparison.Ordinal)) return DllKind.Hook;
+            if (entry(Name(read))) return DllKind.Hook;
         }
         return DllKind.Mod;
     }

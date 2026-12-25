@@ -18,21 +18,26 @@ pub(crate) struct Known {
     pub(crate) quads: HashSet<String>,
     pub(crate) cost: HashMap<String, u32>,
     pub(crate) quad_bases: HashMap<String, String>,
+    pub(crate) seldom_hit: HashSet<String>,
+    met: Vec<u32>,
+    dispatched: Vec<u32>,
 }
 
 impl Known {
     pub(crate) fn of(m: &Manifest, family: Option<usize>) -> Known {
         let mut known = Known::default();
-        let mut drawn: Vec<(u32, String)> = Vec::new();
+        let mut drawn: Vec<(u32, String, u32, Option<bool>)> = Vec::new();
         for mark in &m.marks {
             let Some(listed) = created::listed(&m.body(mark.record as usize)) else { continue };
             let key = listed.key();
             if let Some(rank) = mark.drawn {
-                drawn.push((rank, key.clone()));
+                let compute = listed.shaders.iter().find(|(stage, _)| *stage == "compute");
+                let shades_a_hit = compute.map(|(_, hash)| crate::raytracing::absent::shades_a_hit(hash));
+                drawn.push((rank, key.clone(), mark.seen, shades_a_hit));
                 if make::retention::enabled() && make::retention::recurrent(mark.seen) {
                     known.recurrent.insert(key.clone());
                 }
-                known.dispatch_known |= listed.shaders.iter().any(|(stage, _)| *stage == "compute");
+                known.dispatch_known |= compute.is_some();
             }
             if mark.quad {
                 known.quads.insert(key.clone());
@@ -49,9 +54,27 @@ impl Known {
             }
         }
         drawn.sort();
-        known.drawn = drawn.into_iter().map(|(_, key)| key).collect();
+        known.met = (0u32..).take(drawn.len()).collect();
+        known.met.sort_by_key(|&i| std::cmp::Reverse(drawn[i as usize].2));
+        let most_dispatched = drawn.iter().filter(|met| met.3.is_some()).map(|met| met.2).max().unwrap_or(0);
+        for (i, (_, key, seen, shades_a_hit)) in (0u32..).zip(&drawn) {
+            match shades_a_hit {
+                None => {}
+                Some(true) if seen * 2 < most_dispatched => _ = known.seldom_hit.insert(key.clone()),
+                Some(_) => known.dispatched.push(i),
+            }
+        }
+        known.drawn = drawn.into_iter().map(|(_, key, ..)| key).collect();
         known.drawn_set = known.drawn.iter().cloned().collect();
         known
+    }
+
+    pub(crate) fn most_met(&self) -> impl Iterator<Item = &str> {
+        self.met.iter().map(|&i| self.drawn[i as usize].as_str())
+    }
+
+    pub(crate) fn dispatched(&self) -> impl Iterator<Item = &str> {
+        self.dispatched.iter().map(|&i| self.drawn[i as usize].as_str())
     }
 
     pub(crate) fn slow(&self) -> impl Iterator<Item = (&String, u32)> {
@@ -114,10 +137,12 @@ pub(crate) struct Order {
     drawn: HashMap<String, usize>,
     quads: HashSet<String>,
     slow_first: bool,
+    needed: Option<make::needed::Needed>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Class {
+    Needed,
     Slow,
     Drawn,
     Costed,
@@ -166,6 +191,14 @@ impl Order {
         order
     }
 
+    pub(in crate::pipeline) fn needed_first(&mut self, needed: make::needed::Needed) {
+        self.needed = Some(needed);
+    }
+
+    pub(crate) fn needs(&self, key: &str, base: Option<&str>) -> Option<u8> {
+        self.needed.as_ref()?.block(base.unwrap_or(key))
+    }
+
     pub(crate) fn cost(&self, key: &str) -> u32 {
         self.cost.get(key).copied().unwrap_or(0)
     }
@@ -185,6 +218,9 @@ impl Order {
     pub(crate) fn queue(&self, key: &str, base: Option<&str>, estimate: u32) -> (Class, u64) {
         let measured = self.cost(key);
         let cost = if measured > 0 { measured } else { estimate };
+        if let Some(block) = self.needs(key, base) {
+            return (Class::Needed, u64::from(block) << 32 | u64::from(u32::MAX - cost));
+        }
         if self.slow_first && cost > 0 {
             return (Class::Slow, u64::from(u32::MAX - cost));
         }

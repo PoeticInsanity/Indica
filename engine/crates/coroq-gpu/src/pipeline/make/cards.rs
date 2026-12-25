@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use coroq_shader::HwStage;
+use coroq_shader::{HwStage, ResourceType, RootType};
 use coroq_shader::emit::{HostShader, Vendor, key};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -180,7 +180,7 @@ fn traces(rays: i32) -> bool {
     rays >= D3D12_RAYTRACING_TIER_1_1.0
 }
 
-fn translate_for_the_card_asked_for() {
+pub(super) fn translate_for_the_card_asked_for() {
     let asked = sheet().expect("COROQ_CARD_AS");
     let [least, most] = asked.offer.waves;
     vendor_profile::settle((asked.vendor, asked.device));
@@ -274,4 +274,26 @@ fn what_every_program_of_a_file_reads_through_its_lists() {
         let line = format!("{}|{stage}|{}|{}|{us:.1}|{reads:?}", shader.hash, t.replaced, code.len());
         writeln!(out.lock().expect("the file"), "{line}").expect("a line");
     });
+}
+
+#[test]
+#[ignore = "translates the console programs of the file named by COROQ_TEST_PROGRAMS, all of which count the rays of each \
+            material, and looks for their counters among what they write"]
+fn the_rays_of_a_material_are_counted_in_a_buffer_of_the_table_looked_at() {
+    assert!(crate::host::without_device());
+    translate_for_the_card_asked_for();
+    let of_no_stage = each_program_of_the_file(|_, shader| {
+        let hash = &shader.hash;
+        let t = shader.translated().unwrap_or_else(|| panic!("{hash} does not translate"));
+        assert!(t.replaced, "{hash} is left to its translation");
+        let counters = crate::submission::draw::ray_counters_for_test(hash, &t.host);
+        let counters = counters.unwrap_or_else(|| panic!("{hash} has no counters: {:?}", t.host.user_data));
+        for &entry in counters.entries {
+            let looked_at = (ResourceType::Uav, RootType::Table, counters.slot, 8 * entry);
+            let writes = t.used.iter().any(|u| (u.kind, u.root, u.slot, u.table_offset_dwords) == looked_at);
+            assert!(writes, "{hash} does not write to entry {entry} of its table {}: {:?}", counters.slot, t.used);
+        }
+        println!("{hash}\t{counters:?}");
+    });
+    assert_eq!(of_no_stage, 0);
 }

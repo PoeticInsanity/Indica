@@ -85,6 +85,7 @@ enum Event {
     Send(usize),
     Look(usize),
     Disk(usize),
+    Again(usize, u64),
     Frame,
 }
 
@@ -110,6 +111,7 @@ struct Hand {
     current: i32,
     thread: usize,
     doing: Doing,
+    naps: u64,
 }
 
 struct Title {
@@ -184,6 +186,7 @@ impl<'a> Play<'a> {
                 current: pace.base,
                 thread,
                 doing: Doing::Sleeps,
+                naps: 0,
             });
             true
         });
@@ -271,6 +274,7 @@ impl<'a> Play<'a> {
                     Event::Send(ask) => self.send(ask),
                     Event::Look(ask) => self.look_at(ask),
                     Event::Disk(hand) => self.the_disk_answers(hand),
+                    Event::Again(hand, nap) => self.looks_again(hand, nap),
                     Event::Frame => self.frame(),
                 }
             }
@@ -284,6 +288,19 @@ impl<'a> Play<'a> {
             taken: self.processors.taken,
             waiting_most: self.waiting_most,
         }
+    }
+
+    fn looks_again(&mut self, hand: usize, nap: u64) {
+        let Hand { pace, naps, .. } = &self.hands[hand];
+        let asleep = &mut self.asleep[usize::from(pace.overflow)];
+        let Some(at) = asleep.iter().position(|&one| one == hand && *naps == nap) else { return };
+        asleep.remove(at);
+        self.looks(hand);
+    }
+
+    fn looks(&mut self, hand: usize) {
+        self.hands[hand].doing = Doing::Looks;
+        self.processors.run(self.hands[hand].thread, LOOKS_US);
     }
 
     fn frame(&mut self) {
@@ -346,8 +363,7 @@ impl<'a> Play<'a> {
     fn wake(&mut self, burst: bool, most: usize) {
         for _ in 0..most {
             let Some(hand) = self.asleep[usize::from(burst)].pop_front() else { return };
-            self.hands[hand].doing = Doing::Looks;
-            self.processors.run(self.hands[hand].thread, LOOKS_US);
+            self.looks(hand);
         }
     }
 
@@ -425,7 +441,7 @@ impl<'a> Play<'a> {
                     let sent = self.asks[ask].sent.unwrap_or(self.now);
                     (sent + self.load.asks[ask].looks.map_or(0, |looks| looks.first)).max(self.now)
                 }
-                Event::Disk(_) | Event::Frame => self.now,
+                Event::Disk(_) | Event::Again(..) | Event::Frame => self.now,
             };
             self.at(time, follower);
         }
@@ -463,10 +479,21 @@ impl<'a> Play<'a> {
             if self.hands[hand].current != rests {
                 self.set_priority(hand, rests);
             }
+            if burst && self.lanes.leaves_a_read(frame, || now) {
+                self.wake(false, 1);
+            }
+            let again = self.lanes.looks_again_in(burst, || now);
             self.hands[hand].doing = Doing::Sleeps;
+            self.hands[hand].naps += 1;
             self.asleep[usize::from(burst)].push_back(hand);
+            if let Some(at_most) = again {
+                self.at(now + at_most.as_micros() as u64, Event::Again(hand, self.hands[hand].naps));
+            }
             return;
         };
+        if self.lanes.leaves_a_read(frame, || now) {
+            self.wake(false, 1);
+        }
         if !burst && self.lanes.burst_wake() {
             self.wake(true, usize::MAX);
         }

@@ -71,42 +71,70 @@ fn mappings(m: &impl Memory, action: u64) -> Vec<u64> {
     (0..u64::from(count)).filter_map(|i| m.object(list + 8 * i)).collect()
 }
 
+fn plays(m: &impl Memory, mapping: u64, index: u16, l: &NativeActions) -> bool {
+    m.u16(mapping + l.mapping_action_at) == Some(index) && m.u8(mapping + l.mapping_active_at) == Some(1)
+}
+
 pub(crate) fn live(m: &impl Memory, action: u64, index: u16, l: &NativeActions) -> bool {
     let state = action + l.state_at as u64;
     let enabled = m.u8(action + PRESSED_FLAGS_AT as u64).is_some_and(|bits| bits & 2 != 0)
         && m.u8(state + 0x45) == Some(1)
         && m.u8(state + 0x46).is_some_and(|bits| bits & 1 == 0);
-    enabled
-        && mappings(m, action).into_iter().any(|mapping| {
-            m.u16(mapping + l.mapping_action_at) == Some(index) && m.u8(mapping + l.mapping_active_at) == Some(1)
-        })
+    enabled && mappings(m, action).into_iter().any(|mapping| plays(m, mapping, index, l))
+}
+
+fn entries(m: &impl Memory, mapping: u64) -> Vec<(u32, u32, u8)> {
+    let list = m.object(mapping + 0x10).and_then(|set| {
+        let count = m.u32(set + 4).filter(|&n| n <= SOURCES)?;
+        Some((m.object(set + 8)?, count))
+    });
+    let Some((list, count)) = list else {
+        return Vec::new();
+    };
+    (0..u64::from(count))
+        .map(|e| list + 12 * e)
+        .filter_map(|at| Some((m.u32(at)?, m.u32(at + 4)?, m.u8(at + 8)?)))
+        .collect()
 }
 
 pub(crate) fn sources(m: &impl Memory, action: u64, l: &NativeActions) -> Vec<(u32, Option<u32>)> {
     let mut out = Vec::new();
-    for mapping in mappings(m, action) {
-        let Some(set) = m.object(mapping + 0x10) else {
-            continue;
-        };
-        let Some(n) = m.u32(set + 4).filter(|&n| n <= SOURCES) else {
-            continue;
-        };
-        let Some(entries) = m.object(set + 8) else {
-            continue;
-        };
-        for e in 0..u64::from(n) {
-            let (Some(first), Some(second)) =
-                (m.u32(entries + 12 * e), m.u32(entries + 12 * e + 4))
-            else {
-                continue;
-            };
-            let pair = (first, (second != l.no_source).then_some(second));
-            if !out.contains(&pair) {
-                out.push(pair);
-            }
+    for (first, second, _) in mappings(m, action).into_iter().flat_map(|mapping| entries(m, mapping)) {
+        let pair = (first, (second != l.no_source).then_some(second));
+        if !out.contains(&pair) {
+            out.push(pair);
         }
     }
     out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StickAxis {
+    stick: usize,
+    axis: usize,
+    inverted: bool,
+    whole: bool,
+}
+
+impl StickAxis {
+    pub(crate) fn of_source((first, second, how): (u32, u32, u8), none: u32, first_axis: u32) -> Option<StickAxis> {
+        let at = first.checked_sub(first_axis).filter(|&at| at < 4 && second == none)? as usize;
+        Some(StickAxis { stick: at / 2, axis: at % 2, inverted: how & 1 != 0, whole: how & 2 != 0 })
+    }
+
+    pub(crate) fn of(self, sticks: [[f32; 2]; 2]) -> f32 {
+        let pushed = sticks[self.stick][self.axis];
+        let value = if self.inverted { -pushed } else { pushed };
+        if self.whole { value } else { value.max(0.0) }
+    }
+}
+
+pub(crate) fn stick_axes(m: &impl Memory, action: u64, index: u16, l: &NativeActions, first_axis: u32) -> Vec<StickAxis> {
+    mappings(m, action)
+        .into_iter()
+        .filter(|mapping| plays(m, *mapping, index, l))
+        .filter_map(|mapping| StickAxis::of_source(*entries(m, mapping).first()?, l.no_source, first_axis))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -261,5 +289,37 @@ mod tests {
         assert!(!made(&|ram| ram.put(AT + PRESSED_FLAGS_AT as u64, &[1])), "its bit is not enabled");
         assert!(!made(&|ram| ram.put(AT + 4, &17u32.to_le_bytes())), "not a list of mappings");
         assert!(!made(&|ram| ram.put(AT + 8, &1u64.to_le_bytes())), "no list");
+    }
+
+    #[test]
+    fn the_stick_axes_of_an_action_are_those_of_its_own_active_mappings() {
+        const INDEX: u16 = 3;
+        let hash = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+        let l = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.native_actions).unwrap();
+        let values = |made: &[(u32, u32, u8, u16, u8)]| -> Vec<f32> {
+            let mut ram = Ram(vec![0; 0x1000]);
+            ram.put(AT + 4, &(made.len() as u32).to_le_bytes());
+            ram.put(AT + 8, &(AT + 0x200).to_le_bytes());
+            for (i, &(first, second, how, index, active)) in (0u64..).zip(made) {
+                let [mapping, set, entry] = [0x300 + 0x80 * i, 0x800 + 0x10 * i, 0x900 + 0x10 * i].map(|at| AT + at);
+                ram.put(AT + 0x200 + 8 * i, &mapping.to_le_bytes());
+                ram.put(mapping + 0x10, &set.to_le_bytes());
+                ram.put(mapping + l.mapping_action_at, &index.to_le_bytes());
+                ram.put(mapping + l.mapping_active_at, &[active]);
+                ram.put(set + 4, &1u32.to_le_bytes());
+                ram.put(set + 8, &entry.to_le_bytes());
+                ram.put(entry, &first.to_le_bytes());
+                ram.put(entry + 4, &second.to_le_bytes());
+                ram.put(entry + 8, &[how]);
+            }
+            let axes = stick_axes(&ram, AT, INDEX, &l, 0x3010);
+            axes.into_iter().map(|axis| axis.of([[0.1, 0.2], [0.3, 0.4]])).collect()
+        };
+        let none = l.no_source;
+        let own = |first: u32, how: u8| (first, none, how, INDEX, 1);
+        assert_eq!(values(&[own(0x3010, 2), own(0x3011, 3), own(0x3012, 0), own(0x3013, 1)]), [0.1, -0.2, 0.3, 0.0]);
+        let others = [own(0x300F, 2), own(0x3014, 2), (0x3010, 0x3002, 2, INDEX, 1), (0x3010, none, 2, 4, 1)];
+        assert_eq!(values(&others), [0.0; 0], "a button, two controls together, another action");
+        assert_eq!(values(&[(0x3010, none, 2, INDEX, 0)]), [0.0; 0], "not active");
     }
 }

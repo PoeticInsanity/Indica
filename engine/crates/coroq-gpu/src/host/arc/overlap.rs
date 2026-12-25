@@ -18,6 +18,7 @@ const RECORD: u32 = size_of::<[u32; 3]>() as u32;
 enum Overlap {
     Off,
     Skinning,
+    Phases,
     All,
 }
 
@@ -28,11 +29,15 @@ thread_local! {
 static RECORDED: AtomicBool = AtomicBool::new(false);
 
 fn asked_for(value: Option<&str>, card: (u32, u32)) -> Overlap {
-    if value.is_some_and(|v| v.trim().eq_ignore_ascii_case("all")) {
+    let named = |name: &str| value.is_some_and(|v| v.trim().eq_ignore_ascii_case(name));
+    if named("all") {
         return Overlap::All;
     }
+    if named("skinning") {
+        return Overlap::Skinning;
+    }
     match vendor_profile::state_on(Lever::ArcDispatchOverlap, value, card) {
-        Some(true) => Overlap::Skinning,
+        Some(true) => Overlap::Phases,
         _ => Overlap::Off,
     }
 }
@@ -46,8 +51,8 @@ fn overlap() -> Overlap {
             target: "coroq_gpu::host",
             ?overlap,
             "Arc dispatch overlap: the title's dispatches recorded as indirect ones, which an Intel card runs side \
-             by side where it runs direct ones one by one (COROQ_ARC_DISPATCH_OVERLAP: the skinning on Intel cards, \
-             0 none, 1 the skinning on any card, all every dispatch)"
+             by side where it runs direct ones one by one (COROQ_ARC_DISPATCH_OVERLAP: those of the skinning and of \
+             the ray-tracing structures on Intel cards, 1 on any card, 0 none, skinning the first alone, all every one)"
         );
         overlap
     })
@@ -56,13 +61,17 @@ fn overlap() -> Overlap {
 fn goes_indirect(overlap: Overlap, in_skinning: bool, groups: [u32; 3]) -> bool {
     let chosen = match overlap {
         Overlap::Off => false,
-        Overlap::Skinning => in_skinning,
+        Overlap::Skinning | Overlap::Phases => in_skinning,
         Overlap::All => true,
     };
     chosen && !groups.contains(&0)
 }
 
 pub fn follows_skinning() -> bool {
+    matches!(overlap(), Overlap::Skinning | Overlap::Phases)
+}
+
+pub fn skinning_alone() -> bool {
     overlap() == Overlap::Skinning
 }
 
@@ -128,15 +137,16 @@ mod tests {
         }";
 
     #[test]
-    fn the_skinning_overlaps_on_intel_alone_unless_a_switch_says_otherwise() {
+    fn two_phases_overlap_on_intel_alone_unless_a_switch_says_otherwise() {
         let cards = [(INTEL, 0xe20b), (INTEL, 0x56a0), (INTEL, 0x64a0), (AMD, 0x744c), (NVIDIA, 0x2c02), (0x1414, 0x8c)];
         for card in cards {
-            let usual = if card.0 == INTEL { Overlap::Skinning } else { Overlap::Off };
+            let usual = if card.0 == INTEL { Overlap::Phases } else { Overlap::Off };
             for value in [None, Some(""), Some("auto")] {
                 assert_eq!(asked_for(value, card), usual, "{value:?} on {card:x?}");
             }
             assert_eq!(asked_for(Some("0"), card), Overlap::Off, "{card:x?}");
-            assert_eq!(asked_for(Some(" 1 "), card), Overlap::Skinning, "{card:x?}");
+            assert_eq!(asked_for(Some(" 1 "), card), Overlap::Phases, "{card:x?}");
+            assert_eq!(asked_for(Some(" Skinning"), card), Overlap::Skinning, "{card:x?}");
             assert_eq!(asked_for(Some("All"), card), Overlap::All, "{card:x?}");
         }
     }
@@ -145,10 +155,12 @@ mod tests {
     fn an_empty_dispatch_and_one_outside_the_skinning_stay_direct() {
         for in_skinning in [false, true] {
             assert!(!goes_indirect(Overlap::Off, in_skinning, [5, 1, 1]));
-            assert_eq!(goes_indirect(Overlap::Skinning, in_skinning, [5, 1, 1]), in_skinning);
+            for phases in [Overlap::Skinning, Overlap::Phases] {
+                assert_eq!(goes_indirect(phases, in_skinning, [5, 1, 1]), in_skinning);
+            }
             assert!(goes_indirect(Overlap::All, in_skinning, [5, 1, 1]));
             for empty in [[0, 1, 1], [1, 0, 1], [1, 1, 0]] {
-                assert!(!goes_indirect(Overlap::Skinning, in_skinning, empty));
+                assert!(!goes_indirect(Overlap::Phases, in_skinning, empty));
                 assert!(!goes_indirect(Overlap::All, in_skinning, empty));
             }
         }
@@ -282,7 +294,7 @@ mod tests {
         assert!(direct.iter().filter(|&&cell| cell != 0).count() > 1000);
 
         let intel = maker == "intel";
-        assert_eq!(follows_skinning(), intel);
+        assert_eq!((follows_skinning(), skinning_alone()), (intel, false));
         let (outside, taken) = bench.cells(dispatch);
         assert_eq!(outside, direct);
         assert_eq!((taken, RECORDED.load(Relaxed)), (0, false), "outside the skinning");

@@ -28,6 +28,7 @@ mod harness;
 mod hook_stop;
 mod hotplug;
 pub(crate) mod kbm_ignore;
+mod late;
 pub mod leave_menu;
 pub mod pad_effects;
 pub mod pad_feel;
@@ -56,6 +57,7 @@ pub mod native;
 pub mod vehicle_camera;
 pub mod mouse;
 pub mod prompts;
+pub mod truekeys;
 
 pub(crate) use sdlmap::Family;
 
@@ -532,6 +534,7 @@ fn menu_input(
     if screenshot_key(&virtual_keys, &profile) {
         keys.retain(|k| k.virtual_key != SCREENSHOT_KEY);
     }
+    truekeys::keep_f11(&mut keys);
     let mut held = menu_actions(&virtual_keys, menu::search_typing(), &profile);
     keys.retain(|k| {
         k.virtual_key == 0
@@ -960,6 +963,7 @@ impl Hub {
 
     fn poll(&self, filter: &mut kbm_ignore::Filter) {
         stats::poll_begins();
+        truekeys::poll();
         let (pads, keys) = {
             let asked = Instant::now();
             let mut source = lock(&self.source);
@@ -1032,14 +1036,21 @@ impl State {
     ) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.pending);
         let any_pad = pads.iter().any(Option::is_some);
-        let typed = fallback(&native::layout_keys(&keys), read_bindings);
-        let (typed, clicked) = mouse::wheel::settle(typed, read_mouse());
+        let aside = truekeys::running();
+        let (typed, clicked) = if aside {
+            (truekeys::any_key(&keys), PadState::default())
+        } else {
+            mouse::wheel::settle(fallback(&native::layout_keys(&keys), read_bindings), read_mouse())
+        };
         if let Some(focus) = &mut self.focus {
             focus.mouse(&clicked, now);
         }
         prompts::typed(&typed, &clicked);
         let mut typed = mouse::merge(typed, &clicked);
         let keys_press = typed.pressed();
+        if aside {
+            typed = PadState::default();
+        }
         let pad_pressed = pads
             .iter()
             .enumerate()
@@ -1136,10 +1147,15 @@ impl State {
         if slot.connected && index <= FALLBACK && !std::mem::replace(&mut slot.seated, true) {
             self.seated.push(index);
         }
-        if let Some(Value::Pad(pad)) = &value
-            && index == TITLE_PAD_DEVICE.load(Ordering::Relaxed)
-        {
-            coroq_gpu::presentation::framewarp::input::stick(pad.right_x, pad.right_y);
+        if index == TITLE_PAD_DEVICE.load(Ordering::Relaxed) {
+            let pad = match &value {
+                Some(Value::Pad(pad)) => Some(pad),
+                _ => None,
+            };
+            if let Some(pad) = pad {
+                coroq_gpu::presentation::framewarp::input::stick(pad.right_x, pad.right_y);
+            }
+            late::polled(pad, now);
         }
         let changed = value
             .as_ref()

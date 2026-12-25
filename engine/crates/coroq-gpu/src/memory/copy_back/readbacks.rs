@@ -595,7 +595,7 @@ pub(crate) fn land(backs: Vec<Back>) {
         let ordered = seqlock();
         rb.landing_begins(ordered);
         crate::tape::landing_runs(rb.start, data.cast(), back.ranges.as_slice().iter().map(|&(from, to)| (from, to - from)));
-        crate::memory::watch::our_write(rb.start + first, last - first, || {
+        crate::memory::watch::our_write_in(rb.start, (first, last), back.ranges.as_slice().iter().copied(), || {
             land_ranges(back.ranges.as_slice(), |from, len| {
                 crate::host::write_mapped((rb.start + from) as *mut u8, unsafe { data.cast::<u8>().add(from) }, len);
             });

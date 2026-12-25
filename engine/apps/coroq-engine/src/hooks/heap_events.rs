@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
 use coroq_game::hooks::{FrameHeapLayout, GuestFunction, HeapWriteEvents};
-use coroq_hle::memory::fed_heap::{self, Event, JobStage, LateJob};
+use coroq_hle::memory::fed_heap::{self, Event, JobStage, LateJob, frame_pages};
+use coroq_hle::textures::mips::by_use;
 
 static BUILD_TABLE: OnceLock<(HeapWriteEvents, usize)> = OnceLock::new();
 
@@ -142,6 +143,9 @@ const fn write_back_answer(address: usize, len: usize) -> u64 {
 
 extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     let original: extern "system" fn(usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_WRITE_BACK) };
+    if fed_heap::title_memory::stands() && skips_line_write_back() {
+        return write_back_answer(address, len);
+    }
     if !fed_heap::on() {
         return original(address, len);
     }
@@ -157,7 +161,7 @@ extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     if of_job {
         JOB_HEAPS.done.fetch_add(1, Ordering::Relaxed);
     }
-    if skips_line_write_back() && fed_heap::on() {
+    if fed_heap::on() && (skips_line_write_back() || fed_heap::lasting::in_card::holds(address)) {
         return write_back_answer(address, len);
     }
     original(address, len)
@@ -256,7 +260,7 @@ extern "system" fn seal_on_flip() -> u64 {
     coroq_hle::reflex::frame_built();
     coroq_hle::diag::frame_chain::built();
     super::update_lead::handed_over();
-    if !fed_heap::on() {
+    if !fed_heap::on() && !fed_heap::title_memory::stands() {
         return original();
     }
     if let Some((t, image)) = BUILD_TABLE.get() {
@@ -267,7 +271,18 @@ extern "system" fn seal_on_flip() -> u64 {
             log_anomalies();
         }
     }
-    original()
+    let flipped = original();
+    if let Some((t, image)) = BUILD_TABLE.get() {
+        fed_heap::image_heaps::taken(unsafe { pieces_filled_next(&t.frame_heaps, *image) });
+    }
+    flipped
+}
+
+unsafe fn pieces_filled_next(f: &FrameHeapLayout, image: usize) -> [(usize, usize); fed_heap::image_heaps::HEAPS] {
+    f.written_back.map(|heap| unsafe {
+        let base = read_guest_global(image + f.base + size_of::<u64>() * heap);
+        (base, read_guest_global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize)
+    })
 }
 
 unsafe fn seal_flip_gaps(t: &HeapWriteEvents, image: usize) {
@@ -529,9 +544,33 @@ unsafe fn seal_kept_at_enqueue(t: &HeapWriteEvents, image: usize, keeping: Pendi
     HeldPages { kept: now.memory, left: before.filter(|b| b.0 != now.memory) }
 }
 
+fn pages_in_card_let_go(batch: usize) -> bool {
+    if !frame_pages::handed_over() {
+        return false;
+    }
+    if let Some((t, image)) = BUILD_TABLE.get() {
+        if frame_pages::repaired()
+            && let Some(keeping) = PENDING_KICK.get()
+        {
+            let state = unsafe { read_page_snapshot(t, keeping.cmdbuf) };
+            if state.memory != 0 {
+                frame_pages::kept(state.memory, unsafe { read_guest_global::<u32>(image + t.transient.page_size) } as usize);
+            }
+        }
+        if frame_pages::looks_at_this_batch() {
+            unsafe { visit_freed_pages(t, *image, batch, |_, memory, page| frame_pages::released(memory, page)) };
+        }
+    }
+    true
+}
+
+fn kicks_are_not_noted() -> bool {
+    !fed_heap::on() || frame_pages::handed_over() && !frame_pages::repaired()
+}
+
 extern "system" fn seal_lists_enqueue(batch: usize, b: usize, c: usize) -> u64 {
     let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_LISTS_ENQUEUE) };
-    if !fed_heap::on() {
+    if !fed_heap::on() || pages_in_card_let_go(batch) {
         return original(batch, b, c);
     }
     if let Some((t, image)) = BUILD_TABLE.get() {
@@ -543,7 +582,7 @@ extern "system" fn seal_lists_enqueue(batch: usize, b: usize, c: usize) -> u64 {
 
 extern "system" fn seal_batch_enqueue(queue: usize, batch: usize, c: usize) -> u64 {
     let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_BATCH_ENQUEUE) };
-    if !fed_heap::on() {
+    if !fed_heap::on() || pages_in_card_let_go(batch) {
         return original(queue, batch, c);
     }
     if let Some((t, image)) = BUILD_TABLE.get() {
@@ -554,7 +593,7 @@ extern "system" fn seal_batch_enqueue(queue: usize, batch: usize, c: usize) -> u
 
 extern "system" fn unmark_discarded_batch(queue: usize, batch: usize) -> u64 {
     let original: extern "system" fn(usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_BATCH_DISCARD) };
-    if !fed_heap::on() {
+    if !fed_heap::on() || frame_pages::handed_over() {
         return original(queue, batch);
     }
     if let Some((t, image)) = BUILD_TABLE.get() {
@@ -571,7 +610,7 @@ extern "system" fn unmark_discarded_batch(queue: usize, batch: usize) -> u64 {
 
 extern "system" fn note_kick(cmdbuf: usize, token: usize, ctx: usize) -> u64 {
     let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_KICK) };
-    if !fed_heap::on() {
+    if kicks_are_not_noted() {
         return original(cmdbuf, token, ctx);
     }
     let _note = BUILD_TABLE.get().map(|(t, _)| unsafe { note_pending_kick(t, cmdbuf, COUNT_KICK_DROP) });
@@ -580,7 +619,7 @@ extern "system" fn note_kick(cmdbuf: usize, token: usize, ctx: usize) -> u64 {
 
 extern "system" fn note_phase_end(ctx: usize) -> u64 {
     let original: extern "system" fn(usize) -> u64 = unsafe { fetch_trampoline(ROW_PHASE_END) };
-    if !fed_heap::on() {
+    if kicks_are_not_noted() {
         return original(ctx);
     }
     let _note = BUILD_TABLE.get().and_then(|(t, _)| {
@@ -595,7 +634,7 @@ extern "system" fn note_phase_end(ctx: usize) -> u64 {
 
 extern "system" fn seal_async_kick(cmdbuf: usize, token: usize, cctx: usize) -> u64 {
     let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_ASYNC_KICK) };
-    if !fed_heap::on() {
+    if !fed_heap::on() || frame_pages::handed_over() {
         return original(cmdbuf, token, cctx);
     }
     let Some((t, image)) = BUILD_TABLE.get() else {
@@ -682,6 +721,15 @@ unsafe fn seal_index_table(t: &HeapWriteEvents, of: &MaterialInstances) {
     }
 }
 
+unsafe fn read_texture_list(t: &HeapWriteEvents, image: usize, of: &MaterialInstances) -> Option<by_use::List> {
+    if of.slots == 0 {
+        return None;
+    }
+    let at: usize = unsafe { read_guest(locate_handle(t, of, of.blocks)) };
+    let views = unsafe { read_guest_global(image + t.materials.view_index_base) };
+    (at != 0).then_some(by_use::List { at, slots: of.slots, views })
+}
+
 struct RunningSetters {
     materials: Mutex<Vec<usize>>,
     done: Condvar,
@@ -727,7 +775,7 @@ fn wait_for_setters(material: usize) {
 }
 
 fn seal_material(material: usize, blocks: bool, table: bool) {
-    let Some((t, _)) = BUILD_TABLE.get() else {
+    let Some((t, image)) = BUILD_TABLE.get() else {
         return;
     };
     unsafe {
@@ -741,6 +789,11 @@ fn seal_material(material: usize, blocks: bool, table: bool) {
         }
         if table {
             seal_index_table(t, &of);
+            if by_use::on()
+                && let Some(list) = read_texture_list(t, *image, &of)
+            {
+                by_use::list_made(list);
+            }
         }
     }
 }
@@ -835,7 +888,7 @@ extern "system" fn seal_before_bind(material: usize, ctx: usize, descriptor: usi
     if !fed_heap::on() || descriptor == 0 {
         return original(material, ctx, descriptor);
     }
-    if let Some((t, _)) = BUILD_TABLE.get() {
+    if let Some((t, image)) = BUILD_TABLE.get() {
         let m = &t.materials;
         unsafe {
             if let Some(of) = read_material_instances(t, material).filter(|of| of.handles != 0) {
@@ -846,6 +899,11 @@ extern "system" fn seal_before_bind(material: usize, ctx: usize, descriptor: usi
                     count_table_slots(coroq_hle::diag::table_slots::TABLE_AT_DRAW_BIND, material, &of);
                     if read_stamp(t, &of, of.blocks) == 0 {
                         seal_index_table(t, &of);
+                    }
+                    if by_use::on()
+                        && let Some(list) = read_texture_list(t, *image, &of)
+                    {
+                        by_use::list_drawn(list);
                     }
                 }
                 let textures = usize::from(read_guest::<u8>(descriptor + m.bind_textures_at));
@@ -1100,6 +1158,18 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
             Err(e) => tracing::debug!("hook: the hit records' builder at title+{:#x} not placed: {e}", f.rva),
         }
     }
+    let records = &e.hit_records;
+    by_use::hit_records_are_at(by_use::HitRecords {
+        first: base + records.first,
+        count: base + records.count,
+        lists: base + records.lists,
+        record: records.record,
+        list_at: e.hit_table_at,
+        textures_at: records.textures_at,
+    });
+    if super::frame_pages::install(&e.transient, base) {
+        super::lasting_pools::install(&e.lasting, &e.frame_heaps, base);
+    }
     fed_heap::set_late_seal(seal_for_late_job);
     skips_line_write_back();
     fed_heap::hooked();
@@ -1108,6 +1178,7 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::title_image;
     use super::*;
 
     const LAYOUT: FrameHeapLayout = FrameHeapLayout {
@@ -1125,6 +1196,46 @@ mod tests {
         open: 114,
     };
 
+    fn events() -> HeapWriteEvents {
+        coroq_game::hooks::find_build_hooks(title_image::BUILD).and_then(|h| h.heap_events).expect("the build's hooks")
+    }
+
+    #[test]
+    fn a_materials_texture_list_stands_after_its_blocks() {
+        let mut t = events();
+        t.materials.view_index_base = 8;
+        let m = &t.materials;
+        let image = [0u64, 0x3198_0000];
+        let list = [0x141u32, 0x27, 0x9000];
+        let handles = [[0x1000u64, 1], [0x2000, 1], [list.as_ptr() as u64, 0]];
+        let shader = [2u8; 16];
+        let mut of_shader = vec![0u8; m.table_slots_at + 1];
+        of_shader[..8].copy_from_slice(&(shader.as_ptr() as u64).to_le_bytes());
+        of_shader[m.table_slots_at] = list.len() as u8;
+        let mut material = vec![0u8; m.handles_at + 8];
+        material[..8].copy_from_slice(&(of_shader.as_ptr() as u64).to_le_bytes());
+        material[m.handles_at..].copy_from_slice(&(handles.as_ptr() as u64).to_le_bytes());
+        let read = |of_shader: &[u8]| unsafe {
+            assert_eq!(read_guest::<usize>(material.as_ptr() as usize), of_shader.as_ptr() as usize);
+            let of = read_material_instances(&t, material.as_ptr() as usize).expect("a material");
+            read_texture_list(&t, image.as_ptr() as usize, &of).map(|list| (list.at, list.slots, list.views))
+        };
+        assert_eq!(read(&of_shader), Some((list.as_ptr() as usize, 3, 0x3198_0000)));
+        of_shader[m.table_slots_at] = 0;
+        assert_eq!(read(&of_shader), None, "a material without a texture");
+    }
+
+    #[test]
+    fn the_rays_records_stand_where_the_title_writes_them() {
+        let records = events().hit_records;
+        title_image::assert_aims(&[
+            (records.first, 0x16E_F936, 0),
+            (records.count, 0x16E_F93D, 0),
+            (records.lists, 0x4DA_8E16, 0),
+        ]);
+        title_image::assert_holds(0x16E_F92F, &[0x48, 0x6B, 0xC0, records.record as u8]);
+    }
+
     #[test]
     fn a_late_jobs_ranges_are_its_heaps_up_to_their_bottom_cursor_and_the_whole_pool() {
         let mut image = [0u64; 15];
@@ -1135,6 +1246,16 @@ mod tests {
         (image[12], image[13]) = (0x900_0000, 0x40_0000);
         let ranges = unsafe { job_ranges(&LAYOUT, image.as_ptr() as usize) };
         assert_eq!(ranges, [(0x20_0000, 0x100), (0x30_0000, 0x200), (0x40_0000, 0x300), (0x900_0000, 0x40_0000)]);
+    }
+
+    #[test]
+    fn the_pieces_filled_next_are_those_the_titles_table_gives_whole() {
+        let mut image = [0u64; 17];
+        (image[1], image[2], image[3]) = (0x20_0000, 0x30_0000, 0x40_0000);
+        (image[15], image[16]) = (0x200 << 32 | 0x100, 0x400 << 32 | 0x300);
+        let layout = FrameHeapLayout { sizes: 120, ..LAYOUT };
+        let pieces = unsafe { pieces_filled_next(&layout, image.as_ptr() as usize) };
+        assert_eq!(pieces, [(0x20_0000, 0x200), (0x30_0000, 0x300), (0x40_0000, 0x400)]);
     }
 
     #[test]

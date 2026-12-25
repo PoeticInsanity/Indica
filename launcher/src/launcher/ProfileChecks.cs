@@ -173,6 +173,7 @@ internal static class ProfileChecks {
         var played = Archives.History(PlayerProfiles.HistoryIn(x)).First();
         Need(!Names(p.ActiveData).Contains("SARC0005") && Names(p.ActiveData).Contains("SARC0000") && played.Info.reason == "beforeStart" &&
             InSnapshot(root,played.Path).Contains("SARC0005"),"started again: the played saves kept in its history first");
+        ReadMeanwhile(own,x,p);
         Need(Digest(p.data) == mine,"the player's progress still untouched");
 
         var player = PlayerProfiles.Create(p,home,"Weekend",PlayerProfiles.Player,null,null,Now);
@@ -191,7 +192,46 @@ internal static class ProfileChecks {
 
         Team(root,home,p,mine);
         Console.WriteLine("startPoints: own point kept as saves only; opened in its own profile, the player's data untouched; again and started again "
-            + "with the played saves kept; never into a player's profile; the benchmark's save; the team's catalog, its archive fetched and checked");
+            + "with the played saves kept, even when another program reads them or the new ones at that moment; never into a player's profile; the benchmark's save; "
+            + "the team's catalog, its archive fetched and checked");
+    }
+
+    static void ReadMeanwhile(StartPoint own,PlayerProfile x,Preferences p) {
+        string data = PlayerProfiles.DataIn(x), said = null;
+        SaveChecks.Save(Provider(data),"SARC0005","Later",1,4096,5);
+        string played = Digest(data);
+        var read = new List<FileStream>();
+        Action<string> hold = folder => read.Add(KeptVersionChecks.Hold(Files.Tree(folder).First(File.Exists),FileShare.ReadWrite | FileShare.Delete));
+        Action letGo = delegate { foreach (var one in read) one.Dispose(); read.Clear(); };
+        Func<string> aside = () => Directory.GetDirectories(x.folder,".coroq-*").Select(d => Path.Combine(d,"before")).SingleOrDefault(Directory.Exists);
+        Func<Func<bool>,string> again = held => Refused(() => StartPoints.Fill(own,own.Archive,x,p,null,"abc",held,line => said = line));
+        int tries = Updater.LockedRetries;
+        try {
+            Updater.LockedRetries = 2;
+            hold(data);
+            Need(again(Free) == KeptVersion.HeldFile && Digest(data) == played && aside() == null && said == null,"its saves read all along: refused, they stay where they are");
+            letGo();
+            Updater.LockedRetries = 6;
+            Need(again(() => { if (aside() != null) hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); return false; }) == KeptVersion.HeldFile && Digest(data) == played && aside() == null && said == null,
+                "the starting point's saves read all along: refused, the played ones put back");
+            letGo();
+            Updater.LockedRetries = 2;
+            Need(again(() => { if (aside() != null) { hold(Path.Combine(Path.GetDirectoryName(aside()),"data")); hold(aside()); } return false; }) == KeptVersion.HeldFile && !Directory.Exists(data),
+                "both read all along: refused");
+            string kept = aside();
+            Need(kept != null && Digest(kept) == played && said != null && said.Contains(kept),"the played saves that cannot be put back: kept, and the journal says where: " + (kept == null ? "deleted" : said ?? "nothing said"));
+            letGo();
+            Updater.LockedRetries = tries;
+            Need(again(Free) == null && !Names(data).Contains("SARC0005") && Names(data).Contains("SARC0000") && Digest(kept) == played,"started again after that: they are still kept");
+            Files.RemoveTree(Path.GetDirectoryName(kept));
+
+            SaveChecks.Save(Provider(data),"SARC0005","Later",1,4096,5);
+            hold(data);
+            var soon = new Thread(delegate() { Thread.Sleep(700); letGo(); }) { IsBackground = true };
+            Need(again(() => { if (soon.ThreadState.HasFlag(ThreadState.Unstarted)) soon.Start(); return false; }) == null && !Names(data).Contains("SARC0005") && Names(data).Contains("SARC0000"),
+                "its saves read for a moment: waited for");
+            soon.Join();
+        } finally { Updater.LockedRetries = tries; letGo(); }
     }
 
     static void Team(string root,string home,Preferences p,string mine) {

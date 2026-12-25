@@ -91,7 +91,7 @@ internal sealed partial class Shell {
         if (shut != null) return new PlayFace { Look = PlayLook.Off, Label = T("play"), Sub = shut, Why = shut, Status = more, Tone = "Amber" };
         if (UpdateFirst) return new PlayFace { Icon = "download", Label = T("playUpdate"), Sub = UpdateShaderLine(g) ?? "Coroq " + feedReady, Why = "Coroq " + feedReady, Act = delegate { UpdateThenPlay(g); } };
         if (CopyIssue(g) != null) return new PlayFace { Look = PlayLook.Repair, Icon = "folder-open", Tone = "Amber", Label = T("playPick"), Sub = T("copyUnrecognized"), Status = T("playPickNote"), Why = locale.Error(CopyIssue(g)), Act = PickGameFolder };
-        var face = new PlayFace { Label = T("play"), Sub = ShaderSub(s), Status = PaneShows(s) ? null : T("readyToPlay"), Act = delegate { Launch(g); } };
+        var face = new PlayFace { Label = T("play"), Sub = ShaderSub(s), Status = PaneShows(s) && !s.CanWait ? null : T("readyToPlay"), Act = delegate { Launch(g); } };
         if (s.Main == ShaderAct.Resume) {
             face.Label = T("resume"); face.Act = delegate { DoShaders(g,ShaderAct.Resume); }; face.Now = PlayNow(g,s);
             face.Look = PlayLook.Held; face.Fill = s.Percent ?? 0;
@@ -167,7 +167,7 @@ internal sealed partial class Shell {
         startsGame = true;
         Go("details",g);
         var s = ShadersOf(g);
-        if (!s.EssentialReady && s.Offers(ShaderAct.PrepareThenPlay)) PrepareThenPlay(g,true); else Launch(g);
+        if (s.EssentialReady || !s.Offers(ShaderAct.PrepareThenPlay)) Launch(g); else if (Precompile.NeededFirst) Launch(g,true); else PrepareThenPlay(g,true);
     }
 
     void PlayPressed(GameEntry g) {

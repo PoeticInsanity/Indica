@@ -12,6 +12,7 @@ use crate::submission::descriptor::host::HostHeap;
 use crate::host::{HostList, host};
 use crate::memory::shadow::Shadow;
 
+pub(crate) const DIRECTORY: u64 = MEMORY_PAGES as u64 * 8;
 const COPIES: u32 = 1023;
 const CELL: u64 = 4 << 20;
 const PAGE: u64 = 1 << 16;
@@ -87,11 +88,11 @@ impl Memory {
             Some((buffer, data.cast::<u32>(), gpu))
         };
         tracing::debug!("title memory by address: a shader reads or writes through raw addresses");
-        let dwords = u64::from(MEMORY_PAGES) * 2;
-        let in_card = crate::host::gpu_upload::tables_in_card()
-            .then(|| host.card_mapped_buffer(crate::memory::host_pools::Pool::Bind, dwords * 4))
-            .flatten();
-        let directory = match in_card {
+        let dwords = DIRECTORY / 4;
+        let on_card = host.table_buffer(DIRECTORY);
+        #[cfg(feature = "diagnostics")]
+        DIRECTORY_ON_CARD.store(1 + u8::from(on_card.is_some()), std::sync::atomic::Ordering::Relaxed);
+        let directory = match on_card {
             Some((buffer, data)) => {
                 crate::host::name(&buffer, || "title memory by address: directory, in card memory the CPU maps".into());
                 unsafe { std::ptr::write_bytes(data, 0, (dwords * 4) as usize) };
@@ -101,11 +102,6 @@ impl Memory {
             }
             None => make(dwords, "directory")?,
         };
-        #[cfg(feature = "diagnostics")]
-        DIRECTORY_ON_CARD.store(
-            if crate::host::heap_kind(&directory.0).contains("PC memory") { 1 } else { 2 },
-            std::sync::atomic::Ordering::Relaxed,
-        );
         let fault_dwords = u64::from(MEMORY_FAULTS);
         let faults = make(fault_dwords, "faults")?;
         Some(Memory {

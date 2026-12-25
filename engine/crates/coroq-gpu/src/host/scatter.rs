@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[cfg(test)]
+mod bus;
+
 pub(crate) const CHUNK: u64 = 4096;
 
 const GROUPS_MOST: u32 = 65_535;

@@ -67,7 +67,8 @@ internal sealed partial class Shell {
         }
         string line = M(p.Line);
         if (latency == null && line.Contains("{1}")) return upscaling;
-        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : !pc.Dxr || then.RayTracingMode == "off")) line = M(p.Plain);
+        bool untraced = then.RayTracingMode == "off";
+        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : !pc.Dxr || untraced != (p.Id == GraphicsPresets.Fps))) line = M(p.Plain);
         return GameMenu.Format(line,upscaling,latency);
     }
     string UpscalingWords(GraphicsSettings g,PresetPc pc) {

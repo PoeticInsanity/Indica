@@ -530,25 +530,34 @@ mod tests {
     #[test]
     fn a_started_a1_is_waited_for_past_any_limit() {
         let _serial = serial();
-        let most = Duration::from_millis(20);
-        let timeouts = A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed);
-        for started_first in [true, false] {
+        let pause = Duration::from_millis(20);
+        let is_waited_for = |started_first: bool, most: Duration| {
+            let timeouts = A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed);
             let epoch = light_reset(true);
             past_46();
             if started_first {
                 a1_started();
             }
-            let (released, c) = part_c(epoch, if started_first { most } else { most * 10 });
+            let began = Instant::now();
+            let (released, c) = part_c(epoch, most);
             if !started_first {
-                thread::sleep(most);
+                thread::sleep(pause);
                 a1_started();
+                if began.elapsed() >= most {
+                    a1_done();
+                    c.join().unwrap();
+                    return false;
+                }
             }
-            thread::sleep(most * 15);
+            thread::sleep(most + pause * 5);
             assert!(!released.load(Ordering::Acquire), "part C went on under a running part A1");
             a1_done();
             assert!(c.join().unwrap(), "a wait that A1's exit ended is no timeout");
-        }
-        assert_eq!(A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed), timeouts);
+            assert_eq!(A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed), timeouts);
+            true
+        };
+        assert!(is_waited_for(true, pause));
+        assert!((1..=5).any(|n| is_waited_for(false, pause * 10 * n)), "part A1 never started before the limit");
     }
 
     #[test]

@@ -1023,6 +1023,11 @@ impl Host {
                         cap_pacing: !crate::submission::frame::adaptive_holding(),
                     },
                 );
+                if let Some(queue) = own_queue {
+                    let shown_at_once = !vsync && p.swap_chain.tearing() && !generating && warped.is_none();
+                    let free = shown_at_once && crate::submission::frame::limit_us() == 0;
+                    super::present_queue::even::presents(queue, (self.graphics().1, p.composed), free);
+                }
                 let stamp = crate::diag::present_times::stamp();
                 let present_start = crate::diag::load_stall::stamp();
                 let reflex_frame = crate::presentation::reflex::presenting();

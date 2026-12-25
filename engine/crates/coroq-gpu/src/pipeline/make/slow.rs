@@ -301,6 +301,7 @@ pub(in crate::pipeline) fn first(p: &Arc<Pending>) {
 
 fn first_one(p: &Arc<Pending>, ms: u64) {
     if p.made.get().is_some()
+        || super::needed::slow_one_later(p)
         || p.asked.compare_exchange(u64::MAX, 0, Ordering::Relaxed, Ordering::Relaxed).is_err()
     {
         return;

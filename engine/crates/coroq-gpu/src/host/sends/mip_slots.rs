@@ -67,9 +67,9 @@ pub(super) fn rebuild(
     }
     let mut slots = Vec::new();
     for (handle, _, _) in shows {
-        let showing = events::slots_showing(handle);
-        mips::remade(showing.len() as u64);
-        slots.extend(showing);
+        let old = events::slots_to_remake(handle);
+        mips::remade(old.len() as u64);
+        slots.extend(old);
     }
     remake_batch(&slots, By::Drain);
     (slots.len(), false)

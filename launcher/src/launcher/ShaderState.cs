@@ -36,6 +36,7 @@ internal sealed class ShaderState {
 
     internal bool Running { get { return Phase == ShaderPhase.Preparing || Phase == ShaderPhase.Stalled; } }
     internal bool Offers(ShaderAct act) { return act != ShaderAct.None && (Can & act) == act; }
+    internal bool CanWait { get { return Running && EssentialReady && !ThenPlay && !Stopping; } }
 
     internal static int EssentialTotal(GameEntry g) { return g == null ? 0 : Math.Max(g.essentialTotal,g.pipelines); }
     internal static int EssentialDone(GameEntry g) {

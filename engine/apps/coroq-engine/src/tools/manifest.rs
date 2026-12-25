@@ -76,6 +76,10 @@ pub(crate) fn run(
     }
     println!("{} folders of {}: their drawn, quad mask and slow keys taken for the marks", evidence.len(), other.name());
     println!("marks: {}", generated.marked);
+    println!(
+        "sun shadows: {} two-sided forms added, at the widths of the shadow map where no run met them",
+        generated.shadows
+    );
     let m = &generated.manifest;
     if let Some(path) = against {
         let old = manifest::read(path)?;

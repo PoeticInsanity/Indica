@@ -13,13 +13,22 @@ pub(crate) enum Kind {
     TextureCommitted,
     CopiesBuffer,
     CopiesHeap,
+    StructureOwn,
+    StructureShared,
 }
 
-const KINDS: usize = 5;
+const KINDS: usize = 7;
 
 impl Kind {
-    const ALL: [Kind; KINDS] =
-        [Kind::TextureHeap, Kind::TextureOwn, Kind::TextureCommitted, Kind::CopiesBuffer, Kind::CopiesHeap];
+    const ALL: [Kind; KINDS] = [
+        Kind::TextureHeap,
+        Kind::TextureOwn,
+        Kind::TextureCommitted,
+        Kind::CopiesBuffer,
+        Kind::CopiesHeap,
+        Kind::StructureOwn,
+        Kind::StructureShared,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -28,6 +37,8 @@ impl Kind {
             Kind::TextureCommitted => "committed textures",
             Kind::CopiesBuffer => "copies' committed buffers",
             Kind::CopiesHeap => "copies' fresh heaps",
+            Kind::StructureOwn => "buffers of one ray tracing structure",
+            Kind::StructureShared => "buffers shared by ray tracing structures",
         }
     }
 }

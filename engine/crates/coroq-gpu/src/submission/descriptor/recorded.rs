@@ -284,20 +284,75 @@ pub(crate) fn kept_views_cleared_here() {
     kept_views::cleared_here();
 }
 
-pub(crate) fn uncarried(bytes: &mut [u8]) {
-    let word = |bytes: &[u8], at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap_or_default());
-    let mut at = 0;
-    while at + 12 <= bytes.len() {
-        if word(bytes, at) != VIEW_TAG {
-            at += 4;
-            continue;
-        }
-        if word(bytes, at + 8) >> KIND_SHIFT >= PLACED {
-            let end = (at + 32).min(bytes.len());
-            bytes[at + 12..end].fill(0);
-        }
-        at += 12;
+const NAME: usize = 12;
+const RECORD: usize = 32;
+const TARGET: usize = size_of::<RtvRecord>();
+
+fn tag_of(slot: &[u8]) -> Option<u32> {
+    slot.first_chunk().map(|tag| u32::from_le_bytes(*tag))
+}
+
+fn record_in(slot: &[u8]) -> Option<Record> {
+    let slot = slot.first_chunk::<RECORD>().filter(|slot| tag_of(*slot) == Some(VIEW_TAG))?;
+    Some(Record::of(&std::array::from_fn(|n| u32::from_le_bytes([slot[4 * n], slot[4 * n + 1], slot[4 * n + 2], slot[4 * n + 3]]))))
+}
+
+fn record_to(record: &Record, slot: &mut [u8]) {
+    for (to, word) in slot.chunks_exact_mut(4).zip(record.words()) {
+        to.copy_from_slice(&word.to_le_bytes());
     }
+}
+
+fn each_record(bytes: &mut [u8], change: impl Fn(&Record) -> Option<Record>) {
+    let mut at = 0;
+    while at + RECORD <= bytes.len() {
+        let Some(record) = record_in(&bytes[at..]) else {
+            at += size_of::<u32>();
+            continue;
+        };
+        if let Some(record) = change(&record) {
+            record_to(&record, &mut bytes[at..at + RECORD]);
+        }
+        at += NAME;
+    }
+}
+
+pub(crate) fn uncarried(bytes: &mut [u8]) {
+    each_record(bytes, |record| stage::recorded::carries(record).then(|| stage::recorded::uncarried(record)));
+}
+
+pub(crate) fn alike(then: &[u8], now: &[u8]) -> bool {
+    let names = |bytes: &[u8]| {
+        let mut bytes = smallvec::SmallVec::<[u8; 64]>::from_slice(bytes);
+        each_record(&mut bytes, |record| stage::recorded::carries(record).then(|| Record { carried: [0; 5], ..*record }));
+        bytes
+    };
+    then == now || names(then) == names(now)
+}
+
+pub(crate) fn own_bytes(step: usize, slot: &[u8]) -> usize {
+    match tag_of(slot) {
+        Some(VIEW_TAG) if slot.len() < step => slot.len(),
+        Some(VIEW_TAG) if record_in(slot).is_some_and(|record| stage::recorded::as_written(&record)) => RECORD,
+        Some(VIEW_TAG) => NAME,
+        Some(RTV_TAG | DSV_TAG) => TARGET.min(slot.len()),
+        _ => 0,
+    }
+}
+
+pub(crate) fn own_bytes_once_given_back(step: usize, slot: &[u8]) -> usize {
+    if tag_of(slot) == Some(VIEW_TAG) { 0 } else { own_bytes(step, slot) }
+}
+
+pub(crate) fn slots_again(table: u64, slots: &[u8]) {
+    for (n, slot) in slots.as_chunks::<RECORD>().0.iter().enumerate() {
+        let mut slot = *slot;
+        if let Some(record) = record_in(&slot).filter(stage::recorded::carries) {
+            record_to(&stage::recorded::carried_here(&record), &mut slot);
+        }
+        unsafe { (table as *mut [u8; RECORD]).add(n).write_unaligned(slot) };
+    }
+    crate::memory::fed_heap::frame_pages::table_filled_again(table, slots.len());
 }
 
 pub(crate) fn heap_shown_again(this: This) -> [usize; 2] {
@@ -308,7 +363,7 @@ pub(crate) fn heap_shown_again(this: This) -> [usize; 2] {
         return shown;
     }
     for handle in (0..u64::from(shown_by(heap))).map(|n| heap.start + n * step) {
-        if let Some(is) = slot_shown_again(handle) {
+        if let Some(is) = slot_shown_again(handle, step as usize) {
             shown[usize::from(!is)] += 1;
         }
     }
@@ -319,11 +374,18 @@ fn shown_by(heap: &Heap) -> u32 {
     heap.host().map_or(heap.desc.count, |host| host.count().min(heap.desc.count))
 }
 
-fn slot_shown_again(handle: u64) -> Option<bool> {
-    if unsafe { (handle as *const u32).read_unaligned() } != VIEW_TAG {
+fn slot_shown_again(handle: u64, step: usize) -> Option<bool> {
+    let slot = unsafe { std::slice::from_raw_parts_mut(handle as *mut u8, step) };
+    if tag_of(slot) != Some(VIEW_TAG) {
         return None;
     }
-    let Some(view) = view(handle) else { return Some(false) };
+    let of_the_title = slot[own_bytes(step, slot)..].to_vec();
+    let is = view(handle).map(|view| view_shown_again(handle, view)).is_some();
+    slot[step - of_the_title.len()..].copy_from_slice(&of_the_title);
+    Some(is)
+}
+
+fn view_shown_again(handle: u64, view: View) {
     match view {
         View::Placed(false, resource, desc) if crate::textures::events::recorded::takes(&view) => {
             event_record(handle, View::Placed(false, resource, desc));
@@ -332,7 +394,6 @@ fn slot_shown_again(handle: u64) -> Option<bool> {
         View::Placed(true, resource, desc) => create_placed_uav(std::ptr::null(), &resource, &desc, handle),
         view => record(handle, view),
     }
-    Some(true)
 }
 
 pub(crate) fn texture_shown(resource: *const [u32; 14], desc: *const [u32; 16]) -> Option<(usize, usize)> {
@@ -340,28 +401,31 @@ pub(crate) fn texture_shown(resource: *const [u32; 14], desc: *const [u32; 16]) 
     crate::textures::events::recorded::read_from(&resource, &desc)
 }
 
-pub(crate) fn heap_memory(this: This) -> (usize, usize) {
+pub(crate) fn heap_memory(this: This) -> [usize; 3] {
     let heap = heap(this);
-    let len = u64::from(increment(heap.desc.kind).unwrap_or(0)) * u64::from(heap.desc.count);
-    (heap.start as usize, len as usize)
+    let step = increment(heap.desc.kind).unwrap_or(0) as usize;
+    [heap.start as usize, step * heap.desc.count as usize, step]
 }
 
 pub(crate) fn page_compared(this: This, at: usize, page: &[u8], live: impl Fn(u64) -> Option<u64>) -> [usize; 2] {
-    const TARGET: usize = size_of::<RtvRecord>();
-    const NAMES: usize = 12;
     let heap = heap(this);
     let mut slots = [0; 2];
-    let Some(step) = increment(heap.desc.kind).map(|step| step as usize) else { return slots };
+    let [start, len, step] = heap_memory(this);
+    if step == 0 {
+        return slots;
+    }
     let views = matches!(heap.desc.kind, VIEWS_KIND | SAMPLERS);
-    let (start, len) = heap_memory(this);
-    let first = at.max(start).next_multiple_of(step);
+    let first = start + (at.max(start) - start).next_multiple_of(step);
     let shown = start + step * shown_by(heap) as usize;
-    let used = if views { NAMES } else { TARGET };
+    let used = if views { NAME } else { TARGET };
     for handle in (first..(at + page.len()).min(start + len)).step_by(step) {
-        let Some(recorded) = page.get(handle - at..handle - at + used) else { continue };
-        let tag = u32::from_le_bytes(recorded[..4].try_into().unwrap_or_default());
+        let recorded = &page[handle - at..(handle - at + step).min(page.len())];
+        if recorded.len() < used {
+            continue;
+        }
+        let tag = tag_of(recorded).unwrap_or_default();
         let mut wanted = [0u8; TARGET];
-        wanted[..used].copy_from_slice(recorded);
+        wanted[..used].copy_from_slice(&recorded[..used]);
         if !views {
             let of = u64::from_le_bytes(wanted[8..16].try_into().unwrap_or_default());
             let resource = if of == 0 { Some(0) } else { live(of) };
@@ -369,14 +433,17 @@ pub(crate) fn page_compared(this: This, at: usize, page: &[u8], live: impl Fn(u6
             wanted[8..16].copy_from_slice(&resource.to_le_bytes());
         }
         slots[0] += 1;
-        let there = unsafe { std::slice::from_raw_parts_mut(handle as *mut u8, used) };
-        if there == &wanted[..used] || !matches!(tag, VIEW_TAG | RTV_TAG | DSV_TAG) {
+        let there = unsafe { std::slice::from_raw_parts_mut(handle as *mut u8, recorded.len()) };
+        if there[..used] == wanted[..used] || !matches!(tag, VIEW_TAG | RTV_TAG | DSV_TAG) {
             continue;
         }
-        there.copy_from_slice(&wanted[..used]);
+        there.copy_from_slice(recorded);
+        there[..used].copy_from_slice(&wanted[..used]);
         if views && handle < shown {
-            slot_shown_again(handle as u64);
+            slot_shown_again(handle as u64, step);
         }
+        let now = unsafe { std::slice::from_raw_parts(handle as *const u8, recorded.len()) };
+        crate::memory::fed_heap::frame_pages::written_again(handle, now);
         slots[1] += 1;
     }
     slots
@@ -400,6 +467,13 @@ pub(crate) fn targets_given(this: This, live: impl Fn(u64) -> Option<u64>) -> [u
         unsafe { at.write_unaligned(record) };
     }
     given
+}
+
+#[cfg(test)]
+pub(crate) fn slot_of_a_view(i: u32) -> [u8; RECORD] {
+    let mut slot = [0; RECORD];
+    record_to(&stage::recorded::carrying_bytes(i, PLACED << KIND_SHIFT | 1, 0x4000, 80), &mut slot);
+    slot
 }
 
 #[cfg(test)]
@@ -430,13 +504,60 @@ mod tests {
     }
 
     #[test]
-    fn carried_words_of_placed_views_alone_are_cleared() {
-        let record = |kind: u32| [VIEW_TAG, 5, kind << KIND_SHIFT | 3, 11, 12, 13, 14, 15];
+    fn the_words_beyond_a_name_that_only_their_process_can_read_are_marked() {
+        let carrying = |i: u32| stage::recorded::carrying_bytes(i, PLACED << KIND_SHIFT | 3, 0x4000, 80);
+        let marked = |i: u32| stage::recorded::uncarried(&carrying(i)).words();
+        let of = |kind: u32, carried: [u32; 5]| Record { i: 5, generation: kind << KIND_SHIFT | 3, carried }.words();
+        let written_over = [of(PLACED, [11, 12, 13, 14, 15]), of(MIP, [0, 1, 2, 3, 0]), of(CONSTANT, [1, 1, 1, 1, 1])];
         let samplers = [VIEW_TAG, 5, 3, 11, VIEW_TAG, 6, 4, 11];
-        let all = [record(0), record(PLACED), samplers, record(MIP), record(CONSTANT)];
-        let mut read = bytes(&all.concat());
+        let before = [carrying(7).words(), written_over[0], samplers, written_over[1], carrying(8).words(), written_over[2]];
+        let mut read = bytes(&before.concat());
+        read.extend(&bytes(&carrying(9).words())[..20]);
         uncarried(&mut read);
-        let cleared = |kind: u32| [VIEW_TAG, 5, kind << KIND_SHIFT | 3, 0, 0, 0, 0, 0];
-        assert_eq!(words_in(&read), [record(0), cleared(PLACED), samplers, cleared(MIP), record(CONSTANT)].concat());
+        let after = [marked(7), written_over[0], samplers, written_over[1], marked(8), written_over[2]].concat();
+        assert_eq!(words_in(&read), [after, carrying(9).words()[..5].to_vec()].concat(), "a record cut short is left as it is");
+        let again = read.clone();
+        uncarried(&mut read);
+        assert_eq!(read, again);
+        assert!(alike(&read, &bytes(&before.concat()).into_iter().chain(read[192..].to_vec()).collect::<Vec<u8>>()));
+    }
+
+    #[test]
+    fn two_names_are_alike_whatever_goes_with_them_and_constants_are_not() {
+        let of = |i: u32, carried: [u32; 5]| bytes(&Record { i, generation: PLACED << KIND_SHIFT | 3, carried }.words());
+        let carrying = stage::recorded::carrying_bytes(7, PLACED << KIND_SHIFT | 3, 0x4000, 80);
+        let [plain, carried, marked] = [[0; 5], carrying.carried, [u32::MAX; 5]].map(|words| of(7, words));
+        assert!(alike(&plain, &carried) && alike(&carried, &marked) && alike(&marked, &plain));
+        assert!(!alike(&plain, &of(8, [0; 5])) && !alike(&carried, &of(8, [u32::MAX; 5])));
+        assert!(!alike(&carried, &of(7, [1, 2, 3, 4, 5])), "constants written over what went with the name");
+        assert!(!alike(&bytes(&[1, 2]), &bytes(&[1, 3])) && alike(&[], &[]));
+    }
+
+    #[test]
+    fn what_a_slot_holds_of_the_layer_ends_where_the_title_wrote_over_it() {
+        let carrying = stage::recorded::carrying_bytes(7, PLACED << KIND_SHIFT | 3, 0x4000, 80);
+        let slot = |r: &Record| bytes(&r.words());
+        let but = |carried: [u32; 5]| slot(&Record { carried, ..carrying });
+        assert_eq!([slot(&carrying), but([u32::MAX; 5])].map(|slot| own_bytes(32, &slot)), [RECORD; 2]);
+        assert_eq!([but([0; 5]), but([9; 5])].map(|slot| own_bytes(32, &slot)), [NAME; 2]);
+        let constant = |carried: [u32; 5]| slot(&Record { i: 1, generation: CONSTANT << KIND_SHIFT | 3, carried });
+        assert_eq!([constant([0; 5]), constant([0, 0, 0, 0, 1])].map(|slot| own_bytes(32, &slot)), [RECORD, NAME]);
+        assert_eq!(own_bytes(32, &slot(&carrying)[..16]), 16, "cut short: what follows is not known");
+        assert_eq!(own_bytes(16, &bytes(&[VIEW_TAG, 5, 3, 1])), NAME, "a sampler's");
+        assert_eq!([RTV_TAG, DSV_TAG].map(|tag| own_bytes(128, &bytes(&[[tag; 1].to_vec(), vec![1; 31]].concat()))), [TARGET; 2]);
+        assert_eq!([own_bytes(32, &bytes(&[1.0f32.to_bits(); 8])), own_bytes(32, &[b'v', b'V']), own_bytes(32, &[])], [0; 3]);
+        assert_eq!([slot(&carrying), but([9; 5]), constant([0; 5])].map(|slot| own_bytes_once_given_back(32, &slot)), [0; 3]);
+        let target = bytes(&[[RTV_TAG; 1].to_vec(), vec![1; 31]].concat());
+        assert_eq!(own_bytes_once_given_back(128, &target), TARGET, "it names what only its process has");
+    }
+
+    #[test]
+    fn a_table_filled_again_names_nothing_of_the_process_it_was_recorded_in() {
+        let of = |i: u32, carried: [u32; 5]| Record { i, generation: PLACED << KIND_SHIFT | 3, carried };
+        let bytes_there = stage::recorded::carrying_bytes(7, PLACED << KIND_SHIFT | 3, 0x4000, 80);
+        let slots = [bytes_there.words(), of(8, [u32::MAX; 5]).words(), [0, 1, 2, 3, 4, 5, 6, 7], of(9, [1; 5]).words()];
+        let mut table = [0u32; 32];
+        slots_again(table.as_mut_ptr() as u64, &bytes(&slots.concat()));
+        assert_eq!(table[..], [slots[0], of(8, [0; 5]).words(), slots[2], slots[3]].concat());
     }
 }

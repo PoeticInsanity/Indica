@@ -196,6 +196,11 @@ impl Laid {
         self.heaps.iter().map(Heap::tiles).sum()
     }
 
+    pub(super) fn held(&self) -> impl Iterator<Item = Vec<usize>> {
+        let by = |held: &Held| held.by.iter().map(|&(i, _, _)| i as usize).collect();
+        self.heaps.iter().flat_map(|heap| &heap.tiles).map(by)
+    }
+
     pub(super) fn without_page(&self) -> usize {
         self.heaps.iter().flat_map(|heap| &heap.tiles).filter(|held| held.page.is_none()).count()
     }

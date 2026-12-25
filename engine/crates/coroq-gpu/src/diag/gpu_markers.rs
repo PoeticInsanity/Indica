@@ -52,7 +52,7 @@ pub fn on() -> bool {
             if on { "on" } else { "off" },
             match (asked.is_some(), after_loss, detailed_asked(detailed.as_deref())) {
                 (true, ..) => " by COROQ_GPU_MARKERS",
-                (false, true, _) => " (the session before lost the card)",
+                (false, true, _) => " (the card was lost in a session before)",
                 (false, false, true) if by_card => " (the vendor profile records DRED)",
                 (false, false, true) => " (the detailed card diagnostics, COROQ_D3D12_DRED)",
                 (false, false, false) => "",

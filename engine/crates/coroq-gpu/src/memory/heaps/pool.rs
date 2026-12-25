@@ -357,6 +357,10 @@ fn past_kept(heaps: impl Iterator<Item = (usize, bool)>, keep: usize) -> Vec<usi
 }
 
 impl<H> Pool<H> {
+    pub(super) fn widest(&self) -> u64 {
+        self.heaps.iter().flatten().flat_map(|h| h.free.values()).copied().max().unwrap_or(0)
+    }
+
     pub(super) fn held(&self) -> (usize, u64, usize, u64) {
         self.heaps.iter().flatten().filter(|h| h.side == self.side).fold((0, 0, 0, 0), |(n, size, empty, free), h| {
             (n + 1, size + h.size, empty + usize::from(h.empty()), free + h.free_bytes)

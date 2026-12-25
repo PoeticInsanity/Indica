@@ -171,8 +171,14 @@ fn sweep() {
     crate::memory::alias_pool::trim_layouts();
 }
 
+#[cfg(test)]
+pub(crate) static SAID_LATE_FOR_TEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn finished() -> u64 {
-    FINISHED.load(Ordering::Acquire)
+    let finished = FINISHED.load(Ordering::Acquire);
+    #[cfg(test)]
+    let finished = finished.saturating_sub(SAID_LATE_FOR_TEST.load(Ordering::Relaxed));
+    finished
 }
 
 pub(crate) fn started() -> u64 {
@@ -406,6 +412,7 @@ impl Host {
                 number: sent.number,
                 queue: sent.queue,
                 fence: sent.fence,
+                copies: sent.copies,
                 lists,
                 order,
                 card: sent.card,
@@ -678,6 +685,7 @@ impl Host {
                 number,
                 queue: sent.queue,
                 fence: sent.fence,
+                copies: sent.copies,
                 lists: Vec::new(),
                 order: Vec::new(),
                 card: sent.card,
@@ -1132,7 +1140,9 @@ impl Host {
                 }
                 Prologue::FedHeap => {
                     if crate::memory::fed_heap::queued() {
+                        crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::FedHeap);
                         crate::memory::fed_heap::send(self, this_submission);
+                        crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::SmallSend);
                     }
                 }
             }
@@ -1140,7 +1150,9 @@ impl Host {
         self.copies_flush();
         let early_cut = if cut_at_the_send() { None } else { cut_heap(self, this_submission) };
         crate::memory::sparse::send(self);
+        crate::memory::sparse::gives_way::send(self, this_submission);
         crate::memory::sparse::to_card::send(self, this_submission);
+        crate::memory::sparse::by_use::send(self, this_submission);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
         let card = self.card_before(runs, flown, compute);
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
@@ -1215,6 +1227,7 @@ impl Host {
             crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Execute);
             let split = sends_behind_call && super::compute_queue::split_async_prelude();
             let mut heap_cut = early_cut.or_else(|| cut_heap(self, this_submission));
+            let mut copies = CopiesSent::default();
             let signalled = crate::diag::submit_zones::time_engine_call(|| {
                 let _order = (queue == crate::submission::queue::host_queues::COMPUTE).then(|| {
                     let order = QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner());
@@ -1222,7 +1235,7 @@ impl Host {
                     order
                 });
                 ends.retain(|&end| end < lists.len());
-                self.behind_copies(queue);
+                copies = self.behind_copies(queue);
                 super::compute_queue::select_groups(&mut lists, &ends, &native_compute);
                 self.send_groups(&mut submitted, queue, &lists, &ends, split)
             });
@@ -1280,6 +1293,7 @@ impl Host {
                 number: this_submission,
                 queue,
                 fence,
+                copies,
                 card,
                 back,
                 closed,
@@ -1392,6 +1406,7 @@ impl Host {
         let _ = &firsts;
         crate::diag::card_time::skip_engine_lists();
         FINISHED.store(this_submission, Ordering::Release);
+        super::sends::landed();
         let gpu = prepared.elapsed();
         SUBMISSION_US[0].fetch_add((prepared - started).as_micros() as u64, Ordering::Relaxed);
         SUBMISSION_US[1].fetch_add(gpu.as_micros() as u64, Ordering::Relaxed);

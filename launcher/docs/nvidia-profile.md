@@ -27,7 +27,7 @@ The profile holds `coroq-engine.exe` and the executables of the games in your li
 | **Apply now** | Applies the profile at once. Shown while it is not in place. | — |
 | **Address space for shaders** | Automatic, 1 GB or 2 GB: the first setting above. | Automatic |
 | **Driver shader cache: 10 GB** | Raises the driver's own cache size, the same for every program, to 10 GB when it is smaller; never lowers it. Off: the size before comes back. | On |
-| **Repair the NVIDIA settings** | See [Repair](#repair) below. Greyed during a game. | — |
+| **Repair the NVIDIA settings** | See [Repair](#repair) below. Grayed out during a game. | — |
 
 The line under the switch gives the state:
 

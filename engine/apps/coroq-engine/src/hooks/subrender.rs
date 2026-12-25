@@ -344,6 +344,8 @@ extern "system" fn ready_extra_threads(list: usize, b: usize, c: usize, d: usize
     coroq_hle::diag::frame_chain::phases_begin();
     phases::before_phases(list);
     coroq_hle::platform::thread_policy::phase::run_phases_enter();
+    phases::render_seat::settle();
+    super::world_loader::picture();
     let result = original(list, b, c, d);
     coroq_hle::platform::thread_policy::phase::run_phases_exit();
     phases::after_phases();

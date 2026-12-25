@@ -135,6 +135,9 @@ pub(crate) fn registering(start: usize, len: usize) -> crate::memory::shadow::Re
     drop(owning);
     let taken = candidate && left.is_none();
     c.registered = Some((start, len, taken));
+    if taken && c.taken_ring {
+        crate::memory::shadow::taken_ring_made(start);
+    }
     let object = if taken {
         c.decided = Some(Err(crate::memory::buffer_objects::Out::GpuWrite));
         None

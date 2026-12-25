@@ -70,10 +70,20 @@ pub(super) struct Pipelines {
 unsafe impl Send for Pipelines {}
 unsafe impl Sync for Pipelines {}
 
+static PIPELINES: OnceLock<Result<Pipelines, String>> = OnceLock::new();
+
+#[cfg(test)]
+pub(super) static MADE_BY: OnceLock<std::thread::ThreadId> = OnceLock::new();
+
+pub(super) fn tried() -> bool {
+    PIPELINES.get().is_some()
+}
+
 pub(super) fn pipelines(device: &ID3D12Device) -> Result<&'static Pipelines, &'static str> {
-    static PIPELINES: OnceLock<Result<Pipelines, String>> = OnceLock::new();
     PIPELINES
         .get_or_init(|| {
+            #[cfg(test)]
+            let _ = MADE_BY.set(std::thread::current().id());
             let made = Pipelines::new(device).map_err(|e| format!("Frame Warp's passes could not be made ({e})"));
             if let Err(why) = &made {
                 tracing::warn!("frame warp: {why}");

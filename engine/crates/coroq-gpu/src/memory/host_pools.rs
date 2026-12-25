@@ -124,9 +124,12 @@ pub(crate) fn placed_in_pc(pool: Pool, resource: &ID3D12Resource, bytes: u64) {
     tag(resource, pool, Place::Pc, bytes, false, false);
 }
 
-pub(crate) fn heap(pool: Pool, heap: &ID3D12Heap) {
+pub(crate) fn heap(pool: Pool, made: &ID3D12Heap) {
+    heap_at(pool, made, place_of(&unsafe { made.GetDesc() }.Properties));
+}
+
+pub(crate) fn heap_at(pool: Pool, heap: &ID3D12Heap, place: Place) {
     let desc = unsafe { heap.GetDesc() };
-    let place = place_of(&desc.Properties);
     let card_upload = desc.Properties.Type == D3D12_HEAP_TYPE_GPU_UPLOAD;
     tag(heap, pool, place, desc.SizeInBytes, false, card_upload);
     prioritize_as(heap, place, Some(pool), false);
@@ -383,6 +386,11 @@ pub(crate) fn set_level(objects: &[Option<ID3D12Pageable>], level: crate::memory
     placed_guard::set(device, objects, &priorities).took()
 }
 
+#[cfg(test)]
+pub(crate) fn told_for_test(object: &impl Interface) -> Option<u32> {
+    told::last(&object.cast().ok()?).map(|priority| priority.0 as u32)
+}
+
 pub(crate) fn cold_priorities() -> [u64; 2] {
     std::array::from_fn(|i| LOWERED[i].load(Ordering::Relaxed))
 }
@@ -611,6 +619,10 @@ pub(crate) fn streamed_in_pc() -> u64 {
 
 pub(crate) fn geometry_in_pc() -> u64 {
     BYTES[Pool::Geometry as usize][Place::Pc as usize].load(Ordering::Relaxed)
+}
+
+pub(crate) fn geometry_on_card() -> u64 {
+    BYTES[Pool::Geometry as usize][Place::Card as usize].load(Ordering::Relaxed)
 }
 
 pub(crate) fn now() -> Account {

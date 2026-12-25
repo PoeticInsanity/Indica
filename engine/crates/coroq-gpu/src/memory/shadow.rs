@@ -5,6 +5,7 @@ mod answers;
 mod card_register;
 mod census;
 use census::{Cause, Path as Request};
+mod during_changes;
 mod listed;
 pub(crate) use listed::{Copied, Listed};
 #[cfg(test)]
@@ -13,9 +14,11 @@ mod radix;
 pub(crate) mod recorded;
 mod relay;
 mod runs;
+mod taken_direct;
 mod taken_upload;
 mod object_direct;
 mod object_pages;
+pub(crate) use taken_direct::ring_made as taken_ring_made;
 pub(crate) use object_pages::{line as object_pages_line, object_bytes_changed, object_bytes_come_late};
 
 use std::collections::BTreeMap;
@@ -25,6 +28,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
 use crate::host::{HostList, host};
+use crate::diag::lock_waits::{self, Lock};
 use crate::memory::heaps::census::{Life, Source};
 use crate::memory::watch::PAGE;
 use relay::{keep_unstored, land_stretch};
@@ -76,12 +80,20 @@ pub(crate) struct Shadow {
 
 struct Lines {
     heap: windows::Win32::Graphics::Direct3D12::ID3D12Heap,
+    below: u64,
     bytes: u64,
     made: Mutex<Vec<(u64, ID3D12Resource)>>,
-    mapped: usize,
+    held: Held,
 }
 
-const BELOW: u64 = 2 << 16;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    OnTheCard,
+    Mapped(usize),
+    ByTheTitle,
+}
+
+pub(crate) const BELOW: u64 = 2 << 16;
 
 fn grids_shared() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -418,7 +430,8 @@ fn store_runs(
     };
     let mut stored = 0;
     crate::tape::landing_runs(start, bytes.as_ptr(), runs.iter().copied());
-    crate::memory::watch::our_write(start + first, last + n - first, || {
+    let written = runs.iter().map(|&(a, n)| (a, a + n));
+    crate::memory::watch::our_write_in(start, (first, last + n), written, || {
         for &(a, n) in runs {
             if crate::host::write_mapped((start + a) as *mut u8, bytes[a..a + n].as_ptr(), n) {
                 stored += n;
@@ -1356,7 +1369,7 @@ impl Shadow {
         if let Some((_, lease)) = &self.direct_slab {
             crate::memory::direct_slab::note_view_lease(lease);
         }
-        self.gpu + (address - self.start)
+        self.gpu + (crate::memory::fed_heap::frame_pages::title_side(address as usize) as u64 - self.start)
     }
 
     pub(crate) fn direct_lease(&self) -> Option<&Arc<crate::memory::direct_slab::DirectLease>> {
@@ -1626,7 +1639,14 @@ impl Shadow {
         });
         let taken = !window && crate::memory::regions::in_taken(start as usize, len as usize);
         let readback = taken.then(|| crate::memory::copy_back::readbacks::of(start as usize, len as usize)).flatten();
+        let rewritten = pooled.is_none() && taken && readback.is_none() && taken_direct::rewritten(start as usize);
+        let mapped = rewritten.then(|| {
+            let width = crate::memory::heaps::copy_width(len);
+            host()?.card_mapped_uav_buffer(crate::memory::host_pools::Pool::Copies, width)
+        });
+        let mapped = mapped.flatten();
         let mut shadow = if pooled.is_none()
+            && mapped.is_none()
             && taken
             && len <= crate::memory::direct_slab::MAX_PAYLOAD
             && crate::memory::regions::pool_range_of(start as usize).is_none()
@@ -1635,13 +1655,15 @@ impl Shadow {
             Shadow::direct_copy(start, len, slice)
         } else {
             let width = pooled.is_none().then(|| crate::memory::heaps::copy_width(len));
-            let buffer = match pooled {
-                Some(buffer) => buffer,
-                None => host()?.owned_copy_buffer(width.unwrap_or(size))?,
+            let (buffer, map) = match (pooled, mapped) {
+                (Some(buffer), _) => (buffer, None),
+                (None, Some((buffer, map))) => (buffer, Some(map)),
+                (None, None) => (host()?.owned_copy_buffer(width.unwrap_or(size))?, None),
             };
             crate::host::name(&buffer, || format!("title memory {start:#x}+{len:#x}, the GPU's"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
+            shadow.object_direct = map.map(|map| Box::new(object_direct::Direct::new(map)));
             shadow.width = width;
             shadow._life = width.and_then(|width| Life::of_copy(Source::Owned, len, width));
             shadow
@@ -1651,6 +1673,7 @@ impl Shadow {
         shadow.owned = true;
         shadow.taken = taken;
         shadow.readback = readback;
+        shadow.object_pages = if taken && shadow.readback.is_none() { object_pages::Pages::of_taken(len as usize) } else { None };
         let width = shadow.copy_width();
         OWNED_LIVE[0].fetch_add(1, Ordering::Relaxed);
         OWNED_LIVE[1].fetch_add(width, Ordering::Relaxed);
@@ -1678,28 +1701,38 @@ impl Shadow {
         let size = len.next_multiple_of(1 << 16);
         let host = host()?;
         let pool = crate::memory::host_pools::Pool::FedHeap;
-        let mapped = crate::memory::fed_heap::in_place_asked()
+        let the_titles = crate::memory::fed_heap::title_memory::opened(start, size);
+        let mapped = (the_titles.is_none() && crate::memory::fed_heap::in_place_asked())
             .then(|| host.uav_buffer_in_mapped_heap(pool, size, BELOW))
             .flatten();
-        let (buffer, heap, mapped) = match mapped {
-            Some((buffer, heap, data)) => (buffer, heap, data as usize),
-            None => {
+        let (buffer, heap, below, held) = match (the_titles, mapped) {
+            (Some(opened), _) => (opened.buffer, opened.heap, opened.offset, Held::ByTheTitle),
+            (None, Some((buffer, heap, data))) => (buffer, heap, BELOW, Held::Mapped(data as usize)),
+            (None, None) => {
                 let (buffer, heap) = host.uav_buffer_in_heap(pool, size, BELOW)?;
-                (buffer, heap, 0)
+                (buffer, heap, BELOW, Held::OnTheCard)
             }
         };
-        crate::host::name(&buffer, || format!("the title's graphics heap {start:#x}+{len:#x}, fed in the card's memory"));
+        let place = if held == Held::ByTheTitle { "where the title writes it" } else { "fed in the card's memory" };
+        crate::host::name(&buffer, || format!("the title's graphics heap {start:#x}+{len:#x}, {place}"));
         let gpu = unsafe { buffer.GetGPUVirtualAddress() };
         let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.owned = true;
         shadow.fed = true;
-        shadow.lines = Some(Lines { heap, bytes: size, made: Mutex::new(Vec::new()), mapped });
+        shadow.lines = Some(Lines { heap, below, bytes: size, made: Mutex::new(Vec::new()), held });
         Some(shadow)
     }
 
     pub(crate) fn fed_mapping(&self) -> Option<*mut u8> {
-        self.lines.as_ref().map(|l| l.mapped).filter(|&m| m != 0).map(|m| m as *mut u8)
+        match self.lines.as_ref()?.held {
+            Held::Mapped(at) => Some(at as *mut u8),
+            Held::OnTheCard | Held::ByTheTitle => None,
+        }
+    }
+
+    pub(crate) fn is_the_titles(&self) -> bool {
+        self.lines.as_ref().is_some_and(|lines| lines.held == Held::ByTheTitle)
     }
 
     pub(crate) fn has_grids(&self) -> bool {
@@ -1709,18 +1742,21 @@ impl Shadow {
     pub(crate) fn on_element(&self, address: u64, element: u64) -> Option<(ID3D12Resource, u64, u64)> {
         let lines = self.lines.as_ref()?;
         let offset = address.checked_sub(self.start)?;
-        let from = grid_line(offset, element, BELOW, grids_shared())?;
-        let end = BELOW + lines.bytes;
+        let from = grid_line(offset, element, lines.below, grids_shared())?;
+        let end = lines.below + lines.bytes;
         if from >= end {
             return None;
         }
         let bytes = end - from;
-        let at = BELOW + offset - from;
+        let at = lines.below + offset - from;
         let mut made = lines.made.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(buffer) = made.iter().find(|m| m.0 == from) {
             return Some((buffer.1.clone(), at, bytes));
         }
-        let buffer = host()?.uav_buffer_from(&lines.heap, from, bytes)?;
+        let buffer = match lines.held {
+            Held::ByTheTitle => crate::memory::hybrid::direct_reads::buffer_in(&lines.heap, from, bytes as usize).ok()?,
+            Held::OnTheCard | Held::Mapped(_) => host()?.uav_buffer_from(&lines.heap, from, bytes)?,
+        };
         crate::host::name(&buffer, || {
             format!("the title's graphics heap fed in the card's memory from {from:#x}, for typed views on an element")
         });
@@ -2848,11 +2884,34 @@ fn scan_most() -> usize {
     if radix_on() { usize::MAX } else { 64 }
 }
 
-fn buffers() -> std::sync::RwLockReadGuard<'static, BufferTable> {
-    census::read(&BUFFERS, false)
+struct BuffersReadGuard {
+    _since: Option<lock_waits::Since>,
+    guard: std::sync::RwLockReadGuard<'static, BufferTable>,
+}
+
+impl std::ops::Deref for BuffersReadGuard {
+    type Target = BufferTable;
+
+    #[inline]
+    fn deref(&self) -> &BufferTable {
+        &self.guard
+    }
+}
+
+#[track_caller]
+fn buffers() -> BuffersReadGuard {
+    buffers_read(false)
+}
+
+#[track_caller]
+fn buffers_read(lookup: bool) -> BuffersReadGuard {
+    let site = std::panic::Location::caller();
+    let guard = census::read(&BUFFERS, lookup, site);
+    BuffersReadGuard { _since: lock_waits::since(Lock::Copies, false, site), guard }
 }
 
 struct BuffersWriteGuard {
+    _since: Option<lock_waits::Since>,
     guard: std::sync::RwLockWriteGuard<'static, BufferTable>,
 }
 
@@ -2882,11 +2941,13 @@ impl Drop for BuffersWriteGuard {
     }
 }
 
+#[track_caller]
 fn buffers_mut(cause: Cause) -> BuffersWriteGuard {
-    let guard = BUFFERS.write().unwrap_or_else(|e| e.into_inner());
+    let site = std::panic::Location::caller();
+    let guard = census::write(&BUFFERS, site);
     RADIX.begin_write();
     census::opened(cause);
-    BuffersWriteGuard { guard }
+    BuffersWriteGuard { _since: lock_waits::since(Lock::Copies, true, site), guard }
 }
 
 struct Kept {
@@ -3363,7 +3424,8 @@ pub(crate) fn object_written(object: &Arc<crate::memory::buffer_objects::Object>
         return crate::memory::buffer_objects::Closed::Sent(shadow.len);
     };
     let written = |pieces: &[(usize, usize)], bytes| taken_upload::send_pieces(&shadow, pieces, bytes);
-    match pages.close(object.start, object.start + object.len, object.in_class(), whole, written).bytes() {
+    let asks = if object.in_class() { object_pages::Asks::Now } else { object_pages::Asks::NoMore };
+    match pages.close(object.start, object.start + object.len, asks, whole, written).bytes() {
         0 => {
             #[cfg(feature = "diagnostics")]
             crate::memory::buffer_objects::check::now(object);
@@ -3373,15 +3435,18 @@ pub(crate) fn object_written(object: &Arc<crate::memory::buffer_objects::Object>
     }
 }
 
-pub(crate) fn taken_written(start: u64) -> Option<bool> {
-    let made = buffers()
+fn taken_copy(start: u64) -> Option<Arc<Shadow>> {
+    buffers()
         .map()
         .range((start, 0)..=(start, usize::MAX))
         .map(|(_, e)| e)
         .find(|e| e.taken)
-        .and_then(|e| e.shadow.clone().filter(|s| s.taken));
-    if let Some(shadow) = made {
-        owned_upload(&shadow, Upload::Written);
+        .and_then(|e| e.shadow.clone().filter(|s| s.taken))
+}
+
+pub(crate) fn taken_written(start: u64) -> Option<bool> {
+    if let Some(shadow) = taken_copy(start) {
+        taken_closed(&shadow);
         return Some(true);
     }
     let shadow = {
@@ -3392,8 +3457,19 @@ pub(crate) fn taken_written(start: u64) -> Option<bool> {
             None => return Some(false),
         }
     };
-    owned_upload(&shadow, Upload::Written);
+    taken_closed(&shadow);
     Some(true)
+}
+
+fn taken_closed(shadow: &Arc<Shadow>) {
+    let whole = || owned_upload(shadow, Upload::Written);
+    let Some(pages) = &shadow.object_pages else {
+        whole();
+        return;
+    };
+    let (start, end) = (shadow.start as usize, (shadow.start + shadow.len) as usize);
+    let written = |pieces: &[(usize, usize)], bytes| taken_upload::send_pieces(shadow, pieces, bytes);
+    pages.close(start, end, object_pages::taken_asks(), whole, written);
 }
 
 pub(crate) fn readback_written(start: u64) -> bool {
@@ -3411,6 +3487,7 @@ pub(crate) fn readback_written(start: u64) -> bool {
 
 pub(crate) fn let_go_taken(start: u64) -> bool {
     crate::tape::note(crate::tape::Hook::TakenLetGo, &[start], &[]);
+    taken_direct::let_go(start as usize);
     let mut dropped: Vec<Arc<Shadow>> = Vec::new();
     let gone: Vec<Option<Arc<Shadow>>> = {
         let mut table = buffers_mut(Cause::Remove);
@@ -3637,7 +3714,11 @@ fn owned_upload_held(
 }
 
 pub(crate) fn object_direct_line(frames: f64) {
-    object_direct::line(frames);
+    object_direct::line(frames, || {
+        let members = taken_direct::members();
+        let in_card = members.iter().filter_map(|&start| taken_copy(start as u64));
+        [in_card.filter(|copy| copy.object_direct.is_some()).count(), members.len()]
+    });
 }
 
 pub(crate) fn owned_sends_waiting() -> bool {
@@ -3755,6 +3836,9 @@ pub(crate) fn found(address: u64, len: u64) -> Option<Found> {
     if crate::memory::pager::in_arena(address as usize, 1) {
         crate::memory::streamed::card_pieces::arena_asked(address, std::panic::Location::caller());
     }
+    if radix_on() && during_changes::this_turn() {
+        return found_during_changes(address, len, end);
+    }
     let opened = RADIX.epoch();
     if let Some(copy) = kept_at(opened, address, end, std::rc::Rc::clone) {
         #[cfg(feature = "diagnostics")]
@@ -3784,8 +3868,36 @@ pub(crate) fn found(address: u64, len: u64) -> Option<Found> {
 }
 
 #[track_caller]
+fn found_during_changes(address: u64, len: u64, end: u64) -> Option<Found> {
+    let mut path = Request::Read;
+    let copy = match RADIX_TLS.with_borrow_mut(|tls| RADIX.find(tls, address, end)) {
+        radix::FastLookup::Kept(copy) => {
+            #[cfg(feature = "diagnostics")]
+            KEPT_ASKS[0].fetch_add(1, Ordering::Relaxed);
+            census::request(Request::Kept);
+            return Some(Found::Kept(copy));
+        }
+        fast => answered(fast, address, len, end, &mut path),
+    };
+    census::request(path);
+    copy.map(Found::Shared)
+}
+
+#[track_caller]
 fn lookup_fast(address: u64, len: u64, end: u64, opened: u64, path: &mut Request) -> Option<Arc<Shadow>> {
-    match RADIX_TLS.with_borrow_mut(|tls| RADIX.lookup_with_tls(tls, opened, address, end)) {
+    let fast = RADIX_TLS.with_borrow_mut(|tls| RADIX.lookup_with_tls(tls, opened, address, end));
+    answered(fast, address, len, end, path)
+}
+
+#[track_caller]
+fn answered(
+    fast: radix::FastLookup<Shadow>,
+    address: u64,
+    len: u64,
+    end: u64,
+    path: &mut Request,
+) -> Option<Arc<Shadow>> {
+    match fast {
         radix::FastLookup::Hit { copy, has_object } => {
             if has_object
                 && let Some(object) = &copy.uploaded
@@ -3800,11 +3912,30 @@ fn lookup_fast(address: u64, len: u64, end: u64, opened: u64, path: &mut Request
             note_small(&copy);
             Some(copy)
         }
+        radix::FastLookup::Kept(copy) => {
+            *path = Request::Kept;
+            Some(Arc::clone(&copy))
+        }
         radix::FastLookup::Miss { empty_granule } => {
             *path = Request::Fast;
             missed_fast(address, end, len, empty_granule, path)
         }
         radix::FastLookup::SlowPath => lookup(address, len, end, path),
+    }
+}
+
+fn fast_extent(base: u64, end: u64) -> radix::FastViewExtent {
+    if radix_on() && during_changes::this_turn() {
+        return RADIX_TLS.with_borrow_mut(|tls| RADIX.holds(tls, base, end));
+    }
+    let opened = RADIX.epoch();
+    if kept_at(opened, base, end, |_| ()).is_some() {
+        return radix::FastViewExtent::Held;
+    }
+    if radix_on() {
+        RADIX_TLS.with_borrow_mut(|tls| RADIX.check_held_with_tls(tls, opened, base, end))
+    } else {
+        radix::FastViewExtent::SlowPath
     }
 }
 
@@ -3815,18 +3946,15 @@ pub(crate) fn held(address: u64, len: u64) -> bool {
     if crate::memory::streamed::card_pieces::holds(address, len) {
         return true;
     }
-    let opened = RADIX.epoch();
-    if kept_at(opened, address, end, |_| ()).is_some() {
-        return true;
-    }
-    if radix_on() {
-        match RADIX_TLS.with_borrow_mut(|tls| RADIX.check_held_with_tls(tls, opened, address, end)) {
-            radix::FastViewExtent::Held => return true,
-            radix::FastViewExtent::EmptyGranule => return false,
-            radix::FastViewExtent::SlowPath => {}
+    match fast_extent(address, end) {
+        radix::FastViewExtent::Held => return true,
+        radix::FastViewExtent::EmptyGranule | radix::FastViewExtent::Past(_) => {
+            return crate::memory::fed_heap::frame_pages::asked_for(address).is_some();
         }
+        radix::FastViewExtent::SlowPath => {}
     }
-    holding_radix(buffers().map(), address, end).is_some()
+    let known = holding_radix(buffers().map(), address, end).is_some();
+    known || crate::memory::fed_heap::frame_pages::asked_for(address).is_some()
 }
 
 const NULL_PAGE: u64 = 0x1_0000;
@@ -3983,19 +4111,17 @@ pub(crate) fn view_extent(base: u64, width: u64, read_end: u64) -> u64 {
         return width;
     }
     let Some(end) = base.checked_add(width) else { return width };
-    let opened = RADIX.epoch();
-    if kept_at(opened, base, end, |_| ()).is_some() {
-        return width;
-    }
-    if radix_on() {
-        match RADIX_TLS.with_borrow_mut(|tls| RADIX.check_held_with_tls(tls, opened, base, end)) {
-            radix::FastViewExtent::Held => return width,
-            #[cfg(not(feature = "diagnostics"))]
-            radix::FastViewExtent::EmptyGranule => return width,
-            #[cfg(feature = "diagnostics")]
-            radix::FastViewExtent::EmptyGranule => {}
-            radix::FastViewExtent::SlowPath => {}
+    match fast_extent(base, end) {
+        radix::FastViewExtent::Held => return width,
+        #[cfg(not(feature = "diagnostics"))]
+        radix::FastViewExtent::EmptyGranule => return width,
+        #[cfg(not(feature = "diagnostics"))]
+        radix::FastViewExtent::Past(till) => {
+            return till.map_or(width, |till| width_inside(base, width, read_end, till));
         }
+        #[cfg(feature = "diagnostics")]
+        radix::FastViewExtent::EmptyGranule | radix::FastViewExtent::Past(_) => {}
+        radix::FastViewExtent::SlowPath => {}
     }
     let table = buffers();
     let map = table.map();
@@ -4005,17 +4131,21 @@ pub(crate) fn view_extent(base: u64, width: u64, read_end: u64) -> u64 {
     let Some((_, entry)) = map.range((base, 0)..=(base, usize::MAX)).max_by_key(|(_, e)| e.end) else {
         return width;
     };
-    let len = entry.end - base;
-    let padded = len.next_multiple_of(16) == width;
-    let inside = read_end <= entry.end;
+    let till = entry.end;
     #[cfg(feature = "diagnostics")]
     {
-        let tail_held = map.range((entry.end, 0)..(end, 0)).next().is_some();
+        let tail_held = map.range((till, 0)..(end, 0)).next().is_some();
         let chain = entry.object.as_ref().map(|o| o.chain());
         drop(table);
-        padded::seen(base, len, width, padded, inside, tail_held, chain);
+        let len = till - base;
+        padded::seen(base, len, width, len.next_multiple_of(16) == width, read_end <= till, tail_held, chain);
     }
-    if padded && inside { len } else { width }
+    width_inside(base, width, read_end, till)
+}
+
+fn width_inside(base: u64, width: u64, read_end: u64, till: u64) -> u64 {
+    let len = till - base;
+    if len.next_multiple_of(16) == width && read_end <= till { len } else { width }
 }
 
 #[cfg(feature = "diagnostics")]
@@ -4202,7 +4332,7 @@ fn lookup(address: u64, len: u64, end: u64, path: &mut Request) -> Option<Arc<Sh
     let mut upload: Option<crate::memory::staging::Made> = None;
     'ask: loop {
         let (key, seen, plan, cause) = {
-            let table = census::read(&BUFFERS, true);
+            let table = buffers_read(true);
             let map = table.map();
             let Some((key, entry, from)) = holding_entry_radix(map, address, end) else {
                 return missed(table, address, end, len, path);
@@ -4214,7 +4344,7 @@ fn lookup(address: u64, len: u64, end: u64, path: &mut Request) -> Option<Arc<Sh
                 }
                 if answers::enabled() {
                     answers::remember(address, key.0, from, next_start_above(map, address), entry, shadow);
-                } else if entry.object.is_none() && shadow.fed {
+                } else if entry.object.is_none() && shadow.fed && !during_changes::this_turn() {
                     keep(Kept {
                         opened: RADIX.epoch(),
                         from,
@@ -4462,6 +4592,9 @@ fn missed_finish(
         NULL_ASKS.fetch_add(1, Ordering::Relaxed);
         return None;
     }
+    if let Some(title) = crate::memory::fed_heap::frame_pages::asked_for(address) {
+        return lookup(title, len, title + (end - address), path);
+    }
     #[cfg(feature = "diagnostics")]
     if let Some(crossing) = crossing {
         use crate::memory::buffer_objects::Miss;
@@ -4646,9 +4779,9 @@ mod tests {
         }
     }
 
-    const LEN: usize = 64 << 10;
+    pub(super) const LEN: usize = 64 << 10;
 
-    fn a_buffer() -> windows::Win32::Graphics::Direct3D12::ID3D12Resource {
+    pub(super) fn a_buffer() -> windows::Win32::Graphics::Direct3D12::ID3D12Resource {
         use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
         use windows::Win32::Graphics::Direct3D12::*;
         use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;

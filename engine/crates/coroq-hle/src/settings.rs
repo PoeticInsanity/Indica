@@ -64,7 +64,7 @@ pub use menu::{
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 #[cfg(feature = "overlay-shot")]
-pub use menu::{PANEL_KEYS, cut_texts, show_card, show_own, show_pad, show_row, show_sound, type_text};
+pub use menu::{PANEL_KEYS, cut_texts, show_card, show_own, show_pad, show_row, show_sound, show_truekeys, type_text};
 pub use quality_change::quality_reset;
 pub use switches::export as export_switches;
 pub(crate) use window_place::{find_window_place, keep_window_place};
@@ -119,8 +119,8 @@ impl Opt {
             return None;
         }
         match self.written().or(self.title)? {
-            20.0 | 120.0 => None,
             1000.0 if self.env.is_none() => None,
+            v if coroq_gpu::submission::frame::held_by_us(v).is_some() => None,
             v if (1.0..1000.0).contains(&v) => Some(v.round() as u32),
             _ => None,
         }
@@ -641,6 +641,16 @@ pub fn world_lod_at(address: usize) {
 }
 
 const LOD_SCALE: &str = "lod_scale";
+
+pub fn title_reserves_fill(percent: u32) {
+    coroq_gpu::memory::pager::lod_yield::reserves_fill(percent);
+}
+
+pub fn world_asked_farther() -> Option<f64> {
+    let guard = state();
+    let opts = &guard.as_ref()?.opts;
+    world_lod::farther(opts.iter().find(|o| o.def.key == LOD_SCALE)?.written(), draw_part(opts))
+}
 
 pub fn world_clock_placed() {
     trees::clock_placed();
@@ -1258,8 +1268,10 @@ pub unsafe fn applying(block: *mut u8) {
     }
     let part = draw_part(&s.opts);
     let mut lod_title = None;
+    let mut lod_held = None;
     let given = s.opts.iter().find(|o| o.def.key == LOD_SCALE).and_then(|o| {
         lod_title = o.title;
+        lod_held = world_lod::held_at(o.value()?, part, o.title);
         let v = world_lod::scaled(o.value()?, part)?;
         unsafe { put(block, o.def.target, v) };
         if first {
@@ -1268,7 +1280,8 @@ pub unsafe fn applying(block: *mut u8) {
         Some(v)
     });
     s.lod_put = given.map(|v| (v as f32).to_bits());
-    world_lod::hold_over(given, lod_title);
+    world_lod::hold_over(lod_held, lod_title);
+    tell_farther(&s.opts);
     if let Some(divisor) = unsafe { effects::put_blur(block, &s.opts) }
         && divisor != 1
         && first
@@ -1320,6 +1333,14 @@ pub unsafe fn updating(manager: usize) {
 
 const TEXTURE_DISTANCE: &str = "tex_lod_scale_";
 
+fn textures_farther(o: &Opt) -> bool {
+    o.def.key.starts_with(TEXTURE_DISTANCE) && matches!((o.written(), o.title), (Some(v), Some(own)) if v > own)
+}
+
+fn tell_farther(opts: &[Opt]) {
+    coroq_gpu::memory::pager::lod_yield::farther(world_lod::held_farther() || opts.iter().any(textures_farther));
+}
+
 fn texture_yielded(o: &Opt, v: f64) -> f64 {
     let level = coroq_gpu::memory::pager::lod_yield::level();
     match o.title {
@@ -1349,9 +1370,8 @@ fn textures_follow_yield() {
     }
     LAST.store(level, Ordering::Relaxed);
     let mut queued = Vec::new();
-    for o in s.opts.iter_mut().filter(|o| o.def.key.starts_with(TEXTURE_DISTANCE)) {
-        let past = matches!((o.written(), o.title), (Some(v), Some(own)) if v > own);
-        if past && o.queued.is_none() {
+    for o in s.opts.iter_mut().filter(|o| textures_farther(o)) {
+        if o.queued.is_none() {
             o.queued = Some(o.running);
             queued.push(o.def.key);
         }
@@ -1362,8 +1382,8 @@ fn textures_follow_yield() {
     }
     QUEUED.store(true, Ordering::Release);
     tracing::info!(
-        "draw distance: the texture distances past the title's own given again for the title's stream pool, {level} of \
-         {} thirds past its own given up: {}",
+        "draw distance: the texture distances past the title's own given again, {level} of {} thirds past its own given \
+         up to make room: {}",
         coroq_gpu::memory::pager::lod_yield::STEPS,
         queued.join(", ")
     );
@@ -1409,6 +1429,7 @@ pub unsafe fn asking(manager: usize) {
     let mut given = Vec::new();
     let part = draw_part(&s.opts);
     let mut lod_given = None;
+    let mut lod_held = None;
     let mut lod_title = None;
     let mut rate_given = None;
     let mut quality = quality_change::Batch::default();
@@ -1431,6 +1452,7 @@ pub unsafe fn asking(manager: usize) {
             let v = if o.def.key == LOD_SCALE {
                 let scaled = world_lod::scaled(v, part);
                 lod_given = Some(scaled);
+                lod_held = world_lod::held_at(v, part, o.title);
                 lod_title = o.title;
                 scaled.unwrap_or(v)
             } else {
@@ -1474,8 +1496,9 @@ pub unsafe fn asking(manager: usize) {
     }
     if let Some(scaled) = lod_given {
         s.lod_put = scaled.map(|v| (v as f32).to_bits());
-        world_lod::hold_over(scaled, lod_title);
+        world_lod::hold_over(lod_held, lod_title);
     }
+    tell_farther(&s.opts);
     if s.applied
         && let Some(divisor) = unsafe { effects::put_blur(block, &s.opts) }
         && blur_due

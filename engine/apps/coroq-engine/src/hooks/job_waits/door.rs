@@ -14,7 +14,7 @@ use super::policy::SLOT_POOL;
 
 const SWITCH: &str = "COROQ_JOB_DOOR";
 const POOL_NUMBER: usize = 0x10;
-const SLOT_BYTES: usize = 0x40;
+pub(super) const SLOT_BYTES: usize = 0x40;
 const SLOTS: usize = 64;
 const LONGEST_US: u64 = 50;
 const LOOK_TICKS: u32 = 20_000;

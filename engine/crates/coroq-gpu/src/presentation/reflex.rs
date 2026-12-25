@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::low_latency;
+use crate::diag::capture::world_drawn_for;
 use crate::host::SwapChain;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -27,8 +28,9 @@ pub(crate) mod flip_config;
 mod frames;
 mod min_queue;
 mod nvapi;
-pub(crate) use nvapi::load_nvapi;
+pub(crate) use nvapi::{functions as nvapi_functions, load_nvapi};
 mod refusals;
+mod screen_again;
 pub(crate) mod screen_sync;
 mod sl_policy;
 mod sleep_cost;
@@ -587,6 +589,7 @@ fn frame_load(load: Load) {
     if watch.leave_it(own) {
         CPU_BOUND.store(0, Relaxed);
     }
+    watch.bound.world(world_drawn_for().is_some() || !screen_again::on());
     let load = if worth::on() {
         Load { capped: watch.rate.reaches(load.frame_us, load.limit_us), useful_us: load.slept_us, ..load }
     } else {

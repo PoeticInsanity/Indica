@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
+use coroq_gpu::presentation::display;
+
 use crate::modules::input::gameinput::{driving, mouse};
 
 pub const FIELDS_OF_VIEW: [u32; 9] = [0, 85, 90, 95, 100, 105, 110, 115, 120];
@@ -119,7 +121,22 @@ pub(crate) fn cinematic() -> bool {
     CINEMATIC.load(Ordering::Relaxed)
 }
 
+fn heightened(fov: f32, output: Option<[u32; 2]>) -> f32 {
+    let Some([width, height]) = output.filter(|&size| display::taller(size)) else {
+        return fov;
+    };
+    if !(0.1..170.0).contains(&fov) {
+        return fov;
+    }
+    let factor = height as f32 * 16.0 / (width as f32 * 9.0);
+    (2.0 * ((fov.to_radians() / 2.0).tan() * factor).atan()).to_degrees()
+}
+
 pub fn adjusted(fov: f32, cinematic: bool) -> f32 {
+    heightened(chosen(fov, cinematic), display::title_output())
+}
+
+fn chosen(fov: f32, cinematic: bool) -> f32 {
     CINEMATIC.store(cinematic, Ordering::Relaxed);
     if on_foot_setting() == 0 && vehicle_setting() == 0 {
         return fov;
@@ -158,6 +175,27 @@ mod tests {
     fn the_titles_view_is_untouched_by_default_and_never_narrowed() {
         assert_eq!(widened(TITLE_VERTICAL, factor_of(0)), TITLE_VERTICAL);
         assert_eq!(widened(TITLE_VERTICAL, factor_of(60)), TITLE_VERTICAL);
+    }
+
+    #[test]
+    fn a_taller_output_shows_the_width_of_16_by_9_and_more_above_and_below() {
+        let horizontal = |vertical: f32, [w, h]: [u32; 2]| {
+            (2.0 * ((vertical.to_radians() / 2.0).tan() * w as f32 / h as f32).atan()).to_degrees()
+        };
+        for fov in [2.0, 8.0, TITLE_VERTICAL, 75.0, WIDEST_VERTICAL] {
+            for size in [[2560, 1600], [1920, 1200], [3456, 2160], [1680, 1050]] {
+                let made = heightened(fov, Some(size));
+                assert!(made > fov, "{fov} at {size:?}: {made}");
+                let seen = horizontal(made, size);
+                assert!((seen - horizontal_at_16_by_9(fov)).abs() < 0.01, "{fov} at {size:?}: {seen}");
+            }
+            for size in [None, Some([2560, 1440]), Some([1920, 1080]), Some([3440, 1440]), Some([5120, 1440])] {
+                assert_eq!(heightened(fov, size), fov, "{size:?}");
+            }
+        }
+        for odd in [0.0, -1.0, f32::NAN, 179.0] {
+            assert_eq!(heightened(odd, Some([2560, 1600])).to_bits(), odd.to_bits());
+        }
     }
 
     #[test]

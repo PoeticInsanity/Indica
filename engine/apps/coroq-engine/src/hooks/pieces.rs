@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use coroq_game::hooks::{GuestFunction, HostedBufferObjects};
+use coroq_hle::memory::fed_heap::frame_pages;
 
 struct At {
     p: HostedBufferObjects,
@@ -162,6 +163,7 @@ unsafe fn build_buffer_on_slab(buf: usize, init: usize) -> bool {
 extern "system" fn bind_graphics_root_buffer(context: usize, address: u64, size: u64) -> u64 {
     let a = at();
     let p = &a.p;
+    let address = frame_pages::title_side(address as usize) as u64;
     unsafe {
         let page = get::<u64>(context + p.graphics_page_at);
         put::<u64>(context + p.graphics_page_at, 0);
@@ -181,6 +183,7 @@ extern "system" fn bind_graphics_root_buffer(context: usize, address: u64, size:
 
 extern "system" fn bind_compute_root_buffer(context: usize, address: u64, size: u64) -> u64 {
     let p = &at().p;
+    let address = frame_pages::title_side(address as usize) as u64;
     unsafe {
         let size = u64::from(size as u32);
         put::<u64>(context + p.compute_address_at, address);

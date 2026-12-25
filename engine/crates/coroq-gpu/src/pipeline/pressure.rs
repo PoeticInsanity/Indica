@@ -1,7 +1,7 @@
 use crate::memory::commit::{self, MB_PER_WORKER};
 use crate::submission::indirect::unwritten::Hold;
 use std::cell::Cell;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -77,14 +77,23 @@ pub(super) fn on() -> bool {
 
 const EIGHT_UP_TO_MB: u64 = 32 * 1024 + 512;
 
-static HELD_UP_TO_MB: AtomicU64 = AtomicU64::new(EIGHT_UP_TO_MB);
+static PREPARING: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn for_preparation() {
-    HELD_UP_TO_MB.store(0, Ordering::Relaxed);
+    PREPARING.store(true, Ordering::Relaxed);
+}
+
+fn eight_up_to_mb() -> u64 {
+    static MB: OnceLock<u64> = OnceLock::new();
+    *MB.get_or_init(|| up_to_of(std::env::var("COROQ_COMPILE_EIGHT_UP_TO_MB").ok().as_deref()))
+}
+
+fn up_to_of(value: Option<&str>) -> u64 {
+    value.and_then(|v| v.trim().parse().ok()).unwrap_or(EIGHT_UP_TO_MB)
 }
 
 fn maximum(total_mb: u64) -> usize {
-    maximum_up_to(total_mb, HELD_UP_TO_MB.load(Ordering::Relaxed))
+    maximum_up_to(total_mb, if PREPARING.load(Ordering::Relaxed) { 0 } else { eight_up_to_mb() })
 }
 
 fn maximum_up_to(total_mb: u64, held_up_to_mb: u64) -> usize {
@@ -460,6 +469,15 @@ mod kept_for_draws {
 
     fn sample(margin: u64, ram: u64) -> Sample {
         Sample { total: 48 * 1024, ram, ram_weight: 1, ram_measured: false, address: 1 << 30, margin, growth: 0 }
+    }
+
+    #[test]
+    fn eight_compiles_are_the_most_up_to_the_memory_asked_for() {
+        let most = |total_gb: u64, asked| maximum_up_to(total_gb * 1024, up_to_of(asked));
+        assert_eq!([16, 24, 32, 48].map(|gb| most(gb, None)), [8, 8, 8, 32]);
+        assert_eq!([16, 24, 32, 48].map(|gb| most(gb, Some(" 25088 "))), [8, 8, 32, 32]);
+        assert_eq!([16, 32, 48].map(|gb| most(gb, Some("0"))), [32; 3]);
+        assert_eq!(up_to_of(Some("some")), EIGHT_UP_TO_MB);
     }
 
     #[test]

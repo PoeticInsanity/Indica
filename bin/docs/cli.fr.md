@@ -191,9 +191,9 @@ console, l’écran, la sortie audio et la langue, comme le bouton de la page.
 (`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
 `why` (la raison en mots), `proposal` (un choix plus léger proposé sur les petites cartes, jamais appliqué par `--apply`),
 `launcher` (un choix du lanceur, pas de `graphics.json`). `vram` donne `estimate_mb`, `budget_mb` (88 % de la
-carte), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (ce qui pèse : la console, la
-sortie, Ray Reconstruction, la génération d’images...), `flagged`, `below_minimum`, `console`, `output`, `settings` (les
-valeurs `--set` essayées).
+carte, ou la limite que vous lui avez choisie si elle est plus basse), `card_mb`, `fits`, `verdict` (`fits`, `tight`,
+`over`), `headroom_mb`, `parts` (ce qui pèse : la console, la sortie, Ray Reconstruction, la génération d’images...),
+`flagged`, `below_minimum`, `console`, `output`, `settings` (les valeurs `--set` essayées).
 
 ## Notes de version hors ligne
 

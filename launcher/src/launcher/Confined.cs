@@ -73,10 +73,11 @@ internal static class Confined {
         uint n = GetFinalPathNameByHandleW(handle,b,(uint)b.Capacity,0);
         if (n >= b.Capacity) { b = new StringBuilder((int)n + 1); n = GetFinalPathNameByHandleW(handle,b,(uint)b.Capacity,0); }
         if (n == 0 || n >= b.Capacity) return null;
-        string p = b.ToString();
+        return Unprefixed(b.ToString());
+    }
+    internal static string Unprefixed(string p) {
         if (p.StartsWith(@"\\?\UNC\",StringComparison.Ordinal)) return @"\\" + p.Substring(8);
-        if (p.StartsWith(@"\\?\",StringComparison.Ordinal)) return p.Substring(4);
-        return p;
+        return p.StartsWith(@"\\?\",StringComparison.Ordinal) ? p.Substring(4) : p;
     }
     internal static string FinalFolder(string folder) {
         using (var h = CreateFileW(folder,ReadAttributes,ShareRead | ShareWrite | ShareDelete,IntPtr.Zero,OpenExisting,BackupSemantics,IntPtr.Zero))

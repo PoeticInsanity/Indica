@@ -183,7 +183,7 @@ impl Record {
 }
 
 const AT_ONCE_US: u64 = 2_000;
-const ON_THE_SPOT_US: u64 = 500;
+const ON_THE_SPOT_US: u64 = 50;
 const RHYTHM_US: u64 = 5_000;
 
 impl Told {

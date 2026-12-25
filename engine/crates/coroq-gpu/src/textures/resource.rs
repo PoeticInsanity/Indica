@@ -4,6 +4,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 pub(crate) mod ages;
+pub(crate) mod cold;
 pub(crate) mod recorded;
 mod target_heap;
 pub(crate) mod twin_pages;
@@ -1286,7 +1287,7 @@ pub(crate) struct HostTexture {
     keeper: std::sync::atomic::AtomicBool,
     history_on_card: bool,
     touch: crate::memory::alias_pool::rules::Touch,
-    lowered: std::sync::atomic::AtomicBool,
+    lowered: cold::Lowered,
     shown: std::sync::atomic::AtomicU64,
     reads_through: std::sync::atomic::AtomicBool,
     named_in: std::sync::atomic::AtomicU64,
@@ -1639,50 +1640,6 @@ pub(crate) fn trim_let_go(chosen: &[crate::memory::card_budget::trim::Candidate]
 
 pub(crate) fn given_back() -> [u64; 2] {
     std::array::from_fn(|i| GIVEN_BACK[i].load(std::sync::atomic::Ordering::Relaxed))
-}
-
-static COLD_LOWERED: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
-
-pub(crate) fn cold_lowered() -> [u64; 3] {
-    std::array::from_fn(|i| COLD_LOWERED[i].load(std::sync::atomic::Ordering::Relaxed))
-}
-
-pub(crate) fn cold_priority_pass(most: usize) -> [u64; 2] {
-    use std::sync::atomic::Ordering::Relaxed;
-    use windows::core::Interface;
-    let mut picked: Vec<std::sync::Arc<HostTexture>> = Vec::new();
-    {
-        let all = textures();
-        for &at in all.objects.iter() {
-            if picked.len() >= most {
-                break;
-            }
-            let r = unsafe { &*(at as *const Resource) };
-            if r.desc.flags & 7 != 0 || !crate::host::long_ago(r.host.used.load(Relaxed), COLD_MS, COLD_FRAMES) {
-                continue;
-            }
-            let Ok(made) = r.host.made.try_lock() else { continue };
-            let Some((host, _)) = made.as_ref() else { continue };
-            if host.own_priority
-                && !host.lowered.load(Relaxed)
-                && crate::host::long_ago(last_used(r, host), COLD_MS, COLD_FRAMES)
-            {
-                picked.push(host.clone());
-            }
-        }
-    }
-    let pageables: Vec<Option<windows::Win32::Graphics::Direct3D12::ID3D12Pageable>> =
-        picked.iter().map(|h| h.texture.cast().ok()).collect();
-    if picked.is_empty() || !crate::memory::host_pools::cold_priorities_of(&pageables, false) {
-        return [0, 0];
-    }
-    let bytes: u64 = picked.iter().map(|h| h.bytes).sum();
-    for h in &picked {
-        h.lowered.store(true, Relaxed);
-    }
-    COLD_LOWERED[0].fetch_add(picked.len() as u64, Relaxed);
-    COLD_LOWERED[1].fetch_add(bytes, Relaxed);
-    [picked.len() as u64, bytes]
 }
 
 pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
@@ -2122,24 +2079,14 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         crate::submission::descriptor::texture_made(this as usize);
     }
     if make && let Some((host, _)) = made.as_ref() {
-        raise_again(host);
+        cold::raise_again(host);
     }
     made.clone()
 }
 
-fn raise_again(host: &HostTexture) {
-    use std::sync::atomic::Ordering::Relaxed;
-    if host.lowered.load(Relaxed)
-        && host.lowered.swap(false, Relaxed)
-        && crate::memory::host_pools::cold_priority(&host.texture, true)
-    {
-        COLD_LOWERED[2].fetch_add(1, Relaxed);
-    }
-}
-
 pub(crate) fn shown_again(host: &HostTexture) {
     crate::host::note_used(&host.shown);
-    raise_again(host);
+    cold::raise_again(host);
 }
 
 fn last_used(r: &Resource, host: &HostTexture) -> u64 {
@@ -2409,7 +2356,7 @@ impl HostTexture {
             keeper: std::sync::atomic::AtomicBool::new(false),
             history_on_card: false,
             touch: crate::memory::alias_pool::rules::Touch::Unknown,
-            lowered: std::sync::atomic::AtomicBool::new(false),
+            lowered: cold::Lowered::default(),
             shown: std::sync::atomic::AtomicU64::new(0),
             reads_through: std::sync::atomic::AtomicBool::new(false),
             named_in: std::sync::atomic::AtomicU64::new(0),
@@ -2552,6 +2499,7 @@ impl Drop for HostTexture {
         use std::sync::atomic::Ordering::Relaxed;
         HOST_TEXTURES[0].fetch_sub(1, Relaxed);
         HOST_TEXTURES[1].fetch_sub(self.bytes, Relaxed);
+        cold::gone(self);
         if self.history_on_card {
             crate::memory::alias_pool::rules::history::CARD.remove(self.bytes);
         }

@@ -9,13 +9,14 @@ use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::fs::FileExt;
 use std::os::windows::io::FromRawHandle;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use coroq_formats::bcpack::{self, Tables};
 use coroq_gpu::diag::lock_waits::{self, Lock};
 use coroq_gpu::diag::turns::Turns;
 use coroq_gpu::textures::mips::Destination;
 
+mod ahead;
 mod cached_pages;
 #[cfg(test)]
 mod crew;
@@ -282,6 +283,7 @@ struct File {
     id: Option<store::FileFingerprint>,
     others: Box<[OnceLock<Option<std::fs::File>>]>,
     back: lost_disk::Back,
+    ahead: ahead::Archive,
 }
 
 fn on_unless_zero(value: Option<&std::ffi::OsStr>) -> bool {
@@ -329,6 +331,7 @@ impl File {
             generation,
             others: (0..others).map(|_| OnceLock::new()).collect(),
             back: lost_disk::Back::default(),
+            ahead: ahead::Archive::default(),
         }
     }
 
@@ -587,8 +590,6 @@ enum Wake {
 
 const BYTE_WEIGHT: [u64; 3] = [100, 10, 1];
 const BYTE_WEIGHT_REALTIME: [u64; 4] = [1000, 100, 10, 1];
-const BYTE_WEIGHT_SHARED: [u64; 4] = [100, 10, 1, 1];
-const SHARE: &str = "COROQ_DSTORAGE_SHARE";
 
 fn direct_mip_reads() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -702,6 +703,15 @@ fn off_by_hand(value: Option<&str>) -> bool {
     value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
+const ORDER: &str = "COROQ_DSTORAGE_FIFO";
+const ORDERED_THREADS: std::ops::RangeInclusive<usize> = 1..=12;
+const ORDERED_READERS: usize = 8;
+
+fn in_order_for(asked: Option<&str>, parallelism: usize, readers: usize) -> bool {
+    let few = ORDERED_THREADS.contains(&parallelism) && readers <= ORDERED_READERS;
+    asked_for(asked) || few && !off_by_hand(asked)
+}
+
 fn barrier_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -731,6 +741,7 @@ fn protected_landing() -> bool {
 struct Lanes {
     allow_bypass: bool,
     barrier_first: bool,
+    in_order: bool,
     barrier_turns: u8,
     lanes: HashMap<u64, Lane>,
     next_id: u64,
@@ -743,7 +754,6 @@ struct Lanes {
     now: u64,
     lane_now: [u64; 4],
     realtime: bool,
-    shared: bool,
     busy_primaries: usize,
     primary_workers: usize,
     burst_threshold: Option<usize>,
@@ -799,13 +809,6 @@ fn scheduler() -> Option<&'static WorkerPool> {
             lanes.large_plain = floor;
             lanes.barrier_first = barrier_first();
             lanes.hold_ends = hold_ends();
-            lanes.shared = asked_for(std::env::var(SHARE).ok().as_deref());
-            if lanes.shared {
-                tracing::info!(
-                    "dstorage: real-time reads weigh as much as high-priority ones; beside them a queue of normal priority \
-                     gets a tenth of the bytes instead of a hundredth (COROQ_DSTORAGE_SHARE)"
-                );
-            }
             lanes.allow_bypass = std::env::var("COROQ_STORAGE_BYPASS").as_deref() != Ok("0");
             tracing::info!(
                 on = lanes.allow_bypass,
@@ -856,9 +859,9 @@ fn scheduler() -> Option<&'static WorkerPool> {
             (workers, extra, 0)
         } else {
             let ecores = efficient.map_or(0, |sets| sets.len());
-            let helped = burst_enabled && asked_for(std::env::var(HELPERS).ok().as_deref());
-            let [(primary, alone), (_, extra)] = [false, helped].map(|h| crew_for(physical_gib(), every, ecores, h));
-            (primary, if burst_enabled { extra } else { 0 }, extra - alone)
+            let asked = if burst_enabled { std::env::var(HELPERS).ok() } else { Some("0".into()) };
+            let (primary, extra, helpers) = helped_crew(asked.as_deref(), physical_gib(), every, ecores);
+            (primary, if burst_enabled { extra } else { 0 }, helpers)
         };
         let (boost, by_hand) = (boost_on(), priority_by_hand(asked_priority.as_deref()));
         let many_threads = every > ABOVE_NORMAL_PAST;
@@ -904,9 +907,11 @@ fn scheduler() -> Option<&'static WorkerPool> {
             spawned
         });
         let limit = decode_limit((started + extra).saturating_sub(helpers));
+        let in_order = in_order_for(std::env::var(ORDER).ok().as_deref(), every, started + extra);
         {
             let mut lanes = scheduler.lock();
             lanes.limit = limit;
+            lanes.in_order = in_order;
             lanes.primary_workers = started;
             lanes.burst_threshold = if extra > 0 {
                 Some((2 * started).max(4))
@@ -935,6 +940,13 @@ fn scheduler() -> Option<&'static WorkerPool> {
              COROQ_STORAGE_BURST, COROQ_STORAGE_HELPERS, COROQ_STORAGE_BOOST, COROQ_STORAGE_TIERED, \
              COROQ_DSTORAGE_STARVATION_GUARD)"
         );
+        tracing::info!(
+            on = in_order,
+            "storage: real-time queues are served in the order the title filled them, and the one whose status it asks \
+             about goes first, three turns out of four at most ({ORDER}: 1 always, 0 never, unset on a processor of \
+             {} threads at most, with {ORDERED_READERS} readers at most)",
+            ORDERED_THREADS.end()
+        );
         coroq_gpu::diag::teleport::set_storage_source(gauge);
         if inflate_cache::reclaim_on() {
             coroq_gpu::memory::commit::low_ram::on_low_ram(reclaim_on_low_ram);
@@ -960,12 +972,14 @@ fn reclaim_on_low_ram() {
 }
 
 impl WorkerPool {
-    fn lock(&self) -> MutexGuard<'_, Lanes> {
-        lock_waits::lock(Lock::Storage, &self.lanes)
+    #[track_caller]
+    fn lock(&self) -> lock_waits::Held<'_, Lanes> {
+        lock_waits::hold(Lock::Storage, &self.lanes)
     }
 
-    fn lock_as_worker(&self) -> MutexGuard<'_, Lanes> {
-        lock_waits::lock(Lock::StorageWorkers, &self.lanes)
+    #[track_caller]
+    fn lock_as_worker(&self) -> lock_waits::Held<'_, Lanes> {
+        lock_waits::hold(Lock::StorageWorkers, &self.lanes)
     }
 
     fn wake_all(&self) {
@@ -985,7 +999,7 @@ impl WorkerPool {
         }
     }
 
-    fn rest<'a>(&'a self, lanes: MutexGuard<'a, Lanes>, turn: impl Fn() -> bool) -> MutexGuard<'a, Lanes> {
+    fn rest<'a>(&'a self, lanes: lock_waits::Held<'a, Lanes>, turn: impl Fn() -> bool) -> lock_waits::Held<'a, Lanes> {
         if turn() {
             return lanes;
         }
@@ -1126,6 +1140,12 @@ fn burst_workers_for(base: usize, primary: usize, ecores: usize) -> usize {
 const HELPERS: &str = "COROQ_STORAGE_HELPERS";
 const HELPERS_MOST: usize = 4;
 const HELPER_RESTS: std::time::Duration = std::time::Duration::from_millis(20);
+
+fn helped_crew(asked: Option<&str>, ram_gib: Option<u64>, parallelism: usize, ecores: usize) -> (usize, usize, usize) {
+    let helped = asked.is_some_and(|v| v.trim() != "0");
+    let [(primary, alone), (_, burst)] = [false, helped].map(|h| crew_for(ram_gib, parallelism, ecores, h));
+    (primary, burst, burst - alone)
+}
 
 fn asked_for(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
@@ -1332,6 +1352,18 @@ impl Pace {
     }
 }
 
+fn gives_its_place(priority: i32, helped: bool) -> bool {
+    helped && priority < NORMAL_PRIORITY
+}
+
+fn set_back(priority: i32, helped: bool) -> bool {
+    let done = set_priority(priority);
+    if done && gives_its_place(priority, helped) {
+        unsafe { windows_sys::Win32::System::Threading::SwitchToThread() };
+    }
+    done
+}
+
 fn set_priority(priority: i32) -> bool {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority};
     let done = unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0;
@@ -1399,6 +1431,7 @@ fn run_line() {
         held_us as f64 / 1e3,
         read as f64 / 1e6,
     );
+    ahead::line();
 }
 
 fn read_left() {
@@ -1620,8 +1653,8 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool, helped: bool) 
                 scheduler.work.notify_one();
             }
             lanes = match lanes.looks_again_in(burst, poll_clock_us) {
-                Some(at_most) => work.wait_timeout(lanes, at_most).unwrap_or_else(|e| e.into_inner()).0,
-                None => work.wait(lanes).unwrap_or_else(|e| e.into_inner()),
+                Some(at_most) => lanes.wait_at_most(work, at_most),
+                None => lanes.wait(work),
             };
             continue;
         };
@@ -1635,7 +1668,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool, helped: bool) 
         drop(lanes);
         record::started(job.lane, job.seq, burst, frame);
         let wanted = pace.for_read(job.pressed, job.urgent);
-        if wanted != current && set_priority(wanted) {
+        if wanted != current && set_back(wanted, helped) {
             current = wanted;
         }
         let mut staging = job.staging;
@@ -1653,7 +1686,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool, helped: bool) 
                     }
                     drop(lanes);
                     if raised {
-                        set_priority(lands);
+                        set_back(lands, helped);
                     }
                 });
             })
@@ -1685,6 +1718,7 @@ impl Lanes {
         Lanes {
             allow_bypass: false,
             barrier_first: false,
+            in_order: false,
             barrier_turns: 0,
             lanes: HashMap::new(),
             next_id: 0,
@@ -1697,7 +1731,6 @@ impl Lanes {
             now: 0,
             lane_now: [0; 4],
             realtime,
-            shared: false,
             busy_primaries: 0,
             primary_workers: 0,
             burst_threshold: None,
@@ -1711,14 +1744,7 @@ impl Lanes {
     }
 
     fn weight(&self, class: usize) -> u64 {
-        static TURNS: Turns = Turns::of(SHARE);
-        if !self.realtime {
-            BYTE_WEIGHT[class]
-        } else if self.shared && TURNS.on() {
-            BYTE_WEIGHT_SHARED[class]
-        } else {
-            BYTE_WEIGHT_REALTIME[class]
-        }
+        if self.realtime { BYTE_WEIGHT_REALTIME[class] } else { BYTE_WEIGHT[class] }
     }
 
     #[cfg(test)]
@@ -1824,7 +1850,13 @@ impl Lanes {
             && (self.deferred.is_none() || self.lanes.values().any(Lane::is_never_held))
     }
 
-    fn polled_barrier(&self, held: &[u64], fits: impl Fn(&QueuedRead) -> bool, now: impl FnOnce() -> u64) -> Option<u64> {
+    fn polled_barrier(
+        &self,
+        any_but: Option<u64>,
+        held: &[u64],
+        fits: impl Fn(&QueuedRead) -> bool,
+        now: impl FnOnce() -> u64,
+    ) -> Option<u64> {
         let (polled, _, id) = self
             .lanes
             .iter()
@@ -1832,11 +1864,12 @@ impl Lanes {
             .filter_map(|(&id, l)| {
                 let (seq, read, ..) = l.reads.front()?;
                 let (barrier, status) = l.statuses.front()?;
-                let near = seq < barrier && l.reads.get(BARRIER_TAIL).is_none_or(|r| r.0 > *barrier);
-                (near && fits(read)).then_some((status.first_poll()?, *seq, id))
+                let near = || l.reads.get(BARRIER_TAIL).is_none_or(|r| r.0 > *barrier);
+                let wanted = any_but.map_or_else(near, |winner| id != winner);
+                (seq < barrier && wanted && fits(read)).then_some((status.first_poll()?, *seq, id))
             })
             .min()?;
-        (now().saturating_sub(polled) >= BARRIER_AGE_US).then_some(id)
+        (any_but.is_some() || now().saturating_sub(polled) >= BARRIER_AGE_US).then_some(id)
     }
 
     fn start_as(&mut self, burst: bool, frame: Option<u64>) -> Option<Job> {
@@ -1852,7 +1885,12 @@ impl Lanes {
         let clock = self.clock;
         let staged = self.staged;
         let staging = self.staging;
-        let key = |l: &Lane, seq: u64| (clock[l.class], std::cmp::Reverse(l.class), l.clock, seq);
+        static TURNS: Turns = Turns::of(ORDER);
+        let in_order = self.in_order && TURNS.on();
+        let key = |l: &Lane, seq: u64| {
+            let served = if in_order && l.class == REALTIME_CLASS { 0 } else { l.clock };
+            (clock[l.class], std::cmp::Reverse(l.class), served, seq)
+        };
         let charge = |read: &QueuedRead| staging_charge(&read.request, self.large_plain);
         let fits = |bytes: u64| staged == 0 || staged.saturating_add(bytes) <= staging;
 
@@ -1912,7 +1950,8 @@ impl Lanes {
             && let Some(lane) = self.lanes.get(&winner).filter(|l| l.class == REALTIME_CLASS)
         {
             let open = can_bypass && !(across && lane.waiting) && self.barrier_turns < MAX_BARRIER_TURNS;
-            let polled = if open { self.polled_barrier(&held, |read| fits(charge(read)), &now) } else { None };
+            let any_but = in_order.then_some(winner);
+            let polled = if open { self.polled_barrier(any_but, &held, |read| fits(charge(read)), &now) } else { None };
             if let Some(polled) = polled.filter(|&polled| polled != winner) {
                 arrivals = Some(lane.clock);
                 id = polled;
@@ -2069,6 +2108,12 @@ impl Lanes {
         stats::depth(self.lanes.values().map(|l| l.reads.len()).sum());
         added
     }
+
+    fn to_ask_ahead(&mut self, id: u64, added: usize) -> Option<ahead::Batch> {
+        let lane = self.lanes.get_mut(&id)?;
+        let from = lane.reads.len() - added;
+        ahead::Batch::of(lane.reads.range_mut(from..).map(|(_, read, ..)| read))
+    }
 }
 
 impl Lane {
@@ -2205,7 +2250,7 @@ impl WorkerPool {
             if lanes.wait_on(id) {
                 self.wake_all();
             }
-            lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
+            lanes = lanes.wait(&self.finished);
         }
         record::stood(id, since, true);
         lanes.lanes.remove(&id);
@@ -2362,7 +2407,7 @@ impl WorkerPool {
             if lanes.wait_on(id) {
                 self.wake_all();
             }
-            lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
+            lanes = lanes.wait(&self.finished);
             record::stood(id, since, false);
         }
         drop(lanes);
@@ -2376,12 +2421,15 @@ extern "system" fn submit(this: QueuePtr) {
     let Some(scheduler) = scheduler() else {
         return;
     };
+    let asks = ahead::on();
     let mut lanes = scheduler.lock();
     let added = lanes.submit(id);
     let wake = lanes.wakes_for(added);
     let watched = watch::kind(&lanes, id);
+    let ahead = if asks { lanes.to_ask_ahead(id, added) } else { None };
     drop(lanes);
     scheduler.wake_reads(wake);
+    ahead::ask(ahead);
     watch::submitted(watched, added);
 }
 
@@ -3010,7 +3058,9 @@ fn into_destination(
     coroq_gpu::kernel_write_begins(request.destination as usize, len);
     coroq_gpu::memory::forget::before_a_read_over(request.destination as usize, len);
     let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
+    let held = coroq_gpu::memory::unified::held(request.destination as usize, len);
     let done = fill(out);
+    drop(held);
     coroq_gpu::kernel_wrote(request.destination as usize, len);
     #[cfg(test)]
     inflate_cache::tests::NOTIFIED.set(Some((request.destination as usize, len)));
@@ -3287,11 +3337,29 @@ mod scheduling_tests {
     }
 
     #[test]
+    fn helpers_only_come_when_they_are_asked_for() {
+        let crew = |ram, threads, ecores| helped_crew(None, Some(ram), threads, ecores);
+        assert_eq!([16, 32].map(|ram| crew(ram, 12, 0)), [(2, 2, 0); 2]);
+        assert_eq!((crew(16, 8, 0), crew(16, 16, 0), crew(24, 16, 0)), ((2, 2, 0), (4, 0, 0), (6, 0, 0)));
+        assert_eq!((crew(32, 16, 0), crew(64, 32, 0), crew(16, 32, 0)), ((12, 0, 0), (16, 0, 0), (4, 0, 0)));
+        assert_eq!((crew(16, 16, 4), crew(32, 20, 8)), ((4, 0, 0), (8, 0, 0)));
+        for (threads, off, on) in [(12, (2, 2, 0), (2, 4, 2)), (16, (4, 0, 0), (4, 4, 4))] {
+            assert_eq!(["0", " 0 ", "1", ""].map(|v| helped_crew(Some(v), Some(16), threads, 0)), [off, off, on, on]);
+        }
+    }
+
+    #[test]
     fn only_the_workers_the_switch_adds_rest_in_its_off_turns() {
         let rest = |crew, helpers| (0..crew).filter(|&slot| is_helper(slot, crew, helpers)).collect::<Vec<_>>();
         assert_eq!(rest(6, 2), [4, 5]);
         assert_eq!(rest(8, 4), [4, 5, 6, 7]);
         assert!(rest(4, 0).is_empty() && rest(16, 0).is_empty());
+    }
+
+    #[test]
+    fn a_worker_that_goes_below_the_title_gives_its_place_where_helpers_run() {
+        assert_eq!([BURST_PRIORITY, NORMAL_PRIORITY, ABOVE_NORMAL_PRIORITY].map(|p| gives_its_place(p, true)), [true, false, false]);
+        assert!(!gives_its_place(BURST_PRIORITY, false));
     }
 
     #[test]
@@ -3315,7 +3383,7 @@ mod scheduling_tests {
         let waits = || {
             let lanes = pool.lock();
             waiting.fetch_add(1, Ordering::Relaxed);
-            pool.burst_work.wait(lanes).unwrap()
+            lanes.wait(&pool.burst_work)
         };
         let until = |done: &dyn Fn() -> bool| {
             let start = std::time::Instant::now();
@@ -3726,23 +3794,6 @@ mod scheduling_tests {
     }
 
     #[test]
-    fn a_normal_queue_gets_a_tenth_beside_a_real_time_one_where_asked_and_a_hundredth_otherwise() {
-        for (shared, expected) in [(false, 1), (true, 10)] {
-            let mut lanes = Lanes { shared, ..Lanes::new(true) };
-            for (id, priority) in [(1, 2), (2, 0)] {
-                lanes.lanes.insert(id, Lane::new(priority, 256, true));
-                (0..110).for_each(|_| push(&mut lanes, id, 1 << 10));
-            }
-            let normal = (0..101).filter(|_| {
-                let job = lanes.start().unwrap();
-                lanes.finish(job.lane, job.seq, job.staging, Ok(()));
-                job.lane == 2
-            });
-            assert_eq!(normal.count(), expected);
-        }
-    }
-
-    #[test]
     fn large_file_inflates_respect_submit_status_and_failure_order() {
         let mut lanes = Lanes::new(false);
         assert_eq!(lanes.submit(1), 0);
@@ -4076,6 +4127,79 @@ mod scheduling_tests {
     }
 
     #[test]
+    fn real_time_queues_go_in_the_order_the_title_filled_them() {
+        for (in_order, expected) in [(false, [1, 2, 3, 3, 2, 3, 1, 1]), (true, [1, 1, 1, 2, 2, 3, 3, 3])] {
+            let mut lanes = Lanes::new(true);
+            lanes.in_order = in_order;
+            for (id, reads, size) in [(1, 3, 96), (2, 2, 32), (3, 3, 16)] {
+                lanes.lanes.insert(id, Lane::new(2, 8, true));
+                for _ in 0..reads {
+                    push(&mut lanes, id, size);
+                }
+            }
+            let served = std::iter::from_fn(|| {
+                let job = lanes.start()?;
+                let lane = job.lane;
+                done(&mut lanes, job);
+                Some(lane)
+            });
+            assert_eq!(served.collect::<Vec<_>>(), expected);
+        }
+        let mut lanes = Lanes::new(true);
+        lanes.in_order = true;
+        for (id, size) in [(1, 64), (2, 16)] {
+            lanes.lanes.insert(id, Lane::new(1, 8, true));
+            push(&mut lanes, id, size);
+            push(&mut lanes, id, size);
+        }
+        assert_eq!([(); 4].map(|()| lanes.start().unwrap().lane), [1, 2, 2, 1]);
+    }
+
+    #[test]
+    fn the_order_of_sending_is_kept_where_few_readers_serve_a_small_processor() {
+        for (ram, threads, ecores, expected) in [
+            (16, 8, 0, true),
+            (16, 12, 0, true),
+            (64, 12, 0, true),
+            (16, 16, 0, false),
+            (24, 16, 0, false),
+            (32, 16, 0, false),
+            (64, 16, 0, false),
+            (16, 32, 0, false),
+            (64, 32, 0, false),
+            (16, 16, 4, false),
+            (32, 20, 8, false),
+        ] {
+            let (primary, burst, _) = helped_crew(None, Some(ram), threads, ecores);
+            let on = [None, Some("0"), Some("1"), Some("")].map(|asked| in_order_for(asked, threads, primary + burst));
+            assert_eq!(on, [expected, false, true, expected], "{ram} GB, {threads} threads");
+        }
+    }
+
+    #[test]
+    fn a_real_time_queue_the_title_asks_about_goes_at_once_three_turns_in_four() {
+        for (in_order, both, expected) in
+            [(false, false, [1, 2, 2, 1, 1]), (true, false, [2, 2, 2, 1, 2]), (true, true, [2, 2, 2, 1, 1])]
+        {
+            let (mut lanes, status) = real_time_lanes(BARRIER_TAIL + 8, true);
+            (lanes.in_order, lanes.next_seq) = (in_order, 1_000);
+            for _ in 0..4 {
+                push(&mut lanes, 1, 16);
+            }
+            let next_in_order = barrier(&mut lanes, 1);
+            assert!(!both || next_in_order.state().result(0, || 10) == E_PENDING);
+            assert_eq!(status.state().result(0, || 20), E_PENDING);
+            let next = |lanes: &mut Lanes| {
+                let job = lanes.start_at(false, None, || 20).unwrap();
+                let lane = job.lane;
+                done(lanes, job);
+                lane
+            };
+            assert_eq!([(); 5].map(|()| next(&mut lanes)), expected);
+        }
+    }
+
+    #[test]
     fn a_barrier_leaves_one_real_time_turn_in_four_to_the_other_queues() {
         let (mut lanes, status) = real_time_lanes(8, true);
         assert_eq!(status.state().result(0, || 20), E_PENDING);
@@ -4146,7 +4270,7 @@ mod scheduling_tests {
         let (a, b) = (next(&mut lanes), next(&mut lanes));
         assert_eq!((a.lane, b.lane), (2, 2));
         assert!(a.seq < b.seq);
-        assert!(lanes.polled_barrier(&[], |_| true, || u64::MAX).is_none());
+        assert!(lanes.polled_barrier(None, &[], |_| true, || u64::MAX).is_none());
         assert_eq!(next(&mut lanes).lane, 1);
         end(&mut lanes, &b, Err(E_INVALIDARG));
         assert!(!is_complete(status.array, 0));

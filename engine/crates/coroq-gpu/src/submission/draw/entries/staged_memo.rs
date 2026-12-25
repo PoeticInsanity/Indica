@@ -130,6 +130,11 @@ impl StagedMemo {
     }
 
     #[inline]
+    pub(in crate::submission::draw) fn lies_in(&mut self, region: (u32, u32)) {
+        self.region = Some(region);
+    }
+
+    #[inline]
     pub(in crate::submission::draw) fn region(&self) -> Option<(u32, u32)> {
         self.region
     }

@@ -2,11 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 
+pub(crate) const STATE: u64 = 1;
+pub(crate) const COPY: u64 = 1;
+pub(crate) const TARGETS: u64 = 2;
+pub(crate) const HEAPS: u64 = 2;
+pub(crate) const WAIT: u64 = 2;
 pub(crate) const WORK: u64 = 4;
-pub(crate) const MESH: u64 = 16;
+pub(crate) const MESH_PIPELINE: u64 = 12;
+pub(crate) const MESH: u64 = MESH_PIPELINE + WORK;
+pub(crate) const SECTION: u64 = 16;
+const MOST_BARRIERS: u64 = 64;
 const DEFAULT_UNITS: u64 = 256;
+const UNITS_BY_CALL: u64 = 168;
 const MIN_UNITS: u64 = WORK;
 const MAX_UNITS: u64 = 4096;
 const AHEAD: usize = 4;
@@ -14,7 +23,11 @@ const AHEAD: usize = 4;
 static VENDOR: AtomicU32 = AtomicU32::new(0);
 static DEVICE: AtomicU32 = AtomicU32::new(0);
 
+static BY_CALL: AtomicBool = AtomicBool::new(false);
+static BESIDES: AtomicBool = AtomicBool::new(false);
+
 static CUTS: AtomicU64 = AtomicU64::new(0);
+static FULLEST: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asked {
@@ -43,15 +56,24 @@ fn xe_hpg(vendor: u32, device: u32) -> bool {
     vendor == 0x8086 && device & 0xff00 == 0x5600
 }
 
-fn units_of(value: Option<&str>, xe_hpg: bool) -> u64 {
+fn units_of(value: Option<&str>, xe_hpg: bool, by_call: bool) -> u64 {
+    let unasked = if by_call { UNITS_BY_CALL } else { DEFAULT_UNITS };
     match value.map(str::trim) {
         Some("0") => 0,
         Some(v) => v
             .parse::<u64>()
-            .map_or(DEFAULT_UNITS, |u| u.clamp(MIN_UNITS, MAX_UNITS)),
+            .map_or(unasked, |u| u.clamp(MIN_UNITS, MAX_UNITS)),
         None if xe_hpg => 0,
-        None => DEFAULT_UNITS,
+        None => unasked,
     }
+}
+
+fn asked_for(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("1")
+}
+
+fn besides_of(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("2")
 }
 
 fn per_list_of(value: Option<&str>, xe_hpg: bool) -> bool {
@@ -74,25 +96,42 @@ fn asked() -> Asked {
 #[cfg(test)]
 thread_local! {
     pub(crate) static TEST_ON: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(crate) static TEST_BY_CALL: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(crate) static TEST_BESIDES: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    pub(crate) static TEST_PARTS_LATE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 pub(crate) fn configure(vendor: u32, device: u32) {
     VENDOR.store(vendor, Relaxed);
     DEVICE.store(device, Relaxed);
     let on = decide(asked(), vendor);
+    let cost = std::env::var("COROQ_ARC_LIST_COST").ok();
+    BY_CALL.store(on && asked_for(cost.as_deref()), Relaxed);
+    BESIDES.store(on && besides_of(cost.as_deref()), Relaxed);
+    if units() == 0 {
+        BY_CALL.store(false, Relaxed);
+        BESIDES.store(false, Relaxed);
+    }
     tracing::info!(
         target: "coroq_gpu::host",
         on,
         vendor = format_args!("{vendor:#06x}"),
         device = format_args!("{device:#06x}"),
         units = units(),
+        by_call = by_call(),
+        besides = besides(),
         per_list = per_list(),
+        one_stock = one_stock(),
+        parts_opened_late = parts_opened_late(),
         ahead = ahead(),
         "Arc command memory: allocators and host lists kept; title lists cut into host lists of at most this many \
          units (0: no cut) and one allocator per host list, both off on Alchemist; this many times as many host \
          lists before the card as without a cut (COROQ_ARC_COMMANDS: auto on Intel cards, 0 off, 1 on; \
-         COROQ_ARC_LIST_UNITS: units, 0 no cut; COROQ_ARC_ALLOCATOR_PER_LIST: 0 or 1; COROQ_ARC_LISTS_AHEAD: 0 as \
-         without a cut)"
+         COROQ_ARC_LIST_UNITS: units, 0 no cut; COROQ_ARC_LIST_COST: 1 counts what each call writes in the host \
+         list, instead of the title's calls, 2 adds to these its barriers, copies, clears, resolves, ray tracing \
+         builds and the layer's own work; COROQ_ARC_ALLOCATOR_PER_LIST: 0 or 1; COROQ_ARC_ONE_STOCK: 1 takes the \
+         allocators of every thread from one stock; COROQ_ARC_PARTS_OPENED_LATE: 1 opens the lists a long one goes on \
+         in where they are written; COROQ_ARC_LISTS_AHEAD: 0 as without a cut)"
     );
 }
 
@@ -113,7 +152,29 @@ pub(crate) fn units() -> u64 {
     if !on() {
         return 0;
     }
-    *UNITS.get_or_init(|| units_of(std::env::var("COROQ_ARC_LIST_UNITS").ok().as_deref(), on_alchemist()))
+    *UNITS.get_or_init(|| units_of(std::env::var("COROQ_ARC_LIST_UNITS").ok().as_deref(), on_alchemist(), by_call()))
+}
+
+#[inline]
+pub(crate) fn by_call() -> bool {
+    #[cfg(test)]
+    if let Some(by_call) = TEST_BY_CALL.get() {
+        return by_call;
+    }
+    BY_CALL.load(Relaxed)
+}
+
+#[inline]
+pub(crate) fn besides() -> bool {
+    #[cfg(test)]
+    if let Some(besides) = TEST_BESIDES.get() {
+        return besides || by_call();
+    }
+    by_call() || BESIDES.load(Relaxed)
+}
+
+pub(crate) fn barriers(count: usize) -> u64 {
+    (count as u64).min(MOST_BARRIERS)
 }
 
 pub(crate) fn goes_on(limit: u64, so_far: u64, units: u64) -> bool {
@@ -127,6 +188,20 @@ pub(crate) fn per_list() -> bool {
     })
 }
 
+pub(crate) fn one_stock() -> bool {
+    static ONE_STOCK: OnceLock<bool> = OnceLock::new();
+    per_list() && *ONE_STOCK.get_or_init(|| asked_for(std::env::var("COROQ_ARC_ONE_STOCK").ok().as_deref()))
+}
+
+pub(crate) fn parts_opened_late() -> bool {
+    static LATE: OnceLock<bool> = OnceLock::new();
+    #[cfg(test)]
+    if let Some(late) = TEST_PARTS_LATE.get() {
+        return late;
+    }
+    on() && *LATE.get_or_init(|| asked_for(std::env::var("COROQ_ARC_PARTS_OPENED_LATE").ok().as_deref()))
+}
+
 pub(crate) fn ahead() -> usize {
     static ASKED: OnceLock<Option<String>> = OnceLock::new();
     ahead_of(ASKED.get_or_init(|| std::env::var("COROQ_ARC_LISTS_AHEAD").ok()).as_deref(), units())
@@ -136,10 +211,22 @@ pub(crate) fn keep() -> bool {
     on()
 }
 
+pub(crate) fn closed(units: u64) {
+    if besides() && units > FULLEST.load(Relaxed) {
+        FULLEST.fetch_max(units, Relaxed);
+    }
+}
+
 pub(crate) fn cut_made(units: u64) {
     let n = CUTS.fetch_add(1, Relaxed) + 1;
     if n <= 2 || n.is_power_of_two() {
-        tracing::info!(target: "coroq_gpu::host", cuts = n, units, "Arc command memory: a title list goes on in another host list");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            cuts = n,
+            units,
+            fullest = FULLEST.load(Relaxed),
+            "Arc command memory: a title list goes on in another host list"
+        );
     }
 }
 
@@ -153,7 +240,7 @@ pub(crate) fn canonical_va(va: u64) -> u64 {
 
 #[cfg(test)]
 mod alchemist_tests {
-    use super::{AHEAD, DEFAULT_UNITS, MIN_UNITS, ahead_of, per_list_of, units_of, xe_hpg};
+    use super::{AHEAD, DEFAULT_UNITS, MIN_UNITS, UNITS_BY_CALL, ahead_of, asked_for, besides_of, per_list_of, units_of, xe_hpg};
 
     #[test]
     fn alchemist_is_neither_cut_nor_given_an_allocator_a_list_and_a_set_value_wins() {
@@ -161,11 +248,15 @@ mod alchemist_tests {
         assert!(xe_hpg(0x8086, 0x5693));
         assert!(!xe_hpg(0x8086, 0xe20b), "Battlemage");
         assert!(!xe_hpg(0x1002, 0x5600), "not Intel");
-        assert_eq!(units_of(None, true), 0, "Alchemist: no cut");
-        assert_eq!(units_of(None, false), DEFAULT_UNITS, "other Intel: cut");
-        assert_eq!(units_of(Some("256"), true), 256, "a set value on Alchemist");
-        assert_eq!(units_of(Some(" 0 "), false), 0, "0: no cut");
-        assert_eq!(units_of(Some("1"), false), MIN_UNITS, "a list for each draw at the least");
+        for (by_call, unasked) in [(false, DEFAULT_UNITS), (true, UNITS_BY_CALL)] {
+            assert_eq!(units_of(None, true, by_call), 0, "Alchemist: no cut");
+            assert_eq!(units_of(None, false, by_call), unasked, "other Intel: cut");
+            assert_eq!(units_of(Some("256"), true, by_call), 256, "a set value on Alchemist");
+            assert_eq!(units_of(Some(" 0 "), false, by_call), 0, "0: no cut");
+            assert_eq!(units_of(Some("1"), false, by_call), MIN_UNITS, "a list for each draw at the least");
+        }
+        assert_eq!([None, Some(" 1 "), Some("0"), Some("2")].map(asked_for), [false, true, false, false], "only when asked");
+        assert_eq!([None, Some("1"), Some("0"), Some(" 2 ")].map(besides_of), [false, false, false, true], "only when asked");
         assert!(!per_list_of(None, true), "Alchemist: shared");
         assert!(per_list_of(None, false), "other Intel: one a list");
         assert!(per_list_of(Some("1"), true));

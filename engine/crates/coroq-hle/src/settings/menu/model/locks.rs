@@ -4,7 +4,7 @@
 use super::choices::{self, Entry};
 use super::sizes::{self, Size, Way};
 use super::{Item, card, facts, fg_reason, input_rows, launch, option, placement, size_words, tell, tr, visible};
-use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects};
+use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects, truekeys};
 use crate::modules::media::{audio, audio_endpoint};
 use crate::modules::online::xstore;
 use crate::modules::system::{lifecycle::awake, placement as cores, priority};
@@ -54,7 +54,33 @@ pub(super) fn unread(o: &Opt) -> bool {
     o.def.about.contains("no reader")
 }
 
+fn with_truekeys(item: Item) -> Option<&'static str> {
+    use input_rows::InputRow::{BumperYaw, LeftCurve, LeftStick, RightCurve, RightStick, Touchpad};
+    match item {
+        Item::Input(LeftStick | LeftCurve | RightStick | RightCurve | Touchpad) => None,
+        Item::Input(BumperYaw) => Some("menu.sw.truekeys.aside"),
+        Item::Input(_)
+        | Item::Bind(_)
+        | Item::KeyContext
+        | Item::KeyLayout
+        | Item::NativeKbm
+        | Item::ResetKeys
+        | Item::IgnoreKbm
+        | Item::MouseEnabled
+        | Item::MouseSensitivity
+        | Item::MouseInvert
+        | Item::WheelInvert
+        | Item::WheelZoom
+        | Item::VehicleCamera
+        | Item::Prompts => Some("menu.sw.truekeys.has_it"),
+        _ => None,
+    }
+}
+
 pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String> {
+    if let Some(why) = with_truekeys(item).filter(|_| truekeys::has_the_keys()) {
+        return Some(tr(why));
+    }
     let hooked = |there: bool| (!there && !card::preview()).then(|| tr("menu.world.unavailable"));
     match item {
         Item::Setting(i) => setting(s, i),

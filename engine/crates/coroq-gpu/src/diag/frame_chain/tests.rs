@@ -220,6 +220,50 @@ fn a_wake_given_before_the_wait_is_not_what_ended_it() {
 }
 
 #[test]
+fn a_thread_known_only_by_its_wakes_does_not_take_the_chain() {
+    let mut film = Film::default();
+    let (n, m) = (film.thread(Role::Job), film.thread(Role::Other));
+    film.waited(n, [300, 600], WAKE);
+    film.woke(m, 590, WAKE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [(by(Kind::Rest, Role::Job), 400), (by(Kind::NoCause, Role::Job), 300), (by(Kind::Rest, Role::Job), 300)]
+    );
+    film.waited(m, [0, 100], DONE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [
+            (by(Kind::Rest, Role::Job), 400),
+            (by(Kind::WakeUp, Role::Job), 10),
+            (by(Kind::Rest, Role::Other), 490),
+            (by(Kind::NoCause, Role::Other), 100),
+        ]
+    );
+}
+
+#[test]
+fn past_the_first_thing_a_thread_told_the_chain_goes_on_from_the_present_before() {
+    let mut film = Film::default();
+    let (n, m, submits) = (film.thread(Role::Job), film.thread(Role::Other), film.thread(Role::Submitting));
+    film.ran(submits, of(Kind::Present), [100, 200]);
+    film.ran(m, of(Kind::HeapPass), [400, 580]);
+    film.woke(m, 590, WAKE);
+    film.waited(n, [300, 600], WAKE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [
+            (by(Kind::Rest, Role::Job), 400),
+            (by(Kind::WakeUp, Role::Job), 10),
+            (by(Kind::Rest, Role::Other), 10),
+            (of(Kind::HeapPass), 180),
+            (by(Kind::NoCause, Role::Other), 200),
+            (of(Kind::Present), 100),
+            (by(Kind::Rest, Role::Submitting), 100),
+        ]
+    );
+}
+
+#[test]
 fn a_wait_for_the_clock_stays_on_its_thread() {
     let mut film = Film::default();
     let n = film.thread(Role::Submitting);
@@ -628,6 +672,31 @@ fn a_long_step_is_named_beside_its_job_and_a_short_one_is_not() {
 }
 
 #[test]
+fn each_image_notes_what_every_thread_of_the_program_has_worked() {
+    let track: &'static Track = Box::leak(Box::new(Track::new()));
+    let own = std::thread::spawn(move || {
+        TRACK.set(Some(track));
+        put_worked(0x1_0007);
+        let busy = std::thread::spawn(|| {
+            let (began, before) = (Instant::now(), cycles());
+            while began.elapsed() < Duration::from_millis(5) {
+                std::hint::spin_loop();
+            }
+            cycles() - before
+        });
+        let elsewhere = busy.join().unwrap();
+        put_worked(0x1_0008);
+        elsewhere
+    });
+    let elsewhere = own.join().unwrap();
+    let mut seen = Vec::new();
+    track.take(|e| seen.push(e));
+    assert_eq!(seen.iter().map(|e| (e.what, e.name.id)).collect::<Vec<_>>(), [(What::Worked, 7), (What::Worked, 8)]);
+    assert!(seen[1].key - seen[0].key >= elsewhere, "the work of another thread counts too");
+    assert!(seen.iter().all(|e| e.what.only_in_the_file()) && track.role() == Role::Render);
+}
+
+#[test]
 fn short_jobs_never_run_over_their_counts() {
     let many = ShortJobs { many: u16::MAX, ticks: u32::MAX - 5 };
     assert_eq!(many.and(4), ShortJobs { many: u16::MAX, ticks: u32::MAX - 1 });
@@ -673,6 +742,7 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     rows.event(2, &Event { what: What::Step, from: 7 * ms, to: 8 * ms, key: 0x6_3cd0, ..Event::default() });
     rows.event(3, &Event { what: What::Holds, name: Name::phase(6, 2), from: 8 * ms, to: 8 * ms, key: 1 });
     rows.event(3, &Event { what: What::Card, name: Name::card(Origin::Neural, 2), from: 9 * ms, to: 12 * ms, key: 8 * ms as u64 });
+    rows.event(3, &Event { what: What::Worked, name: job, from: 12 * ms, to: 12 * ms, key: 1 << 40 });
     rows.threads([(Role::Recording, 7), (Role::Render, 9)].into_iter());
     drop(rows);
     let text = std::fs::read_to_string(&path).unwrap();
@@ -680,7 +750,7 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
     assert_eq!(
-        lines[1..10],
+        lines[1..11],
         [
             "queued,1,1,3,0.0,4",
             "ran,0,Phase,1,3,1000.0,4000.0,12",
@@ -689,11 +759,12 @@ fn the_file_holds_each_event_and_the_time_of_day() {
             "step,2,63cd0,2000.0,3000.0",
             "holds,3000.0,6,2,1",
             "card,2,6,3000.0,4000.0,7000.0",
+            "worked,3,7000.0,3,1099511627776",
             "thread,0,Recording,7",
             "thread,1,Render,9"
         ]
     );
-    let clock: Vec<&str> = lines[10].split(',').collect();
+    let clock: Vec<&str> = lines[11].split(',').collect();
     let us: f64 = clock[1].parse().unwrap();
     let unix: u64 = clock[2].parse().unwrap();
     let [cycles, counter] = [3, 4].map(|at| clock[at].parse::<i64>().unwrap());

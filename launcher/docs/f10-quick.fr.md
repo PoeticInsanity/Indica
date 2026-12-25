@@ -16,12 +16,13 @@ Un préréglage pour tous les graphismes, puis les paramètres que les joueurs c
 | **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le ray tracing si elle en est capable, des textures adaptées à sa VRAM. Il suit les [paramètres conseillés](recommendations.fr.md) du lanceur. Sur une carte de 6 Go, c'est **Performance** qui est marqué pour ce PC. |
 | **Qualité** | Pour une carte qui a de la réserve : mise à l'échelle en Qualité, ou taille native jusqu'en 1080p, ombres et ray tracing en Élevée, pas d'images générées, textures complètes à partir de 10 Go de mémoire vidéo. Ce que vous aviez réglé plus haut ne bouge pas. |
 | **Performance** | Plus de FPS : mise à l'échelle en Performance, ombres et ray tracing allégés, distance d'affichage à 80 %, foule et trafic à 70 %. Une carte qui génère des images et a plus de 8 Go reçoit aussi la génération d'images ×2, avec **Génération automatique**. |
+| **FPS d'abord** | Plus de FPS sans images générées, avec une image moins nette : pas de ray tracing, mise à l'échelle en Performance, ombres et reflets légers, distance d'affichage à 70 %, foule et trafic à 50 %. Une carte de moins de 7 Go garde le ray tracing : sans lui, les cibles de rendu n'y partagent plus leur VRAM. |
 | **PS5 Pro** | Proche de l'image d'une PS5 Pro : 2560 × 1440 en taille native, avec le ray tracing. Le jeu tourne à 30 FPS et la génération d'images les double. Proposé quand la console est la Series X. |
 | **RTX 5090 Ultra HQ, DLAA** et **RTX 5090 Ultra HQ, DLSS** | Chaque paramètre au plus haut pour un écran 4K HDR, en taille native ou avec DLSS Qualité, et la génération d'images ×2. Ils activent aussi le HDR, DLSS 5 et Frame Warp ; les deux derniers sont expérimentaux. Proposés seulement avec une RTX 5090 de bureau. |
 | Les vôtres | Les préréglages que vous avez enregistrés, ici ou dans le lanceur. |
 
 - Votre limite de FPS ne change pas. Seuls **Console**, qui remet celle du jeu, et **PS5 Pro** y touchent.
-- **Console**, **Équilibré**, **Qualité** et **Performance** ne changent que des lignes de [Graphismes](f10-graphics.fr.md). Les autres changent aussi [Affichage](f10-display.fr.md), et ceux de la RTX 5090 changent [Système](f10-system.fr.md) en plus.
+- **Console**, **Équilibré**, **Qualité**, **Performance** et **FPS d'abord** ne changent que des lignes de [Graphismes](f10-graphics.fr.md). Les autres changent aussi [Affichage](f10-display.fr.md), et ceux de la RTX 5090 changent [Système](f10-system.fr.md) en plus.
 - Le ray tracing change au prochain lancement : la barre en bas du menu prévient quand un préréglage l'attend.
 
 ## Après un choix

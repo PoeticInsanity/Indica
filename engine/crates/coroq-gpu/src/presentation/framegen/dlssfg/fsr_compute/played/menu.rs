@@ -42,17 +42,21 @@ impl Played {
     }
 }
 
-fn begun() -> Option<[u32; 2]> {
+fn asked(render: [u32; 2]) -> Made {
+    Made::by_dlss((SIZE[0], SIZE[1], FORMAT.0), render)
+}
+
+fn begun() -> Option<Made> {
     match &*held(&AHEAD) {
-        Some(Ahead::Making(made)) => Some(made.render),
-        Some(Ahead::Made(feature)) => Some(feature.made_for.render),
+        Some(Ahead::Making(made)) => Some(*made),
+        Some(Ahead::Made(feature)) => Some(feature.made_for),
         Some(Ahead::Refused(made, _)) => panic!("{made:?} was refused"),
         Some(Ahead::Cancelled) | None => None,
     }
 }
 
 fn ready(render: [u32; 2]) -> bool {
-    matches!(&*held(&AHEAD), Some(Ahead::Made(feature)) if feature.made_for.render == render)
+    matches!(&*held(&AHEAD), Some(Ahead::Made(feature)) if feature.made_for == asked(render))
 }
 
 fn plays() {
@@ -71,7 +75,7 @@ fn plays() {
     overlay::show_menu(Sheet::default());
     ask(1);
     played.under_the_menu();
-    assert_eq!(begun(), at_once.then_some(RENDER), "turned on in the menu");
+    assert_eq!(begun(), at_once.then(|| asked(RENDER)), "turned on in the menu");
     if at_once {
         until("the feature made under the menu", || ready(RENDER).then_some(()));
     }
@@ -89,14 +93,14 @@ fn plays() {
     played.under_the_menu();
     assert_eq!(begun(), None, "the title has not taken the new mode yet");
     make_for(OTHER);
-    assert_eq!(begun(), at_once.then_some(OTHER), "in the title's reset");
+    assert_eq!(begun(), at_once.then(|| asked(OTHER)), "in the title's reset");
     if at_once {
         until("the feature made in the reset", || ready(OTHER).then_some(()));
     }
     dlss::reset_hooked(0);
     played.renders(OTHER);
     played.under_the_menu();
-    assert_eq!(begun(), at_once.then_some(OTHER), "the new mode is in use");
+    assert_eq!(begun(), at_once.then(|| asked(OTHER)), "the new mode is in use");
     assert_eq!(played.menu_closes(), at_once, "the first picture after the menu, in the new mode");
     played.title.ends();
 }
@@ -107,9 +111,9 @@ fn dlss_turned_on_in_the_menu_generates_from_the_first_picture_after_it() {
         return plays();
     }
     let test = "dlss_turned_on_in_the_menu_generates_from_the_first_picture_after_it";
-    let ended_well = ["1", "0"].map(|on| {
-        let more = [(SOFTWARE, "1"), ("COROQ_D3D12_DEBUG", "1"), (UNDER, on)];
+    let ended_well = [("1", "1"), ("0", "1"), ("1", "0")].map(|(on, every_mode)| {
+        let more = [(SOFTWARE, "1"), ("COROQ_D3D12_DEBUG", "1"), (UNDER, on), ("COROQ_FG_EVERY_MODE", every_mode)];
         in_a_process_of_its_own(module_path!(), test, "0", &more).1
     });
-    assert_eq!(ended_well, [true; 2]);
+    assert_eq!(ended_well, [true; 3]);
 }

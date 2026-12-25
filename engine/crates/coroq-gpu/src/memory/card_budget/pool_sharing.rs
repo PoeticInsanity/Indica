@@ -3,9 +3,14 @@
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use crate::host::vendor_profile::{self, Lever, Setting};
 use crate::presentation::upscale::regeneration::{self, KeptOut};
 
 pub(crate) const UNDER: u64 = 12 << 30;
+
+pub(crate) fn apart_on(card: (u32, u32)) -> bool {
+    vendor_profile::default_on(Lever::AliasShare, card) == Setting::Off
+}
 
 pub(crate) fn under(regeneration: bool) -> u64 {
     if regeneration { super::share_line() } else { UNDER }
@@ -24,6 +29,14 @@ static DECIDED_AT: AtomicU64 = AtomicU64::new(0);
 pub(super) fn decide(budget: u64) -> bool {
     DECIDED_AT.store(budget, Relaxed);
     if !shares(budget, false) {
+        return false;
+    }
+    if apart_on(crate::host::profile_card()) {
+        tracing::info!(
+            budget_mb = budget >> 20,
+            "alias pool: no shared host copies on a card of this maker, where textures that lie over one another can \
+             show wrong colours (COROQ_ALIAS_SHARE=1 or the setting alias_share still asks for them)"
+        );
         return false;
     }
     let budget_mb = budget >> 20;
@@ -66,6 +79,20 @@ mod tests {
     use super::*;
 
     const GIB: u64 = 1 << 30;
+
+    #[test]
+    fn an_arc_keeps_its_copies_apart_and_the_other_makers_go_by_their_memory() {
+        use crate::host::vendor_profile::{AMD, INTEL, NVIDIA};
+        for (card, apart) in [
+            ((INTEL, 0x56a0), true),
+            ((INTEL, 0xe20b), true),
+            ((AMD, 0x744c), false),
+            ((NVIDIA, 0x2882), false),
+            ((0, 0), false),
+        ] {
+            assert_eq!(apart_on(card), apart, "{card:x?}");
+        }
+    }
 
     #[test]
     fn a_card_of_twelve_gigabytes_shares_unless_the_player_asked_for_ray_regeneration() {

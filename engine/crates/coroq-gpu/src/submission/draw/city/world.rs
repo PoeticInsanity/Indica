@@ -212,9 +212,8 @@ impl World {
         let heap = view_heap(SLOTS, true);
         let shown = title::heap(heap).end() - u64::from(SLOTS) * 32;
         let whole = FED_BYTES + CARD_BYTES + LASTING_BYTES + (BLOCKS * BLOCK_BYTES).next_multiple_of(1 << 20);
-        let fed = reserve(FED_AT, whole);
+        let fed = fed_heap::title_memory::tests::shown_to_the_layer(FED_AT, whole);
         fed_heap::hooked();
-        crate::textures::views::title_pages::title_memory_view(fed as usize, whole, 1, 0);
         regions::reserved(fed as usize, whole, MEM_RESERVE, regions::GRAPHICS_HEAP, PAGE_READWRITE, false);
         shadow::register(1, fed, whole as u64);
         assert!(shadow::find(fed, 256).is_some_and(|copy| copy.fed()));

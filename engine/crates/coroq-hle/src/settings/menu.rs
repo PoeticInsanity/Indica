@@ -775,6 +775,19 @@ pub fn show_sound(plays: &str, refused: &str) {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub fn show_truekeys(state: &str) -> bool {
+    use crate::modules::input::gameinput::truekeys::{self, Phase};
+    let phase = match state {
+        "running" => Phase::Running,
+        "silent" => Phase::Silent,
+        "aside" => Phase::Aside,
+        _ => return false,
+    };
+    truekeys::found_as(Some(phase));
+    true
+}
+
+#[cfg(feature = "overlay-shot")]
 pub fn type_text(text: &str) {
     for key in text.bytes().map(|letter| letter.to_ascii_uppercase()) {
         poll(0, true, &[key], None, 0, 0);

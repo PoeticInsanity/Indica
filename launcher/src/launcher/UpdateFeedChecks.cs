@@ -400,7 +400,7 @@ internal static class UpdateFeedChecks {
                 latest = new Answer { Body = new byte[UpdateFeed.ApiLimit + 1], Chunked = true };
                 own = null;
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Unreachable && r.Line.Contains("size"),"a release answer over 1 MiB refused quietly: " + Said(r));
+                Need(r.Outcome == UpdateFeed.Unreachable && r.Line.Contains("size"),"a release answer over 4 MiB refused quietly: " + Said(r));
 
                 latest = Answer.Json(ReleaseJson(server,good,true));
                 string media = "/InternalEXE/coroq/media/branch/" + UpdateSource.Branch + "/" + good.Tag + "/" + good.PackageName;
@@ -461,12 +461,13 @@ internal static class UpdateFeedChecks {
                 var testers = Make(new Published { Version = newer + "-test.1", Files = Tree(newer + "-test.1",true), Pre = true });
                 releases.Clear(); releases.Add(stable); releases.Add(testers);
                 latest = Answer.Json(ReleaseJson(server,stable));
-                string listed = "[" + ReleaseJson(server,testers) + "," + ReleaseJson(server,stable) + "]";
+                string page = new string('x',70000), pages = String.Concat(Enumerable.Range(1,18).Select(n => ",{\"tag_name\":\"v0.0." + n.ToString(CultureInfo.InvariantCulture) + "\",\"body\":\"" + page + "\"}"));
+                string listed = "[" + ReleaseJson(server,testers) + "," + ReleaseJson(server,stable) + pages + "]";
                 using (var lister = new Server(asked => asked.Path == "/api/v1/repos/InternalEXE/coroq/releases" ? Answer.Json(listed) : null)) {
                     var forList = UpdateSource.Parse(lister.Prefix + "InternalEXE/coroq",true);
                     var beta = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "beta" });
                     Need(beta.Outcome == UpdateFeed.Current && lister.Seen.Count == 1 && lister.Seen[0].Query.Contains("limit="),
-                        "the beta channel reads the release list and leaves -test pre-releases: " + Said(beta));
+                        "the beta channel reads a list of twenty long pages (" + (listed.Length >> 10) + " KiB) and leaves -test pre-releases: " + Said(beta));
                     var test = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "testers" });
                     Need(test.Version == newer + "-test.1" && test.Outcome == UpdateFeed.Absent && lister.Seen.Last().Path == testers.Folder + UpdateFeed.SumsName,
                         "the testers channel takes the -test pre-release and looks for it on its own forge's downloads branch: " + Said(test));

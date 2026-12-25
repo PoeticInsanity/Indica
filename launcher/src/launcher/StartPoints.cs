@@ -122,13 +122,19 @@ internal static class StartPoints {
             throw;
         }
     }
-    internal static void Fill(StartPoint point,string archive,PlayerProfile into,Preferences p,string settingsFrom,string build,Func<bool> held) {
+    static void Say(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,line); }
+    static void Move(string from,string to,int most = Int32.MaxValue) {
+        try { Updater.Retry(from,() => Directory.Move(from,to),most); }
+        catch (Updater.LockedFile e) { throw new Problem(KeptVersion.HeldFile,e.File); }
+    }
+    internal static void Fill(StartPoint point,string archive,PlayerProfile into,Preferences p,string settingsFrom,string build,Func<bool> held,Action<string> say = null) {
         if (held()) throw new Problem("savesHeld");
         if (into.kind != PlayerProfiles.Start) throw new Problem("unsafePath");
         string data = PlayerProfiles.DataIn(into), history = PlayerProfiles.HistoryIn(into);
         Files.NoLinks(into.folder);
         Directory.CreateDirectory(into.folder);
-        string stage = Files.Unique(into.folder), staged = Path.Combine(stage,"data");
+        string stage = Files.Unique(into.folder), staged = Path.Combine(stage,"data"), aside = Path.Combine(stage,"before");
+        bool safe = true;
         Directory.CreateDirectory(staged);
         try {
             if (point.Folder != null) TakeSaves(point.Folder,staged);
@@ -148,12 +154,15 @@ internal static class StartPoints {
                 Archives.Write(data,history,build,"beforeStart",null);
                 Archives.Prune(history,p);
             }
-            string aside = Path.Combine(stage,"before");
-            if (Directory.Exists(data)) Directory.Move(data,aside);
-            try { Directory.Move(staged,data); }
-            catch { if (Directory.Exists(aside) && !Directory.Exists(data)) Directory.Move(aside,data); throw; }
+            if (Directory.Exists(data)) { Move(data,aside,Updater.JournalTries); safe = false; }
+            try {
+                if (held()) throw new Problem("savesHeld");
+                Move(staged,data,Updater.JournalTries);
+                safe = true;
+            } catch { if (!safe) { Move(aside,data); safe = true; } throw; }
         } finally {
-            try { Files.RemoveTree(stage); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
+            if (safe) try { Files.RemoveTree(stage); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
+            else (say ?? Say)("Saves: putting those of \"" + into.name + "\" back in " + data + " failed; they are kept in " + aside);
         }
     }
     static void TakeSaves(string from,string dest,string only = null) {

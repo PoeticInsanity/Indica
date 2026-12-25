@@ -818,18 +818,19 @@ impl Host {
         }
     }
 
-    pub(super) fn behind_copies(&self, queue: usize) {
-        self.behind_scatter(queue);
+    pub(super) fn behind_copies(&self, queue: usize) -> CopiesSent {
+        let scatter = self.behind_scatter(queue);
         self.signal_copies();
         let value = self.copy_sent.load(Ordering::Acquire);
+        let behind = CopiesSent { copy: value, scatter };
         let mut waited = self.copy_waited.lock().unwrap_or_else(|e| e.into_inner());
         if value <= waited[queue] {
-            return;
+            return behind;
         }
         waited[queue] = value;
         COPY_ORDER_EDGES[0].fetch_add(1, Ordering::Relaxed);
         match self.reach(&self.copy_fence, value) {
-            Reach::Reached => return,
+            Reach::Reached => return behind,
             Reach::Running => {}
             Reach::Lost => {
                 drop(waited);
@@ -839,19 +840,20 @@ impl Host {
         super::issue::wait(self, &self.queues[queue], &self.copy_fence, value, "a host queue could not be told to wait for the copy queue");
         COPY_ORDER_EDGES[1].fetch_add(1, Ordering::Relaxed);
         crate::diag::card_time::behind(queue, crate::diag::card_time::WAIT_ON_COPY_QUEUE);
+        behind
     }
 
-    fn behind_scatter(&self, queue: usize) {
-        let Some(Some(s)) = SCATTER.get() else { return };
+    fn behind_scatter(&self, queue: usize) -> u64 {
+        let Some(Some(s)) = SCATTER.get() else { return 0 };
         signal_scatter(s);
         let value = s.sent.load(Ordering::Acquire);
         let mut waited = s.waited.lock().unwrap_or_else(|e| e.into_inner());
         if value <= waited[queue] {
-            return;
+            return value;
         }
         waited[queue] = value;
         match self.reach(&s.fence, value) {
-            Reach::Reached => return,
+            Reach::Reached => return value,
             Reach::Running => {}
             Reach::Lost => {
                 drop(waited);
@@ -860,6 +862,7 @@ impl Host {
         }
         super::issue::wait(self, &self.queues[queue], &s.fence, value, "a host queue could not be told to wait for the scatter queue");
         crate::diag::card_time::behind(queue, crate::diag::card_time::WAIT_ON_COPY_QUEUE);
+        value
     }
 
     pub(super) fn pieces_send(&self, number: u64) {
@@ -945,6 +948,35 @@ impl Host {
         }
         super::issue::wait(self, &self.copy_queue, &self.tiles_fence, value, "the copy queue could not be told to wait for the tile mappings");
         crate::memory::streamed::card_pieces::copies_waited();
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CopiesSent {
+    copy: u64,
+    scatter: u64,
+}
+
+impl CopiesSent {
+    pub(super) fn later(self, other: CopiesSent) -> CopiesSent {
+        CopiesSent { copy: self.copy.max(other.copy), scatter: self.scatter.max(other.scatter) }
+    }
+}
+
+impl Host {
+    pub(crate) fn copies_sent(&self) -> CopiesSent {
+        let with = |sent: &std::sync::atomic::AtomicU64, pending: &std::sync::atomic::AtomicBool| {
+            sent.load(Ordering::Acquire) + u64::from(pending.load(Ordering::Relaxed))
+        };
+        CopiesSent {
+            copy: with(&self.copy_sent, &COPY_SIGNAL_PENDING),
+            scatter: SCATTER.get().and_then(Option::as_ref).map_or(0, |s| with(&s.sent, &s.pending)),
+        }
+    }
+
+    pub(crate) fn copies_over(&self, sent: CopiesSent) -> bool {
+        let copied = unsafe { self.copy_fence.GetCompletedValue() };
+        copied >= sent.copy && scatter_progress().is_none_or(|(done, _)| done >= sent.scatter)
     }
 }
 

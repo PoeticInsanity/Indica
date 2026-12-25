@@ -50,6 +50,11 @@ internal sealed partial class Shell {
     SettingsPane pane;
     string settingPage = MenuMap.Quick, settingPicked;
     readonly HashSet<string> settingFolds = new HashSet<string>();
+    void SetFolds() {
+        removedOpen = setupFolders = prefs.expandSections;
+        settingFolds.Clear();
+        if (prefs.expandSections) settingFolds.UnionWith(MenuMap.Pages.SelectMany(p => p.Parts).Where(p => p.Fold).Select(p => p.Id));
+    }
 
     bool SettingsShown { get { return page == "details" && detailsTab == "settings"; } }
     string SettingsPlace(GameEntry g) { return TabKey(g,"settings") + "|" + settingPage; }

@@ -232,8 +232,7 @@ internal sealed partial class Shell {
                 else if (e.Kind == "finish") { flight = -1; if (e.Name == "flyover") flown = e.Ns; }
             }
             if (events.Count != run.Events) { run.Events = events.Count; run.EventAt = now; }
-            if (run.Journal != null && run.Journal.Startup == "shaders") run.TitleAt = null;
-            else if (run.TitleAt == null) run.TitleAt = now;
+            run.TitleAt = TitleSince(run.Journal,run.TitleAt,now);
             string waiting = Benchmark.Waiting(events);
             if (waiting != run.WaitingFor) {
                 if (waiting != null) BenchWaits(run,waiting);
@@ -278,6 +277,10 @@ internal sealed partial class Shell {
         run.Watch.Stop(); run.Stopped = true;
         StopSession();
         return true;
+    }
+    internal static DateTime? TitleSince(JournalSession journal,DateTime? since,DateTime now) {
+        if (journal != null && (journal.Phase == "preparing" || journal.Startup == "shaders")) return null;
+        return since ?? now;
     }
     internal static bool HookLate(DateTime? since,DateTime now) { return since.HasValue && (now - since.Value).TotalSeconds >= Benchmark.HookLoadSeconds; }
     internal const double PicturesStallSeconds = Benchmark.StallSeconds;

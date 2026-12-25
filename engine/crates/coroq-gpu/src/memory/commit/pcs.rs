@@ -32,7 +32,7 @@ const fn case(
     }
 }
 
-pub(crate) const CASES: [Case; 13] = [
+pub(crate) const CASES: [Case; 14] = [
     case("16 GB healthy, in the world", [16_068, 984, 35_500, 16_571], [false, true, false]),
     case("16 GB healthy, shaders being made", [16_068, 1_019, 36_400, 17_436], [false, true, false]),
     case("16 GB healthy, least commit seen", [16_068, 2_044, 30_400, 11_497], [false, true, false]),
@@ -46,6 +46,7 @@ pub(crate) const CASES: [Case; 13] = [
     case("64 GB healthy", [62_884, 19_680, 90_532, 18_482], [false, false, false]),
     case("64 GB, commit nearly full", [62_884, 12_535, 90_532, 3_000], [true, true, false]),
     case("64 GB, page file growing", [62_884, 12_500, 90_532, 555], [true, true, true]),
+    case("64 GB, other programs hold most of a large limit", [62_884, 12_000, 152_856, 10_126], [false, false, false]),
 ];
 
 #[test]
@@ -55,6 +56,17 @@ fn memory_pressure_follows_the_commit_left_with_a_floor_of_free_ram() {
         assert_eq!(room.pressed_by(Judge::Commit), pressed, "{name}");
         assert_eq!(room.pressed_by(Judge::Physical), pressed_on_free_ram, "{name}, on free RAM");
     }
+}
+
+#[test]
+fn a_tenth_of_a_large_limit_is_pressure_only_once_little_is_left() {
+    use super::room::nearly_full;
+    let gib = |n: u64| n << 10;
+    let full = |limit, left, most| nearly_full(limit - left, limit, 90, most);
+    assert_eq!([gib(14), gib(5), gib(4), gib(3)].map(|left| full(gib(150), left, Some(4_096))), [false, false, false, true]);
+    assert_eq!([gib(16), gib(14), gib(5)].map(|left| full(gib(150), left, None)), [false, true, true]);
+    assert_eq!([4_000, 3_300, 1_500].map(|left| full(33_000, left, Some(4_096))), [false, true, true]);
+    assert!(!nearly_full(0, 0, 90, Some(4_096)));
 }
 
 #[test]

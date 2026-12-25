@@ -154,3 +154,4 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 - `COROQ_F10_SECOND_PRESS=0` prend en compte le second appui d'un double clic même quand autre chose est venu sous la souris.
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.
 - `COROQ_PANEL_BESIDE_MENU=0` affiche le menu par-dessus le panneau F9, où qu'il soit.
+- `COROQ_PANEL_SMALL_BESIDE_MENU=0` masque le panneau F9 quand il est trop large pour tenir à côté de F10, au lieu d'y montrer sa vue simple.

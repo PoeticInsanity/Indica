@@ -39,6 +39,7 @@ pub(crate) mod pix;
 pub(crate) mod present_intervals;
 pub(crate) mod present_times;
 pub(crate) mod refresh_asks;
+pub mod rested_frames;
 pub(crate) mod screen_frames;
 pub(crate) mod shown_snaps;
 pub(crate) mod snaps;

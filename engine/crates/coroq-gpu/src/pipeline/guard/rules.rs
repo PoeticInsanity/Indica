@@ -88,6 +88,15 @@ impl Entry {
     }
 }
 
+fn left_out(text: &str, driver: &str, before: Option<&str>, injecting: bool) -> HashSet<String> {
+    let ended_the_program = |e: &Entry| e.code == 0 && before.is_some_and(|before| e.holds(before, injecting));
+    text.lines()
+        .filter_map(Entry::parse)
+        .filter(|e| e.holds(driver, injecting) || ended_the_program(e))
+        .map(|e| e.name)
+        .collect()
+}
+
 pub(crate) struct List {
     path: Option<PathBuf>,
     driver: String,
@@ -96,14 +105,9 @@ pub(crate) struct List {
 }
 
 impl List {
-    pub(crate) fn load(path: Option<PathBuf>, driver: &str, injecting: bool) -> List {
+    pub(crate) fn load(path: Option<PathBuf>, driver: &str, before: Option<&str>, injecting: bool) -> List {
         let text = path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let names = text
-            .lines()
-            .filter_map(Entry::parse)
-            .filter(|e| e.holds(driver, injecting))
-            .map(|e| e.name)
-            .collect();
+        let names = left_out(&text, driver, before, injecting);
         List { path, driver: driver.to_owned(), injecting, names }
     }
 
@@ -412,6 +416,24 @@ mod card_caps {
         }
         for vendor in [0x10DE, 0x1414, 0] {
             assert_eq!(cap(vendor, 0x2c02, 16_000, None), None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod left_out {
+    use super::left_out;
+
+    #[test]
+    fn a_new_form_makes_again_what_faulted_and_leaves_what_ended_the_program() {
+        let (fault, end) = ("c0000005", "00000000");
+        let lines = [("a", "old", fault), ("b", "old", end), ("c", "new", fault), ("d", "another", end)]
+            .map(|(name, driver, code)| format!("{} {driver} graphics {code} 1766000000 fault ps\n", name.repeat(32)))
+            .concat();
+        for (driver, before, out) in [("old", None, "ab"), ("new", Some("old"), "bc"), ("new", None, "c")] {
+            let mut names: Vec<String> = left_out(&lines, driver, before, false).into_iter().collect();
+            names.sort_unstable();
+            assert_eq!(names, out.chars().map(|name| name.to_string().repeat(32)).collect::<Vec<_>>());
         }
     }
 }

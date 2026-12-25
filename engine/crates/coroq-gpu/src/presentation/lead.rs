@@ -4,7 +4,7 @@
 mod limit;
 mod pace;
 
-pub(crate) use limit::asked as follows_a_limit;
+pub(crate) use limit::watched as follows_a_limit;
 #[cfg(test)]
 pub(crate) use pace::Law;
 pub(super) use pace::turn as own_turn;

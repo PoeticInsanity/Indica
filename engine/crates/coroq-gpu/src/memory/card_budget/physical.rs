@@ -248,6 +248,15 @@ fn told_by_nvidia(ours: u64) -> Option<Told> {
     Some(Told { total, used, others: others(used, ours), margin })
 }
 
+fn told(ours: u64) -> Option<Told> {
+    if counters_answer() { told_by_counters(ours) } else { told_by_nvidia(ours) }
+}
+
+pub(crate) fn free_now() -> Option<u64> {
+    let [_, ours, ..] = crate::host::host()?.video_memory()?;
+    told(ours).map(|told| told.total.saturating_sub(told.used))
+}
+
 fn counters_answer() -> bool {
     by_counters() && !crate::memory::resident::others_lost()
 }
@@ -276,8 +285,7 @@ pub(crate) fn second() {
     let Some([_, ours, ..]) = crate::host::host().and_then(|h| h.video_memory()) else {
         return;
     };
-    let told = if counters_answer() { told_by_counters(ours) } else { told_by_nvidia(ours) };
-    let Some(Told { total, used: every, others: current, margin }) = told else {
+    let Some(Told { total, used: every, others: current, margin }) = told(ours) else {
         if by_counters() {
             let_go();
         }

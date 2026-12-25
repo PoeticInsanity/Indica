@@ -492,6 +492,7 @@ mod tests {
                 ("32 GB, commit nearly full", 8_187),
                 ("64 GB, commit nearly full", 17_677),
                 ("64 GB, page file growing", 17_677),
+                ("64 GB, other programs hold most of a large limit", 27_025),
             ]
         );
         assert!(!low(&Room::UNKNOWN, 0), "a PC that tells nothing is not asked");

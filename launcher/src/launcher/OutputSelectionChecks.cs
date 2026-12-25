@@ -10,7 +10,45 @@ internal static class OutputSelectionChecks {
         if (!condition) throw new InvalidOperationException("outputShapes: " + detail);
     }
 
+    static void Tall() {
+        string was = Environment.GetEnvironmentVariable(OutputShapes.TallVariable);
+        try {
+            Environment.SetEnvironmentVariable(OutputShapes.TallVariable,"0");
+            Need(OutputShapes.ScreenOutput(2560,1600) == null && !OutputShapes.Offered(2560,1600,null),"16:10 as 16:9 with the switch at 0");
+            Environment.SetEnvironmentVariable(OutputShapes.TallVariable,null);
+            var stage = OutputShapes.ScreenOutput(2560,1600);
+            foreach (string screen in new[]{"1280x800","1680x1050","1920x1200","2880x1800","3840x2400"}) {
+                var size = OutputShapes.Parse(screen);
+                Need(OutputShapes.ScreenOutput(size[0],size[1]).SequenceEqual(stage),screen + ": the stage of 16:10");
+            }
+            Need(OutputShapes.Taller(stage) && !OutputShapes.Taller(null) && !OutputShapes.Taller(new[]{5160,2160}) && !OutputShapes.Taller(new[]{2560,1440}),"16:10 taller than 16:9");
+            Need(OutputShapes.Offered(2560,1600,stage) && !OutputShapes.Offered(2560,1600,null) && !OutputShapes.Offered(3840,2400,stage),"16:10 sizes up to 2160 lines");
+            if (!OutputShapes.WideLinesWanted() || !OutputShapes.DefaultLinesWanted() || !OutputShapes.ChosenSize) return;
+            string[] cases = {
+                "1280x800 - 1280x800", "1920x1200 - 1920x1200", "2560x1600 - 2560x1600", "2880x1800 - 2560x1600", "3840x2400 - 2560x1600",
+                "2560x1600 1280x720 1280x800", "2560x1600 1920x1080 1920x1200", "2560x1600 2560x1440 2560x1600", "3840x2400 3840x2160 3456x2160",
+            };
+            foreach (string row in cases) {
+                var values = row.Split(' ');
+                int[] monitor = OutputShapes.Parse(values[0]), expected = OutputShapes.Parse(values[2]);
+                foreach (string console in new[]{"series-s","series-x"})
+                foreach (string shape in new[]{null,"screen"}) {
+                    var g = GraphicsSettings.Defaults();
+                    if (values[1] != "-") g.Resolution = values[1];
+                    OutputShapes.SetShape(g,shape);
+                    var plan = OutputShapes.Plan(g,console,monitor[0],monitor[1],true);
+                    Need(plan.Size.SequenceEqual(expected) && plan.Scene.SequenceEqual(expected) && plan.Stage.SequenceEqual(stage),row + " " + console + " " + shape + ": " + plan.Size[0] + "x" + plan.Size[1]);
+                    OutputShapes.SetWideUi(g,"centered");
+                    Need(plan.InterfaceStage(g).SequenceEqual(stage),row + ": one interface on 16:10");
+                }
+            }
+            Need(OutputShapes.UiPoolMiB(new[]{2560,1600},false,true,stage) == 104 && OutputShapes.UiPoolMiB(new[]{1920,1200},true,true,stage) == 90,"the interface's memory");
+            Need(String.Join(",",OutputShapes.LineChoices(1800,true)) == ",1800,1600,1200,800","16:10 lines");
+        } finally { Environment.SetEnvironmentVariable(OutputShapes.TallVariable,was); }
+    }
+
     internal static void Run() {
+        Tall();
         var g = GraphicsSettings.Defaults();
         OutputShapes.SetShape(g,"32:9");
         OutputShapes.SetSize(g,new[]{5120,1440});

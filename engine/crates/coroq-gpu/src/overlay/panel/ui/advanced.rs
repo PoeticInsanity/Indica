@@ -397,6 +397,25 @@ mod tests {
     }
 
     #[test]
+    fn an_upscaler_turned_off_fits_beside_every_other_step() {
+        use super::super::super::super::upscaling::{For, Upscaling};
+        use super::super::super::system::Upscaler;
+        each_language(|pen, code, state, i| {
+            if state != State::Generation {
+                return;
+            }
+            for (up, fsr) in [(Upscaler::Dlss, None), (Upscaler::Fsr, Some("4.0.2".to_owned())), (Upscaler::Xess, None)] {
+                let upscaling = Upscaling::TurnedOff(up, For::Generation);
+                let render = Some(([2560, 1440, 3840, 2160], false));
+                let sample = Sample { upscaling, fsr, render, output: Some([3840, 2160]), ..i.sample.clone() };
+                let steps = facts::path(&sample);
+                let (said, spacing) = path_said(pen, &steps, WIDTH - 2.0 * SIDE);
+                assert!(spacing.gap >= TIGHT.gap && said.len() == 6, "{code} {up:?}: {}", spacing.gap);
+            }
+        });
+    }
+
+    #[test]
     fn the_last_line_names_the_pc_beside_coroq_s_own_low_latency() {
         let mut said = Vec::new();
         each_language(|pen, code, state, i| {

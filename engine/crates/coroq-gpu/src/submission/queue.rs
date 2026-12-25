@@ -775,6 +775,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
             None => lists,
         };
         coroq_telemetry::title_thread_name("title: submits");
+        crate::diag::rested_frames::sent(lists.iter().filter(|l| !l.is_null()).map(|&l| crate::submission::list::recorded(l)));
         crate::submission::split_proof::submitted(lists);
         let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Queue);
         #[cfg(feature = "diagnostics")]

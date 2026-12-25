@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch, _rdtsc};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+
+use coroq_hle::diag::turns::Turns;
 
 use super::check_title_code;
+
+mod ahead;
 
 const SIMULATION: u32 = 0x2ec6_dc84;
 const JOBS_PER_WORKER: u32 = 8;
@@ -46,6 +50,9 @@ const UPDATE_CALLS: [Call; 2] =
     [(0x0267_7814, [0xe8, 0x87, 0x31, 0x87, 0x02]), (0x0267_7864, [0xe8, 0x37, 0x31, 0x87, 0x02])];
 
 static TITLE: AtomicUsize = AtomicUsize::new(0);
+static SEVERAL_AT_A_TIME: AtomicBool = AtomicBool::new(false);
+static AHEAD: AtomicBool = AtomicBool::new(false);
+static AHEAD_IN_TURNS: Turns = Turns::of(ahead::SWITCH);
 
 fn title() -> usize {
     TITLE.load(Ordering::Relaxed)
@@ -149,14 +156,22 @@ struct Record {
 const _: () = assert!(size_of::<Record>() == 32);
 
 type Update = unsafe extern "win64" fn(*mut u8, *mut u8, u32, u64);
+type UpdateObjects = unsafe extern "win64" fn(*const Pieces);
 
 static COSTS: [AtomicU32; 64] = [const { AtomicU32::new(FIRST_COST) }; 64];
 
 unsafe extern "win64" fn update_objects(group: *const Pieces) {
     unsafe {
-        let records = ((title() + RECORDS) as *const *const Record).read();
-        let frame = ((title() + FRAME) as *const u32).read();
-        update_records(&*group, records, frame, &COSTS[group.addr() >> 6 & 63], || _rdtsc());
+        let title = title();
+        let records = ((title + RECORDS) as *const *const Record).read();
+        let frame = ((title + FRAME) as *const u32).read();
+        if AHEAD.load(Ordering::Relaxed) && AHEAD_IN_TURNS.on() {
+            ahead::update(&*group, records, frame, title);
+        } else if SEVERAL_AT_A_TIME.load(Ordering::Relaxed) {
+            update_records(&*group, records, frame, &COSTS[group.addr() >> 6 & 63], || _rdtsc());
+        } else {
+            std::mem::transmute::<usize, UpdateObjects>(title + UPDATE_CODE[1].0)(group);
+        }
     }
 }
 
@@ -212,17 +227,23 @@ fn place(base: usize, info: &coroq_image::Image, code: &[Range], calls: &[Call],
     Ok(())
 }
 
-pub(super) fn install(base: usize, info: &coroq_image::Image) {
+pub(super) fn install(base: usize, info: &coroq_image::Image, pieces: bool, ahead: bool) {
     TITLE.store(base, Ordering::Relaxed);
-    let placed = [
-        ("the simulation is cut by its number of objects", &SIMULATION_CODE[..], &[REGISTER_CALL][..], register as *const () as usize),
-        ("the objects to update are taken several at a time", &UPDATE_CODE[..], &UPDATE_CALLS[..], update_objects as *const () as usize),
-    ];
-    for (what, code, calls, hook) in placed {
-        match place(base, info, code, calls, hook) {
-            Ok(()) => tracing::info!("title_opt: {what} (COROQ_SIM_PIECES=1)"),
-            Err(e) => tracing::warn!("title_opt: not done, {what}: {e}"),
-        }
+    SEVERAL_AT_A_TIME.store(pieces, Ordering::Relaxed);
+    AHEAD.store(ahead, Ordering::Relaxed);
+    let say = |done: Result<(), String>, what: &str, switch: &str| match done {
+        Ok(()) => tracing::info!("title_opt: {what} ({switch}=1)"),
+        Err(e) => tracing::warn!("title_opt: not done, {what}: {e}"),
+    };
+    if pieces {
+        let done = place(base, info, &SIMULATION_CODE, &[REGISTER_CALL], register as *const () as usize);
+        say(done, "the simulation is cut by its number of objects", "COROQ_SIM_PIECES");
+    }
+    let done = place(base, info, &UPDATE_CODE, &UPDATE_CALLS, update_objects as *const () as usize);
+    if ahead {
+        say(done, "the data of the objects to update is asked for in advance, eight objects at a time", ahead::SWITCH);
+    } else {
+        say(done, "the objects to update are taken several at a time", "COROQ_SIM_PIECES");
     }
 }
 
@@ -231,6 +252,7 @@ mod tests {
     use super::super::test_image::{TitleImage, retail_image};
     use super::*;
     use std::cell::{Cell, RefCell};
+    use std::ptr::null;
     use std::sync::atomic::{AtomicU8, AtomicU64};
 
     #[test]
@@ -286,8 +308,21 @@ mod tests {
     #[repr(C, align(16))]
     struct Actor {
         methods: *const usize,
+        _shape: *const u8,
         calls: AtomicU32,
+        _free: [u32; 2],
+        _parts: u32,
+        _list: *const [usize; 2],
+        _kinds: u64,
         given: [AtomicU64; 3],
+    }
+
+    impl Actor {
+        fn new(methods: *const usize) -> Actor {
+            static LIST: [usize; 2] = [0x10, 0x20];
+            let (calls, given) = (AtomicU32::new(0), Default::default());
+            Actor { methods, _shape: null(), calls, _free: [0; 2], _parts: 2, _list: &raw const LIST, _kinds: 1 << 40, given }
+        }
     }
 
     #[repr(C, align(64))]
@@ -324,9 +359,7 @@ mod tests {
     impl World {
         fn new(count: usize) -> World {
             let methods = Box::new([0, 0, updated as *const () as usize]);
-            let actors: Vec<Actor> = (0..count)
-                .map(|_| Actor { methods: methods.as_ptr(), calls: AtomicU32::new(0), given: Default::default() })
-                .collect();
+            let actors: Vec<Actor> = (0..count).map(|_| Actor::new(methods.as_ptr())).collect();
             let objects: Vec<Object> = actors.iter().map(|actor| Object { _before: [0; 5], actor }).collect();
             let records = objects
                 .iter()
@@ -374,14 +407,41 @@ mod tests {
     }
 
     #[test]
+    fn every_object_is_updated_once_when_its_data_is_asked_for_in_advance() {
+        for kind in [ahead::WITH_PARTS, 0] {
+            for (round, count) in [0usize, 1, 15, 16, 17, 100, 1000, 5000].into_iter().enumerate() {
+                let world = World::new(count);
+                let group = Pieces { next: AtomicU32::new(0), count: AtomicU32::new(count as u32) };
+                let (frame, title) = (77 + round as u32, (updated as *const () as usize).wrapping_sub(kind));
+                std::thread::scope(|scope| {
+                    for _ in 0..6 {
+                        let (group, world) = (&group, &world);
+                        scope.spawn(move || unsafe { ahead::update(group, world.records.as_ptr(), frame, title) });
+                    }
+                });
+                world.check(1, frame);
+                assert!(group.next.load(Ordering::Relaxed) >= count as u32);
+            }
+        }
+    }
+
+    #[test]
     fn a_record_without_an_object_is_left_alone() {
-        let mut world = World::new(40);
-        world.records[3].flags = 0;
-        world.records[9].object = std::ptr::null_mut();
-        let group = Pieces { next: AtomicU32::new(0), count: AtomicU32::new(40) };
-        unsafe { update_records(&group, world.records.as_ptr(), 5, &AtomicU32::new(1), || 0) };
-        let calls: Vec<u32> = world.actors.iter().map(|a| a.calls.load(Ordering::Relaxed)).collect();
-        assert!(calls.iter().enumerate().all(|(i, &n)| n == u32::from(i != 3 && i != 9)));
+        for ahead in [false, true] {
+            let mut world = World::new(140);
+            world.records[3].flags = 0;
+            world.records[9].object = std::ptr::null_mut();
+            let group = Pieces { next: AtomicU32::new(0), count: AtomicU32::new(140) };
+            let records = world.records.as_ptr();
+            unsafe {
+                match ahead {
+                    true => ahead::update(&group, records, 5, 0),
+                    false => update_records(&group, records, 5, &AtomicU32::new(1), || 0),
+                }
+            }
+            let calls: Vec<u32> = world.actors.iter().map(|a| a.calls.load(Ordering::Relaxed)).collect();
+            assert!(calls.iter().enumerate().all(|(i, &n)| n == u32::from(i != 3 && i != 9)));
+        }
     }
 
     thread_local! {
@@ -430,7 +490,6 @@ mod tests {
         let image = TitleImage::retail(&file, &info, &compared.chain(stood_in).collect::<Vec<_>>());
         let base = image.base();
         TITLE.store(base, Ordering::Relaxed);
-        let retail_update: unsafe extern "win64" fn(*const Pieces) = unsafe { std::mem::transmute(base + UPDATE_CODE[1].0) };
         for (count, frame) in [(0usize, 1u32), (1, 2), (33, 3), (700, 4)] {
             let world = World::new(count);
             unsafe {
@@ -438,17 +497,19 @@ mod tests {
                 ((base + FRAME) as *mut u32).write(frame);
             }
             let mut orders = Vec::new();
-            for (times, run) in [(1, retail_update), (2, update_objects as unsafe extern "win64" fn(*const Pieces))] {
+            for (times, (several, ahead)) in (1..).zip([(false, false), (true, false), (false, true)]) {
+                SEVERAL_AT_A_TIME.store(several, Ordering::Relaxed);
+                AHEAD.store(ahead, Ordering::Relaxed);
                 let group = Pieces { next: AtomicU32::new(0), count: AtomicU32::new(count as u32) };
                 ORDER.take();
-                unsafe { run(&group) };
+                unsafe { update_objects(&group) };
                 orders.push(ORDER.take());
                 world.check(times, frame);
             }
-            assert_eq!(orders[0], orders[1], "one thread alone keeps the title's order");
+            assert!(orders.iter().all(|order| *order == orders[0]), "one thread alone keeps the title's order");
         }
 
-        install(base, image.info());
+        install(base, image.info(), true, false);
         image.jump_at(REGISTER, registered as *const () as usize);
         image.jump_at(GRAPH, nothing as *const () as usize);
         image.jump_at(ADD_JOB, add_job as *const () as usize);

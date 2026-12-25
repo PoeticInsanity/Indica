@@ -35,7 +35,8 @@ fn on() -> bool {
             "depth twins: their memory is {} (COROQ_TWIN_PAGES: 1 on every card, 0 on none; unless set, on cards up to \
              10 GB)",
             if on {
-                "taken from shared pages while the title writes through them, and given back 10 s after"
+                "taken from shared pages while the title writes through them, and given back 10 s after, a few twins at each \
+                 submission (COROQ_TWIN_PAGES_BACK: 8 unless set, 0 all of them at once)"
             } else {
                 "kept for as long as the depth texture lives"
             },

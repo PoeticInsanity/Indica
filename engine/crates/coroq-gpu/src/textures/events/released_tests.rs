@@ -43,3 +43,27 @@ fn handles_released_together_leave_as_one_at_a_time() {
     handles_released(&[places[2].0]);
     assert_eq!(places.iter().map(shown).collect::<Vec<_>>(), [none, none, none, none, all, all]);
 }
+
+#[test]
+fn only_the_slots_that_show_an_older_texture_are_made_again() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "only_the_slots_that_show_an_older_texture_are_made_again",
+            false,
+        );
+    }
+    let key = [3, 0, 0, 0, 64, 0, 64, 0x10001, 28, 1, 0, 1, 0, 0];
+    let shape = handle_shape(&key, 0).expect("a shape");
+    let handle = crate::textures::mips::HANDLE | 1 << 24 | 7;
+    let [older, now] = [(); 2].map(|()| Hosted::unallocated_handle());
+    let slots: Vec<u64> = (0..6).map(|i| 0x1000 + 32 * i).collect();
+    with_tracker(|r| {
+        let shown = slots.iter().map(|&slot| (slot, if slot & 32 == 0 { older.clone() } else { now.clone() }));
+        r.by_address.insert(handle, shown.collect());
+    });
+    assert_eq!(slots_to_remake(handle), slots, "the registry has no texture there");
+    handle_shows(handle, key, 0, shape, now);
+    assert_eq!(slots_to_remake(handle), [slots[0], slots[2], slots[4]]);
+    assert!(slots_to_remake(handle + 1).is_empty());
+}

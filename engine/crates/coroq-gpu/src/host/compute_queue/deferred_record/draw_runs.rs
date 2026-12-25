@@ -194,7 +194,9 @@ impl Look {
             | Command::Barriers(_)
             | Command::Copy(..)
             | Command::Transition(..)
+            | Command::Targets(_)
             | Command::Call(_) => self.stop(),
+            Command::Mark(_) | Command::Twins(_) => {}
         }
     }
 }

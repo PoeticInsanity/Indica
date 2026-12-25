@@ -34,6 +34,10 @@ const REACH: f32 = 45.93;
 const TIP: (f32, f32) = (39.93, 12.53);
 const TRACKING: f32 = 0.02;
 
+pub(crate) fn needed_only() -> bool {
+    std::env::var("COROQ_PRECOMPILE_SCOPE").is_ok_and(|scope| scope.trim() == "needed")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Progress {
     pub done: u32,
@@ -720,7 +724,8 @@ impl Canvas {
         let title = t("warmTitle");
         let title = if title.split_whitespace().count() <= 4 { title.to_uppercase() } else { title.to_owned() };
         self.text(&title, &self.heading, rect(50., 132., 870., 72.), ink);
-        self.text(t("warmHint"), &self.body, rect(54., 216., 840., 58.), muted);
+        let hint = if needed_only() { t("warmHintNeeded") } else { t("warmHint") };
+        self.text(hint, &self.body, rect(54., 216., 840., 58.), muted);
         self.block(
             rect(32., 294., 896., 216.),
             28.,

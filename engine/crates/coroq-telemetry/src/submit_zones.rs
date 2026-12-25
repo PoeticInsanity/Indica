@@ -48,10 +48,16 @@ zone_table! {
         Snapshots = "submit: snapshots";
         PiecesSend = "submit: pieces_send";
         TextureSend = "submit: texture_send";
+        LevelLook = "submit: waiting texture levels looked at";
         LevelCopies = "submit: new texture levels sent";
         LevelSlots = "submit: new texture levels shown";
         TextureReads = "submit: textures read";
+        TextureUploads = "submit: the title's textures copied";
+        WrittenSlots = "submit: texture slots the title wrote";
+        HeldSlots = "submit: held texture slots shown";
+        EndedSlots = "submit: slots of textures let go";
         SmallSend = "submit: small_send";
+        FedHeap = "submit: heap announcements sent";
         CardBefore = "submit: card_before";
         Execute = "submit: execute and signal";
         After = "submit: after the send";
@@ -79,6 +85,7 @@ zone_table! {
         Landings = "wait: landings or the card";
         HeapPass = "wait: the heap pass";
         Lock = "wait: the submission lock";
+        ShownTextures = "wait: the textures shown";
         Host = "host call";
     }
 }

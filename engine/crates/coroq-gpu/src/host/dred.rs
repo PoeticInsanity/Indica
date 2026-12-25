@@ -69,6 +69,20 @@ pub(super) fn answers(device: &ID3D12Device, breadcrumbs: bool, page_faults: boo
     }
 }
 
+pub(super) fn device_state(device: &ID3D12Device) -> Option<&'static str> {
+    let told = device.cast::<ID3D12DeviceRemovedExtendedData2>().ok()?;
+    Some(state_name(unsafe { told.GetDeviceState() }))
+}
+
+fn state_name(state: D3D12_DRED_DEVICE_STATE) -> &'static str {
+    match state {
+        D3D12_DRED_DEVICE_STATE_HUNG => "hung",
+        D3D12_DRED_DEVICE_STATE_FAULT => "faulted",
+        D3D12_DRED_DEVICE_STATE_PAGEFAULT => "faulted on a page out of its reach",
+        _ => "unknown",
+    }
+}
+
 pub(super) fn line(set: Option<&Result<&'static str, String>>, breadcrumbs: Option<Answer>, page_faults: Option<Answer>) -> (String, bool) {
     let mut on = Vec::new();
     let mut refused = Vec::new();
@@ -125,4 +139,15 @@ pub(super) fn remove_after() {
     if let Err(e) = spawned {
         tracing::warn!(target: "coroq_gpu::host", error = %e, "device removal asked: no thread, not made");
     }
+}
+
+#[test]
+fn every_state_of_a_lost_card_has_a_name() {
+    let states = [
+        D3D12_DRED_DEVICE_STATE_UNKNOWN,
+        D3D12_DRED_DEVICE_STATE_HUNG,
+        D3D12_DRED_DEVICE_STATE_FAULT,
+        D3D12_DRED_DEVICE_STATE_PAGEFAULT,
+    ];
+    assert_eq!(states.map(state_name), ["unknown", "hung", "faulted", "faulted on a page out of its reach"]);
 }

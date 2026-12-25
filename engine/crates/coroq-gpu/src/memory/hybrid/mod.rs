@@ -102,6 +102,7 @@ pub(crate) fn start() {
                 }
                 crate::memory::heaps::second();
                 crate::textures::heap::apply_tiers();
+                crate::textures::mips::by_use::second();
                 crate::memory::card_budget::again::second();
                 if !seconds.is_multiple_of(5) {
                     continue;
@@ -116,12 +117,15 @@ pub(crate) fn start() {
                     crate::memory::host_pools::log_priorities();
                 }
                 crate::memory::resident::line();
+                crate::memory::sparse::by_use::look_at_rays();
                 if seconds.is_multiple_of(30) {
                     crate::memory::copy_back::readbacks::line();
                     crate::memory::heaps::spare_line();
                     crate::memory::buffer_objects::send_once_line();
                     crate::memory::shadow::object_pages_line();
                     crate::memory::streamed::card_pieces::in_place::line();
+                    crate::memory::streamed::card_pieces::apart::line();
+                    crate::memory::unified::line();
                 }
             }
         });

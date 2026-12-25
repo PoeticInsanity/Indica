@@ -270,6 +270,10 @@ fn support() -> Result<(), Reason> {
     SUPPORT.get().copied().unwrap_or(Err(Reason::NoDlss))
 }
 
+pub(crate) fn offered_with_ngx() -> bool {
+    crate::presentation::upscale::dlss::start::expected() && asked() && model_there()
+}
+
 pub(crate) fn model_path() -> String {
     match std::env::var("COROQ_DLSS_PATH").ok().filter(|p| !p.trim().is_empty()) {
         Some(folder) => format!(r"{}\nvngx_dlssd.dll", folder.trim_end_matches('\\')),

@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(super) mod dump;
 mod layout;
+pub(crate) mod lost;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,14 +28,66 @@ use super::{
     COUNT, Console, Facts, Gathered, LAID_OUT, LAST, Layout, One, PAGE, Place, Released, Spot, bytes_of, common_bytes,
     facts_with, formats, half_targets, heap_flags, heaps_for, in_blocks, read_sources, rules, seats,
 };
+use crate::host::vendor_profile::NVIDIA;
 use layout::{Asked, Laid, Part};
 
 const TILE: u64 = PAGE as u64;
 const BUFFERS: usize = 2;
 const PACKED_TILE: u32 = u32::MAX;
 
-fn on_from(setting: Option<&str>, tier: i32) -> bool {
-    tier >= D3D12_TILED_RESOURCES_TIER_2.0 && setting.map(str::trim) == Some("1")
+fn on_from(setting: Option<&str>, tier: i32, for_this_card: bool) -> bool {
+    tier >= D3D12_TILED_RESOURCES_TIER_2.0 && (setting.map(str::trim) == Some("1") || for_this_card)
+}
+
+fn left_to_the_card(setting: Option<&str>) -> bool {
+    setting.map(str::trim) == Some("auto")
+}
+
+pub(super) fn for_this_card() -> bool {
+    let rays_off = crate::raytracing::structures::rays_off();
+    left_to_the_card(std::env::var("COROQ_ALIAS_TILES").ok().as_deref())
+        && small_and_traces(crate::host::vendor(), crate::memory::card_budget::up_to_ten_gb(), rays_off)
+        && !lost::before()
+}
+
+fn small_and_traces(vendor: u32, up_to_ten_gb: bool, rays_off: bool) -> bool {
+    vendor == NVIDIA && up_to_ten_gb && !rays_off
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Buffers {
+    Apart,
+    WhereNoneGoesOn,
+    Everywhere,
+}
+
+fn buffers_from(setting: Option<&str>) -> Buffers {
+    match setting.map(str::trim) {
+        Some("1") => Buffers::WhereNoneGoesOn,
+        Some("2") => Buffers::Everywhere,
+        _ => Buffers::Apart,
+    }
+}
+
+fn buffers() -> Buffers {
+    static BUFFERS: OnceLock<Buffers> = OnceLock::new();
+    *BUFFERS.get_or_init(|| {
+        let setting = std::env::var("COROQ_ALIAS_TILES_BUFFERS").ok();
+        let buffers = buffers_from(setting.as_deref());
+        tracing::info!(
+            asked = setting,
+            "alias pool tiles: the buffers {} (COROQ_ALIAS_TILES_BUFFERS: off by default, 1 on the pages of the textures but \
+             those the title goes on with, 2 on the pages of all of them)",
+            match buffers {
+                Buffers::Apart => "lie apart from the textures",
+                Buffers::WhereNoneGoesOn =>
+                    "share the title's pages with the textures, and one the title goes on with has memory of its own where a \
+                     buffer lies over it",
+                Buffers::Everywhere => "share the title's pages with the textures, those the title goes on with too",
+            },
+        );
+        buffers
+    })
 }
 
 pub(super) fn on() -> bool {
@@ -41,12 +95,16 @@ pub(super) fn on() -> bool {
     *ON.get_or_init(|| {
         let setting = std::env::var("COROQ_ALIAS_TILES").ok();
         let tier = crate::memory::sparse::host_tier();
-        let on = on_from(setting.as_deref(), tier);
+        let on = on_from(setting.as_deref(), tier, for_this_card());
+        if on {
+            lost::in_pages();
+        }
         tracing::info!(
             on,
             asked = setting,
             tier,
-            "alias pool tiles: the textures that share memory {} (COROQ_ALIAS_TILES=1: pages wherever they take less)",
+            "alias pool tiles: the textures that share memory {} (COROQ_ALIAS_TILES: off by default, 1 pages wherever they \
+             take less, auto pages on NVIDIA cards up to 10 GB while ray tracing is on, until a card is lost with them)",
             if on {
                 "are mapped in pages of 64 KB, each page of the title's memory to one of the card's"
             } else {
@@ -190,11 +248,19 @@ enum Kind {
     Exact = 2,
 }
 
-fn ask(one: &One, console: &Console, under: &Under, tiling: Option<&Tiling>) -> (Asked, Kind) {
+fn is_buffer(one: &One) -> bool {
+    one.desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER
+}
+
+fn class(one: &One, buffers: Buffers) -> usize {
+    if is_buffer(one) && buffers == Buffers::Apart { BUFFERS } else { one.heap }
+}
+
+fn ask(one: &One, console: &Console, under: &Under, tiling: Option<&Tiling>, buffers: Buffers) -> (Asked, Kind) {
     let at = |k: usize| {
         console.on_pages.get(k).map(|&(page, from, to)| Part { page, from: from as u32, to: to as u32 })
     };
-    let class = if one.desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER { BUFFERS } else { one.heap };
+    let class = class(one, buffers);
     let allowed = one.size.max(console.bytes) / 4 * 5;
     let Some(tiling) = tiling.filter(|tiling| u64::from(tiling.tiles) * TILE <= allowed) else {
         let parts = (0..(one.size / TILE) as usize).map(at).collect();
@@ -279,16 +345,10 @@ fn description(desc: &D3D12_RESOURCE_DESC, casts: &[u32]) -> Description {
     (shape, casts.into())
 }
 
-struct Plan {
-    asked: Vec<Asked>,
-    laid: Laid,
-    kinds: [usize; 3],
-}
-
-fn plan(device: &ID3D12Device10, there: &Gathered, shares: &[Vec<bool>], most: u64) -> Plan {
+fn asked(device: &ID3D12Device10, there: &Gathered, buffers: Buffers) -> (Vec<Asked>, [usize; 3]) {
     let mut tilings: HashMap<Description, Option<Tiling>> = HashMap::new();
     let mut kinds = [0; 3];
-    let asked: Vec<Asked> = there
+    let asked = there
         .ones
         .iter()
         .zip(&there.console)
@@ -302,13 +362,30 @@ fn plan(device: &ID3D12Device10, there: &Gathered, shares: &[Vec<bool>], most: u
             } else {
                 None
             };
-            let (asked, kind) = ask(one, console, under, tiling);
+            let (asked, kind) = ask(one, console, under, tiling, buffers);
             kinds[kind as usize] += 1;
             asked
         })
         .collect();
-    let laid = layout::lay(&asked, shares, usize::try_from(most / TILE).unwrap_or(usize::MAX));
-    Plan { asked, laid, kinds }
+    (asked, kinds)
+}
+
+struct Plan {
+    shares: Vec<Vec<bool>>,
+    by_format: u64,
+    half: usize,
+    torn: usize,
+    laid: Laid,
+}
+
+fn plan(there: &Gathered, policy: &formats::Policy, asked: &[Asked], most: usize) -> Plan {
+    let Gathered { ones, all, console, table, .. } = there;
+    let mut shares = table.shares.clone();
+    let formats: Vec<i32> = ones.iter().map(|one| one.desc.Format.0).collect();
+    let by_format = policy.restrict(&formats, all, &mut shares);
+    let [half, torn] = keep_apart(ones, console, &mut shares);
+    let laid = layout::lay(asked, &shares, most);
+    Plan { shares, by_format, half, torn, laid }
 }
 
 pub(super) fn lay_out(
@@ -322,15 +399,13 @@ pub(super) fn lay_out(
     let began = std::time::Instant::now();
     let host = crate::host::host()?;
     let Gathered { ones, all, console, table, .. } = there;
-    let mut shares = table.shares.clone();
     let short = policy.automatic.then(|| policy.short_of_room(formats::alike_when_short()).swap_remove(0).0);
     let policy = short.as_ref().unwrap_or(policy);
-    let formats: Vec<i32> = ones.iter().map(|one| one.desc.Format.0).collect();
-    let by_format = policy.restrict(&formats, all, &mut shares);
-    let [half, torn] = keep_apart(ones, console, &mut shares);
-    let most = blocks::most();
-    let Plan { asked, laid, kinds } = plan(host.device10()?, there, &shares, most);
-    if !laid.respects(&asked, &shares, usize::try_from(most / TILE).unwrap_or(usize::MAX)) {
+    let most = usize::try_from(blocks::most() / TILE).unwrap_or(usize::MAX);
+    let buffers = buffers();
+    let (asked, kinds) = asked(host.device10()?, there, buffers);
+    let Plan { shares, by_format, half, torn, laid } = plan(there, policy, &asked, most);
+    if !laid.respects(&asked, &shares, most) {
         tracing::error!(
             members = ones.len(),
             "alias pool tiles: the layout of {:#x}+{:#x} breaks its own rules and is not used: blocks instead",
@@ -341,12 +416,13 @@ pub(super) fn lay_out(
     }
     let bytes = laid.tiles() as u64 * TILE;
     let title = all.iter().flatten().collect::<HashSet<_>>().len() as u64 * TILE;
-    let buffers = laid.heaps.iter().filter(|heap| heap.class == BUFFERS).map(|heap| heap.tiles() as u64 * TILE).sum::<u64>();
+    let under = under_buffers(ones, &laid);
     let blocks = bytes_of(ones, &in_blocks(there, policy).placed);
     let smaller = bytes <= blocks;
     tracing::info!(
         "alias pool tiles: {:#x}+{:#x}, {} members: {} mapped on the title's own pages, {} page after page, {} in one \
-         piece; {} MB in tiles ({} MB of them for buffers, {} MB no page of the title stands for) where blocks take {} MB, \
+         piece; {} MB in tiles ({} MB of them under buffers, {} MB under textures too, {} MB no page of the title stands \
+         for) where blocks take {} MB, \
          over {} MB of the title's pages; kept apart: {by_format} pairs by format, {torn} float pairs that overlap in \
          part, {half} half-size targets; laid out in {:.1} ms{}",
         range.0,
@@ -356,7 +432,8 @@ pub(super) fn lay_out(
         kinds[Kind::Paged as usize],
         kinds[Kind::Whole as usize],
         bytes >> 20,
-        buffers >> 20,
+        under[0] >> 20,
+        under[1] >> 20,
         (laid.without_page() as u64 * TILE) >> 20,
         blocks >> 20,
         title >> 20,
@@ -389,7 +466,7 @@ pub(super) fn lay_out(
     LAST[2].store(held, Ordering::Relaxed);
     let together = laid.together();
     let facts: Vec<Facts> = facts_with(all, &table.any, |i| laid.spots[i].len() as u64 * TILE, |i, j| together[i][j]);
-    let seats = seats::on().then(|| seats_of(ones, console, &together));
+    let seats = seats::on().then(|| seats_of(ones, console, &together, buffers));
     let places = ones
         .iter()
         .zip(&asked)
@@ -407,7 +484,17 @@ pub(super) fn lay_out(
     Some(Layout { range, placement, heaps, places, reads: read_sources(ones, &table.reads) })
 }
 
-fn seats_of(ones: &[One], console: &[Console], together: &[Vec<bool>]) -> Arc<seats::Seats> {
+fn under_buffers(ones: &[One], laid: &Laid) -> [u64; 2] {
+    let mut under = [0; 2];
+    for by in laid.held() {
+        let buffers = by.iter().filter(|&&i| is_buffer(&ones[i])).count();
+        under[0] += if buffers > 0 { TILE } else { 0 };
+        under[1] += if buffers > 0 && buffers < by.len() { TILE } else { 0 };
+    }
+    under
+}
+
+fn seats_of(ones: &[One], console: &[Console], together: &[Vec<bool>], buffers: Buffers) -> Arc<seats::Seats> {
     let taken_to_be_written = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
         | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
         | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
@@ -415,7 +502,8 @@ fn seats_of(ones: &[One], console: &[Console], together: &[Vec<bool>]) -> Arc<se
     let whole: Vec<u64> =
         console.iter().map(|c| c.on_pages.iter().map(|&(_, from, to)| (to - from) as u64).sum()).collect();
     let covers = |over: usize, under: usize| common[under][over] >= whole[under];
-    seats::Seats::of(together, covers, |i| (ones[i].desc.Flags & taken_to_be_written).0 == 0)
+    let untold = |i: usize| is_buffer(&ones[i]) && buffers != Buffers::Everywhere;
+    seats::Seats::of(together, covers, |i| untold(i) || (ones[i].desc.Flags & taken_to_be_written).0 == 0)
 }
 
 #[derive(Clone)]
@@ -465,15 +553,18 @@ struct Due {
 }
 
 unsafe impl Send for Due {}
+unsafe impl Sync for Due {}
 
 impl Due {
-    fn send(&self, queue: &ID3D12CommandQueue) {
+    fn send(&self, queue: &ID3D12CommandQueue) -> [u32; 3] {
         let runs = &self.map.runs.0;
         let start = D3D12_TILED_RESOURCE_COORDINATE::default();
         let every = D3D12_TILE_REGION_SIZE { NumTiles: self.tiles, UseBox: false.into(), ..Default::default() };
         let at: Vec<u32> = runs.iter().map(|run| run.at).collect();
         let counts: Vec<u32> = runs.iter().map(|run| run.count).collect();
+        let mut calls = 0;
         for (n, heap) in self.map.used() {
+            calls += 1;
             let flag = |run: &Run| if run.heap == n { D3D12_TILE_RANGE_FLAG_NONE } else { D3D12_TILE_RANGE_FLAG_SKIP };
             let flags: Vec<_> = runs.iter().map(flag).collect();
             unsafe {
@@ -491,7 +582,13 @@ impl Due {
                 );
             }
         }
+        [calls, runs.len() as u32, self.tiles]
     }
+}
+
+fn map(queue: &ID3D12CommandQueue, due: &[Due]) {
+    let all = due.iter().map(|due| due.send(queue)).fold([0; 3], |all: [u32; 3], one| [0, 1, 2].map(|n| all[n] + one[n]));
+    crate::host::queue_trail::tiles(queue, crate::host::queue_trail::Mapping::Pool, all);
 }
 
 static DUE: Mutex<Vec<Due>> = Mutex::new(Vec::new());
@@ -499,16 +596,21 @@ static PENDING: AtomicBool = AtomicBool::new(false);
 static SENDING: Mutex<()> = Mutex::new(());
 static SENT: AtomicU64 = AtomicU64::new(0);
 static WAITED: AtomicU64 = AtomicU64::new(0);
-static UNDER_WAY: Mutex<Vec<(u64, Vec<Due>)>> = Mutex::new(Vec::new());
+static UNDER_WAY: Mutex<Vec<(u64, Arc<[Due]>)>> = Mutex::new(Vec::new());
 static HELD: AtomicBool = AtomicBool::new(false);
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+static FENCE: OnceLock<Option<ID3D12Fence>> = OnceLock::new();
+
 fn fence(host: &crate::host::Host) -> Option<&'static ID3D12Fence> {
-    static FENCE: OnceLock<Option<ID3D12Fence>> = OnceLock::new();
     FENCE.get_or_init(|| unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.ok()).as_ref()
+}
+
+pub(crate) fn is_its_fence(fence: &ID3D12Fence) -> bool {
+    FENCE.get().is_some_and(|own| own.as_ref() == Some(fence))
 }
 
 fn send(host: &crate::host::Host, fence: &ID3D12Fence) {
@@ -516,11 +618,12 @@ fn send(host: &crate::host::Host, fence: &ID3D12Fence) {
     let due = std::mem::take(&mut *lock(&DUE));
     if !due.is_empty() {
         let value = SENT.load(Ordering::Relaxed) + 1;
-        host.pool_tiles_send(fence, value, |queue| due.iter().for_each(|due| due.send(queue)));
-        SENT.store(value, Ordering::Release);
         MAPPED[0].fetch_add(due.len() as u64, Ordering::Relaxed);
         MAPPED[1].fetch_add(due.iter().map(|due| u64::from(due.tiles)).sum(), Ordering::Relaxed);
-        lock(&UNDER_WAY).push((value, due));
+        let due: Arc<[Due]> = due.into();
+        lock(&UNDER_WAY).push((value, due.clone()));
+        host.pool_tiles_send(fence, value, Box::new(move |queue| map(queue, &due)));
+        SENT.store(value, Ordering::Release);
         HELD.store(true, Ordering::Release);
     }
     let due = lock(&DUE);
@@ -529,7 +632,7 @@ fn send(host: &crate::host::Host, fence: &ID3D12Fence) {
 
 fn let_go(fence: &ID3D12Fence) {
     let passed = unsafe { fence.GetCompletedValue() };
-    let gone: Vec<(u64, Vec<Due>)> = {
+    let gone: Vec<(u64, Arc<[Due]>)> = {
         let mut held = lock(&UNDER_WAY);
         let gone = held.extract_if(.., |sent| sent.0 <= passed).collect();
         HELD.store(!held.is_empty(), Ordering::Release);

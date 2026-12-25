@@ -389,7 +389,7 @@ internal static class LauncherBatchChecks {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("vramFit: " + what); };
         GpuFamilyChecks.Architectures();
         var m = VramFit.Calibrated;
-        need(m.ReservePercent == 12 && m.Split == 10240 && m.SeriesS[0] == 5650 && m.SeriesX[1] == 7200 && m.Fg[2] == 390 && m.Scales["balanced"][0] == 58
+        need(m.ReservePercent == 12 && m.Split == 10240 && m.SeriesS[0] == 6400 && m.SeriesX[0] == 7300 && m.SeriesX[1] == 7200 && m.Fg[2] == 390 && m.Scales["balanced"][0] == 58
             && m.Scales.Count == 6,"the calibrated model is embedded");
         need(m.Budget(8192,0,0) == 7209 && m.Budget(16384,0,0) == 14784 && m.Budget(8192,6900,0) == 6900 && m.Budget(8192,0,5500) == 5500,"budgets: 12% kept, 960 to 1600 MB");
         Func<string,double,string,int,int,VramFit.Card> card = (name,gib,console,w,h) => new VramFit.Card { Vram = (long)(gib * (1L << 30)),
@@ -400,29 +400,29 @@ internal static class LauncherBatchChecks {
             return c;
         };
         var cases = new[] {
-            new object[]{"observed 7200 MB on 8 GB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7200,5650L,7200L,"fits",""},
-            new object[]{"Radeon 8 GB at 6800 MB","AMD Radeon RX 6600",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,6800,5910L,6800L,"fits",""},
-            new object[]{"Series X 1440p Quality, RR and DLSS FG","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,6900,7201L,6900L,"over","ray_reconstruction"},
-            new object[]{"8017 MB reported","NVIDIA GeForce RTX 3070",7.8291015625,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,0,7201L,7055L,"tight",""},
+            new object[]{"observed 7200 MB on 8 GB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7200,6400L,7200L,"fits",""},
+            new object[]{"Radeon 8 GB at 7378 MB","AMD Radeon RX 6600",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,0,7378,6660L,7378L,"fits",""},
+            new object[]{"Series X 1440p Quality, RR and DLSS FG","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,6900,8401L,6900L,"over","ray_reconstruction,frame_generation"},
+            new object[]{"8017 MB reported","NVIDIA GeForce RTX 3070",7.8291015625,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,false,0,0,8401L,7055L,"over","ray_reconstruction,frame_generation"},
             new object[]{"Pro detail at 1440p","NVIDIA GeForce RTX 4070",12.0,"series-x",2560,1440,"dlss","quality",true,"2x","dlss",false,false,"default",0,true,0,0,9581L,10814L,"fits",""},
             new object[]{"FSR Quality and FSR FG","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"fsr","quality",false,"2x","fsr",false,false,"default",0,false,0,0,8083L,10814L,"fits",""},
-            new object[]{"XeSS native on a capped card","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"xess","dlaa",false,"2x","xess",false,false,"default",0,false,6660,11000,7656L,6660L,"over","frame_generation"},
-            new object[]{"over threshold below 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,5501,0,5650L,5501L,"tight",""},
-            new object[]{"over threshold at 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,5500,0,5650L,5500L,"over",""},
-            new object[]{"exact margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6034,0,5650L,6034L,"tight",""},
-            new object[]{"one MB past the margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6035,0,5650L,6035L,"fits",""},
-            new object[]{"model M on Ampere with memory to spare","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","performance",false,"off",null,false,false,"m",0,false,0,0,5545L,7209L,"tight","dlss_preset"},
-            new object[]{"FSR ignores the DLSS model and RR","NVIDIA GeForce RTX 2070",8.0,"series-s",1920,1080,"fsr","quality",true,"off",null,false,false,"l",0,false,0,0,5650L,7209L,"fits",""},
-            new object[]{"Series S Quality, RR, FG 2x, Frame Warp, model M","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"dlss","quality",true,"2x",null,true,false,"m",0,false,0,0,6340L,7209L,"fits",""},
-            new object[]{"Series X 1440p Performance","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","performance",false,"off",null,false,false,"default",0,false,0,0,6269L,7209L,"fits",""},
+            new object[]{"XeSS native on a capped card","AMD Radeon RX 6700 XT",12.0,"series-x",2560,1440,"xess","dlaa",false,"2x","xess",false,false,"default",0,false,6660,11000,8856L,6660L,"over","frame_generation"},
+            new object[]{"over threshold below 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6251,0,6400L,6251L,"tight",""},
+            new object[]{"over threshold at 150 MB","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6250,0,6400L,6250L,"over",""},
+            new object[]{"exact margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6826,0,6400L,6826L,"tight",""},
+            new object[]{"one MB past the margin","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"default",0,false,6827,0,6400L,6827L,"fits",""},
+            new object[]{"model M on Ampere with memory to spare","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"auto","performance",false,"off",null,false,false,"m",0,false,0,0,6295L,7209L,"tight","dlss_preset"},
+            new object[]{"FSR ignores the DLSS model and RR","NVIDIA GeForce RTX 2070",8.0,"series-s",1920,1080,"fsr","quality",true,"off",null,false,false,"l",0,false,0,0,6400L,7209L,"fits",""},
+            new object[]{"Series S Quality, RR, FG 2x, Frame Warp, model M","NVIDIA GeForce RTX 3070",8.0,"series-s",1920,1080,"dlss","quality",true,"2x",null,true,false,"m",0,false,0,0,7090L,7209L,"tight",""},
+            new object[]{"Series X 1440p Performance","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"dlss","performance",false,"off",null,false,false,"default",0,false,0,0,7469L,7209L,"over",""},
             new object[]{"RTX 5080 Series X 1440p, RR and FG 2x","NVIDIA GeForce RTX 5080",16.0,"series-x",2560,1440,"dlss","quality",true,"2x",null,false,false,"default",0,false,0,0,8481L,14784L,"fits",""},
-            new object[]{"1440p ultra quality keeps FG 3x","NVIDIA GeForce RTX 4060",8.0,"series-s",2560,1440,"auto","ultra quality",false,"3x",null,false,false,"default",0,false,0,0,6561L,7209L,"fits",""},
-            new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,9340L,7209L,"over","frame_generation"},
+            new object[]{"1440p ultra quality keeps FG 3x","NVIDIA GeForce RTX 4060",8.0,"series-s",2560,1440,"auto","ultra quality",false,"3x",null,false,false,"default",0,false,0,0,7311L,7209L,"tight",""},
+            new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,10540L,7209L,"over","frame_generation"},
             new object[]{"RTX 4070 Series X 4K, RR, FG 2x, model M","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",true,"2x",null,false,false,"m",0,false,0,0,9912L,10814L,"fits",""},
             new object[]{"RTX 5080 Series X 4K with every frame feature","NVIDIA GeForce RTX 5080",16.0,"series-x",3840,2160,"auto","dlaa",true,"4x",null,true,false,"l",0,false,0,0,11456L,14784L,"fits",""},
             new object[]{"Radeon ultrawide: Frame Warp counts, NVIDIA's features do not","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9252L,14784L,"fits",""},
             new object[]{"workstation Ampere model L at 16 GB","NVIDIA RTX A4000",16.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"l",0,false,0,0,6150L,14784L,"tight","dlss_preset"},
-            new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"auto","performance",true,"2x",null,true,false,"default",0,false,0,0,7145L,7209L,"tight",""},
+            new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-s",2560,1440,"auto","quality",true,"2x",null,true,false,"default",0,false,0,0,7631L,7209L,"over","ray_reconstruction"},
         };
         foreach (var k in cases) {
             string name = (string)k[0];
@@ -438,14 +438,18 @@ internal static class LauncherBatchChecks {
         }
         var own = card("NVIDIA GeForce RTX 3070",8,"series-s",1920,1080);
         var quality = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "off" };
-        need(VramFit.Measure(own,quality).Estimate == 5650 + 113,"the title's pool on an 8 GB card counts against the calibrated 3600 MB");
+        need(VramFit.Measure(own,quality).Estimate == 6400 + 113,"the title's pool on an 8 GB card counts against the calibrated 3600 MB");
         own.StreamMib = 2403;
-        need(VramFit.Measure(own,quality).Estimate == 5650 - 359,"a third of the card for streaming takes off");
+        need(VramFit.Measure(own,quality).Estimate == 6400 - 359,"a third of the card for streaming takes off");
         own.StreamMib = 3600; own.RenderWidth = 1280; own.RenderHeight = 720;
-        need(VramFit.Measure(own,quality).Estimate == 5650,"the render size stands for the mode");
+        need(VramFit.Measure(own,quality).Estimate == 6400,"the render size stands for the mode");
         var big = card("NVIDIA GeForce RTX 5080",16,"series-x",1920,1080);
         big.StreamMib = 8192;
         need(VramFit.Measure(big,quality).Estimate == VramFit.Measure(card("NVIDIA GeForce RTX 5080",16,"series-x",1920,1080),quality).Estimate + 587,"a raised pool costs");
+        Func<string,long,long,string,long,long> pool = (console,mb,process,mode,asked) => VramFit.StreamTarget(m,new VramFit.Card { Vram = mb << 20, Console = console },mode,asked,process << 20,null);
+        need(new[]{"series-s","series-x"}.All(c => pool(c,8192,8192,null,0) == 3600 && pool(c,7957,7189,null,0) == 3594 && pool(c,5955,5187,null,0) == 2593 && pool(c,8192,1024,null,0) == 1536
+            && pool(c,4096,1024,null,0) == 1024 && pool(c,8192,8192,null,3500) == 3500 && pool(c,8017,7249,"reduced",0) == 2416 && pool(c,8192,8192,"game",0) == 0 && pool(c,12242,11474,null,0) == 0),
+            "the engine's streaming target: half the card under 10 GB, 3600 MB at most, a quarter of the card at least");
         var nominal = card("NVIDIA GeForce RTX 3070",7.5,"series-x",3840,2160);
         need(!VramFit.Measure(nominal,quality).BelowMinimum,"a nominal 8 GB card is not below the minimum");
         var six = card("NVIDIA GeForce RTX 2060",6,"series-s",1920,1080); six.CardBudget = 4000;
@@ -497,7 +501,7 @@ internal static class LauncherBatchChecks {
         x1440.RenderWidth = 1707; x1440.RenderHeight = 960;
         var line = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "2x", RayReconstruction = true };
         string said = VramFit.Line(VramFit.Measure(x1440,line),x1440,line);
-        need(said != null && said.StartsWith("Config fit: tight (est. ",StringComparison.Ordinal) && said.Contains("GB usable on 8 GB ampere; active: console=series-x, resolution=2560x1440, render=1707x960")
+        need(said != null && said.StartsWith("Config fit: over (est. ",StringComparison.Ordinal) && said.Contains("GB usable on 8 GB ampere; active: console=series-x, resolution=2560x1440, render=1707x960")
             && said.Contains("ray_reconstruction, frame_generation=2x)"),said ?? "no line");
         need(VramFit.Line(VramFit.Measure(card("NVIDIA GeForce RTX 4090",24,"series-s",1920,1080),quality),card("NVIDIA GeForce RTX 4090",24,"series-s",1920,1080),quality) == null,"no line when it fits");
         var seen = VramFit.Seen.Parse("{\"schema\":1,\"gpu\":\"NVIDIA GeForce RTX 3070\",\"driverVersion\":\"32.0.15.6614\",\"settings\":{\"console\":\"series-s\",\"cardBudget\":\"0\"},"

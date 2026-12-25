@@ -149,6 +149,7 @@ exit 0
             if (late) FinishNeed(events("exit") == 1,"late exit notification missing");
             FinishNeed(events("check") == 1 && events("count") == 1 && events("release") == 1
                 && events("exit") == processes && events("result") == processes,"unique milestones " + mode);
+            FinishNeed(lines.Any(s => s.Contains("  warn   Complete pass ")) == error,"a pass that ends well logged as a warning, or one that fails as a mere fact: " + mode);
             if (late) FinishNeed(lines.Any(s => s.Contains("deferred=57")) && lines.Last().Contains("due=False"),"deferred work");
             if (resume) FinishNeed(lines.First().Contains("pending=False") && lines.Last().Contains("due=False"),"a clean pause leaves no failed pass behind it");
             if (error) FinishNeed(lines.Last().Contains("failed=True") && lines.Any(s => s.Contains(mode == "short"
@@ -176,6 +177,14 @@ exit 0
         Console.WriteLine("prepFinish: exit before counter");
     }
 
+    static void CheckLogLevels() {
+        foreach (string calm in new[]{ "result failed=0 waiting=51", "release failed=False paused=True", "summary: 2 jobs, 2 made, 0 failed (translation failed: 0; not tried: 0)" })
+            FinishNeed(Journal.LevelOf(calm) == "info","nothing failed, yet a warning: " + calm);
+        foreach (string bad in new[]{ "result failed=1 waiting=0", "release failed=True", "summary: 12 jobs, 2 made, 10 failed", "Page failed (settings)", "error[crash.engine]" })
+            FinishNeed(Journal.LevelOf(bad) == "warn","a failure passed over: " + bad);
+        Console.WriteLine("prepFinish: only a real failure is a warning");
+    }
+
     internal static void PrepFinishChecks(string root,string home) {
         UiContext();
         string title = Path.Combine(root,"fixture"), path = Path.Combine(title,"title.exe");
@@ -195,6 +204,7 @@ exit 0
             CheckFinishPass(Path.Combine(home,"unset"),path,"base",null);
             CheckFinishPass(Path.Combine(home,"off"),path,"base","0");
             CheckFinishPass(Path.Combine(home,"late"),path,"late","1");
+            CheckLogLevels();
             CheckExitBeforeCounter(home);
             var paused = CheckFinishPass(Path.Combine(home,"pause"),path,"pause","1");
             CheckFinishPass(Path.Combine(home,"resume"),path,"resume","1",paused);

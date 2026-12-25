@@ -154,3 +154,4 @@ Set one only when support asks. They are Windows environment variables: start th
 - `COROQ_F10_SECOND_PRESS=0` takes the second press of a double click even when something else has come under the mouse.
 - `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.
 - `COROQ_PANEL_BESIDE_MENU=0` shows the menu over the F9 panel, wherever the panel is.
+- `COROQ_PANEL_SMALL_BESIDE_MENU=0` hides the F9 panel when it is too wide to fit beside F10, instead of showing its simple view there.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod camera;
+mod late_sticks;
 mod map_stage;
 mod native_actions;
 mod pad_feel;
@@ -11,6 +12,7 @@ mod spin_fixes;
 mod wide_ui;
 
 pub use camera::{CameraGuard, CameraVignette};
+pub use late_sticks::LateSticks;
 pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
 pub use pad_feel::{FieldRead, PadFeel, PadMix};
@@ -426,7 +428,17 @@ pub struct FramePhases {
     pub invoke: GuestFunction,
     pub id: usize,
     pub skinning: u32,
+    pub structures: u32,
     pub names: &'static [(u32, &'static str)],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct HitRecordPool {
+    pub first: usize,
+    pub count: usize,
+    pub lists: usize,
+    pub record: usize,
+    pub textures_at: [usize; 2],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -447,12 +459,14 @@ pub struct HeapWriteEvents {
     pub material_bind: GuestFunction,
     pub hit_record: GuestFunction,
     pub hit_table_at: usize,
+    pub hit_records: HitRecordPool,
     pub record_rebuild: GuestFunction,
     pub drawpacket_build: GuestFunction,
     pub view_finish: GuestFunction,
     pub view_probe: usize,
     pub view_items: ViewInstanceLists,
     pub frame_heaps: FrameHeapLayout,
+    pub lasting: LastingPools,
     pub transient: TransientPagePool,
     pub materials: MaterialConstantSlots,
     pub record_pool: RecordPoolLayout,
@@ -515,6 +529,19 @@ pub struct FrameHeapLayout {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct LastingPools {
+    pub first_items: GuestFunction,
+    pub item_taken: GuestFunction,
+    pub kinds: usize,
+    pub records: usize,
+    pub beside: usize,
+    pub items_at: usize,
+    pub links_at: usize,
+    pub size_at: usize,
+    pub count_at: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct TransientPagePool {
     pub pool_base: usize,
     pub pool_size: usize,
@@ -534,6 +561,18 @@ pub struct TransientPagePool {
     pub context_cmdbuf_at: usize,
     pub submit_flag_at: usize,
     pub submit_flag: u8,
+    pub sites: TransientPageSites,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TransientPageSites {
+    pub pool_made: GuestFunction,
+    pub tables: [GuestFunction; 2],
+    pub block_offset: GuestFunction,
+    pub block_views: [GuestFunction; 2],
+    pub records: usize,
+    pub record: usize,
+    pub table_slot: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -858,6 +897,7 @@ pub struct BuildHooks {
     pub seat: Option<SeatLayout>,
     pub camera_center: Option<CameraCenter>,
     pub native_actions: Option<NativeActions>,
+    pub late_sticks: Option<LateSticks>,
     pub record_pools: Option<RecordPools>,
     pub record_full: Option<RecordFull>,
     pub pool_full: Option<PoolFull>,
@@ -1035,6 +1075,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         invoke: GuestFunction { rva: 0x43C_3890, entry: &[0x8B, 0x51, 0x18, 0x48, 0x8B, 0x41, 0x08], rip_relative: &[] },
         id: 0x1C,
         skinning: 58,
+        structures: 78,
         names: &[
             (1, "lighting"),
             (2, "radar"),
@@ -1085,6 +1126,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             (75, "g-buffer"),
             (76, "g-buffer, trees"),
             (77, "g-buffer, grass"),
+            (78, "ray-tracing structures"),
             (79, "g-buffer, hair"),
             (82, "g-buffer, last"),
         ],
@@ -1390,6 +1432,13 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         material_bind: GuestFunction { rva: 0x4DA_8BD0, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
         hit_record: GuestFunction { rva: 0x4EE_0570, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
         hit_table_at: 64,
+        hit_records: HitRecordPool {
+            first: 0x840_63D8,
+            count: 0x840_D918,
+            lists: 0x75D_F140,
+            record: 0x74,
+            textures_at: [0x34, 0x3C],
+        },
         record_rebuild: GuestFunction { rva: 0x4F3_F640, entry: &[0x41, 0x56, 0x56, 0x57, 0x53], rip_relative: &[] },
         drawpacket_build: GuestFunction { rva: 0x35A_3B80, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
         view_finish: GuestFunction { rva: 0x3_1890, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
@@ -1430,6 +1479,17 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             gpupool_size: 0x77A_E398,
             open: 0x77A_E3A4,
         },
+        lasting: LastingPools {
+            first_items: GuestFunction { rva: 0x5C5_7940, entry: &[0x56, 0x57, 0x48, 0x83, 0xEC, 0x28], rip_relative: &[] },
+            item_taken: GuestFunction { rva: 0x4F3_F960, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x54], rip_relative: &[] },
+            kinds: 24,
+            records: 0x8F2_3608,
+            beside: 0x8F2_36D0,
+            items_at: 8,
+            links_at: 0x10,
+            size_at: 0x20,
+            count_at: 0x24,
+        },
         transient: TransientPagePool {
             pool_base: 0x75D_F1B8,
             pool_size: 0x75D_F1D0,
@@ -1449,6 +1509,29 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             context_cmdbuf_at: 0x1_2780,
             submit_flag_at: 0xC,
             submit_flag: 1,
+            sites: TransientPageSites {
+                pool_made: GuestFunction {
+                    rva: 0x247_AC20,
+                    entry: &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20],
+                    rip_relative: &[],
+                },
+                tables: [
+                    GuestFunction { rva: 0x248_4AA0, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },
+                    GuestFunction { rva: 0x248_CA60, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },
+                ],
+                block_offset: GuestFunction {
+                    rva: 0x4DA_8E10,
+                    entry: &[0x48, 0x89, 0xC8, 0x48, 0x2B, 0x05, 0x26, 0x63, 0x83, 0x02],
+                    rip_relative: &[6],
+                },
+                block_views: [
+                    GuestFunction { rva: 0x4DA_8E40, entry: &[0x48, 0x83, 0xEC, 0x28, 0x4C, 0x89, 0xC0], rip_relative: &[] },
+                    GuestFunction { rva: 0x4E6_CDF0, entry: &[0x48, 0x83, 0xEC, 0x28, 0x4C, 0x89, 0xC0], rip_relative: &[] },
+                ],
+                records: 0x75D_F1C0,
+                record: 0x58,
+                table_slot: 0x75E_7000,
+            },
         },
         materials: MaterialConstantSlots {
             handles_at: 0x30,
@@ -1836,6 +1919,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         blend_at: 0x178,
     }),
     native_actions: Some(native_actions::SITES),
+    late_sticks: Some(late_sticks::SITES),
     pad_feel: Some(pad_feel::SITES),
     record_pools: Some(pools::RECORD_POOLS),
     record_full: Some(pools::RECORD_FULL),

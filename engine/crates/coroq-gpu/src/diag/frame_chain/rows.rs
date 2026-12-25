@@ -85,6 +85,7 @@ impl Rows {
                 self.put(format_args!("job,{thread},{function:x},{from:.1},{to:.1},{id},{before:.1}"));
             }
             What::Step => self.put(format_args!("step,{thread},{:x},{from:.1},{to:.1}", e.key)),
+            What::Worked => self.put(format_args!("worked,{thread},{from:.1},{id},{}", e.key)),
         }
     }
 

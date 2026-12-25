@@ -231,17 +231,17 @@ impl Wake {
     }
 }
 
-struct Timer(Option<HANDLE>);
+pub(super) struct Timer(Option<HANDLE>);
 
 impl Timer {
-    fn new() -> Timer {
+    pub(super) fn new() -> Timer {
         let timer = unsafe {
             CreateWaitableTimerExW(None, PCWSTR::null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)
         };
         Timer(timer.ok())
     }
 
-    fn wait(&self, event: HANDLE, most: Duration) {
+    pub(super) fn wait(&self, event: HANDLE, most: Duration) {
         let ticks = -((most.as_nanos() / 100).max(1) as i64);
         match self.0 {
             Some(timer) if unsafe { SetWaitableTimer(timer, &ticks, 0, None, None, false) }.is_ok() => {

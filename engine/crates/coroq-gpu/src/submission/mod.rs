@@ -3,6 +3,7 @@
 
 pub(crate) mod allocators;
 pub(crate) mod barriers;
+pub mod clear_part;
 pub mod descriptor;
 pub(crate) mod draw;
 pub(crate) mod fills_at_close;

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod selection;
-pub use selection::{Output, Planned, output_for, output_of, planned, size_chosen, stage_sizes, supported, wide_lines};
+pub use selection::{
+    Output, Planned, offered, output_for, output_of, planned, size_chosen, stage_sizes, supported, wide_lines,
+};
 
 mod modes;
 pub use modes::screen_sizes;
@@ -279,6 +281,7 @@ pub struct Config {
     pub aspect: Aspect,
     pub shape: Option<Shape>,
     pub lines: Option<u32>,
+    pub listed: Option<[u32; 2]>,
     pub wide_ui: Option<WideUi>,
     pub hdr: Option<super::hdr::Mode>,
     pub hdr_peak: Option<u32>,
@@ -420,7 +423,12 @@ pub fn aspect() -> Aspect {
 const SCREEN_LINES: u32 = 2160;
 const SCREEN_WIDTH_MAX: u32 = 7680;
 
+const TALL: [u32; 2] = [16, 10];
+const TALL_STAGE: [u32; 2] = [3840, 2400];
+const TALL_LINES_LEAST: u32 = 800;
+
 pub const DEFAULT_LINES: u32 = 1440;
+const DEFAULT_TALL_LINES: u32 = 1600;
 
 pub const fn default_lines(screen_lines: Option<u32>) -> u32 {
     match screen_lines {
@@ -459,10 +467,40 @@ pub fn unchosen_bounds(screen: [u32; 2]) -> [u32; 2] {
     if default_lines_on() { default_bounds(screen) } else { screen }
 }
 
+fn tall_from(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+fn tall_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = tall_from(std::env::var("COROQ_SHAPE_TALL").ok().as_deref());
+        tracing::info!(on, "display: a 16:10 screen is filled at its shape (COROQ_SHAPE_TALL=0: 16:9 with black bars)");
+        on
+    })
+}
+
+pub fn taller(size: [u32; 2]) -> bool {
+    let [w, h] = size.map(u64::from);
+    w > 0 && w * 9 < h * 16 && !shapes_match(size, [16, 9])
+}
+
+fn tall_stage(size: [u32; 2]) -> Option<[u32; 2]> {
+    (shapes_match(size, TALL) && tall_wanted()).then_some(TALL_STAGE)
+}
+
+fn default_tall_lines(monitor: Option<[u32; 2]>) -> u32 {
+    let shown = monitor.map(|[w, h]| h.min(w / TALL[0] * TALL[1])).filter(|&lines| lines > 0);
+    shown.unwrap_or(DEFAULT_TALL_LINES).clamp(TALL_LINES_LEAST, DEFAULT_TALL_LINES)
+}
+
 pub fn screen_output_size(monitor: [u32; 2]) -> Option<[u32; 2]> {
     let [w, h] = monitor.map(u64::from);
-    if w == 0 || h == 0 || shapes_match(monitor, [16, 9]) || w * 9 < h * 16 {
+    if w == 0 || h == 0 || shapes_match(monitor, [16, 9]) {
         return None;
+    }
+    if w * 9 < h * 16 {
+        return tall_stage(monitor);
     }
     let lines = u64::from(SCREEN_LINES);
     let width = ((lines * w + 4 * h) / (8 * h) * 8).min(u64::from(SCREEN_WIDTH_MAX)) as u32;
@@ -524,7 +562,7 @@ pub fn next_monitor() -> Option<[u32; 2]> {
 }
 
 pub fn screen_wide() -> bool {
-    next_monitor().and_then(screen_output_size).is_some()
+    next_monitor().and_then(screen_output_size).is_some_and(|stage| !taller(stage))
 }
 
 pub fn screen_output() -> Output {
@@ -561,7 +599,13 @@ fn wide_lines_on() -> bool {
 }
 
 fn lines_output(full: [u32; 2], lines: Option<u32>, on: bool) -> [u32; 2] {
-    match lines.filter(|&n| on && n > 0 && n < full[1]) {
+    let lines = lines.filter(|&n| on && n > 0);
+    let lines = if taller(full) {
+        Some(lines.unwrap_or(SCREEN_LINES).clamp(TALL_LINES_LEAST, SCREEN_LINES))
+    } else {
+        lines.filter(|&n| n < full[1])
+    };
+    match lines {
         Some(n) => {
             let (w, h, n) = (u64::from(full[0]), u64::from(full[1]), u64::from(n));
             [((w * n + 4 * h) / (8 * h) * 8) as u32, n as u32]
@@ -750,7 +794,7 @@ fn place(picture: [u32; 2]) -> Layout {
                     window = ?client,
                     given = ?title_output(),
                     "display: \"screen\" asked, but the picture has another shape than the window (the title's \
-                     output is chosen at the start, on a screen wider than 16:9); the picture is centred with \
+                     output is chosen at the start, on a 16:10 or a wider screen); the picture is centred with \
                      black bars, as \"pillarbox\" (said once)"
                 );
             }

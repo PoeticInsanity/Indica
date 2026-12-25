@@ -100,8 +100,12 @@ fn note(entries: usize) {
 
 unsafe extern "system" fn emptied(owner: *mut u8, value: i32, len: usize) -> *mut u8 {
     let cursor = unsafe { (CURSOR_AT.load(Ordering::Relaxed) as *const usize).read_volatile() };
-    if let Some(entries) = entries(HOME.load(Ordering::Relaxed), cursor) {
+    let home = HOME.load(Ordering::Relaxed);
+    if let Some(entries) = entries(home, cursor) {
         note(entries);
+        super::object_distances::drawn(home, entries);
+        super::view_margin::drawn(entries);
+        super::small_objects::drawn(entries);
     }
     unsafe { std::ptr::write_bytes(owner, value as u8, len) };
     owner

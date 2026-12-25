@@ -10,7 +10,7 @@ use super::stage_cache::{
     PromotedStageEpoch, PromotedTableSnapshot, promoted_stage_set,
 };
 use super::views::array_view;
-use super::{Promoted, is_promoted_root, shift_bits};
+use super::{Promoted, is_promoted_root, reads_fixed_data, shift_bits};
 use crate::submission::descriptor::View;
 
 #[test]
@@ -56,7 +56,6 @@ fn shifts_take_two_bits_a_view_and_skip_unshifted_views() {
 
 #[test]
 fn an_argument_lapses_with_the_epoch_unless_its_data_is_declared_volatile() {
-    let mut promoted = Promoted { static_epoch: (1, 0, 0, 0), ..Default::default() };
     for (kind, reads_volatile, fixed) in [
         (Arg::Cbv, false, true),
         (Arg::Cbv, true, true),
@@ -65,10 +64,24 @@ fn an_argument_lapses_with_the_epoch_unless_its_data_is_declared_volatile() {
         (Arg::Table, false, true),
         (Arg::Table, true, false),
     ] {
-        promoted.static_epoch.3 += 1;
-        assert_eq!(promoted.fixed_data_lapsed(true, 7, kind, reads_volatile), fixed);
-        assert!(!promoted.fixed_data_lapsed(true, 7, kind, reads_volatile), "nothing moved since");
+        assert_eq!(reads_fixed_data(kind, reads_volatile), fixed);
     }
+    let mut promoted = Promoted::default();
+    let mut numbers = vec![promoted.static_number];
+    let moved = [(1, 0, 0, 0), (1, 1, 0, 0), (1, 1, 1, 0), (1, 1, 1, 1), (2, 1, 1, 1)];
+    for epoch in moved {
+        promoted.data_is_fixed_since(epoch);
+        assert!(!numbers.contains(&promoted.static_number), "{epoch:?}");
+        numbers.push(promoted.static_number);
+        promoted.data_is_fixed_since(epoch);
+        assert_eq!(numbers.last(), Some(&promoted.static_number), "nothing moved since");
+    }
+    promoted.clear();
+    promoted.data_is_fixed_since(moved[4]);
+    assert!(!numbers.contains(&promoted.static_number), "a list starts over");
+    promoted.static_number = u32::MAX;
+    promoted.data_is_fixed_since(moved[0]);
+    assert_ne!(promoted.static_number, 0, "the number of an argument never set");
 }
 
 #[test]

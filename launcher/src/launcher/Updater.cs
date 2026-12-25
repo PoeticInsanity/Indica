@@ -327,7 +327,7 @@ internal static class Updater {
         ProcessTree.Quit(p,Product.EngineNames,ProcessTree.QuitWait,Say);
         ProcessTree.Kill(p,10000);
     }
-    static void Say(string line) { if (Diagnostics.Enabled && !UpdateSource.TestRun) Diagnostics.LauncherLog(LogFiles.Folder,"Update: " + line); }
+    internal static void Say(string line) { if (Diagnostics.Enabled && !UpdateSource.TestRun) Diagnostics.LauncherLog(LogFiles.Folder,"Update: " + line); }
     internal static void StopFolder(string install) {
         string root = Path.GetFullPath(install).TrimEnd('\\');
         foreach (var engine in Product.EngineNames) ProcessTree.QuitFile(Path.Combine(root,"native",engine),ProcessTree.QuitWait,Say);

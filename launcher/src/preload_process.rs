@@ -9,7 +9,7 @@ use std::{sync::mpsc, thread};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::preload::visual::tf;
-use crate::preload::{Progress, Window};
+use crate::preload::{Progress, Window, needed_only};
 
 #[cfg(test)]
 mod count_tests;
@@ -21,6 +21,7 @@ pub(crate) enum Checked {
     Kept,
     Read,
     Made,
+    Passed,
 }
 
 impl Checked {
@@ -30,6 +31,7 @@ impl Checked {
             Checked::Kept => "kept",
             Checked::Read => "read",
             Checked::Made => "made",
+            Checked::Passed => "passed",
         }
     }
 }
@@ -42,6 +44,10 @@ fn needed(bytes: &[u8]) -> Option<u32> {
             .parse()
             .ok()
     })
+}
+
+fn says_needed(bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(bytes).lines().any(|line| line.trim().starts_with("precompile scope needed "))
 }
 
 fn skipped(get: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
@@ -72,6 +78,9 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
     let mut bytes = Vec::new();
     check.output.read_to_end(&mut bytes)?;
     let status = check.child.wait()?;
+    if needed_only() && !says_needed(&bytes) {
+        return Ok(Checked::Skipped);
+    }
     let Some(total) = status
         .success()
         .then(|| needed(&bytes))
@@ -86,8 +95,10 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
     let child = worker(command)?;
     crate::native::journal_state(&format!("preparing 0 {total}"));
     let mut shown = 0;
+    let mut passed = false;
     let result = follow(child, total, |tick| {
         window.run(|skip| {
+            passed |= skip;
             let (progress, close) = tick(skip)?;
             if progress.done != shown {
                 shown = progress.done;
@@ -125,7 +136,11 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
             }
         }
     }
-    result.map(|_| Checked::Made)
+    result.map(|made| ended(made, passed))
+}
+
+fn ended(made: Progress, passed: bool) -> Checked {
+    if passed && made.done < made.total { Checked::Passed } else { Checked::Made }
 }
 
 struct Worker {

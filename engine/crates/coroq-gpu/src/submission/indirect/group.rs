@@ -1,16 +1,21 @@
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use crate::diag::turns::Turns;
 use crate::host::HostList;
 use crate::submission::barriers::{Wait, coalesce::tally};
+
+const SWITCH: &str = "COROQ_INDIRECT_CLAMP_GROUP";
+
+pub(crate) fn opens() -> bool {
+    static TURNS: Turns = Turns::of(SWITCH);
+    on() && TURNS.on()
+}
 
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = matches!(
-            std::env::var("COROQ_INDIRECT_CLAMP_GROUP").ok().as_deref().map(str::trim),
-            Some("1" | "on" | "true")
-        );
+        let on = matches!(std::env::var(SWITCH).ok().as_deref().map(str::trim), Some("1" | "on" | "true"));
         tracing::info!(
             target: "coroq_gpu::host",
             on,

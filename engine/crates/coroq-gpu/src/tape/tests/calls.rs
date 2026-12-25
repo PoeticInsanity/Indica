@@ -174,7 +174,7 @@ impl Calls {
         passed(list, COPIED_THEN_READ);
         call(list, 25, [self.shaping as u64]);
         scene.table(list, 35, 0, scene.view(SHAPING), 2);
-        call(list, 43, [1, from + 256]);
+        call(list, 43, [1, scene.corners(frame)]);
         call(list, 39, [2, 2, at(&[0.875f32, 0.125]), 0]);
         call(list, 14, [1, 1, 1]);
         call(list, 26, [1, at(&[STORES_IN_ORDER, 0, 0, 0])]);

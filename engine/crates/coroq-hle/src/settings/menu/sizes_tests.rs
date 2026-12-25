@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption, Target};
-use coroq_gpu::presentation::display::{Config, planned};
+use coroq_gpu::presentation::display::Config;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
@@ -13,7 +13,7 @@ use super::pick;
 const OUT: &str = "COROQ_TEST_OUTPUT_SIZES";
 const KNOWN: &str = include_str!("../../../../../../launcher/src/launcher/testdata/case-output-sizes.json");
 
-const SCREENS: [(&str, &str); 11] = [
+const SCREENS: [(&str, &str); 12] = [
     ("1280x720", ""),
     ("1366x768", "1280x720"),
     ("1920x1080", "1920x1080 1680x1050 1600x900 1280x720"),
@@ -21,15 +21,16 @@ const SCREENS: [(&str, &str); 11] = [
     ("2560x1080", "2560x1080 1920x1080"),
     ("2560x1440", "2560x1440 1920x1080"),
     ("2560x1600", "2560x1600 2560x1440 1920x1200"),
+    ("2880x1800", "2880x1800 1920x1200 1920x1080"),
     ("3440x1440", "3440x1440 2560x1080 1920x1080"),
     ("3840x2160", "3840x2160 2560x1440 1920x1080"),
     ("5120x1440", "5120x1440 3840x1080 2560x1440"),
     ("7680x2160", "7680x2160 5120x1440 3840x2160"),
 ];
 
-const OUTPUTS: [&str; 18] = [
-    "1280x720", "1366x768", "1664x936", "1680x720", "1920x1080", "1920x1200", "2520x1080", "2560x1080", "2560x1440", "2560x1600", "3360x1440",
-    "3440x1440", "3840x1080", "3840x1600", "3840x2160", "5040x2160", "5120x1440", "7680x2160",
+const OUTPUTS: [&str; 20] = [
+    "1280x720", "1366x768", "1664x936", "1680x720", "1920x1080", "1920x1200", "2520x1080", "2560x1080", "2560x1440", "2560x1600", "2880x1800", "3360x1440",
+    "3440x1440", "3456x2160", "3840x1080", "3840x1600", "3840x2160", "5040x2160", "5120x1440", "7680x2160",
 ];
 
 fn files() -> Vec<Value> {
@@ -43,6 +44,7 @@ fn files() -> Vec<Value> {
         json!({ "display": { "width": 2560, "height": 1440 }, "title_settings": { "resolution": "2560x1440" } }),
         json!({ "display": { "shape": "16:9", "aspect": "stretch" }, "title_settings": { "resolution": "3840x2160" } }),
         json!({ "display": { "width": 1000, "height": 700, "lines": 700 }, "title_settings": { "resolution": "default" } }),
+        json!({ "title_settings": { "resolution": "1920x1080" } }),
     ]
 }
 
@@ -61,7 +63,8 @@ fn text([width, height]: [u32; 2]) -> String {
 }
 
 fn display(file: &Map<String, Value>) -> Config {
-    graphics::display_quietly(file.get("display").and_then(Value::as_object).cloned().unwrap_or_default())
+    let resolution = file.get("title_settings").and_then(|title| title.get("resolution"));
+    graphics::display_quietly(file.get("display").and_then(Value::as_object).cloned().unwrap_or_default(), resolution)
 }
 
 fn wrote(file: &Map<String, Value>) -> String {
@@ -76,7 +79,7 @@ fn sizes(file: &Map<String, Value>, screen: &Screen) -> Sizes {
     let wanted = editor::flat(file).get("title_settings.resolution").and_then(Value::as_str).and_then(|word| {
         opt.def.choices.iter().position(|choice| choice.text == word)
     });
-    sizes_on(opt.def, wanted, planned(&display(file), screen.size), screen)
+    sizes_on(opt.def, wanted, &display(file), screen)
 }
 
 fn option() -> super::super::Opt {

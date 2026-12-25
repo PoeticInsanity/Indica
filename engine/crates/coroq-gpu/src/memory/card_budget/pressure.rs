@@ -508,7 +508,7 @@ fn begin(w: &mut Watch, f: &super::Figures, watching: bool) {
 }
 
 fn lower(w: &mut Watch) {
-    let [n, bytes] = crate::textures::resource::cold_priority_pass(LOWER_MOST);
+    let [n, bytes] = crate::textures::resource::cold::pass(LOWER_MOST);
     w.lowered[0] += n;
     w.lowered[1] += bytes;
 }
@@ -576,7 +576,7 @@ fn line(w: &Watch, u: &steps::Use, f: &super::Figures, memory: Option<steps::Mem
         mb(w.used_at_start.saturating_sub(w.lowest)),
         w.lowered[0],
         mb(w.lowered[1]),
-        crate::textures::resource::cold_lowered()[2],
+        crate::textures::resource::cold::lowered()[2],
         mb(since[0]),
         mb(since[1]),
         mb(since[2]),

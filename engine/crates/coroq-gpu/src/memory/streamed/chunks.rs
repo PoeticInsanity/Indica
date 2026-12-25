@@ -185,10 +185,11 @@ fn reset_first() -> bool {
     on && TURNS.on()
 }
 
-fn give_up(pages: &[(usize, usize)]) {
+pub(crate) fn give_up(pages: &[(usize, usize)]) {
     use windows_sys::Win32::System::Memory::{
         DiscardVirtualMemory, MEM_RESET, PAGE_NOACCESS, VirtualAlloc, VirtualUnlock,
     };
+    let pages = &*crate::memory::unified::given_up(pages);
     if pages.is_empty() {
         return;
     }

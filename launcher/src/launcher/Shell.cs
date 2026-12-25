@@ -59,7 +59,7 @@ internal sealed partial class Shell : Window {
     FontFamily Mono { get { return Theme.Mono; } }
 
     internal Shell(string folder, Preferences preferences, bool preview) {
-        home = folder; prefs = preferences;
+        home = folder; prefs = preferences; SetFolds();
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
         if (!demo) SettingsWriteLock.Said = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); };
         if (!demo) GraphicsSettings.KeptAside = path => Dispatcher.BeginInvoke(new Action(delegate { GraphicsSetAside(path); }));
@@ -164,7 +164,7 @@ internal sealed partial class Shell : Window {
         SystemEvents.UserPreferenceChanged += ThemeChanged;
         Closed += delegate { SystemEvents.UserPreferenceChanged -= ThemeChanged; if (sharedWatch != null) sharedWatch.Dispose(); PresenceStop(); };
         Activated += delegate { SettleFocus(); SayPlay(); };
-        if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); };
+        if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); LookForEmptied(); LookForTrueKeys(); };
         if (!demo && CliRun == null) Loaded += delegate { Guard(ShowRequested); };
         if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } LookForForeign(false); }; }
         Draw();
@@ -173,6 +173,7 @@ internal sealed partial class Shell : Window {
     FileSystemWatcher sharedWatch;
     DispatcherTimer sharedTimer;
     string sharedSeen, keySeen, playedSeen;
+    readonly Dictionary<string,string> languageSeen = new Dictionary<string,string>(Files.Names);
     string PlayedText { get { return demo || !playing || playGame == null || playGame == current ? null : Snapshot(GraphicsSettings.PathIn(TitleFolder(playGame))); } }
     string LanguageAt(string where) {
         try { return GraphicsSettings.LanguageIn(where); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
@@ -185,7 +186,24 @@ internal sealed partial class Shell : Window {
             string picked = LanguagePickedInGame();
             if (picked != null && picked != prefs.language) AdoptLanguage(picked);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        NoteLanguages();
         sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); keySeen = Snapshot(OverlayKey.PathIn(SettingsHome));
+    }
+    static string LanguageMark(string where) {
+        try {
+            var g = GraphicsSettings.Load(where);
+            return !g.Exists || !g.HasLanguage ? null : g.UpdatedBy == "overlay" ? g.Language + " " + g.UpdatedAt : g.Language;
+        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
+    }
+    void NoteLanguages() {
+        foreach (string where in AllSettingsHomes().ToList()) {
+            string mark = LanguageMark(where);
+            if (mark != null) languageSeen[where] = mark;
+        }
+    }
+    bool LanguagePicked(string where) {
+        string now = LanguageAt(where), seen;
+        return now != null && now != prefs.language && !(languageSeen.TryGetValue(where,out seen) && seen == LanguageMark(where));
     }
     string LanguagePickedInGame() {
         string last = GraphicsSettings.Load(home).UpdatedAt ?? "", picked = null;
@@ -217,10 +235,7 @@ internal sealed partial class Shell : Window {
                 if (Files.Names.Equals(name,CliChanges.StopGameRequest)) { Dispatcher.BeginInvoke(new Action(delegate { Guard(StopGameRequested); })); return; }
                 if (Files.Names.Equals(name,GraphicsSettings.FileName) || Files.Names.Equals(name,OverlayKey.FileName)
                     || (AntiLagReporting && Files.Names.Equals(name,"capabilities.json")))
-                    Dispatcher.BeginInvoke(new Action(delegate {
-                        if (RestingInGame) { deferShared = true; return; }
-                        sharedTimer.Stop(); sharedTimer.Start();
-                    }));
+                    Dispatcher.BeginInvoke(new Action(ReadSharedSoon));
             };
             sharedWatch.Changed += touched; sharedWatch.Created += touched;
             sharedWatch.Renamed += (s,e) => touched(s,e);
@@ -229,6 +244,10 @@ internal sealed partial class Shell : Window {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is PlatformNotSupportedException)) throw;
             sharedWatch = null;
         }
+    }
+    void ReadSharedSoon() {
+        if (RestingInGame) { deferShared = true; return; }
+        sharedTimer.Stop(); sharedTimer.Start();
     }
     void SharedChanged() {
         if (demo || layout == null) return;
@@ -276,9 +295,13 @@ internal sealed partial class Shell : Window {
                     if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Language not written in " + Path.GetFileName(where) + "'s settings: " + e.Message);
                 }
             }
-        } finally { SharedWritten(); }
+        } finally { NoteLanguages(); SharedWritten(); }
     }
-    void SharedWritten() { if (!demo) { sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); playedSeen = PlayedText; } }
+    void SharedWritten() {
+        if (demo) return;
+        if (sharedTimer != null && (LanguagePicked(SettingsHome) || playing && playGame != null && LanguagePicked(TitleFolder(playGame)))) { ReadSharedSoon(); return; }
+        sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); playedSeen = PlayedText;
+    }
     void FgAutoResetOnce() {
         bool changed;
         int reset = FgAutoReset.Run(home,prefs,out changed);
@@ -1100,6 +1123,7 @@ internal sealed partial class Shell : Window {
         if (run == null) TakeAskedConsole(g);
         if (launchAfterWarmRun != null && launchAfterWarmRun != run) { StaleBench("a run waiting for the preparation to give way",run); launchAfterWarmRun = null; launchAfterWarm = null; }
         if (warmGame != null) {
+            if (ReadOnThenPlay(g,playNow,run)) return;
             if (playNow || run != null || !PlayGate(g)) GiveWay(g,playNow,run);
             return;
         }
@@ -1109,6 +1133,7 @@ internal sealed partial class Shell : Window {
         if (NvGate(g,playNow,run)) return;
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
+        if (playNow && ReadThenPlay(g,run)) return;
         var game = Installation.Select(g.path); GameFolder.Apart(game.Root,prefs);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(game.Root)));
         Files.Probe(prefs.ActiveCache,"cacheUnwritable");
@@ -1140,7 +1165,8 @@ internal sealed partial class Shell : Window {
         if (runStream != effective.streamBudget)
             StreamLog("Streaming budget " + Tuning.Megabytes(effective.streamBudget) + " raised to " + Tuning.Megabytes(runStream) + " for this Series S run: the Series S floor");
         if (run != null) try { Benchmark.RecordConsole(run.Folder,launchConsole); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        Precompile.ConfigurePlay(command,preparedConsole != null && preparedConsole == launchConsole,playNow);
+        Precompile.ConfigurePlay(command,preparedConsole != null && preparedConsole == launchConsole,playNow,run != null);
+        if (run == null && command.EnvironmentVariables[Precompile.ScopeVariable] == Precompile.Needed && AutoPrepareAllowed && g.preload && !g.prepPaused) { g.autoPrepare = true; Guard(Persist); }
         graphics.Apply(command,GraphicsSettings.PathIn(titleHome));
         var latencyCard = CurrentHardware() == null ? null : CurrentHardware().Preferred;
         LowLatency.ApplyLaunch(command.EnvironmentVariables,latencyCard,graphics.VendorLatency && run == null && cliGraphics == null);

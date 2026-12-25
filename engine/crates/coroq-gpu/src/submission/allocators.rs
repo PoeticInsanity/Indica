@@ -323,39 +323,41 @@ fn lease_with_at<T>(
     mut with: impl FnMut(&ID3D12CommandAllocator) -> windows::core::Result<T>,
 ) -> windows::core::Result<(Lease, T)> {
     let id = NEXT_LEASE.fetch_add(1, Relaxed);
-    let pooled = BOUND
-        .try_with(|taken| -> windows::core::Result<Arc<PooledAllocator>> {
-            let mut taken = taken.borrow_mut();
-            if taken.frame != frame {
-                taken.unbind_all();
-                taken.frame = frame;
-            }
-            let bound = if crate::host::arc::commands::per_list() { &[][..] } else { &taken.by_kind[kind][..] };
-            let found = bound.iter().find(|p| begin_recording(p, frame, id)).cloned();
-            match found {
-                Some(p) => Ok(p),
-                None => {
-                    if taken.thread == 0 {
-                        taken.thread = NEXT_THREAD.fetch_add(1, Relaxed);
-                    }
-                    if by_thread() && taken.home.is_none() {
-                        let home = Arc::new(Home::default());
-                        HOMES.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&home));
-                        taken.home = Some(home);
-                    }
-                    let p = take(kind, Taker::Thread(taken.thread, taken.home.as_ref()))?;
-                    begin_recording(&p, frame, id);
-                    taken.by_kind[kind].push(p.clone());
-                    BY_KIND[kind][TIED].fetch_add(1, Relaxed);
-                    Ok(p)
-                }
-            }
-        })
-        .unwrap_or_else(|_| {
-            let p = take(kind, Taker::OneList)?;
-            begin_recording(&p, frame, id);
-            Ok(p)
-        })?;
+    let for_this_list = || -> windows::core::Result<Arc<PooledAllocator>> {
+        let p = take(kind, Taker::OneList)?;
+        begin_recording(&p, frame, id);
+        Ok(p)
+    };
+    let for_this_thread = |taken: &RefCell<Bound>| -> windows::core::Result<Arc<PooledAllocator>> {
+        let mut taken = taken.borrow_mut();
+        if taken.frame != frame {
+            taken.unbind_all();
+            taken.frame = frame;
+        }
+        let bound = if crate::host::arc::commands::per_list() { &[][..] } else { &taken.by_kind[kind][..] };
+        let found = bound.iter().find(|p| begin_recording(p, frame, id)).cloned();
+        if let Some(p) = found {
+            return Ok(p);
+        }
+        if taken.thread == 0 {
+            taken.thread = NEXT_THREAD.fetch_add(1, Relaxed);
+        }
+        if by_thread() && taken.home.is_none() {
+            let home = Arc::new(Home::default());
+            HOMES.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&home));
+            taken.home = Some(home);
+        }
+        let p = take(kind, Taker::Thread(taken.thread, taken.home.as_ref()))?;
+        begin_recording(&p, frame, id);
+        taken.by_kind[kind].push(p.clone());
+        BY_KIND[kind][TIED].fetch_add(1, Relaxed);
+        Ok(p)
+    };
+    let pooled = if crate::host::arc::commands::one_stock() {
+        for_this_list()
+    } else {
+        BOUND.try_with(for_this_thread).unwrap_or_else(|_| for_this_list())
+    }?;
     let lease = Lease::new(pooled, id);
     POOL_COUNTERS[OPENED].fetch_add(1, Relaxed);
     let made = oom::again_on_oom(|| with(&lease.pooled.allocator))?;
@@ -630,12 +632,12 @@ mod arc_tests {
     use super::*;
     use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
-    #[test]
-    fn what_a_thread_no_longer_needs_serves_the_others_on_arc() {
-        const LISTS: usize = 40;
-        const THREADS: usize = 6;
-        if !is_the_child() {
-            return in_a_process_of_its_own(module_path!(), "what_a_thread_no_longer_needs_serves_the_others_on_arc", true);
+    const LISTS: usize = 40;
+    const THREADS: usize = 6;
+
+    fn alive_after_a_turn_of_each_thread(per_list: bool, one_stock: bool) -> usize {
+        for (name, on) in [("COROQ_ARC_ALLOCATOR_PER_LIST", per_list), ("COROQ_ARC_ONE_STOCK", one_stock)] {
+            unsafe { std::env::set_var(name, if on { "1" } else { "0" }) };
         }
         crate::host::install_warp();
         assert!(crate::host::host().is_some());
@@ -657,9 +659,39 @@ mod arc_tests {
                 });
             }
         });
-        let (alive, kept) = (alive_for_test() as usize, stock_limit(DIRECT));
-        println!("{THREADS} threads, {LISTS} lists each, one after the other: {alive} allocators, {kept} kept by a thread");
-        assert!(alive >= LISTS, "one for each list");
-        assert!(alive <= LISTS + THREADS * kept, "{alive} allocators");
+        let alive = alive_for_test() as usize;
+        println!(
+            "{THREADS} threads, {LISTS} lists each, one after the other, an allocator a list {per_list}, one stock \
+             {one_stock}: {alive} allocators"
+        );
+        alive
+    }
+
+    #[test]
+    fn what_a_thread_no_longer_needs_serves_the_others_on_arc() {
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "what_a_thread_no_longer_needs_serves_the_others_on_arc", true);
+        }
+        let alive = alive_after_a_turn_of_each_thread(false, false);
+        assert!((LISTS..=LISTS + THREADS * stock_limit(DIRECT)).contains(&alive), "{alive} allocators");
+    }
+
+    #[test]
+    fn each_thread_keeps_a_stock_of_its_own_where_each_list_has_its_allocator() {
+        const NAME: &str = "each_thread_keeps_a_stock_of_its_own_where_each_list_has_its_allocator";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        let alive = alive_after_a_turn_of_each_thread(true, false);
+        assert!((LISTS + 1..=LISTS + THREADS * stock_limit(DIRECT)).contains(&alive), "{alive} allocators");
+    }
+
+    #[test]
+    fn every_thread_takes_from_one_stock_where_each_list_has_its_allocator_when_asked() {
+        const NAME: &str = "every_thread_takes_from_one_stock_where_each_list_has_its_allocator_when_asked";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        assert_eq!(alive_after_a_turn_of_each_thread(true, true), LISTS, "as many as the lists written at once");
     }
 }

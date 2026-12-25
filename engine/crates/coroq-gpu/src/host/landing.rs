@@ -16,6 +16,7 @@ use super::present::presents_landed;
 use super::submit::{COPY_BACK, FINISHED, wait_card};
 use crate::platform::processors::apart;
 
+pub(crate) mod after_copies;
 pub(super) mod declarations;
 mod progress;
 
@@ -278,6 +279,10 @@ impl Host {
         let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Landing);
         let landing = std::time::Instant::now();
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::RelayLand);
+        self.after_copies(items.iter().filter_map(|item| match item {
+            Late::Run(flight) => Some(flight.copies),
+            _ => None,
+        }));
         {
             let flights: Vec<&Flight> = items
                 .iter()
@@ -353,6 +358,7 @@ impl Host {
         if last > 0 {
             super::submit_check::landed(last, landed.len());
             FINISHED.store(last, Ordering::Release);
+            super::sends::landed();
             presents_landed(last);
         }
         self.log_messages();

@@ -1,0 +1,14 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://fluxer.gg/ofsm2vQL
+    about: Ask on the Coroq Fluxer server, where other players answer too. Issues are for bugs and feature requests.
+  - name: Security problem
+    url: https://git.gtahub.st/InternalEXE/coroq/src/branch/main/SECURITY.md
+    about: How to report a vulnerability in private.
+  - name: Download
+    url: https://git.gtahub.st/InternalEXE/coroq/releases/latest
+    about: The latest version of Coroq, its installer and its notes.

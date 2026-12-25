@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::{Hosted, Mips, Slot, evacuation};
 use crate::memory::card_budget::{EVACUATE_BYTES, evacuate_fits, six_gb};
+use crate::memory::sparse::gives_way;
 use crate::textures::events::Maker;
 use crate::textures::heap::refused::{self, SIZES, size_class};
 use crate::textures::heap;
@@ -22,19 +23,21 @@ fn on() -> bool {
             let asked = six_gb::asked(std::env::var("COROQ_PC_TEXTURES_BACK").ok().as_deref());
             tracing::info!(
                 "mip handles: a shown texture the card had no room for {} (COROQ_PC_TEXTURES_BACK: 1 on every card, 0 on \
-                 none, unset on a card under 7 GB): once a second at most, the largest first, {} MB at most a pass, where \
-                 its size has room in the heaps there are and no other was refused since the last pass; the kept ones of \
-                 its size give way to it",
+                 none, unset on a card under 7 GB, or where COROQ_TEXTURES_FIRST is 1): once a second at most, the \
+                 largest first, {} MB at most a pass ({} there), where its size has room in the heaps there are and no \
+                 other was refused since the last pass; the kept ones of its size give way to it",
                 match asked {
                     Some(true) => "comes back from the PC's memory",
                     Some(false) => "stays in the PC's memory until the title changes its levels",
+                    None if gives_way::on() => "comes back from the PC's memory",
                     None => "comes back from the PC's memory on a card under 7 GB, and stays there on the others",
                 },
-                EVACUATE_BYTES >> 20
+                EVACUATE_BYTES >> 20,
+                gives_way::AT_ONCE >> 20
             );
             asked
         })
-        .unwrap_or_else(six_gb::on)
+        .unwrap_or_else(|| six_gb::on() || gives_way::on())
 }
 
 pub(crate) struct Pass {
@@ -43,23 +46,32 @@ pub(crate) struct Pass {
     short: [u64; SIZES],
     copied: u64,
     moves: usize,
+    most: Option<u64>,
 }
 
 impl Pass {
     pub(crate) fn new(free: [u64; SIZES], calm: [bool; SIZES]) -> Self {
-        Self { free, calm, short: [0; SIZES], copied: 0, moves: 0 }
+        Self { free, calm, short: [0; SIZES], copied: 0, moves: 0, most: None }
+    }
+
+    pub(crate) fn within(self, most: u64) -> Self {
+        Self { most: Some(most), ..self }
+    }
+
+    fn fits(&self, bytes: u64) -> bool {
+        evacuate_fits(self.copied, self.moves, bytes) && self.most.is_none_or(|most| self.copied + bytes <= most)
     }
 
     pub(crate) fn takes(&mut self, bytes: u64) -> bool {
         let class = size_class(bytes);
-        if !self.calm[class] {
+        if !self.calm[class] || self.most.is_some_and(|most| bytes > most) {
             return false;
         }
         if self.free[class] < bytes {
             self.short[class] += bytes;
             return false;
         }
-        self.moves == 0 || evacuate_fits(self.copied, self.moves, bytes)
+        self.moves == 0 || self.fits(bytes)
     }
 
     pub(crate) fn placed(&mut self, bytes: u64) {
@@ -76,7 +88,7 @@ impl Pass {
     }
 
     fn full(&self) -> bool {
-        self.moves > 0 && !evacuate_fits(self.copied, self.moves, 1)
+        self.moves > 0 && !self.fits(1)
     }
 
     pub(crate) fn asks(&self) -> [u64; SIZES] {
@@ -98,33 +110,117 @@ pub(super) fn due() -> bool {
     on()
         && heap::tracked()
         && crate::memory::host_pools::streamed_in_pc() > 0
+        && (!gives_way::on() || gives_way::may_copy())
         && LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(|last| last.at.elapsed() >= EVERY)
 }
 
-pub(super) fn run(m: &mut Mips) {
+fn begins() -> Option<(Pass, u64)> {
     if !due() {
-        return;
+        return None;
     }
     let now = Last { at: Instant::now(), refused: refused::ever().map(|[times, _]| times), finished: crate::host::finished() };
     let refused = now.refused;
-    let Some(last) = LAST.lock().unwrap_or_else(|e| e.into_inner()).replace(now) else { return };
-    let Some(free) = refused::free_by_size() else { return };
-    bring_back(m, Pass::new(free, std::array::from_fn(|i| last.refused[i] == refused[i])), last.finished);
+    let last = LAST.lock().unwrap_or_else(|e| e.into_inner()).replace(now)?;
+    let free = refused::free_by_size()?;
+    let pass = Pass::new(free, std::array::from_fn(|i| last.refused[i] == refused[i]));
+    if !gives_way::on() {
+        return Some((pass, last.finished));
+    }
+    gives_way::copies_begin().then(|| (pass.within(gives_way::AT_ONCE), last.finished))
+}
+
+pub(super) fn run(m: &mut Mips) {
+    if let Some((pass, shown_by)) = begins() {
+        bring_back(m, pass, shown_by);
+    }
+}
+
+fn on_card(new: &Hosted) -> bool {
+    heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of)).is_some()
+}
+
+pub(super) struct Chosen {
+    pass: Pass,
+    held: Duration,
+    moves: Vec<evacuation::Move>,
+}
+
+pub(super) fn choose(m: &mut Mips) -> Option<Chosen> {
+    let (pass, shown_by) = begins()?;
+    Some(chosen(m, pass, shown_by))
+}
+
+fn chosen(m: &Mips, pass: Pass, shown_by: u64) -> Chosen {
+    let began = Instant::now();
+    let moves = counted(waiting(&m.slots, shown_by))
+        .into_iter()
+        .filter_map(|(index, bytes)| evacuation::Move::of(&m.slots[index], index, bytes))
+        .collect();
+    Chosen { pass, held: began.elapsed(), moves }
+}
+
+impl Chosen {
+    pub(super) fn place(mut self) -> Self {
+        let (began, pass) = (Instant::now(), &mut self.pass);
+        self.moves.retain_mut(|one| {
+            let bytes = one.bytes();
+            if pass.full() || (pass.moves > 0 && began.elapsed() >= LONGEST) || !pass.takes(bytes) {
+                return false;
+            }
+            let placed = one.make(on_card);
+            if placed {
+                pass.placed(bytes);
+            } else {
+                pass.no_place(bytes);
+            }
+            placed
+        });
+        refused::ask(self.pass.asks());
+        self
+    }
+
+    pub(super) fn show(self, m: &mut Mips) {
+        let began = Instant::now();
+        let (mut shown, mut copied) = (0, 0);
+        for one in self.moves {
+            let bytes = one.bytes();
+            if one.show(&mut m.store, &mut m.slots) {
+                shown += 1;
+                copied += bytes;
+            }
+        }
+        if shown > 0 {
+            gives_way::copies_go();
+        }
+        brought(shown, copied, self.held + began.elapsed());
+    }
+}
+
+pub(crate) fn shown_from_the_pc() -> u64 {
+    WAITING[1].load(Relaxed).min(crate::memory::host_pools::streamed_in_pc())
+}
+
+fn counted(waiting: Vec<(usize, u64)>) -> Vec<(usize, u64)> {
+    WAITING[0].store(waiting.len() as u64, Relaxed);
+    WAITING[1].store(waiting.iter().map(|w| w.1).sum(), Relaxed);
+    waiting
+}
+
+fn brought(moves: u64, bytes: u64, held: Duration) {
+    BACK[0].fetch_add(moves, Relaxed);
+    BACK[1].fetch_add(bytes, Relaxed);
+    crate::diag::hitch::note_timed(crate::diag::hitch::Activity::MipEvacuations, held.as_micros() as u64, bytes);
 }
 
 fn bring_back(m: &mut Mips, mut pass: Pass, shown_by: u64) {
     let began = Instant::now();
-    let waiting = waiting(&m.slots, shown_by);
-    WAITING[0].store(waiting.len() as u64, Relaxed);
-    WAITING[1].store(waiting.iter().map(|w| w.1).sum(), Relaxed);
-    for (index, bytes) in waiting {
+    for (index, bytes) in counted(waiting(&m.slots, shown_by)) {
         if pass.full() || (pass.moves > 0 && began.elapsed() >= LONGEST) {
             break;
         }
         if !pass.takes(bytes) {
             continue;
         }
-        let on_card = |new: &Hosted| heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of)).is_some();
         if evacuation::replace(&mut m.store, &mut m.slots[index], index, on_card) {
             pass.placed(bytes);
         } else {
@@ -132,13 +228,7 @@ fn bring_back(m: &mut Mips, mut pass: Pass, shown_by: u64) {
         }
     }
     refused::ask(pass.asks());
-    BACK[0].fetch_add(pass.moves as u64, Relaxed);
-    BACK[1].fetch_add(pass.copied, Relaxed);
-    crate::diag::hitch::note_timed(
-        crate::diag::hitch::Activity::MipEvacuations,
-        began.elapsed().as_micros() as u64,
-        pass.copied,
-    );
+    brought(pass.moves as u64, pass.copied, began.elapsed());
 }
 
 fn waiting(slots: &[Slot], shown_by: u64) -> Vec<(usize, u64)> {
@@ -190,6 +280,7 @@ pub(super) mod tests {
 
     const KB: u64 = 1 << 10;
     const MB: u64 = 1 << 20;
+    const APART: &str = "COROQ_TEST_BROUGHT_WITHOUT_THE_LOCK";
 
     #[test]
     fn the_switch_decides_for_every_card_and_its_absence_for_the_small_ones() {
@@ -213,6 +304,17 @@ pub(super) mod tests {
         assert!(pass.takes(64 * KB));
         assert_eq!(pass.asks(), [0, 2 * MB, 0, 11 * MB]);
         assert_eq!((pass.moves, pass.copied), (2, MB + 700 * KB));
+    }
+
+    #[test]
+    fn where_textures_go_first_no_pass_copies_more_than_its_most_not_even_a_large_texture_alone() {
+        let mut pass = Pass::new([u64::MAX; SIZES], [true; SIZES]).within(8 * MB);
+        assert!(!pass.takes(8 * MB + 1) && !pass.takes(22 * MB));
+        assert!(pass.takes(5 * MB));
+        pass.placed(5 * MB);
+        assert!(!pass.full() && !pass.takes(4 * MB) && pass.takes(3 * MB));
+        pass.placed(3 * MB);
+        assert!(pass.full() && !pass.takes(64 * KB));
     }
 
     #[test]
@@ -272,16 +374,27 @@ pub(super) mod tests {
     #[test]
     fn a_shown_texture_leaves_the_pc_once_the_card_s_heaps_have_room() {
         if std::env::var("COROQ_PC_TEXTURES_BACK").as_deref() != Ok("1") {
-            let child = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", std::thread::current().name().unwrap()])
-                .env("COROQ_PC_TEXTURES_BACK", "1")
-                .env("COROQ_D3D12_WARP", "1")
-                .output()
-                .unwrap();
-            let said = String::from_utf8_lossy(&child.stdout);
-            assert!(child.status.success() && said.contains("1 passed;"), "{said}{}", String::from_utf8_lossy(&child.stderr));
+            for apart in ["0", "1"] {
+                let child = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", std::thread::current().name().unwrap()])
+                    .env("COROQ_PC_TEXTURES_BACK", "1")
+                    .env("COROQ_D3D12_WARP", "1")
+                    .env(APART, apart)
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&child.stdout);
+                assert!(
+                    child.status.success() && said.contains("1 passed;"),
+                    "{apart}: {said}{}",
+                    String::from_utf8_lossy(&child.stderr)
+                );
+            }
             return;
         }
+        let apart = std::env::var(APART).as_deref() == Ok("1");
+        let bring_back = |m: &mut Mips, pass: Pass, shown_by: u64| {
+            if apart { chosen(m, pass, shown_by).place().show(m) } else { bring_back(m, pass, shown_by) }
+        };
         assert!(on());
         crate::host::install_warp_or_say_why();
         crate::host::host().expect("a device");

@@ -3,6 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -33,13 +36,25 @@ internal sealed partial class Shell {
             need(stale.Count == 1 && stale[0] == g && cause(g) == "engine" && h.staleBy == null,code + ": the engine named for the game it made stale");
             var driverStale = shell.Outdated(machine("572.16"));
             need(driverStale.Count == 1 && driverStale[0] == h && cause(h) == "driver",code + ": the driver named for the other");
-            g.prepared = 400;
-            need(cause(g) == null,code + ": partly made: no longer said");
+            Func<GameEntry,List<string>> beside = x => {
+                var host = new StackPanel(); TextBlock made, time; ScaleTransform fill;
+                shell.BuildShaderPane(host,x,ShaderState.Of(new ShaderFacts { Game = x, Available = true, Running = true, Step = ShaderStep.Compiling, Before = x.prepared, Done = 10, Total = 600 }),out made,out time,out fill);
+                return LogicalTexts(host).ToList();
+            };
+            Func<GameEntry,List<string>> gate = x => { shell.ShowGate(x); var said = LogicalTexts(shell.overlay).ToList(); shell.overlay.Children.Clear(); return said; };
+            foreach (int made in new[]{ 0, 400 }) {
+                g.prepared = made;
+                need(beside(g).Contains(shell.T("playNewEngine")) && beside(h).Contains(shell.T("playNewDriver")),code + ": why, while they are made again, " + made + " done: " + String.Join(" | ",beside(g)));
+            }
+            need(cause(g) == null,code + ": partly made: no longer said in place of the count");
+            need(gate(g).Contains(shell.T("playNewEngine")) && gate(h).Contains(shell.T("playNewDriver")),code + ": the window before Play does not say why");
+            g.staleBy = null;
+            need(!beside(g).Contains(shell.T("playNewEngine")) && !gate(g).Contains(shell.T("playNewEngine")),code + ": a first preparation called one to make again");
             h.shaders = "ready"; h.prepared = 1000;
             need(cause(h) == null,code + ": made: nothing said");
             FolderChecks(shell,h,machine,cause,code,need);
         }
-        Console.WriteLine("prepNotice: a new engine or a new driver named as the cause of a preparation to make again, until it has begun, nine languages; the engine run from another folder on an NVIDIA card too, never on the others");
+        Console.WriteLine("prepNotice: a new engine or a new driver named as the cause of a preparation to make again, before it, beside it and in the window before Play, nine languages; the engine run from another folder on an NVIDIA card too, never on the others");
     }
     static void FolderChecks(Shell shell,GameEntry g,Func<string,Hardware> machine,Func<GameEntry,string> cause,string code,Action<bool,string> need) {
         const string Off = "COROQ_PREP_PER_FOLDER";

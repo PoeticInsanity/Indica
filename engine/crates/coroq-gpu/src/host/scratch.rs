@@ -6,9 +6,11 @@ use super::*;
 mod cold;
 mod slices;
 pub(super) mod surplus;
+mod window;
 
 pub(super) use slices::copy_sources;
 use super::bind_trim::TrimPressure;
+use super::gpu_upload::by_driver::tables;
 use surplus::{GRACE, Surplus, most_under};
 
 pub(super) struct ScratchBlock {
@@ -16,6 +18,7 @@ pub(super) struct ScratchBlock {
     pub(super) data: usize,
     gpu: u64,
     card: bool,
+    window: bool,
 }
 
 unsafe impl Send for ScratchBlock {}
@@ -263,7 +266,14 @@ pub(super) static SPARE_CARD_BYTES: std::sync::atomic::AtomicU64 = std::sync::at
 pub(super) static SPARE_PARKED_CARD_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn acquire_block(host: &Host, size: u64) -> Option<(ScratchBlock, bool)> {
-    let spare = {
+    if let Some(block) = window::take(size) {
+        return Some((block, false));
+    }
+    let in_window = tables::block(host, size);
+    let window = in_window.is_some();
+    let spare = if window {
+        None
+    } else {
         let mut pool = IDLE_BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
         let mut chunk = pool.take(size);
         if chunk.is_none() && matches!(size, FIRST_BLOCK_BYTES | BLOCK_BYTES) {
@@ -280,7 +290,7 @@ fn acquire_block(host: &Host, size: u64) -> Option<(ScratchBlock, bool)> {
         ALIVE[5].fetch_add(1, Ordering::Relaxed);
         return Some((chunk, false));
     }
-    let (buffer, data) = create_scratch_buffer(host, size)?;
+    let (buffer, data) = in_window.or_else(|| create_scratch_buffer(host, size))?;
     name(&buffer, || "list scratch".into());
     let gpu = unsafe { buffer.GetGPUVirtualAddress() };
     let card = unsafe {
@@ -294,6 +304,7 @@ fn acquire_block(host: &Host, size: u64) -> Option<(ScratchBlock, bool)> {
         data: data as usize,
         gpu,
         card,
+        window,
     };
     Some((chunk, true))
 }
@@ -304,6 +315,7 @@ fn scratch_caps() -> (u64, u64) {
 }
 
 pub(super) fn recycle_blocks(mut chunks: Vec<(ScratchBlock, u64)>) {
+    window::keep(&mut chunks);
     if chunks.is_empty() {
         return;
     }

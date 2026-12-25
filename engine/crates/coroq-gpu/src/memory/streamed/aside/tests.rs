@@ -52,23 +52,26 @@ fn what_nobody_uses_leaves_the_ram_once_and_keeps_its_bytes() {
         there.chunks(25).map(|piece| piece.iter().filter(|&&t| t).count()).collect()
     };
     let but = |whole: &[usize]| -> Vec<usize> { (0..HERE).map(|i| if whole.contains(&i) { 25 } else { 1 }).collect() };
+    let counted = |what: usize| COUNT[what].load(Relaxed) as usize / PAGE;
 
     let mut walk = Walk::new();
     assert_eq!(a_turn(&mut walk), 0, "they went up just now");
     assert_eq!(there(), [25; HERE]);
     assert_eq!(readable(on_card[3] + 8, 4, Reader::Header), piece(3) as u64 + 8);
     filled(piece(5) + 5000, 10_000);
+    out_of_ram(&(piece(9) & !(PAGE - 1)..piece(9) + LEN).step_by(PAGE).collect::<Vec<_>>(), AT_ONCE);
     assert_eq!(a_turn(&mut walk), (HERE - 2) * 24 * PAGE);
     assert_eq!(there(), but(&[3, 5]), "used since the last look, these two stay");
+    assert_eq!([EVER, FREED].map(counted), [(HERE - 2) * 24, (HERE - 3) * 24], "one had left the RAM by itself");
 
     assert!(title[7 * STEP..8 * STEP] == bytes[7 * STEP..8 * STEP], "the system kept the bytes");
     assert_eq!(a_turn(&mut walk), 2 * 24 * PAGE, "nobody used those two since");
     assert_eq!(there(), but(&[7]));
-    assert_eq!(walk.known, [(HERE - 3) * 23, 23], "one of them is back in RAM");
+    assert_eq!(walk.known, [(HERE - 4) * 23, 23], "one of them is back in RAM, one was not there to begin with");
     assert_eq!(a_turn(&mut walk), 0, "each leaves once");
     assert_eq!(there(), but(&[7]));
     assert!(title == bytes);
-    assert_eq!(COUNT[EVER].load(Relaxed), (HERE * 24 * PAGE) as u64);
+    assert_eq!([EVER, FREED].map(counted), [HERE * 24, (HERE - 1) * 24]);
 
     let forgot = || COUNT[FORGOT].load(Relaxed);
     card_pieces::released(at + STEP, PAGE);

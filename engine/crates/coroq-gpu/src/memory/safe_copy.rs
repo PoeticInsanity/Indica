@@ -367,6 +367,9 @@ pub(crate) fn steps_line(frames: f64) {
 
 pub(crate) fn copy_known(src: *const u8, dst: *mut u8, len: usize) -> bool {
     crate::tape::seen(src, len);
+    if crate::memory::fed_heap::frame_pages::read(src as usize, dst, len) {
+        return true;
+    }
     #[cfg(target_arch = "x86_64")]
     {
         install();

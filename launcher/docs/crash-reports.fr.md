@@ -133,7 +133,7 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 | **Journaux de plantage** | les rapports de plantage trouvés |
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
 | **Journal du lanceur** | démarrages du lanceur, parties et profil moteur utilisé |
-| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
+| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, TrueKeys s'il est installé, paramètres de Coroq et du jeu |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 

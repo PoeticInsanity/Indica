@@ -196,13 +196,13 @@ internal sealed partial class Shell {
         UpdateFeedChecks.Published release = null;
         UpdateFeedChecks.Server server = null;
         using (new UpdateFeedChecks.Saved())
-        using (var copy = new UpdateFeedChecks.Server(asked => release != null && asked.Path == "/EternalEXE/coroq/releases/download/" + release.Tag + "/" + release.PackageName ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null))
+        using (var copy = new UpdateFeedChecks.Server(asked => release != null && asked.Path == "/copy/coroq/releases/download/" + release.Tag + "/" + release.PackageName ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null))
         using (server = new UpdateFeedChecks.Server(asked => release == null ? null : asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ?
             UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : UpdateFeedChecks.Serve(asked,new[]{ release }))) {
             NetworkWatch46.Forget(); watch.Clear();
             Environment.SetEnvironmentVariable("COROQ_LAUNCHER_UPDATES",null);
             Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
-            Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,copy.Prefix + "EternalEXE/coroq");
+            Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,copy.Prefix + "copy/coroq");
             NetworkWatch46.Allowed = url => server.Holds(url) || copy.Holds(url);
             string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Coroq")).FullName;
             Updater.RootForTests = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","updates")).FullName;

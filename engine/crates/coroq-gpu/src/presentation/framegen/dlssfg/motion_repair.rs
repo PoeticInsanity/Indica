@@ -170,7 +170,7 @@ pub(super) fn warm() {
     });
 }
 
-fn build(host: &Host) -> bool {
+pub(super) fn build(host: &Host) -> bool {
     PIPELINES
         .get_or_init(|| {
             let start = std::time::Instant::now();

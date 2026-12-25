@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
 
 use super::{CONTEXT_FLAGS, CONTEXT_RENDER, Context, DLSS, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order};
-use super::{both, feature_quality, make_feature};
+use super::{both, feature_quality, make_feature, start};
 use crate::host::Host;
 use crate::presentation::framegen::dlssfg;
 use crate::presentation::upscale::ahead::{Ahead, LOOKS_EVERY, PATIENCE};
@@ -120,7 +120,24 @@ fn busy_past(patience: Duration) -> bool {
 }
 
 pub(crate) fn making() -> bool {
-    used() && ngx_lock::making()
+    used() && (AWAITED.load(Relaxed) > 0 || ngx_lock::making())
+}
+
+static AWAITED: AtomicU32 = AtomicU32::new(0);
+
+struct Awaited;
+
+impl Awaited {
+    fn new() -> Self {
+        AWAITED.fetch_add(1, Relaxed);
+        Self
+    }
+}
+
+impl Drop for Awaited {
+    fn drop(&mut self) {
+        AWAITED.fetch_sub(1, Relaxed);
+    }
 }
 
 pub(super) fn begin(ctx: &mut Context) -> bool {
@@ -134,8 +151,8 @@ pub(super) fn begin(ctx: &mut Context) -> bool {
 }
 
 fn go(ahead: &Ahead<Feature>, Asked { flags, render, output }: Asked) -> bool {
-    let Some(ngx) = NGX.get().filter(|_| used()) else { return false };
-    if render.contains(&0) || output.contains(&0) {
+    let there = NGX.get().is_some();
+    if !(there || start::expected()) || !used() || render.contains(&0) || output.contains(&0) {
         return false;
     }
     let order = Order {
@@ -148,8 +165,15 @@ fn go(ahead: &Ahead<Feature>, Asked { flags, render, output }: Asked) -> bool {
         ahead: true,
         compiled_only: false,
     };
-    let told = ngx_lock::announce();
+    let told = if there { Ok(ngx_lock::announce()) } else { Err(Awaited::new()) };
     ahead.begin(move |context| {
+        let told = told.unwrap_or_else(|awaited| {
+            start::settle();
+            let told = ngx_lock::announce();
+            drop(awaited);
+            told
+        });
+        let Some(ngx) = NGX.get() else { return Vec::new() };
         let made = make(ngx, order, &told, context);
         drop(told);
         if context.strong_count() > 0 {
@@ -242,6 +266,13 @@ fn small(order: Order) -> Order {
     Order { render: order.render.map(side), output: order.output.map(side), compiled_only: true, ..order }
 }
 
+pub(super) fn there_within(ctx: &Context, patience: Duration, unseen: bool) -> bool {
+    if !unseen {
+        start::settle();
+    }
+    ctx.ahead.ends_within_from(start::over_at(), patience) && !busy_past(patience)
+}
+
 pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
     let unseen = first_picture::goes_on_unseen();
     let patience = if unseen { Duration::ZERO } else { PATIENCE };
@@ -249,7 +280,7 @@ pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
     if let Some(xess) = &ctx.xess {
         return xess.goes_on_without(patience, || show("Intel"));
     }
-    if !used() || !ctx.by_dlss() || (ctx.ahead.ends_within(patience) && !busy_past(patience)) {
+    if !used() || !ctx.by_dlss() || there_within(ctx, patience, unseen) {
         return false;
     }
     let shown = show("NVIDIA");

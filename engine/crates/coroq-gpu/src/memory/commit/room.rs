@@ -65,6 +65,25 @@ pub(crate) fn judge() -> Judge {
     })
 }
 
+pub(crate) fn pressed_most_mb() -> Option<u64> {
+    static MOST: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MOST.get_or_init(|| {
+        let most = threshold_most_of(std::env::var("COROQ_PRESSURE_MOST_MB").ok().as_deref());
+        tracing::info!(
+            most_mb = ?most,
+            "memory pressure: a tenth of a large commit limit left is no pressure while this much is left \
+             (COROQ_PRESSURE_MOST_MB: unset {THRESHOLD_MOST_MB} MB, 0 a tenth whatever the limit, as before)"
+        );
+        most
+    })
+}
+
+pub(crate) fn nearly_full(committed: u64, limit: u64, percent: u64, most: Option<u64>) -> bool {
+    limit > 0
+        && committed.saturating_mul(100) >= limit.saturating_mul(percent)
+        && most.is_none_or(|most| limit.saturating_sub(committed) < most)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Instead {
     Nothing,
@@ -122,10 +141,7 @@ impl Room {
     }
 
     pub(crate) fn pressed_by(&self, judge: Judge) -> bool {
-        self.ram_used_up(judge)
-            || (self.limit_mb > 0
-                && self.committed_mb.saturating_mul(100)
-                    >= self.limit_mb.saturating_mul(PRESSED_PERCENT))
+        self.ram_used_up(judge) || nearly_full(self.committed_mb, self.limit_mb, PRESSED_PERCENT, pressed_most_mb())
     }
 
     pub(crate) fn eighth(&self, least: u64, most: u64) -> u64 {

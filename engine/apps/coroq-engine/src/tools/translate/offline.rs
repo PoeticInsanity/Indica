@@ -10,10 +10,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use coroq_hle::modules::graphics::d3d12x::shader_replace;
 use coroq_shader::emit::host::offline::Offline;
 use coroq_shader::emit::host::stub_ps;
 use coroq_shader::emit::{self, AmdProfile, HostShader, ROOT_SIGNATURE_DWORDS, Vendor};
-use coroq_shader::{Container, FourCC};
+use coroq_shader::{Container, FourCC, ShaderError};
 
 use super::{Tally, lock};
 
@@ -31,6 +32,7 @@ pub(super) struct Maker {
     limit: Duration,
     left: AtomicUsize,
     code: Option<PathBuf>,
+    ours: bool,
 }
 
 fn given(name: &str) -> Option<PathBuf> {
@@ -41,6 +43,18 @@ fn features(dxil: &[u8]) -> u64 {
     let container = Container::parse(dxil).ok();
     let part = container.as_ref().and_then(|c| c.part(FourCC::SFI0));
     part.and_then(|part| part.data.first_chunk()).map_or(0, |&asked| u64::from_le_bytes(asked))
+}
+
+fn title(bytes: &[u8]) -> Result<HostShader, ShaderError> {
+    let shader = emit::translate(bytes)?;
+    if shader.root_dwords() <= ROOT_SIGNATURE_DWORDS { Ok(shader) } else { emit::with_promotions_off(|| emit::translate(bytes)) }
+}
+
+fn ours(hash: &str, bytes: &[u8]) -> Result<Option<HostShader>, ShaderError> {
+    let mut shader = emit::with_lists_only(|| emit::translate(bytes))?;
+    let stage = shader_replace::stage_name(shader.stage);
+    let file = stage.and_then(|stage| shader_replace::apply(hash, stage, &mut shader));
+    Ok(file.map(|_| shader))
 }
 
 pub(super) fn open() -> Result<Option<Maker>> {
@@ -75,6 +89,7 @@ pub(super) fn open() -> Result<Option<Maker>> {
         limit: limit.map_or(WHOLE, Duration::from_secs),
         left: AtomicUsize::new(0),
         code: given("COROQ_OFFLINE_CODE"),
+        ours: std::env::var_os("COROQ_OFFLINE_REPLACED").is_some_and(|value| value == "1"),
     }))
 }
 
@@ -95,12 +110,9 @@ impl Maker {
             return;
         }
         emit::take_fired();
-        let translated = emit::translate(bytes).and_then(|shader| match shader.root_dwords() {
-            0..=ROOT_SIGNATURE_DWORDS => Ok(shader),
-            _ => emit::with_promotions_off(|| emit::translate(bytes)),
-        });
-        let shader = match translated {
-            Ok(shader) => shader,
+        let shader = match if self.ours { ours(hash, bytes) } else { title(bytes).map(Some) } {
+            Ok(Some(shader)) => shader,
+            Ok(None) => return,
             Err(error) => return t.fail(format!("emit: {error}"), site),
         };
         let mark = self.folder.join(format!("{hash}.{}.{}", self.chip, self.part));

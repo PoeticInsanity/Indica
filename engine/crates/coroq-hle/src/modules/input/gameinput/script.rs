@@ -400,11 +400,18 @@ fn process_created_at() -> Instant {
     }
 }
 
+fn asked() -> Option<std::path::PathBuf> {
+    std::env::var_os("COROQ_INPUT_SCRIPT").filter(|path| !path.is_empty()).map(std::path::PathBuf::from)
+}
+
+pub(super) fn plays() -> bool {
+    asked().is_some()
+}
+
 pub(super) fn wrap(host: Box<dyn Source>) -> Box<dyn Source> {
-    let Some(path) = std::env::var_os("COROQ_INPUT_SCRIPT").filter(|p| !p.is_empty()) else {
+    let Some(path) = asked() else {
         return host;
     };
-    let path = std::path::PathBuf::from(path);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) => {

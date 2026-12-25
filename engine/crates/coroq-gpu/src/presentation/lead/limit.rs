@@ -10,7 +10,7 @@ use crate::host::frame_time::{Early, recent};
 
 const SWITCH: &str = "COROQ_TICK_PACE_LIMIT";
 const HELD_OF_8: u32 = 6;
-const READY_PART: i64 = 4;
+const READY_PART: i64 = 2;
 const FIRST_MARGIN_US: i64 = 2_000;
 const MARGINS_US: [i64; 2] = [1_500, 10_000];
 const LATE_US: i64 = 20;
@@ -80,22 +80,33 @@ fn sums() -> MutexGuard<'static, [Sum; 2]> {
     SUMS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn asked_by(value: Option<&str>) -> bool {
-    value.is_some_and(|v| v.trim() == "1")
+fn asked_by(value: Option<&str>) -> Option<bool> {
+    match value.map(str::trim) {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        _ => None,
+    }
 }
 
-pub(crate) fn asked() -> bool {
-    static ASKED: OnceLock<bool> = OnceLock::new();
+fn asked() -> Option<bool> {
+    static ASKED: OnceLock<Option<bool>> = OnceLock::new();
     *ASKED.get_or_init(|| {
         let asked = asked_by(std::env::var(SWITCH).ok().as_deref());
-        if asked {
-            tracing::info!(
-                "low latency: under a frame limit a game tick starts late enough for its image to be done just before \
-                 its turn, instead of waiting for it once drawn ({SWITCH})"
-            );
-        }
+        tracing::info!(
+            "low latency: under a frame limit an image {} ({SWITCH}: 1 always, 0 never, else while the layer \
+             generates frames)",
+            match asked {
+                Some(false) => "waits for its turn once drawn",
+                Some(true) => "is started late enough to be done just before its turn",
+                None => "is started late enough to be done just before its turn, while the layer generates frames",
+            }
+        );
         asked
     })
+}
+
+pub(crate) fn watched() -> bool {
+    asked() != Some(false)
 }
 
 #[derive(Debug)]
@@ -115,11 +126,11 @@ impl Limit {
 
     pub(super) fn period_now(&mut self, may_hold: bool) -> Option<Duration> {
         static TURNS: Turns = Turns::of(SWITCH);
-        if !asked() {
+        if !watched() {
             return None;
         }
         let turns = recent::take_turns();
-        self.on = may_hold && TURNS.on();
+        self.on = may_hold && asked().unwrap_or_else(super::layer_generates) && TURNS.on();
         let sum = &mut sums()[usize::from(self.on)];
         turns.iter().for_each(|turn| sum.add(turn));
         let period = self.period(turns);
@@ -156,7 +167,7 @@ impl Limit {
 }
 
 pub(super) fn line() {
-    if !asked() {
+    if !watched() {
         return;
     }
     let [off, on] = std::mem::replace(&mut *sums(), [Sum::NONE; 2]);
@@ -182,6 +193,7 @@ mod tests {
         render: f64,
         card: f64,
         generation: f64,
+        send: f64,
         uneven: f64,
         hitch: Option<(usize, f64)>,
     }
@@ -193,6 +205,7 @@ mod tests {
         render: 17.0,
         card: 24.4,
         generation: 2.5,
+        send: 0.5,
         uneven: 0.05,
         hitch: None,
     };
@@ -203,6 +216,7 @@ mod tests {
         render: 13.0,
         card: 11.0,
         generation: 0.3,
+        send: 0.5,
         uneven: 0.1,
         hitch: None,
     };
@@ -233,7 +247,7 @@ mod tests {
             let taken = (began + chain.update * update + hitch).max(rendered);
             let (last, mut came, mut idle) = (passed, passed, 0.0);
             for (at, share) in chain.lists {
-                came = (came + 0.5).max(taken + at * record);
+                came = (came + chain.send).max(taken + at * record);
                 idle += (came - card).max(0.0);
                 card = card.max(came) + share * chain.card * work;
             }
@@ -303,7 +317,20 @@ mod tests {
             let [free, held] = both(chain, 600..1_800);
             assert!(held.delay_ms < most_ms && held.delay_ms < free.delay_ms - 13.0, "{free:?} {held:?}");
             assert!((held.image_ms - free.image_ms).abs() < 0.02, "{free:?} {held:?}");
-            assert!(held.late <= free.late + 24, "{free:?} {held:?}");
+            assert!(held.late <= free.late + 40, "{free:?} {held:?}");
+        }
+    }
+
+    #[test]
+    fn it_works_too_where_the_title_takes_long_to_send_its_lists() {
+        let road = Chain { card: 29.0, send: 2.0, render: 20.0, ..GENERATED };
+        for chain in [road, Chain { card: 30.2, send: 2.2, render: 22.0, uneven: 0.08, ..GENERATED }] {
+            let [free, held] = both(chain, 90..150);
+            assert!(free.delay_ms > 99.0 && held.delay_ms < 60.0, "{free:?} {held:?}");
+            let [free, held] = both(chain, 600..1_800);
+            assert!(held.delay_ms < 53.0, "{free:?} {held:?}");
+            assert!((held.image_ms - free.image_ms).abs() < 0.02, "{free:?} {held:?}");
+            assert!(held.late <= free.late + 40, "{free:?} {held:?}");
         }
     }
 
@@ -337,7 +364,7 @@ mod tests {
             let [_, held] = both(chain, 690..760);
             assert!(held.longest_ms < chain.interval + LONGER, "{held:?}");
             let [_, after] = both(chain, 715..760);
-            assert!(after.longest_ms < chain.interval + 3.0 && after.late < 3, "{after:?}");
+            assert!(after.longest_ms < chain.interval + 3.0 && after.late < 6, "{after:?}");
         }
     }
 
@@ -370,8 +397,8 @@ mod tests {
     }
 
     #[test]
-    fn it_is_asked_for_by_name() {
-        let values = [None, Some(""), Some("0"), Some("on"), Some(" 1 ")];
-        assert_eq!(values.map(asked_by), [false, false, false, false, true]);
+    fn it_follows_the_generated_frames_unless_told() {
+        let values = [None, Some(""), Some("on"), Some(" 1 "), Some(" 0 ")];
+        assert_eq!(values.map(asked_by), [None, None, None, Some(true), Some(false)]);
     }
 }

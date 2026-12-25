@@ -11,13 +11,16 @@ use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, SetThreadPriority};
 
 use super::ROOM_FROM;
+use super::door::SLOT_BYTES;
 use super::policy::SLOT_POOL;
 
 const SWITCH: &str = "COROQ_JOB_PRIORITY";
 const POOL_NUMBER: usize = 0x10;
-const POOLS: u32 = 2;
+pub(super) const POOLS: u32 = 2;
 const LOOK_EVERY: u32 = 256;
-const FIRST: i32 = 2;
+pub(super) const FIRST: i32 = 2;
+
+static TURNS: Turns = Turns::of(SWITCH);
 
 thread_local! {
     static LEFT: Cell<Option<i32>> = const { Cell::new(None) };
@@ -29,6 +32,10 @@ fn seat_of(asked: &str, lists_noted: bool, fast: usize) -> Option<i32> {
         "" => (lists_noted && fast >= ROOM_FROM).then_some(FIRST),
         asked => asked.parse().ok().filter(|seat| (-1..=2).contains(seat)),
     }
+}
+
+pub(super) fn asked() -> bool {
+    std::env::var(SWITCH).is_ok_and(|asked| !asked.trim().is_empty())
 }
 
 fn seat() -> Option<i32> {
@@ -53,6 +60,20 @@ pub(super) fn pool_of(slot: usize) -> Option<u32> {
     unsafe {
         let pool = ((slot + SLOT_POOL) as *const usize).read();
         (pool != 0).then(|| ((pool + POOL_NUMBER) as *const u32).read_unaligned())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Place {
+    pub(super) pool: u32,
+    pub(super) number: u32,
+}
+
+impl Place {
+    pub(super) fn of(slot: usize) -> Option<Place> {
+        let pool = pool_of(slot).filter(|&pool| pool < POOLS)?;
+        let slots = unsafe { (((slot + SLOT_POOL) as *const usize).read() as *const usize).read() };
+        Some(Place { pool, number: (slot.wrapping_sub(slots) / SLOT_BYTES) as u32 })
     }
 }
 
@@ -101,8 +122,14 @@ fn settle_on(slot: usize, seat: i32, on: impl FnOnce() -> bool) {
     }
 }
 
+pub(super) fn whole_update() -> bool {
+    seat() == Some(FIRST) && TURNS.on()
+}
+
 pub(super) fn settle(slot: usize) {
-    static TURNS: Turns = Turns::of(SWITCH);
+    if super::opening::seats(slot) {
+        return;
+    }
     if let Some(seat) = seat() {
         settle_on(slot, seat, || TURNS.on());
     }
@@ -111,7 +138,8 @@ pub(super) fn settle(slot: usize) {
 #[cfg(test)]
 mod tests {
     use super::{
-        GetCurrentThread, GetThreadPriority, LOOK_EVERY, ROOM_FROM, SetThreadPriority, seat_of, settle_on,
+        GetCurrentThread, GetThreadPriority, LOOK_EVERY, POOLS, Place, ROOM_FROM, SLOT_BYTES, SetThreadPriority,
+        seat_of, settle_on,
     };
 
     fn now() -> i32 {
@@ -128,6 +156,22 @@ mod tests {
         std::thread::scope(|threads| {
             threads.spawn(|| does(slot.as_ptr() as usize));
         });
+    }
+
+    #[test]
+    fn a_worker_of_the_update_has_a_place_in_its_pool() {
+        const WORDS: usize = SLOT_BYTES / 8;
+        let mut slots = [0u64; 13 * WORDS];
+        for of in 0..4 {
+            let pool = [slots.as_ptr() as u64, 0, u64::from(of), 0];
+            for number in [0, 1, 7, 12] {
+                slots[number * WORDS + 1] = pool.as_ptr() as u64;
+                let slot = &raw const slots[number * WORDS];
+                let place = Place { pool: of, number: number as u32 };
+                assert_eq!(Place::of(slot as usize), (of < POOLS).then_some(place));
+            }
+        }
+        assert_eq!(Place::of([0u64; WORDS].as_ptr() as usize), None);
     }
 
     #[test]

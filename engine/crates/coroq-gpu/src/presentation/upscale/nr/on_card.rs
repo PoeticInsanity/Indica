@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod moving;
 pub(crate) mod queued;
 
 use std::fmt::Write as _;
@@ -83,8 +84,9 @@ impl tracing::Subscriber for Said {
 }
 
 fn native() -> PathBuf {
-    let crate_folder = std::env::var_os("CARGO_MANIFEST_DIR").expect("run by cargo");
-    Path::new(&crate_folder).ancestors().nth(3).expect("the tree").join(r"bin\native")
+    let from_cargo = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    let crate_folder = from_cargo.unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    crate_folder.ancestors().nth(3).expect("the tree").join(r"bin\native")
 }
 
 fn scene([width, height]: [u32; 2], x: u32, y: u32) -> [u8; 4] {
@@ -163,13 +165,16 @@ fn checked(taken: u32) {
 
 fn draw(folder: &Path) {
     tracing::subscriber::set_global_default(Said).expect("the only subscriber");
-    let host = crate::host::host().expect("a Direct3D 12 device");
     let part = folder.file_name().and_then(|name| name.to_str()).expect("a part");
+    let simulated = moving::with_a_stand_in(part);
+    let host = crate::host::host().expect("a Direct3D 12 device");
     begin_run(folder.join("session"), "test");
     if part == "beside" {
         unsafe { LoadLibraryW(&HSTRING::from(native().join(UNLOCKER).as_path())) }.expect("MFG Unlocker");
     }
-    dlss::prepare().expect("NGX");
+    if !simulated {
+        dlss::prepare().expect("NGX");
+    }
     let offered = loop {
         match runtime::check(host) {
             Some(offered) => break offered,
@@ -181,6 +186,8 @@ fn draw(folder: &Path) {
         "models" => MODELS.into_iter().map(|(size, preset)| measured(host, size, preset, 9)).collect(),
         "beside" => vec![measured(host, FULL, 0, 9)],
         "text" => vec![measured(host, FULL, 0, 10)],
+        "walked" | "stand-in" => moving::walked(host, simulated),
+        "replayed" => moving::replayed(host),
         _ => played(host),
     };
     for (at, picture) in pictures.iter().enumerate() {

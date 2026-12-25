@@ -16,10 +16,10 @@ Ce qui s'affiche par-dessus le jeu pendant que vous jouez : le panneau de perfor
 | **FPS en grand** | FPS écrits en grand dans le panneau. Les autres s'affichent en plus petit quand la génération d'images est active. | Affichés, Rendus | Affichés | tout de suite |
 | **Touche du panneau** | Affiche une vue, puis l'autre, puis masque le panneau. | une touche | F9 | tout de suite |
 | **Touche du panneau avancé** | Va droit à la vue avancée. Les touches du jeu sont refusées. | une touche | Inser | tout de suite |
-| **Alertes de performance** | Auto : un court message quand la VRAM ou la mémoire du PC manque, avec ce qu'il faut changer. Toujours : ce qui limite les FPS reste aussi en bas à droite. F11 les masque. | Désactivé, Auto, Toujours | Auto | tout de suite |
+| **Alertes de performance** | Auto : un court message quand la VRAM ou la mémoire du PC manque, ou quand le disque du jeu ne répond plus, avec ce qu'il faut faire. Toujours : ce qui limite les FPS reste aussi en bas à droite. F11 les masque. | Désactivé, Auto, Toujours | Auto | tout de suite |
 | **Indicateur de préparation des shaders** | En bas à droite, seulement pendant la préparation des shaders en jeu. | Désactivé, Activé | Activé | tout de suite |
 
-Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté ; sinon il revient quand vous fermez le menu, et cette page le montre en petit. Maintenez C, ou LT à la manette, pour le voir à sa place et à sa taille pendant que vous les changez ; panneau en bas, la ligne que vous changez passe en haut.
+Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté. Si sa vue est trop large, la vue simple la remplace jusqu'à ce que vous fermiez le menu, sauf si l'écran est trop petit ; cette page montre votre vue en petit. Maintenez C, ou LT à la manette, pour le voir à sa place et à sa taille pendant que vous les changez ; panneau en bas, la ligne que vous changez passe en haut.
 
 ## Ce que dit le panneau
 

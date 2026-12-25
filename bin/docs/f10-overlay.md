@@ -16,10 +16,10 @@ What shows over the game while you play: the performance panel (F9), the alerts 
 | **Large FPS figure** | The FPS shown large in the panel. The other figure is smaller, while frame generation is on. | Displayed, Rendered | Displayed | at once |
 | **Panel key** | Shows one view, then the other, then hides the panel. | a key | F9 | at once |
 | **Advanced panel key** | Goes straight to the advanced view. Game keys can't be used. | a key | Insert | at once |
-| **Performance alerts** | Auto: a short message when VRAM or PC memory runs low, with what to change. Always: what limits the frame rate also stays bottom right. F11 hides them. | Off, Auto, Always | Auto | at once |
+| **Performance alerts** | Auto: a short message when VRAM or PC memory runs low or the game's drive stops responding, with what to do. Always: what limits the frame rate also stays bottom right. F11 hides them. | Off, Auto, Always | Auto | at once |
 | **Shader preparation indicator** | Bottom right, only while shaders are prepared during play. | Off, On | On | at once |
 
-While the menu is open, the panel keeps its place if it fits beside it; otherwise it comes back when you close the menu, and this page shows it in small. Hold C, or LT on the controller, to see it at its place and in its size while you change them; with the panel in a bottom corner, the row you change moves to the top.
+While the menu is open, the panel keeps its place if it fits beside it. If its view is too wide, the simple view stands there until you close the menu, unless the screen is too small; this page shows your view in small. Hold C, or LT on the controller, to see it at its place and in its size while you change them; with the panel in a bottom corner, the row you change moves to the top.
 
 ## What the panel tells
 

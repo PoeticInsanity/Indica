@@ -21,7 +21,7 @@ internal sealed partial class Shell {
                 WindowsEntry.Follow(Microsoft.Win32.Registry.CurrentUser,Microsoft.Win32.Registry.LocalMachine,Product.Base.TrimEnd('\\'),Product.Version,line => {
                     if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Installed programs of Windows: " + line);
                 });
-                found = KeptVersion.Find(Product.Base.TrimEnd('\\'),Product.Version);
+                found = KeptVersion.Find(Product.Base.TrimEnd('\\'),Product.Version,true);
             } catch (Exception e) {
                 if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw;
                 failure = e.GetType().Name + ": " + e.Message;
@@ -52,9 +52,14 @@ internal sealed partial class Shell {
         if (demo) return;
         if (UpdateWork.Busy || working) { Toast(T("rollbackLater"),T("rollbackBusy"),"info"); return; }
         SwitchRecord plan = null;
+        bool held = false;
         var store = UpdateStore.Current;
-        Work(() => Task.Run(delegate { plan = VersionSwitch.Plan(store,kept,Product.Version); }),
+        Work(() => Task.Run(delegate {
+                try { plan = VersionSwitch.Plan(store,kept,Product.Version); }
+                catch (Problem e) { held = e.Message == KeptVersion.HeldFile; throw; }
+            }),
             T("rollbackChecking",kept.Version),null,delegate {
+                if (held) return;
                 if (plan == null) {
                     keptVersion = null;
                     if (page == "settings" && section == "updates") RefreshSection();

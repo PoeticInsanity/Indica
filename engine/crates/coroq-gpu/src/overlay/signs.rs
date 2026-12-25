@@ -113,7 +113,7 @@ pub(super) fn in_benchmark() -> bool {
 }
 
 fn covered() -> bool {
-    super::menu_visible() || in_benchmark() || curtain::covers() || crate::presentation::splash::showing()
+    super::screen_up() || in_benchmark()
 }
 
 fn wanted() -> Option<Sign> {

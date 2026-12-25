@@ -8,8 +8,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
 
-const OBJECT: usize = 0x1000;
-const LEN: usize = 70_000;
+pub(super) const OBJECT: usize = 0x1000;
+pub(super) const LEN: usize = 70_000;
 
 type Asked = Box<dyn FnMut() -> bool>;
 
@@ -25,7 +25,7 @@ fn at_upload(asked: impl FnMut() -> bool + 'static) {
     AT_UPLOAD.set(Some(Box::new(asked)));
 }
 
-fn title_memory() -> usize {
+pub(super) fn title_memory() -> usize {
     let reserved = |len: usize, how: u32| {
         let at = unsafe { VirtualAlloc(std::ptr::null(), len, how, PAGE_READWRITE) } as usize;
         assert_ne!(at, 0);
@@ -139,7 +139,7 @@ fn a_piece_keeps_its_place_until_its_copy_is_in_line() {
             make(OBJECT, 0, system, LEN, 1)
         });
         asked.recv_timeout(Duration::from_secs(20)).expect("the bytes about to go up");
-        let address = state().as_ref().expect("a piece").by_object[&OBJECT];
+        let address = state().as_ref().and_then(|s| s.objects.piece_of(OBJECT)).expect("a piece");
         let line = pending();
         goes.send(()).expect("the piece is still being made");
         let (began, mut since) = (Instant::now(), None);

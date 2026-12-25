@@ -27,6 +27,7 @@ impl<T> Recording<T> {
     #[track_caller]
     fn rate_becomes(&self, rate: u32) {
         self.rate.0.store(rate, Ordering::Relaxed);
+        self.spend(crate::host::arc::commands::STATE);
         if !self.capture_wide(|_| Command::ShadingRate(rate)) {
             let _kept = self.keep_contents();
             issue(self.seven(Location::caller()), rate);
@@ -41,7 +42,7 @@ pub(super) fn issue(list: &ID3D12GraphicsCommandList7, rate: u32) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     use windows::Win32::Graphics::Dxgi::Common::*;
@@ -60,7 +61,7 @@ mod tests {
         float4 second() : SV_Target { return pixel(4); }
         float4 third() : SV_Target { return pixel(8); }";
 
-    fn device() -> ID3D12Device {
+    pub(in crate::host::compute_queue) fn device() -> ID3D12Device {
         unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
             let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
@@ -70,13 +71,13 @@ mod tests {
         }
     }
 
-    struct Lists {
+    pub(in crate::host::compute_queue) struct Lists {
         allocator: ID3D12CommandAllocator,
-        list: Recording<ID3D12GraphicsCommandList>,
+        pub(in crate::host::compute_queue) list: Recording<ID3D12GraphicsCommandList>,
         list7: Recording<ID3D12GraphicsCommandList7>,
     }
 
-    fn lists(device: &ID3D12Device, deferred: bool) -> Lists {
+    pub(in crate::host::compute_queue) fn lists(device: &ID3D12Device, deferred: bool) -> Lists {
         unsafe {
             let allocator: ID3D12CommandAllocator =
                 device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("allocator");

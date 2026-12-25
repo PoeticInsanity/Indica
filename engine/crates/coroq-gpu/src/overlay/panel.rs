@@ -195,6 +195,7 @@ struct Laid {
 enum Stands {
     Away,
     Place,
+    Small,
     Sample,
 }
 
@@ -203,6 +204,7 @@ impl Stands {
         match self {
             Stands::Away => "gives way to the settings menu",
             Stands::Place => "at its place",
+            Stands::Small => "in its simple view beside the settings menu",
             Stands::Sample => "in small on the page that sets it",
         }
     }
@@ -211,6 +213,7 @@ impl Stands {
 struct State {
     fonts: Fonts,
     view: Option<View>,
+    chosen: Option<View>,
     stands: Stands,
     changed: Option<Instant>,
     moved: Option<Instant>,
@@ -254,6 +257,7 @@ pub(super) fn record(
     let st = held.get_or_insert_with(|| State {
         fonts: Fonts::default(),
         view: None,
+        chosen: None,
         stands: Stands::Away,
         changed: None,
         moved: None,
@@ -277,7 +281,7 @@ pub(super) fn record(
     };
     super::BLENDING.store(true, Relaxed);
     let Some(sample) = system::latest().filter(|s| s.timing.fps > 0.0) else {
-        (st.view, st.units) = (None, ui::FIRST_UNITS);
+        (st.view, st.chosen, st.units) = (None, None, ui::FIRST_UNITS);
         return None;
     };
     let corner = Place::of(super::CORNER.load(Relaxed));
@@ -296,6 +300,7 @@ pub(super) fn record(
     } else {
         View::Simple
     };
+    let chosen = view;
     let mut place = if bench || view == View::Band { asked } else { corner };
     let mut scale = if view == View::Band { wanted } else { scale::scale_for(size, sample.dpi, factor, unit(view)) };
     let (mut stands, mut area, mut room, mut share) = (Stands::Place, None, None, 1.0);
@@ -314,7 +319,17 @@ pub(super) fn record(
                     None => stands = Stands::Away,
                 }
             }
-            Standing::Away => stands = Stands::Away,
+            Standing::Away => {
+                let (simple, own) = (unit(View::Simple), scale::scale_for(size, sample.dpi, factor, unit(View::Simple)));
+                let at = |scale: f32| corner.rect(simple.map(|side| side * scale), size, scale, 0.0);
+                match beside::smaller(at, size, own, menu).filter(|_| !bench && super::panel_small_beside_menu()) {
+                    Some((small, free)) => {
+                        (view, place, scale) = (View::Simple, corner, small);
+                        (stands, area) = (Stands::Small, Some(free));
+                    }
+                    None => stands = Stands::Away,
+                }
+            }
         }
     }
     if stands != st.stands {
@@ -333,9 +348,11 @@ pub(super) fn record(
     let pipeline = painter.pipeline(host, format)?;
     if st.view != Some(view) {
         st.fade_from = if st.view.is_none() { FADE_FROM_HIDDEN } else { FADE_FROM_OTHER_VIEW };
-        st.changed = Some(now);
         st.view = Some(view);
         st.widest = ui::band::Widest::default();
+    }
+    if st.chosen != Some(chosen) {
+        (st.chosen, st.changed) = (Some(chosen), Some(now));
     }
     let since = st.changed.map_or(KEY_FOR, |at| now.duration_since(at));
     let [t, ease] = risen(since);

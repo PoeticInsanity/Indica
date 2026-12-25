@@ -28,9 +28,10 @@ pub(crate) enum Kind {
     CardTilesFixed = 5,
     CardGeometryTiles = 6,
     CardTextureTiles = 7,
+    CardWindow = 8,
 }
 
-const KINDS: usize = 8;
+const KINDS: usize = 9;
 
 pub(crate) const FIXED_TILE_HEAP: u64 = 4 << 20;
 pub(crate) const TEXTURE_TILE_HEAP: u64 = 8 << 20;
@@ -88,6 +89,7 @@ fn place_of_kind(kind: usize) -> crate::memory::host_pools::Place {
         || kind == Kind::CardTilesFixed as usize
         || kind == Kind::CardGeometryTiles as usize
         || kind == Kind::CardTextureTiles as usize
+        || kind == Kind::CardWindow as usize
         || (kind == Kind::Upload as usize && crate::host::gpu_upload::chosen());
     if card {
         crate::memory::host_pools::Place::Card
@@ -100,7 +102,7 @@ mod activity;
 mod ahead;
 mod allocation;
 #[cfg(test)]
-mod costs;
+pub(crate) mod costs;
 mod demand;
 mod full_card;
 mod growth;
@@ -108,6 +110,7 @@ pub(crate) mod later;
 mod pool;
 mod seldom;
 mod stock;
+pub(crate) mod window;
 mod zeros;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};
@@ -198,7 +201,8 @@ fn put_back(kind: usize, heap: usize, at: u64, len: u64) {
     let released = {
         let mut pools = pools();
         let pool = &mut pools[kind];
-        let keep = ahead::keep_on_put(pool, kind);
+        let gives_way = kind == Kind::CardGeometryTiles as usize && crate::memory::sparse::gives_way::now();
+        let keep = if gives_way { 0 } else { ahead::keep_on_put(pool, kind) };
         pool.put_keeping(heap, at, len, crate::host::now_ms, keep)
     };
     if let Some(h) = released {
@@ -875,18 +879,39 @@ pub(crate) fn tiles(device: &ID3D12Device, kind: Kind, pool: crate::memory::host
         return None;
     }
     let geometry = pool == crate::memory::host_pools::Pool::Geometry;
+    if geometry
+        && kind.on_card()
+        && (crate::memory::sparse::gives_way::keeps_off() || crate::memory::sparse::by_use::keeps_off())
+        && let Some(in_pc) = tiles(device, Kind::PcTiles, pool, len)
+    {
+        return Some(in_pc);
+    }
     let kind = if fixed_heaps() { fixed_kind(kind, pool, len) } else { kind };
     let (heap, number, at, kind) = take(device, kind, len, geometry, Wait::Immediate)?;
     crate::memory::host_pools::piece(pool, kind.place(), len);
     Some(Tiles { heap, number, at, len, kind, pool })
 }
 
-pub(crate) fn geometry_on_card(device: &ID3D12Device, len: u64) -> Option<Tiles> {
+fn geometry_kind(len: u64) -> Kind {
+    if fixed_heaps() { fixed_kind(Kind::Card, crate::memory::host_pools::Pool::Geometry, len) } else { Kind::Card }
+}
+
+fn of_geometry((heap, number, at, kind): (ID3D12Heap, usize, u64, Kind), len: u64) -> Tiles {
     let pool = crate::memory::host_pools::Pool::Geometry;
-    let kind = if fixed_heaps() { fixed_kind(Kind::Card, pool, len) } else { Kind::Card };
-    let (heap, number, at, kind) = allocation::take_on_card(device, kind, len)?;
     crate::memory::host_pools::piece(pool, kind.place(), len);
-    Some(Tiles { heap, number, at, len, kind, pool })
+    Tiles { heap, number, at, len, kind, pool }
+}
+
+pub(crate) fn geometry_on_card(device: &ID3D12Device, len: u64) -> Option<Tiles> {
+    allocation::take_on_card(device, geometry_kind(len), len).map(|taken| of_geometry(taken, len))
+}
+
+pub(crate) fn geometry_where_some_left(len: u64) -> Option<Tiles> {
+    allocation::take_existing(geometry_kind(len), len).map(|taken| of_geometry(taken, len))
+}
+
+pub(crate) fn geometry_off_card(len: u64) -> Option<Tiles> {
+    allocation::take_ready(Kind::PcTiles, len).map(|taken| of_geometry(taken, len))
 }
 
 pub(crate) fn made_of(kind: Kind) -> u64 {

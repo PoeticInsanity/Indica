@@ -19,7 +19,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 | [System](f10-system.md) | The language, the console, the DLC, the processor, restarting the game |
 
 - To set all the graphics at once, pick a **Preset** on Quick settings.
-- The rows players change most stand on each page. The others are in folds: select one to open it. Leave a fold tagged **For support** alone unless support asks.
+- The rows players change most stand on each page. The others are in folds: select one to open it. To keep them all open, in F10 and in the launcher, turn on **Expand all sections** in the launcher: Settings › General. Leave a fold tagged **For support** alone unless support asks.
 - A row that means nothing on this PC is not shown. A row fixed for this session stays and says by what: "Set by … for this session; your choice is kept."
 - The launcher's **Game settings** writes the same files: a change made on one side shows on the other. At the first launch, the launcher writes the [recommended settings](recommendations.md) for this PC.
 

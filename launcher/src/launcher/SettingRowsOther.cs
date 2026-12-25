@@ -143,7 +143,10 @@ internal sealed partial class Shell {
         var row = Line(n,"console_request",M("panel.console"),M("panel.help.console"),SettingRow.Next)
             .Segments(new[]{"Series X","Series S"},Math.Max(0,at(next)),i => { ChooseConsole(n.Game,GameEntry.Consoles[i]); RefreshSection(); },at(session));
         if (ConsolesDiffer(session,next)) row.Note(T("consoleThisSession",ConsoleName(session)));
-        return Costs(n,row,"console");
+        if (!SeriesXPast(SettingsGpu)) return Costs(n,row,"console");
+        string past = M("panel.help.console_small_card");
+        bool small = next == "series-s";
+        return Costs(n,small || prefs.seriesXKept ? row.Note(past) : row.Warns(past),"console",!small);
     }
     bool? AddOnsForced {
         get {

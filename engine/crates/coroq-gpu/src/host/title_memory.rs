@@ -148,6 +148,10 @@ fn read(src: *const u8, dst: *mut u8, len: usize) -> bool {
 fn read_to(src: *const u8, dst: *mut u8, len: usize, in_place: bool) -> bool {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    if crate::memory::fed_heap::frame_pages::read(src as usize, dst, len) {
+        crate::tape::seen(src, len);
+        return true;
+    }
     if in_place {
         crate::tape::seen(src, len);
         if crate::memory::safe_copy::read(src, dst, len) {
@@ -158,11 +162,13 @@ fn read_to(src: *const u8, dst: *mut u8, len: usize, in_place: bool) -> bool {
         crate::memory::safe_copy::step_read(crate::memory::safe_copy::how::TITLE_DST);
     }
     crate::tape::seen_by_windows([src, dst], len);
-    let mut done = 0;
-    crate::diag::vm_calls::timed(
-        || crate::memory::census_paths::kernel(src, len, || unsafe { ReadProcessMemory(GetCurrentProcess(), src.cast(), dst.cast(), len, &mut done) }),
-        |_| crate::diag::vm_calls::Vm::Read,
-    ) != 0
+    crate::memory::unified::through_moves(src as usize, len, || {
+        let mut done = 0;
+        crate::diag::vm_calls::timed(
+            || crate::memory::census_paths::kernel(src, len, || unsafe { ReadProcessMemory(GetCurrentProcess(), src.cast(), dst.cast(), len, &mut done) }),
+            |_| crate::diag::vm_calls::Vm::Read,
+        ) != 0
+    })
 }
 
 #[link(name = "ntdll", kind = "raw-dylib")]

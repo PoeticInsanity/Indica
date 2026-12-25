@@ -1,9 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 mod admission;
 mod backoff;
@@ -20,6 +21,7 @@ mod warm;
 use admission::Refusal;
 pub use pause::StreamingPause;
 pub(crate) use placed::give_up_large;
+pub(crate) use warm::region_of;
 pub use stream_pool::{
     MIP_JOB_FREE_PAGES_MAX, clamp_mip_job_free_bytes, set_mip_job_clamp_installed, stream_pool_12g_enabled,
     stream_pool_unlock_allowed, stream_pool_unlock_applied,
@@ -485,6 +487,7 @@ struct State {
     warm: warm::Pool,
     tails: u32,
     pending: Vec<warm::Pending>,
+    leaving: VecDeque<(Instant, warm::Pending)>,
     cap: u64,
     arena_gen: u64,
     single: bool,
@@ -492,7 +495,7 @@ struct State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        self.warm.drain_all(&mut self.pending);
+        self.drain_warm();
         let (base, single) = (self.base, self.single);
         for run in warm::runs_of(base, &mut self.pending, single, warm::region_of) {
             State::decommit_at(base, run.page, run.pages);
@@ -540,7 +543,8 @@ pub(crate) fn drop_warm() -> u64 {
     let Ok(mut g) = STATE.try_lock() else { return 0 };
     let Some(st) = g.as_mut() else { return 0 };
     let tails = if warm::keeps() { st.trim_tails(0, u32::MAX) } else { 0 };
-    let bytes = st.warm.bytes() + tails;
+    let leaving: u64 = st.leaving.iter().map(|(_, item)| u64::from(item.committed) * PAGE as u64).sum();
+    let bytes = st.warm.bytes() + tails + leaving;
     if bytes == 0 {
         return 0;
     }
@@ -582,9 +586,11 @@ impl State {
             warm: warm::Pool::new(),
             tails: 0,
             pending: Vec::new(),
+            leaving: VecDeque::new(),
             cap: 0,
             arena_gen: warm::ARENA_GEN.fetch_add(1, Relaxed).saturating_add(1),
-            single: (pages as usize).checked_mul(PAGE).is_some_and(|len| warm::single_reservation(base, len)),
+            single: !crate::memory::unified::on()
+                && (pages as usize).checked_mul(PAGE).is_some_and(|len| warm::single_reservation(base, len)),
         }
     }
 
@@ -605,6 +611,24 @@ impl State {
 
     fn drain_warm(&mut self) {
         self.warm.drain_all(&mut self.pending);
+        self.let_go(Duration::ZERO);
+    }
+
+    fn leave(&mut self, page: u32, order: usize, committed: u32) {
+        let item = warm::Pending { page, order: Some(order), committed };
+        if self.holds() {
+            self.leaving.push_back((Instant::now(), item));
+        } else {
+            self.pending.push(item);
+        }
+    }
+
+    fn let_go(&mut self, after: Duration) -> bool {
+        let before = self.pending.len();
+        while self.leaving.front().is_some_and(|(since, _)| since.elapsed() >= after) {
+            self.pending.extend(self.leaving.pop_front().map(|(_, item)| item));
+        }
+        self.pending.len() != before
     }
 
     fn reclaim_window(&mut self, order: usize) -> bool {
@@ -680,6 +704,10 @@ impl State {
             self.buddy.give(page, order);
             return;
         }
+        if crate::memory::unified::meets(self.address(page), PAGE << order) {
+            self.leave(page, order, committed);
+            return;
+        }
         let cap = self.cap;
         let holds = self.holds();
         if !holds {
@@ -715,7 +743,7 @@ impl State {
     }
 
     fn written_range(at: usize, len: usize) -> bool {
-        if crate::memory::streamed::card_pieces::in_place::meets(at, len) {
+        if crate::memory::unified::changing(at, len) {
             return true;
         }
         let Some(f) = IN_FLIGHT.get() else { return false };
@@ -745,6 +773,8 @@ impl State {
                 self.resting.push((page, order, committed));
             } else if committed == 0 {
                 self.buddy.give(page, order);
+            } else if crate::memory::unified::meets(self.address(page), PAGE << order) {
+                self.leave(page, order, committed);
             } else if (self.cap == 0 && order != needed) || !self.warm.push(page, order, committed) {
                 self.pending.push(warm::Pending { page, order: Some(order), committed });
             }
@@ -785,11 +815,12 @@ impl State {
         let Some(page) = self.buddy.take(order) else {
             let fits = u32::try_from(order).ok().and_then(|o| 1u32.checked_shl(o)).is_some_and(|n| n <= self.pages);
             let reclaimable =
-                warm_used || !self.warm.is_empty() || self.pending.iter().any(|p| p.order.is_some());
+                warm_used || !self.warm.is_empty() || !self.leaving.is_empty() || self.pending.iter().any(|p| p.order.is_some());
             return if allow_reclaim && fits && reclaimable { Take::Reclaim(Some(order)) } else { Take::NoRoom };
         };
         let holds_commit = warm_used
             || !self.warm.is_empty()
+            || !self.leaving.is_empty()
             || !self.pending.is_empty()
             || (warm::keeps() && self.tails != 0);
         if let Err(at_limit) = self.commit(page, needed, own_first && holds_commit) {
@@ -801,11 +832,10 @@ impl State {
     }
 
     fn commit(&self, page: u32, pages: u32, own_first: bool) -> Result<(), bool> {
-        use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
         let _zone = coroq_telemetry::zone_fine!("streamed: arena pages committed");
         let started = std::time::Instant::now();
         let (at, len) = (self.address(page), pages as usize * PAGE);
-        let commit = || unsafe { VirtualAlloc(at as *const _, len, MEM_COMMIT, PAGE_READWRITE) };
+        let commit = || crate::memory::unified::committed(at, len);
         let spent = |done: *mut core::ffi::c_void| done.is_null() && crate::memory::commit::spent(&std::io::Error::last_os_error());
         let mut done = commit();
         let mut at_limit = spent(done);
@@ -854,7 +884,7 @@ impl State {
         let _zone = coroq_telemetry::zone_fine!("streamed: arena pages decommitted");
         let started = std::time::Instant::now();
         let (at, len) = (base + page as usize * PAGE, pages as usize * PAGE);
-        let done = unsafe { VirtualFree(at as *mut _, len, MEM_DECOMMIT) } != 0;
+        let done = crate::memory::unified::gone(at, len) || unsafe { VirtualFree(at as *mut _, len, MEM_DECOMMIT) } != 0;
         add(SYSTEM_NS, started.elapsed().as_nanos() as u64);
         if !done {
             tracing::error!(
@@ -1574,13 +1604,33 @@ pub(crate) fn a_block(bytes: u64) -> usize {
 }
 
 #[cfg(test)]
-pub(crate) fn a_block_back(at: usize, bytes: u64) {
-    assert!(state().as_mut().expect("an arena").unblock(at, bytes, Kind::Gpu, "a test").is_some());
+pub(crate) fn keeps_blocks_warm() {
+    state().as_mut().expect("an arena").cap = warm::CAP_NORMAL;
 }
 
-pub(crate) fn one_block_whole(at: usize, len: usize) -> bool {
+#[cfg(test)]
+pub(crate) fn a_block_back(at: usize, bytes: u64) {
+    let batch = {
+        let mut held = state();
+        let arena = held.as_mut().expect("an arena");
+        assert!(arena.unblock(at, bytes, Kind::Gpu, "a test").is_some());
+        arena.take_pending()
+    };
+    finish(batch);
+}
+
+pub(crate) fn block_of(at: usize) -> Option<(usize, usize)> {
     let held = state();
-    held.as_ref().is_some_and(|arena| arena.live(at, at + len)) && recommit_given(at, len)
+    let arena = held.as_ref()?;
+    let (&first, block) = arena.blocks.range(..=arena.page_of(at)?).next_back()?;
+    let (start, len) = (arena.address(first), block.committed as usize * PAGE);
+    (at < start + len).then_some((start, len))
+}
+
+pub(crate) fn ready_to_move(at: usize, len: usize, enter: impl FnOnce() -> bool) -> bool {
+    let held = state();
+    let ours = held.as_ref().is_some_and(|arena| arena.live(at, at + len));
+    ours && !State::written_range(at, len) && recommit_given(at, len) && enter()
 }
 
 fn recommit_given(at: usize, len: usize) -> bool {
@@ -1663,7 +1713,8 @@ fn decommit_where(
     crate::memory::commit::start();
     let (mut decommitted, mut refused) = (0u64, Vec::new());
     for &(a, b) in pages {
-        if a % SMALL != 0 || b % SMALL != 0 || b <= a || !in_arena(a, b - a) || !eligible(a, b) {
+        let whole = a % SMALL == 0 && b % SMALL == 0 && b > a && in_arena(a, b - a);
+        if !whole || crate::memory::unified::meets(a, b - a) || !eligible(a, b) {
             refused.push((a, b));
             continue;
         }

@@ -271,7 +271,12 @@ struct Placed {
 static PLACED: OnceLock<Placed> = OnceLock::new();
 
 pub fn install(blake3_hex: &str, base: usize) {
-    super::native::install(blake3_hex, base);
+    if super::truekeys::in_charge() {
+        tracing::info!("native keyboard: none: TrueKeys sets the title's actions");
+    } else {
+        super::native::install(blake3_hex, base);
+    }
+    super::late::install(blake3_hex, base);
     let hooks = coroq_game::hooks::find_build_hooks(blake3_hex);
     let (Some(seat), Some(look)) = (hooks.and_then(|h| h.seat), hooks.and_then(|h| h.mouse).map(|m| m.look)) else {
         tracing::info!("driving keys: no seat layout for this build: the move keys are the stick in a vehicle too");

@@ -51,6 +51,13 @@ impl StageWords {
         self.used = false;
     }
 
+    pub(super) fn open(&mut self, count: usize, null: u32) {
+        self.extension = None;
+        self.used = true;
+        self.words.clear();
+        self.words.resize(count, null);
+    }
+
     pub(super) fn begin(&mut self) {
         self.used = false;
         if self.extension.is_none() {

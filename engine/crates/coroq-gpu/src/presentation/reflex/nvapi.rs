@@ -72,6 +72,16 @@ pub(super) fn initialize(query: Query) -> Result<(), String> {
     }
 }
 
+pub(crate) fn functions<const N: usize>(wanted: [(u32, &str); N]) -> Result<[*mut c_void; N], String> {
+    let query = interface()?;
+    let mut found = [std::ptr::null_mut(); N];
+    for (to, (id, name)) in found.iter_mut().zip(wanted) {
+        *to = function(query, id, name)?;
+    }
+    initialize(query)?;
+    Ok(found)
+}
+
 pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
     let vendor = crate::host::vendor();
     if vendor != 0 && vendor != crate::host::vendor_profile::NVIDIA {

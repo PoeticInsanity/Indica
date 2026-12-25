@@ -13,13 +13,19 @@ use crate::memory::staging::{Made, Piece, Staging, Want};
 mod card_written;
 pub(crate) mod coalesce;
 mod direct;
+pub(crate) mod fetched;
+pub mod frame_pages;
+pub mod image_heaps;
 mod kept;
 mod lanes;
+pub mod lasting;
 mod owed;
 pub(crate) mod recorded;
 mod room;
+pub mod title_memory;
 use kept::Kept;
 pub(crate) use lanes::lane_counts;
+use lasting::Held;
 use owed::Owed;
 
 fn lanes_on() -> bool {
@@ -40,7 +46,7 @@ fn track_heap_cuts(requested: bool, heap: &OnceLock<Arc<Shadow>>) -> bool {
 
 pub(crate) fn cut(number: u64) -> bool {
     if !track_heap_cuts(direct::wanted(), &FED) {
-        if crate::host::gpu_upload::object_direct() {
+        if crate::host::gpu_upload::object_direct() || crate::host::gpu_upload::taken_direct() {
             let _feed = feed();
             direct::cut_locked(number);
             return true;
@@ -125,11 +131,11 @@ fn late_seal_on() -> bool {
 
 pub(crate) fn seal_late() -> Option<LateJob> {
     let seal = LATE_SEAL.get()?;
-    if on() && late_seal_on() { seal() } else { None }
+    if (on() || title_memory::stands()) && late_seal_on() { seal() } else { None }
 }
 
 pub fn on() -> bool {
-    HOOKED.load(Ordering::Relaxed) && !NOT_FED.load(Ordering::Acquire)
+    HOOKED.load(Ordering::Relaxed) && !NOT_FED.load(Ordering::Acquire) && !title_memory::stands()
 }
 
 pub(crate) fn feeding(start: u64, len: u64) -> bool {
@@ -157,6 +163,7 @@ pub(crate) fn feeding(start: u64, len: u64) -> bool {
 
 pub(crate) fn refused(start: u64, len: u64, why: &str) {
     if !NOT_FED.swap(true, Ordering::AcqRel) {
+        crate::host::gpu_upload::by_driver::let_go();
         tracing::warn!("the title's graphics heap {start:#x}+{len:#x} is not fed, its buffers have host copies of their own: {why}");
     }
 }
@@ -463,6 +470,11 @@ fn uploads_made(arena: bool, bytes: u64) {
 }
 
 fn take(src: usize, dst: *mut u8, len: usize) {
+    let _apart = lasting::sent_apart(src, src + len);
+    taken(src, dst, len);
+}
+
+fn taken(src: usize, dst: *mut u8, len: usize) {
     if crate::memory::safe_copy::copy_known(src as *const u8, dst, len) {
         return;
     }
@@ -474,13 +486,19 @@ fn take(src: usize, dst: *mut u8, len: usize) {
 }
 
 impl Feed {
-    fn queue(&mut self, start: usize, from: usize, to: usize, made: &mut Option<Made>, order: u64) -> Result<(), Want> {
+    fn queue(
+        &mut self,
+        (start, from, to): (usize, usize, usize),
+        made: &mut Option<Made>,
+        order: u64,
+        by: Held,
+    ) -> Result<(), Want> {
         let len = (to - from) as u64;
         let Piece { buffer, offset, data, arena } = self.staging.cut_from(len, made)?;
         if self.direct != 0 {
             direct::queued(from - start, to - start);
         }
-        take(from, data, to - from);
+        by.take(from, data, to - from);
         self.queued.push(Queued {
             buffer,
             offset,
@@ -582,10 +600,34 @@ fn first_fill<E>(
     Ok(false)
 }
 
+fn stand(shadow: &Arc<Shadow>) -> bool {
+    let (start, len) = shadow.span();
+    let (start, end) = (start as usize, (start + len) as usize);
+    let mut feed = feed();
+    if feed.heap.is_some() {
+        return false;
+    }
+    title_memory::stand();
+    feed.heap = Some(Heap { start, end, shadow: shadow.clone() });
+    let _ = FED.set(shadow.clone());
+    RANGE[0].store(start as u64, Ordering::Release);
+    RANGE[1].store(end as u64, Ordering::Release);
+    drop(feed);
+    tracing::info!(
+        "the title's graphics heap {start:#x}+{len:#x}: the card reads it where the title writes it; nothing copied, its \
+         announcements left aside (COROQ_GRAPHICS_HEAP_IN_PLACE)"
+    );
+    true
+}
+
 pub(crate) fn fill(shadow: &Arc<Shadow>) -> bool {
+    if shadow.is_the_titles() {
+        return stand(shadow);
+    }
     let (start, len) = shadow.span();
     let (start, end) = (start as usize, (start + len) as usize);
     let version = mapped_fill(shadow, start, end - start);
+    let where_written = fetched::opened(start, end - start);
     let mut made: Option<Made> = None;
     loop {
         let mut feed = feed();
@@ -596,8 +638,12 @@ pub(crate) fn fill(shadow: &Arc<Shadow>) -> bool {
         }
         let order = if lanes_on() { lanes::LANES.ticket() } else { 0 };
         let before_fill = feed.before_fill;
-        let filled = match first_fill(version, before_fill, direct::post_cut(), || {
-            feed.queue(start, start, end, &mut made, order)
+        let filled = match first_fill(version, before_fill, direct::post_cut(), || match where_written {
+            Some(source) => {
+                source.mark_whole();
+                Ok(())
+            }
+            None => feed.queue((start, start, end), &mut made, order, Held::NONE),
         }) {
             Ok(filled) => filled,
             Err(want) => {
@@ -733,17 +779,43 @@ pub fn written(address: usize, len: usize, event: Event) {
     }
     recorded::noted(address, len, event);
     let end = address.saturating_add(len);
-    let (start, stop) = published();
-    if stop != 0 && (address >= stop || end <= start) {
+    if published().1 != 0 && title_memory::stands() {
         return;
     }
+    if !frame_pages::told((address, len), event, |from, to| told_of(from, to, event)) {
+        told_of(address, end, event);
+    }
+}
+
+fn told_of(address: usize, end: usize, event: Event) {
+    let (start, stop) = published();
+    if stop != 0 {
+        if lasting::in_card::told((address, end), event, |from, to| announced((from, to), event, Held::NONE)) {
+            return;
+        }
+        if address >= stop || end <= start {
+            return;
+        }
+        if lasting::sent((address, end - address), event, |from, to, held| announced((from, to), event, held)) {
+            return;
+        }
+    }
+    announced((address, end), event, Held::NONE);
+}
+
+fn announced((address, end): (usize, usize), event: Event, by: Held) {
+    let len = end - address;
+    let (start, stop) = published();
     let _census = super::census_paths::scope(super::census_paths::Caller::Announcement);
+    if stop != 0 && by.none() && fetched::marked((address.max(start), end.min(stop)), event) {
+        return;
+    }
     let lanes = lanes_on();
-    if lanes && stop != 0 && lanes::written((start, address.max(start), end.min(stop)), event) {
+    if lanes && stop != 0 && by.none() && lanes::written((start, address.max(start), end.min(stop)), event) {
         return;
     }
     let may_place = !matches!(event, Event::Material | Event::RecordPool);
-    if may_place && stop != 0 && placed((start, address.max(start), end.min(stop)), event) {
+    if may_place && stop != 0 && placed((start, address.max(start), end.min(stop)), event, by) {
         return;
     }
     let mut at = address;
@@ -760,6 +832,9 @@ pub fn written(address: usize, len: usize, event: Event) {
             continue;
         }
         let held = HeldTimer::start();
+        if title_memory::stands() {
+            return;
+        }
         let Some(heap) = &feed.heap else {
             feed.before_fill = feed.before_fill.wrapping_add(1);
             drop(feed);
@@ -789,8 +864,13 @@ pub fn written(address: usize, len: usize, event: Event) {
                     Err(want) => Err(want),
                     Ok(true) => Ok(()),
                     Ok(false) => {
-                        let (small, first) =
-                            if lanes { (false, Ok(())) } else { feed.coalesce((start, a, b), &mut made, &cards_own) };
+                        let (small, first) = if lanes {
+                            (false, Ok(()))
+                        } else if by.none() {
+                            feed.coalesce((start, a, b), &mut made, &cards_own)
+                        } else {
+                            (false, feed.send_kept(&mut made, &cards_own))
+                        };
                         let order = if lanes { lanes::LANES.ticket() } else { 0 };
                         match (filler, ticket) {
                             _ if small || first.is_err() => first,
@@ -811,9 +891,9 @@ pub fn written(address: usize, len: usize, event: Event) {
                                 if wait_every(&met) {
                                     fill_count(FILLED_MET, 1);
                                 }
-                                feed.queue(start, a, b, &mut made, order)
+                                feed.queue((start, a, b), &mut made, order, by)
                             }
-                            _ => feed.queue(start, a, b, &mut made, order),
+                            _ => feed.queue((start, a, b), &mut made, order, by),
                         }
                     }
                 };
@@ -832,6 +912,7 @@ pub fn written(address: usize, len: usize, event: Event) {
             feed.cards_own = cards_own;
             let passed = wanted.as_ref().map_or(to, |w| w.1) - from;
             if kept < passed {
+                lasting::in_doubt(from, to);
                 if !refused {
                     count(REFUSED, 1);
                     refused = true;
@@ -848,14 +929,14 @@ pub fn written(address: usize, len: usize, event: Event) {
         held.stop();
         if let Some((order, epoch)) = placing {
             for &(src, dst, len) in in_place.writes() {
-                take(src, dst, len);
+                by.take(src, dst, len);
             }
             direct::written(epoch, in_place.n);
             drop(order);
         }
         if let Some(f) = filler {
             for &(src, data, len) in &later[..laters] {
-                take(src, data, len);
+                by.take(src, data, len);
             }
             if laters > 0 {
                 std::sync::atomic::fence(Ordering::SeqCst);
@@ -883,6 +964,7 @@ fn owe(from: usize, to: usize) {
     if from >= to {
         return;
     }
+    lasting::in_doubt(from, to);
     let (from, to) = (from - start, to - start);
     feed.owed.owe(std::iter::once((from as u64, to as u64)));
     if feed.direct != 0 {
@@ -891,12 +973,12 @@ fn owe(from: usize, to: usize) {
     QUEUED.store(true, Ordering::SeqCst);
 }
 
-fn placed((start, from, to): (usize, usize, usize), event: Event) -> bool {
+fn placed((start, from, to): (usize, usize, usize), event: Event, by: Held) -> bool {
     direct::place(
         (from - start, to - start),
         event,
         || !card_written::PUBLISHED.may_hold(from as u64, (to - from) as u64),
-        |dst| take(from, dst, to - from),
+        |dst| by.take(from, dst, to - from),
     )
 }
 
@@ -931,11 +1013,13 @@ pub fn cards_own(ranges: &[(usize, usize)]) {
     if lanes {
         lanes::LANES.own_begin(&joined);
     }
-    {
+    joined.iter().for_each(|&(from, to)| lasting::in_doubt(from, to));
+    let before = {
         let mut feed = feed();
         card_written::PUBLISHED.publish(&feed.cards_own, &joined);
-        feed.cards_own = joined;
-    }
+        std::mem::replace(&mut feed.cards_own, joined)
+    };
+    before.iter().for_each(|&(from, to)| lasting::in_doubt(from, to));
     if lanes {
         lanes::LANES.own_end();
     }
@@ -955,11 +1039,11 @@ pub(crate) fn line(frames: f64) {
         lanes::fold();
     }
     let mut c: [u64; 2 * EVENTS + 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Ordering::Relaxed));
-    let placed = direct::placed();
-    for (sum, n) in c.iter_mut().zip(placed) {
+    let (placed, marked) = (direct::placed(), fetched::told());
+    for (sum, n) in c.iter_mut().zip(placed.iter().zip(&marked).map(|(placed, marked)| placed + marked)) {
         *sum += n;
     }
-    if !made() {
+    if !made() || title_memory::stands() {
         return;
     }
     let n = |v: u64| v as f64 / frames;
@@ -1014,6 +1098,10 @@ pub(crate) fn line(frames: f64) {
         n(c[HELD_US]),
     );
     direct::line(frames, &placed);
+    crate::host::gpu_upload::by_driver::line();
+    frame_pages::line(frames);
+    lasting::line(frames);
+    fetched::line(frames, &marked);
     lie_line(frames);
 }
 
@@ -1076,14 +1164,28 @@ fn lie_line(frames: f64) {
     );
 }
 
+pub(crate) fn view_mapped(at: usize, len: usize, section: usize, offset: u64) {
+    title_memory::view_mapped(at, len);
+    fetched::view_mapped(at, len, section, offset);
+}
+
 pub(crate) fn queued() -> bool {
-    QUEUED.load(Ordering::Acquire)
+    QUEUED.load(Ordering::Acquire) || fetched::queued()
+}
+
+pub(crate) fn fetched_by_the_card() -> bool {
+    fetched::by_the_card()
 }
 
 pub(crate) fn send(host: &crate::host::Host, number: u64) {
+    let where_written = fetched::taken(number);
     let gathered = if lanes_on() { lanes::gather(number) } else { gather(number) };
-    let Some((mut queued, buffer)) = gathered else { return };
-    if queued.is_empty() {
+    let Some((mut queued, buffer)) = gathered else {
+        where_written.into_iter().for_each(fetched::Fetched::not_sent);
+        return;
+    };
+    where_written.iter().for_each(fetched::Fetched::put_in_doubt);
+    if queued.is_empty() && where_written.is_none() {
         room::give_gathered(queued);
         return;
     }
@@ -1107,8 +1209,10 @@ pub(crate) fn send(host: &crate::host::Host, number: u64) {
             at: q.at,
             len: q.len,
         }));
+        copies.extend(where_written.iter().flat_map(|fetched| fetched.copies(&buffer)));
         host.copy_send_lent(number, &copies);
         room::give_copies(copies);
+        where_written.into_iter().for_each(|fetched| fetched.sent(host));
     } else {
         let copies: Vec<CopyUp> = queued
             .iter()

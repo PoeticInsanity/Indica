@@ -27,6 +27,7 @@ const BESIDES: &[&str] = &[
     "COROQ_DLSS_FG_RTX2030",
     "COROQ_DLSS_PATH",
     "COROQ_DLSS_ROUTE_*",
+    "COROQ_F10_EXPAND",
     "COROQ_FSR_PATH",
     "COROQ_LANGUAGE",
     "COROQ_LAUNCHER*",
@@ -159,7 +160,7 @@ pub(super) struct Sources {
     pub(super) shared: Option<PathBuf>,
     pub(super) console: &'static str,
     pub(super) manifest: Option<PathBuf>,
-    pub(super) essential: bool,
+    pub(super) scope: offline::Scope,
 }
 
 struct Around {
@@ -198,7 +199,11 @@ impl Asked {
     }
 
     fn place(&self) -> PathBuf {
-        self.from.pipelines.join(format!("{NAME}{}.txt", if self.from.essential { "-essential" } else { "" }))
+        let of = match self.from.scope {
+            offline::Scope::Complete => String::new(),
+            part => format!("-{}", part.word()),
+        };
+        self.from.pipelines.join(format!("{NAME}{of}.txt"))
     }
 
     fn with(&self, answer: &str) -> Option<String> {

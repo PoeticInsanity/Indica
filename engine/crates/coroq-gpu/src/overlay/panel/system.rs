@@ -64,6 +64,7 @@ pub(crate) struct Sample {
     pub output: Option<[u32; 2]>,
     pub generating: Option<(dlssfg::Generator, u32)>,
     pub fg_suspended: Option<automatic::Reason>,
+    pub fg_waits: bool,
     pub refresh_hz: Option<u32>,
     pub hdr10: bool,
     pub low_latency: Option<InUse>,
@@ -298,7 +299,8 @@ impl Sampler {
         }
         let cap = super::super::limiter::cap();
         let (vram, vram_source) = card_budget::panel_figures().map(|(f, source)| (f.shown(), source)).unzip();
-        let generated = dlssfg::generated_each();
+        let waits = dlssfg::waits_for_the_settings_menu();
+        let generated = if waits { 0 } else { dlssfg::generated_each() };
         let end = perf::window(&mut self.window);
         let captured = advanced.then(|| self.hitches.capture(&self.window, end)).flatten();
         let warning = super::warning::current();
@@ -317,6 +319,7 @@ impl Sampler {
             output: crate::presentation::display::title_output(),
             generating: dlssfg::running().filter(|_| generated > 0).map(|g| (g, generated)),
             fg_suspended: automatic::suspension(),
+            fg_waits: waits,
             rt_unavailable: structures::requested_but_off(),
             warning,
             warning_dismissed: warning.is_some_and(super::super::advisor::dismissed),

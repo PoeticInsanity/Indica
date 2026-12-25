@@ -49,6 +49,15 @@ pub(crate) fn widened_design(design: [f32; 2], view: [f32; 2]) -> Option<f32> {
     Some((f64::from(design[1]) * shape) as f32)
 }
 
+pub(crate) fn heightened_design(design: [f32; 2], view: [f32; 2], stage: Option<[u32; 2]>) -> Option<f32> {
+    let [width, height] = stage.filter(|&stage| coroq_hle::display::taller(stage))?.map(f64::from);
+    let shape = f64::from(view[0]) / f64::from(view[1]);
+    if design != DESIGN || !shape.is_finite() || (shape * height / width - 1.0).abs() > SAME_SHAPE {
+        return None;
+    }
+    Some((f64::from(design[0]) / shape) as f32)
+}
+
 fn switch(name: &str) -> bool {
     std::env::var_os(name).is_none_or(|v| v != "0")
 }
@@ -168,16 +177,18 @@ unsafe extern "C" fn design_before(regs: *mut Regs) {
         let at = canvas + s.design_at as u64;
         let design: [f32; 2] = get(at);
         let view: [f32; 2] = get(view);
-        let Some(width) = widened_design(design, view) else {
+        let taller = || heightened_design(design, view, coroq_hle::display::title_stage()).map(|height| [design[0], height]);
+        let Some(fitted) = widened_design(design, view).map(|width| [width, design[1]]).or_else(taller) else {
             return;
         };
-        put(at, [width, design[1]]);
+        put(at, fitted);
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Ordering::Relaxed) {
             tracing::info!(
-                "hook: wide interface: a full-screen canvas fitted by stretching laid out {width}x{} for a {}x{} viewport \
+                "hook: wide interface: a full-screen canvas fitted by stretching laid out {}x{} for a {}x{} viewport \
                  (COROQ_UI_FIT=0: stretched from 3840x2160)",
-                design[1],
+                fitted[0],
+                fitted[1],
                 view[0],
                 view[1]
             );
@@ -282,7 +293,8 @@ fn same(base: usize, f: &GuestFunction) -> bool {
 }
 
 pub fn install(blake3_hex: &str, base: usize, wide: bool) {
-    let (art, fit) = (switch("COROQ_LOAD_ART_STAGE"), switch("COROQ_UI_FIT"));
+    let tall = coroq_hle::display::title_stage().is_some_and(coroq_hle::display::taller);
+    let (art, fit) = (!tall && switch("COROQ_LOAD_ART_STAGE"), switch("COROQ_UI_FIT"));
     if !wide {
         return;
     }
@@ -370,6 +382,9 @@ pub fn install(blake3_hex: &str, base: usize, wide: bool) {
                 "hook: wide interface: canvases stretched as the title has them ({e})"
             ),
         }
+        if tall {
+            return;
+        }
         match unsafe { place_hints(base, &s.hints) } {
             Ok(()) => tracing::info!(
                 "hook: wide interface: the choices beside an object get the whole screen, the prompts keep the safe zone \
@@ -379,6 +394,27 @@ pub fn install(blake3_hex: &str, base: usize, wide: bool) {
                 "hook: wide interface: the choices beside an object stay in the safe zone, as the title has them ({e})"
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn a_canvas_is_laid_out_taller_only_for_a_16_by_10_stage() {
+        let tall = Some([3840, 2400]);
+        for view in [[3840.0, 2400.0], [2560.0, 1600.0], [1920.0, 1200.0]] {
+            assert_eq!(heightened_design(DESIGN, view, tall), Some(2400.0), "{view:?}");
+            assert_eq!(widened_design(DESIGN, view), None, "{view:?}");
+        }
+        for stage in [None, Some([5160, 2160]), Some([3840, 2160])] {
+            assert_eq!(heightened_design(DESIGN, [2560.0, 1600.0], stage), None, "{stage:?}");
+        }
+        for view in [[3840.0, 2160.0], [1024.0, 1024.0], [0.0, 0.0], [2560.0, 0.0], [f32::NAN, 1600.0]] {
+            assert_eq!(heightened_design(DESIGN, view, tall), None, "{view:?}");
+        }
+        assert_eq!(heightened_design([1920.0, 1080.0], [3840.0, 2400.0], tall), None);
     }
 }
 

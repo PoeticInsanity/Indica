@@ -107,6 +107,21 @@ fn small_uploads() -> bool {
     })
 }
 
+pub(super) fn small_in_play() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            on,
+            heap_mb = MOST >> 20,
+            "upload heaps in the PC's memory: one made ahead once the world is drawn is {} \
+             (COROQ_UPLOAD_HEAPS_SMALL_IN_PLAY: 1 small, 0 or unset as large as one made while it loads)",
+            if on { "small" } else { "large" }
+        );
+        on
+    })
+}
+
 pub(super) fn uploads_small(kind: Kind) -> bool {
     kind == Kind::Upload && !kind.in_card_upload() && small_uploads()
 }

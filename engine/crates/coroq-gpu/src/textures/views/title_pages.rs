@@ -50,7 +50,23 @@ fn views() -> std::sync::MutexGuard<'static, Views> {
     VIEWS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) fn one_section(at: usize, len: usize) -> Option<(usize, u64)> {
+    let v = views();
+    let (&base, &(_, section, offset)) = v.views.range(..=at).next_back()?;
+    let first = offset + (at - base) as u64;
+    let mut reached = at;
+    for (&from, &(bytes, of, there)) in v.views.range(base..at + len) {
+        let follows = of == section && there + reached.saturating_sub(from) as u64 == first + (reached - at) as u64;
+        if from > reached || from + bytes <= reached || !follows {
+            return None;
+        }
+        reached = from + bytes;
+    }
+    (reached >= at + len).then_some((section, first))
+}
+
 pub fn title_memory_view(at: usize, len: usize, section: usize, offset: u64) {
+    crate::memory::fed_heap::view_mapped(at, len, section, offset);
     {
         let mut v = views();
         if let Some(old) = v.views.insert(at, (len, section, offset)) {

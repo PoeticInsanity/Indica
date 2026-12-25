@@ -116,7 +116,8 @@ fn an_arc_lost_once_is_traced_again_until_the_next_version() {
     }
     let folder = Folder::new("sessions");
     let play = |word: &str, set: &[(&str, &str)]| {
-        let set = [&[("COROQ_LOG_DIR", folder.0.to_str().expect("a path"))], set].concat();
+        let logs = folder.0.to_str().expect("a path");
+        let set = [&[("COROQ_LOG_DIR", logs), ("COROQ_DRED_SESSIONS", "0")], set].concat();
         of_cards(&that_are(|card| card.word == word), module_path!(), NAME, &set);
         let log = std::fs::read_to_string(folder.0.join("engine.log")).expect("the session's log");
         log.lines().filter(|line| line.contains("Arc: ")).map(str::to_owned).collect::<Vec<_>>().join("\n")

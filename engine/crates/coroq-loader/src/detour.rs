@@ -146,23 +146,34 @@ fn route_to_hook(target: usize, hook: usize) -> Result<i32, DetourError> {
 }
 
 pub unsafe fn replace(target: usize, entry: &[u8], hook: usize) -> Result<(), DetourError> {
-    let len = entry.len();
-    if !(5..=MAX_DISPLACED).contains(&len) {
+    unsafe { replace_behind(target, entry, 0, &[], hook) }
+}
+
+pub unsafe fn replace_behind(
+    target: usize,
+    entry: &[u8],
+    kept: usize,
+    before: &[u8],
+    hook: usize,
+) -> Result<(), DetourError> {
+    let (len, at) = (entry.len(), kept + before.len());
+    if len > MAX_DISPLACED || at + 5 > len {
         return Err(DetourError::Length(len));
     }
     if unsafe { std::slice::from_raw_parts(target as *const u8, len) } != entry {
         return Err(DetourError::OtherCode(target));
     }
-    let jump = route_to_hook(target, hook)?;
+    let jump = route_to_hook(target + at, hook)?;
     unsafe {
         let mut old = 0u32;
         if VirtualProtect(target as *const _, len, PAGE_EXECUTE_READWRITE, &mut old) == 0 {
             return Err(DetourError::Protect(target));
         }
         let bytes = std::slice::from_raw_parts_mut(target as *mut u8, len);
-        bytes[0] = 0xE9;
-        bytes[1..5].copy_from_slice(&jump.to_le_bytes());
-        bytes[5..].fill(0xCC);
+        bytes[kept..at].copy_from_slice(before);
+        bytes[at] = 0xE9;
+        bytes[at + 1..at + 5].copy_from_slice(&jump.to_le_bytes());
+        bytes[at + 5..].fill(0xCC);
         VirtualProtect(target as *const _, len, old, &mut old);
         FlushInstructionCache(GetCurrentProcess(), target as *const _, len);
     }
@@ -339,6 +350,19 @@ mod tests {
         assert_eq!(pages.bytes(0xffe, 4), [1, 7, 6, 2]);
         assert_eq!(pages.bytes(0x20, 2), [5, 1]);
         assert_eq!((pages.protection(0), pages.protection(0x1000)), (PAGE_READONLY, PAGE_READONLY));
+    }
+
+    #[test]
+    fn a_function_replaced_behind_its_first_bytes_keeps_them() {
+        let pages = Pages::new();
+        let (target, hook) = (pages.0 + 0x40, pages.0 + 0x800);
+        unsafe { replace_behind(target, &[1; 12], 4, &[9, 8], hook) }.unwrap();
+        let jump = (0x800_i32 - 0x4B).to_le_bytes();
+        assert_eq!(pages.bytes(0x40, 13), [&[1, 1, 1, 1, 9, 8, 0xE9][..], &jump, &[0xCC, 1]].concat());
+        assert_eq!(pages.protection(0), PAGE_READONLY);
+        let short = unsafe { replace_behind(pages.0 + 0x60, &[1; 10], 4, &[9, 8], hook) };
+        assert!(matches!(short, Err(DetourError::Length(10))));
+        assert_eq!(pages.bytes(0x60, 10), [1; 10]);
     }
 
     #[test]

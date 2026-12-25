@@ -148,7 +148,7 @@ internal sealed partial class Shell {
     }
     void WaitComplete(GameEntry g) {
         if (!demo && (WindowsRefused(false) || EngineBusy(() => WaitComplete(g)))) { if (warmThenPlay == g && warmGame == null) warmThenPlay = null; return; }
-        warmThenPlay = g;
+        readThenPlay = false; warmThenPlay = g;
         RequestComplete(g);
         Guard(Persist);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Play waits for the complete preparation of " + g.Title + " ("
@@ -248,7 +248,7 @@ internal sealed partial class Shell {
         foreach (var g in mine) g.autoPrepare = true;
         if (mine.Count > 0) {
             Guard(Persist);
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,(Moved(mine) ? "The engine runs from another folder" : driver ? "New graphics driver" : "New engine (shader cache key " + (CacheKey ?? "none") + ")")
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,(AllBy(mine,"folder") ? "The engine runs from another folder" : driver ? "New graphics driver" : "New engine (shader cache key " + (CacheKey ?? "none") + ")")
                 + ": the shaders of " + mine.Count + " game(s) prepared again in the background");
         }
         var left = games.Where(g => !mine.Contains(g)).ToList();
@@ -259,17 +259,20 @@ internal sealed partial class Shell {
     }
     bool ResumeBackground() {
         bool essentials = AutoPrepareAllowed;
-        if (!(essentials || CompleteAllowed) || working || playing || RepairHolds || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
+        var look = NextEmptied();
+        if (!(essentials || CompleteAllowed || look != null) || working || playing || RepairHolds || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
         if (BackgroundProbe == null && Hardware.Enabled && (detecting == null || !detecting.IsCompleted)) return false;
         if (afterEngines != null || afterEnding != null) return false;
-        bool full;
-        var g = NextBackground(prefs.library,bgHeld,File.Exists,out full,essentials);
+        bool full = false;
+        var g = look ?? NextBackground(prefs.library,bgHeld,File.Exists,out full,essentials);
         if (g == null) return false;
         if (BackgroundProbe != null) {
             if (EngineRunningProbe != null && EngineRunningProbe()) return false;
+            TakeEmptied(look);
             bgWarm = g; warmGame = g; warmFull = full; BackgroundProbe(g); return true;
         }
         if (WindowsRefused(false) || EngineBusy(() => ResumeBackground(),true)) return false;
+        TakeEmptied(look);
         bgWarm = g;
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Preparation in the background: " + g.Title + (full ? ", Complete (" + g.fullLeft + " left)" : g.prepared > 0 ? ", " + g.prepared + " of " + g.pipelines + " made before" : ""));
         RunWarmup(g,full);
@@ -290,6 +293,7 @@ internal sealed partial class Shell {
         if (warmGame != null || demo || RepairHolds) { warmQueue.Add(g); RefreshWarm(); return; }
         RunWarmup(g);
     }
+    void WarnLow() { Guard(WarnLowDisk); Guard(WarnLowMemory); }
     readonly HashSet<string> lowDiskSaid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     void WarnLowDisk() {
         if (demo) return;
@@ -335,6 +339,7 @@ internal sealed partial class Shell {
         warmGame = g; warmFull = full; warmScoped = false; warmValue = new WarmupProgress(); warmClock = new WarmClock(); warmStart = Now; warmSkip = false; warmChecking = true;
         warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter(); warmShort = null;
         prepFailures.Remove(g);
+        bool look = emptiedLook == g; emptiedLook = null; emptied.Remove(g);
         bool resumed = warmResumed == g;
         if (resumed) warmResumed = null;
         string failure = null, notice = null, kind = "success";
@@ -345,10 +350,9 @@ internal sealed partial class Shell {
             if (WarmSnapshot.Live) Guard(RefreshWarm); else RefreshWarm();
             warmShort = PrepShort();
             if (warmShort != null) throw warmShort;
-            Guard(WarnLowDisk);
-            Guard(WarnLowMemory);
+            if (!look) WarnLow();
             WarmRetry attempt = null;
-            if (WarmRetry.Enabled) {
+            if (WarmRetry.Enabled && !look) {
                 if (autoWarm == g && g.WorldSincePrep) WarmRetry.Finish(g,false);
                 attempt = WarmRetry.Begin(g,full,bgWarm == g || autoWarm == g || resumed,Product.Version);
                 Persist();
@@ -371,6 +375,8 @@ internal sealed partial class Shell {
                 if (warmSkip) { Persist(); goto Done; }
                 if (code == 3) throw new Problem("warmupReadStopped",code.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 if (code != 0) throw new Problem("warmupReadFailed",code.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                readForPlay.Add(ReadKey(g));
+                if (ReadsForPlay(g)) goto Done;
                 warmChecking = true; RefreshWarm();
             }
             ManifestCount found = null; ScopeCount scoped = null;
@@ -417,6 +423,12 @@ internal sealed partial class Shell {
                 goto Done;
             }
             Stamp(g,hw);
+            if (look && !Precompile.AlreadyPrepared(g,total.Value)) {
+                if (!TellEmptied(g,total.Value)) goto Done;
+                WarnLow();
+                attempt = WarmRetry.Begin(g,false,true,Product.Version);
+                Persist();
+            }
             if (Precompile.AlreadyPrepared(g,total.Value)) {
                 bool recorded = Precompile.HasRecipes(cache,console);
                 if (Precompile.HasPreparedSet(recorded,found,scoped,total.Value)) {
@@ -428,6 +440,7 @@ internal sealed partial class Shell {
                     g.shaders = "never"; g.prepared = 0; notice = "warmupNothingYet"; kind = "info";
                     if (WarmRetry.Enabled) g.autoPrepare = false;
                 }
+                if (look) notice = null;
             } else {
                 int preparedBefore = g.prepared;
                 warmBefore = scoped != null ? Math.Max(0,scoped.Total - total.Value) : 0;
@@ -477,7 +490,7 @@ internal sealed partial class Shell {
             bool finished = false;
             g.On(console,delegate {
                 if (notice == "warmupDone") deferred = g.prepMissing;
-                finished = WarmRetry.Enabled && ((warmSkip && !WarmBarren) || LevelReady(g,full));
+                finished = WarmRetry.Enabled && ((warmSkip && !WarmBarren) || ReadsForPlay(g) || LevelReady(g,full));
                 if (finished) WarmRetry.Finish(g,full);
             });
             if (WarmSnapshot.Enabled && deferred > 0 && (notice == "completeDone" || notice == "warmupDone")) notice = "warmDeferredDone";
@@ -494,6 +507,9 @@ internal sealed partial class Shell {
         }
         if (failure != null && warmShort == null) warmShort = PrepShort();
         if (warmShort != null && !again) failure = locale.Error(warmShort);
+        bool plays = !again && ReadsForPlay(g);
+        if (plays && failure != null) { ShadersLog("Play now: the game's shaders were not read, it starts without them: " + failure); failure = null; }
+        if (look && failure != null && g.ReadyOn(console)) { ShadersLog("What is left to prepare is not counted: " + failure); failure = null; }
         warmGame = null; warmChecking = false; warmFull = false;
         if (WarmSnapshot.Live && prepGuard != null) prepGuard.Stop();
         if (CliWarmEnded != null) { var ended = CliWarmEnded; CliWarmEnded = null; ended(g,failure); }
@@ -509,8 +525,9 @@ internal sealed partial class Shell {
         if (settled) Guard(Persist);
         bool background = bgWarm == g;
         bool forPlay = launchAfterWarm != null || closeAfterWarmup || warmYield;
+        if (look && warmSkip && (forPlay || warmEngine)) emptiedSeen.Remove(console);
         warmAgain = null;
-        bool held = !again && !moved && HoldAfter(failure != null,warmSkip,forPlay,warmEngine,reached);
+        bool held = !again && !moved && !plays && HoldAfter(failure != null,warmSkip,forPlay,warmEngine,reached);
         if (held) bgHeld.Add(g);
         if (failure != null && !moved) prepFailures[g] = failure;
         bool goesOn = moved && failure == null && warmThenPlay == g;
@@ -523,7 +540,7 @@ internal sealed partial class Shell {
         if (!background && held && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"Preparation of " + g.Title + ": " + (failure != null ? "failed" : "paused by the player") + ", not taken up in the background until the next start"
                 + " (" + count + ")");
-        if (!background && Diagnostics.Enabled)
+        if (!background && !plays && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,PrepStateLog.RunEnd(autoWarm == g ? "after the session" : "in the foreground",g.Title,full,
                 failure != null ? "failed" : warmSkip ? "paused" : "ended",warmValue,PrepStateLog.Level(prefs),g));
         if (background) {
@@ -548,7 +565,7 @@ internal sealed partial class Shell {
                 var next = launchAfterWarm; var nextRun = launchAfterWarmRun; launchAfterWarm = null; launchAfterWarmRun = null;
                 RefreshWarm(); LaunchAfterWarm(next,launchAfterWarmNow,nextRun); return;
             }
-            if (closeAfterPlay) { closeAfterPlay = false; Close(); return; }
+            if (closeAfterPlay || closeAfterWarmup) { closeAfterPlay = closeAfterWarmup = false; Close(); return; }
             if (!GoOnPreparing()) RefreshWarm();
             return;
         }
@@ -556,6 +573,7 @@ internal sealed partial class Shell {
             var other = launchAfterWarm; var otherRun = launchAfterWarmRun; launchAfterWarm = null; launchAfterWarmRun = null;
             RefreshWarm(); LaunchAfterWarm(other,launchAfterWarmNow,otherRun); return;
         }
+        if (plays && PlayRead(g)) return;
         if (goesOn && !closeAfterWarmup) {
             bool made = g.shaders == "ready";
             if (made && (warmSoon || !CompleteWaited(g))) { warmThenPlay = null; RefreshWarm(); LaunchAfterWarm(g,true,null); }
@@ -587,7 +605,7 @@ internal sealed partial class Shell {
             };
             if (WarmSnapshot.Live) Guard(notify); else notify();
         }
-        if (closeAfterWarmup) { Close(); return; }
+        if (closeAfterWarmup) { closeAfterWarmup = false; Close(); return; }
         bool ready = full ? !warmSkip : g.shaders == "ready";
         if (warmThenPlay == g && !warmQueue.Contains(g) && !PlayAfterWarm(true,ready,failure != null && !fallback)) warmThenPlay = null;
         if (follows) { RefreshWarm(); Guard(delegate { WaitComplete(g); }); return; }
@@ -686,7 +704,7 @@ internal sealed partial class Shell {
         if (changed && found.Count == 0 && !demo) Guard(Persist);
         return found;
     }
-    static bool Moved(IEnumerable<GameEntry> games) { return games.All(g => g.staleBy == "folder"); }
+    static bool AllBy(IEnumerable<GameEntry> games,string cause) { return games.All(g => g.staleBy == cause); }
     string ShadersAgain(List<GameEntry> auto) {
         int threads = ShaderThreads(WorkersFor(false,false));
         return locale.Listed(T("shadersAgainAuto"),ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
@@ -696,7 +714,8 @@ internal sealed partial class Shell {
         if (auto != null && auto.Count > 0) lines.Add(ShadersAgain(auto));
         if (games.Count > 0) lines.Add(T("shadersAgainYou",games.Count));
         if (lines.Count == 0) return;
-        outdatedTitle = T(Moved(games.Concat(auto ?? new List<GameEntry>())) ? "folderChangedTitle" : driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
+        var all = games.Concat(auto ?? new List<GameEntry>()).ToList();
+        outdatedTitle = T(AllBy(all,WindowsCache.Cause) ? "cacheEmptiedTitle" : AllBy(all,"folder") ? "folderChangedTitle" : driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + String.Join(", ",lines));
         if (updated && !driver) { updatedShaders = lines[0]; return; }
         Border notice = null;

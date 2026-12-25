@@ -77,7 +77,7 @@ impl State {
         }
     }
 
-    fn direct_constant(
+    pub(super) fn direct_constant(
         &mut self,
         list: &HostList,
         host: &HostHeap,

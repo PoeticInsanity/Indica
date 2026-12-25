@@ -66,8 +66,19 @@ fn large_pages(value: Option<&str>) -> bool {
 
 pub fn reserve_arena(size: usize) -> *mut c_void {
     let large = large_pages(std::env::var("COROQ_LARGE_PAGES").ok().as_deref());
+    let mut at = std::ptr::null_mut();
+    if coroq_gpu::memory::unified::asked() {
+        at = reserve_to_move(size, large);
+        if at.is_null() {
+            tracing::warn!("streamed memory: the system reserved no arena whose blocks can move; geometry is copied for the card");
+        } else {
+            coroq_gpu::memory::unified::arena_moves(large);
+        }
+    }
     let reserve = |large| virtual_alloc(std::ptr::null_mut(), size, MEM_RESERVE, ARENA_FLAGS, PAGE_READWRITE, large);
-    let mut at = if large { reserve(true) } else { std::ptr::null_mut() };
+    if large && at.is_null() {
+        at = reserve(true);
+    }
     let refused = large && at.is_null();
     if at.is_null() {
         at = reserve(false);
@@ -79,6 +90,35 @@ pub fn reserve_arena(size: usize) -> *mut c_void {
          console; off by default)",
         if large && !refused { 64 } else { 4 }
     );
+    at
+}
+
+pub fn reserve_to_move(size: usize, large: bool) -> *mut c_void {
+    let (lowest, highest) = address_range(ARENA_FLAGS);
+    let mut requirements = MEM_ADDRESS_REQUIREMENTS {
+        LowestStartingAddress: lowest as *mut c_void,
+        HighestEndingAddress: highest as *mut c_void,
+        Alignment: 0,
+    };
+    let mut parameter = MEM_EXTENDED_PARAMETER::default();
+    parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
+    parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
+    let how = MEM_RESERVE | MEM_REPLACE_PLACEHOLDER | if large { PAGE_64K_BITS } else { 0 };
+    let none = std::ptr::null_mut();
+    let at = unsafe {
+        let place = VirtualAlloc2(GetCurrentProcess(), none, size, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, &mut parameter, 1);
+        if place.is_null() {
+            return none;
+        }
+        let at = VirtualAlloc2(GetCurrentProcess(), place, size, how, PAGE_READWRITE, std::ptr::null_mut(), 0);
+        if at.is_null() {
+            VirtualFree(place, 0, MEM_RELEASE);
+        }
+        at
+    };
+    if !at.is_null() {
+        coroq_gpu::memory::regions::reserved(at as usize, size, MEM_RESERVE, ARENA_FLAGS, PAGE_READWRITE, false);
+    }
     at
 }
 
@@ -635,7 +675,12 @@ pub extern "system" fn XMemAllocatePhysicalPages(
     };
     let pool = n == ALIAS_POOL_LEN.load(std::sync::atomic::Ordering::Relaxed);
     let lazy = reserved_lazily(size, pool, !pool && on_wine(), !pool && reserve_large());
-    let mut handle = if lazy { make(SEC_RESERVE) } else { make(SEC_COMMIT) };
+    let for_both = !pool && size >= RESERVE_LAZY_MIN && coroq_gpu::memory::fed_heap::title_memory::to_be_opened();
+    let mut handle = if for_both { coroq_gpu::memory::unified::memory_for_both(size) } else { std::ptr::null_mut() };
+    let lazy = lazy && handle.is_null();
+    if handle.is_null() {
+        handle = if lazy { make(SEC_RESERVE) } else { make(SEC_COMMIT) };
+    }
     let whole = !lazy && !handle.is_null();
     if !whole && !lazy {
         let error = std::io::Error::last_os_error();
@@ -880,9 +925,9 @@ fn lift_thread() {
         GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
     };
     static ON: LazyLock<bool> = LazyLock::new(|| {
-        let on = std::env::var_os("COROQ_STREAM_PRIORITY").is_some_and(|v| v == "1");
+        let on = std::env::var_os("COROQ_MAPPING_PRIORITY").is_some_and(|v| v == "1");
         if on {
-            tracing::info!("thread priorities: a title thread mapping physical pages below normal is lifted to above normal (COROQ_STREAM_PRIORITY)");
+            tracing::info!("thread priorities: a title thread mapping physical pages below normal is lifted to above normal (COROQ_MAPPING_PRIORITY)");
         }
         on
     });
@@ -1416,6 +1461,28 @@ mod arena_tests {
             assert_ne!(unsafe { VirtualFree(base as *mut _, 0, MEM_RELEASE) }, 0);
         }
     }
+
+    #[test]
+    fn a_part_of_an_arena_whose_blocks_move_leaves_it_and_comes_back() {
+        for large in [false, true] {
+            let base = reserve_to_move(16 * GRAIN, large) as usize;
+            assert_ne!(base, 0, "large {large}");
+            assert!(base >= 1 << 32 && base.is_multiple_of(GRAIN));
+            let word = |grain: usize| (base + grain * GRAIN) as *mut u64;
+            assert!(!unsafe { VirtualAlloc(base as *const _, 8 * GRAIN, MEM_COMMIT, PAGE_READWRITE) }.is_null());
+            (0..8).for_each(|grain| unsafe { word(grain).write_volatile(grain as u64 + 1) });
+            let (part, len) = ((base + 2 * GRAIN) as *mut c_void, 3 * GRAIN);
+            assert_ne!(unsafe { VirtualFree(part, len, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) }, 0, "large {large}");
+            assert_eq!([0, 1, 5, 6, 7].map(|grain| unsafe { word(grain).read_volatile() }), [1, 2, 6, 7, 8]);
+            let how = MEM_RESERVE | MEM_COMMIT | MEM_REPLACE_PLACEHOLDER;
+            let back = unsafe { VirtualAlloc2(GetCurrentProcess(), part, len, how, PAGE_READWRITE, std::ptr::null_mut(), 0) };
+            assert_eq!(back, part);
+            assert_eq!([2, 3, 4].map(|grain| unsafe { word(grain).read_volatile() }), [0; 3]);
+            for (at, _) in [(base, 2), (part as usize, 3), (base + 5 * GRAIN, 11)] {
+                assert_ne!(unsafe { VirtualFree(at as *mut _, 0, MEM_RELEASE) }, 0);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1526,6 +1593,62 @@ mod whole_target_tests {
             let pages = sizes.iter().sum();
             let [one_by_one, whole] = [1, usize::MAX].map(|at_once| shown(map_all(&targets, at_once), pages));
             assert!(one_by_one == whole, "{sizes:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod heap_the_card_reads_tests {
+    use super::*;
+
+    const CHILD: &str = "COROQ_TEST_HEAP_THE_CARD_READS";
+    const PAGES: usize = 1100;
+    const FIRST: usize = 0xb0;
+
+    fn alone() -> bool {
+        if std::env::var_os(CHILD).is_some() {
+            return true;
+        }
+        for switch in ["COROQ_GRAPHICS_HEAP_IN_PLACE", "COROQ_HEAP_FETCHED"] {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
+                .env(CHILD, "1")
+                .env("COROQ_D3D12_WARP", "1")
+                .env(switch, "all")
+                .output()
+                .unwrap();
+            let (said, wrong) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(output.status.success() && said.contains("1 passed;"), "{switch}: {said}{wrong}");
+        }
+        false
+    }
+
+    #[test]
+    fn the_graphics_heap_is_one_piece_of_committed_memory_in_its_order() {
+        if std::env::var("COROQ_HOST_DEVICE").as_deref() == Ok("0") || !alone() {
+            return;
+        }
+        let kind = MEM_RESERVE | PAGE_64K_BITS;
+        let base = XMemVirtualAlloc(std::ptr::null_mut(), PAGES * PAGE, kind, 0x7, PAGE_READWRITE) as usize;
+        assert_ne!(base, 0);
+        let (mut count, mut pages) = (PAGES, vec![0; PAGES]);
+        assert_eq!(XMemAllocatePhysicalPages(0x280, &mut count, pages.as_mut_ptr()), 1);
+        for (from, to) in [(FIRST, 700), (700, PAGES), (0, FIRST)] {
+            let at = (base + from * PAGE) as *mut c_void;
+            let again = MEM_REPLACE_PLACEHOLDER | PAGE_64K_BITS;
+            assert_eq!(XMemVirtualAlloc(at, (to - from) * PAGE, again, 0x27, PAGE_READWRITE), at);
+            assert_eq!(XMemMapPhysicalPages(at, to - from, pages[from..].as_ptr()), at);
+        }
+        let mut info = MEMORY_BASIC_INFORMATION::default();
+        let size = size_of::<MEMORY_BASIC_INFORMATION>();
+        let physical = physical();
+        let whole = pages.iter().map(|page| physical.placed(*page).expect("mapped"));
+        let sections: Vec<usize> = whole.clone().map(|slot| Arc::as_ptr(&slot.section) as usize).collect();
+        assert!(sections.iter().all(|&section| section == sections[0]));
+        assert!(whole.enumerate().all(|(k, slot)| slot.index == k), "in the order of their addresses");
+        for at in (base..base + PAGES * PAGE).step_by(PAGE) {
+            assert_ne!(unsafe { VirtualQueryEx(GetCurrentProcess(), at as *const c_void, &mut info, size) }, 0);
+            assert_eq!(info.State, MEM_COMMIT, "{at:#x}");
         }
     }
 }

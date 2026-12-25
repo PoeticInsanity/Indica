@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_POINTERS,
+};
+use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualProtect};
 
 use super::*;
 use crate::device::object::This;
@@ -46,11 +52,17 @@ fn until(what: &str, done: impl Fn() -> bool) {
     }
 }
 
+fn given_back(object: This) {
+    let release = unsafe { std::mem::transmute::<*const (), extern "system" fn(This) -> u32>((*object).table().add(2).read()) };
+    assert_eq!(release(object), 0);
+}
+
 fn a_list_open() -> This {
     let iid = &PAGEABLE_IIDS[1];
     let (mut allocator, mut opened) = (NOTHING, NOTHING);
     assert_eq!(list::create_allocator(NOTHING, 0, iid, &mut allocator), 0);
     assert_eq!(list::create_list(NOTHING, 0, 0, allocator, NOTHING, iid, &mut opened), 0);
+    given_back(allocator);
     opened
 }
 
@@ -63,6 +75,7 @@ fn sent(host: &Host, opened: This) {
     assert_eq!(close(opened), 0);
     let (lists, order) = list::detach(&[opened]);
     host.execute_late(lists, order, GRAPHICS, [0; 2]);
+    given_back(opened);
 }
 
 struct Kept(Arc<AtomicU32>);
@@ -70,6 +83,12 @@ struct Kept(Arc<AtomicU32>);
 impl Drop for Kept {
     fn drop(&mut self) {
         self.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn shown(host: &Host) {
+    if let Err(gone) = unsafe { host.device.GetDeviceRemovedReason() } {
+        crate::host::fail_hr(gone.code(), format_args!("a picture shown on a card that is gone"));
     }
 }
 
@@ -81,6 +100,7 @@ fn a_title_plays(host: &'static Host) -> Arc<AtomicU32> {
             a_list_is_sent(host);
             if sent.fetch_add(1, Ordering::Relaxed) % 3 == 0 {
                 super::super::flights::settle_for_sync();
+                shown(host);
             }
         }
     });
@@ -188,4 +208,134 @@ fn a_loss_the_stall_watch_finds_names_the_work_the_card_was_at() {
     for n in COPIES - 6..COPIES {
         assert!(text.contains(&format!("list 0 of 1, of its {COPIES}: copy {n}")), "copy {n}: {text}");
     }
+}
+
+const WRITERS: usize = 8;
+
+const PART: usize = 64 << 10;
+
+fn written_by_the_title(at: usize) -> Arc<[AtomicU64; WRITERS]> {
+    let written = Arc::new([const { AtomicU64::new(0) }; WRITERS]);
+    for n in 0..WRITERS {
+        let count = written.clone();
+        std::thread::spawn(move || {
+            let part = (at + n * PART) as *mut u64;
+            for turn in 1u64.. {
+                (0..PART / 8).for_each(|word| unsafe { part.add(word).write_volatile(turn) });
+                count[n].store(turn, Ordering::Release);
+            }
+        });
+    }
+    until("every thread writes", || written.iter().all(|turn| turn.load(Ordering::Acquire) > 3));
+    written
+}
+
+static AWAY: AtomicUsize = AtomicUsize::new(0);
+
+fn memory_a_test_takes_away() -> usize {
+    let at = unsafe { VirtualAlloc(std::ptr::null(), WRITERS * PART, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) } as usize;
+    assert_ne!(at, 0);
+    AWAY.store(at, Ordering::Release);
+    card_memory_mapped(at, WRITERS * PART);
+    at
+}
+
+fn open_to_the_title(open: bool) {
+    let (at, mut before) = (AWAY.load(Ordering::Acquire), 0);
+    let how = if open { PAGE_READWRITE } else { PAGE_NOACCESS };
+    assert_ne!(unsafe { VirtualProtect(at as *const _, WRITERS * PART, how, &mut before) }, 0);
+}
+
+#[test]
+fn a_title_goes_on_writing_in_the_memory_of_a_lost_card_until_its_end() {
+    if !is_the_child() {
+        let name = "a_title_goes_on_writing_in_the_memory_of_a_lost_card_until_its_end";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let host = a_game_on_the_software_card();
+    let pool = crate::memory::host_pools::Pool::FedHeap;
+    let (buffer, _heap, data) = host.uav_buffer_in_mapped_heap(pool, (WRITERS * PART) as u64, 0).expect("a mapped heap");
+    let written = written_by_the_title(data as usize);
+    SINCE.set(Instant::now()).expect("once");
+    assert!(crate::host::remove_device_for_test());
+    told("a card lost as eight threads write in its memory");
+    let before = written.each_ref().map(|turn| turn.load(Ordering::Acquire));
+    until("they still write", || written.iter().zip(before).all(|(turn, before)| turn.load(Ordering::Acquire) > before + 3));
+    unsafe { host.device.GetDeviceRemovedReason() }.expect_err("the device was removed");
+    drop(buffer);
+}
+
+#[test]
+fn a_write_that_fails_because_the_card_is_gone_is_told_as_its_loss() {
+    if !is_the_child() {
+        let name = "a_write_that_fails_because_the_card_is_gone_is_told_as_its_loss";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends);
+    crate::host::host().expect("the software card");
+    let at = memory_a_test_takes_away();
+    written_by_the_title(at);
+    SINCE.set(Instant::now()).expect("once");
+    open_to_the_title(false);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(ends(), 0, "nothing is told before the card is known to be lost");
+    assert!(crate::host::remove_device_for_test());
+    told("the card's memory taken away before its loss is known");
+    let ends = ENDS.lock().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(ends.len(), 1);
+    assert!(ends[0].text.contains("found as the processor reached the card's memory"), "{}", ends[0].text);
+}
+
+static OPENED: AtomicUsize = AtomicUsize::new(0);
+
+unsafe extern "system" fn opens(_: *mut EXCEPTION_POINTERS) -> i32 {
+    open_to_the_title(true);
+    OPENED.fetch_add(1, Ordering::AcqRel);
+    EXCEPTION_CONTINUE_EXECUTION
+}
+
+fn the_run_ends_with_a_fault(failure: &HostFailure) -> ! {
+    unsafe { (AWAY.load(Ordering::Acquire) as *mut u64).write_volatile(9) };
+    the_run_ends(failure)
+}
+
+#[test]
+fn the_thread_that_tells_of_the_loss_is_not_stopped_by_a_fault_of_its_own() {
+    if !is_the_child() {
+        let name = "the_thread_that_tells_of_the_loss_is_not_stopped_by_a_fault_of_its_own";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends_with_a_fault);
+    crate::host::host().expect("the software card");
+    memory_a_test_takes_away();
+    unsafe { AddVectoredExceptionHandler(0, Some(opens)) };
+    open_to_the_title(false);
+    SINCE.set(Instant::now()).expect("once");
+    assert!(crate::host::remove_device_for_test());
+    std::thread::spawn(|| stop("a test"));
+    told("a fault of the thread that tells of the loss");
+    assert_eq!(OPENED.load(Ordering::Acquire), 1);
+}
+
+#[test]
+fn a_write_that_fails_on_a_card_that_works_is_left_to_the_others() {
+    if !is_the_child() {
+        let name = "a_write_that_fails_on_a_card_that_works_is_left_to_the_others";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    crate::host::install_warp();
+    crate::host::on_failure(the_run_ends);
+    crate::host::host().expect("the software card");
+    let at = memory_a_test_takes_away();
+    unsafe { AddVectoredExceptionHandler(0, Some(opens)) };
+    open_to_the_title(false);
+    let began = Instant::now();
+    unsafe { (at as *mut u64).write_volatile(7) };
+    let took = began.elapsed();
+    println!("left to the others after {:.0} ms", took.as_secs_f64() * 1e3);
+    assert!((reached::TOLD_LATE..reached::TOLD_LATE * 4).contains(&took), "{took:?}");
+    assert_eq!((OPENED.load(Ordering::Acquire), unsafe { (at as *const u64).read_volatile() }), (1, 7));
+    assert_eq!(ends(), 0, "the card works");
 }

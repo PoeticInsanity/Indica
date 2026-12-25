@@ -186,9 +186,9 @@ the monitor, the sound device and the language, as the button of the page does.
 (`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
 `why` (the reason in words), `proposal` (a lighter choice offered on small cards, never applied by `--apply`),
 `launcher` (a choice of the launcher's, not of `graphics.json`). `vram` gives `estimate_mb`, `budget_mb` (88 % of the
-card), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (what weighs: the console, the
-output, ray reconstruction, frame generation...), `flagged`, `below_minimum`, `console`, `output`, `settings` (the
-`--set` values tried).
+card, or the limit you chose for it when that is lower), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`),
+`headroom_mb`, `parts` (what weighs: the console, the output, ray reconstruction, frame generation...), `flagged`,
+`below_minimum`, `console`, `output`, `settings` (the `--set` values tried).
 
 ## Offline release notes
 

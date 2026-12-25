@@ -46,7 +46,9 @@ pub(crate) fn forced_by_switch() -> bool {
 }
 
 pub fn enabled() -> bool {
-    !super::harness::real_input_kept() && forced().unwrap_or_else(|| crate::settings::profile::current().mouse.enabled)
+    !super::harness::real_input_kept()
+        && !super::truekeys::has_the_keys()
+        && forced().unwrap_or_else(|| crate::settings::profile::current().mouse.enabled)
 }
 
 fn off(name: &str) -> bool {

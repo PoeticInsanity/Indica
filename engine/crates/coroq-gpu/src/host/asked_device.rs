@@ -84,7 +84,7 @@ mod tests {
     use std::process::Command;
 
     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
-    use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device, ID3D12Device5};
+    use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device, ID3D12Device5, ID3D12DeviceRemovedExtendedData2};
     use windows::core::Interface;
 
     use super::super::adapter;
@@ -180,6 +180,20 @@ mod tests {
         let host = crate::host::host().expect("the host device");
         unsafe { host.device.GetDeviceRemovedReason() }.expect("a device that works");
         assert!(!adapter::let_go());
+    }
+
+    #[test]
+    fn a_lost_card_says_its_state_without_any_trace() {
+        if !alone("a_lost_card_says_its_state_without_any_trace", &[(WARP, "1"), (DRED, "0")]) {
+            return;
+        }
+        let host = crate::host::host().expect("the software card");
+        unsafe { host.device.cast::<ID3D12Device5>().expect("a device that can be removed").RemoveDevice() };
+        let state = super::super::dred::device_state(&host.device);
+        let told = host.removal_data(&[], super::super::mesh_trail::Scope::Flights(&[]));
+        println!("{told}");
+        assert_eq!(state.is_some(), host.device.cast::<ID3D12DeviceRemovedExtendedData2>().is_ok());
+        assert_eq!(told.contains("Windows says of the card: "), state.is_some(), "{told}");
     }
 
     fn loaded_from() -> String {

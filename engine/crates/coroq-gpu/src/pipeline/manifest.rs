@@ -4,6 +4,7 @@
 pub mod format;
 pub mod play;
 pub mod session;
+mod shadow_widths;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -160,6 +161,7 @@ pub struct Generated {
     pub sources: Vec<Source>,
     pub other_lengths: usize,
     pub marked: Marked,
+    pub shadows: usize,
     pub captured: HashSet<format::Normalized>,
 }
 
@@ -323,6 +325,7 @@ pub fn generate(
     let mut taken: Vec<(usize, format::Mark, usize)> = Vec::new();
     for m in earlier {
         ensure!(m.console == console, "pipeline manifest: a manifest of {} given for {}", m.console.name(), console.name());
+        builder.take_keys(m);
         let drawn_total = m.marks.iter().filter(|k| k.drawn.is_some()).count();
         for i in 0..m.records.len() {
             let (at, _) = builder.push_at(&m.normalized(i), m.records[i].batch());
@@ -341,13 +344,14 @@ pub fn generate(
         runs.read(dir).with_context(|| format!("reading the keys beside {}", dir.display()))?;
     }
     let marked = mark(&mut builder, &runs, &taken, 0);
+    let shadows = shadow_widths::complete(&mut builder, marked.drawn_records);
     let manifest = builder.finish();
     let (back, _) = from_bytes(&to_bytes(&manifest)?)?;
     ensure!(
         back == manifest && back.listed().len() == manifest.records.len(),
         "pipeline manifest: not made: it does not read back as written"
     );
-    Ok(Generated { manifest, sources, other_lengths, marked, captured })
+    Ok(Generated { manifest, sources, other_lengths, marked, shadows, captured })
 }
 
 #[derive(Default)]
@@ -452,7 +456,7 @@ fn mark(builder: &mut format::Builder, runs: &Evidence, taken: &[(usize, format:
             let place = f64::from(rank) / (*total).max(1) as f64;
             let e = drawn.entry(*i).or_insert((place, 0));
             e.0 = e.0.min(place);
-            e.1 = e.1.max(mark.seen.max(1));
+            e.1 = e.1.max(mark.seen);
         }
         let m = builder.mark(*i);
         m.quad |= mark.quad;

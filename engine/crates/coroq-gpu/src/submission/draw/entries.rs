@@ -681,7 +681,6 @@ impl State {
             self.hold(resource);
         }
         readable(list, kind, view, None);
-        crate::textures::views::halves::add(crate::textures::views::halves::N::Twins, 1);
         Some(index)
     }
 

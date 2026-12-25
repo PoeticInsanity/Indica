@@ -30,17 +30,27 @@ pub(super) mod direct;
 mod fills;
 pub(super) mod kept;
 mod list_reads;
+mod one_pass;
 mod packed_shifts;
 mod pending;
+mod raw_counters;
 mod room;
 mod stage_words;
 mod standing;
 mod straight;
 
 pub(super) use list_reads::on_now as lists_as_read_now;
-pub(crate) use list_reads::{ListReads, lists_as_read};
+pub(crate) use list_reads::{ListReads, reads_wanted};
+pub(super) use one_pass::{OwnSlots, on_now as lists_in_one_pass_now};
+#[cfg(test)]
+pub(super) use one_pass::{IN_ONE_PASS, MADE_IN_ONE_PASS};
+use one_pass::Passed;
 use packed_shifts::Shifts;
 use pending::Pending;
+use raw_counters::Counters;
+#[cfg(test)]
+pub(crate) use raw_counters::counters as ray_counters_for_test;
+pub(super) use raw_counters::of as ray_counters;
 use room::Place;
 pub(super) use room::Room;
 pub(super) use stage_words::StageWords;
@@ -234,9 +244,17 @@ struct Program<'a> {
     host: &'a HostShader,
     tables: &'a [TablePlan],
     reads: Option<&'a ListReads>,
+    way: Way,
+    counters: Option<Counters>,
     direct_rows: bool,
     #[cfg(feature = "diagnostics")]
     translated: Option<&'a crate::pipeline::Translated>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Way {
+    pub(super) as_read: bool,
+    pub(super) one_pass: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -327,18 +345,23 @@ impl State {
     pub(super) fn table_lists(
         &mut self,
         list: &HostList,
-        t: &crate::pipeline::Translated,
-        plan: &crate::pipeline::host::Plan,
+        (t, plan): (&crate::pipeline::Translated, &crate::pipeline::host::Plan),
         compute: bool,
-        as_read: bool,
+        way: Way,
+        counters: Option<Counters>,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
         #[cfg(test)]
-        let as_read = as_read && !list_reads::WHOLE.get();
+        let way = Way {
+            as_read: way.as_read && !list_reads::WHOLE.get(),
+            one_pass: way.one_pass && one_pass::IN_ONE_PASS.get(),
+        };
         let program = Program {
             host: &t.host,
             tables: &plan.tables,
-            reads: if as_read { t.lists_read() } else { None },
+            reads: if way.as_read || way.one_pass { t.lists_read() } else { None },
+            way,
+            counters,
             direct_rows: plan.direct_rows,
             #[cfg(feature = "diagnostics")]
             translated: Some(t),
@@ -359,12 +382,29 @@ impl State {
         let _whole = (drawstat::span(drawstat::TABLES, drawstat::TABLES_T), drawstat::span(drawstat::LIST_BINDS, drawstat::LIST_T));
         let _timed = crate::diag::submit_zones::record(crate::diag::submit_zones::RecordZone::TableLists);
         let stage_time = Timer::start();
-        let mut words = std::mem::take(&mut self.scratch.words);
-        let mut starts = std::mem::take(&mut self.scratch.starts);
-        let mut selected = std::mem::take(&mut self.scratch.selected);
         self.scratch.direct.clear();
         self.scratch.direct.resize(program.host.direct_cbvs.len(), 0);
         self.scratch.direct_rows = 0;
+        if program.way.one_pass {
+            let recipe = program.reads.filter(|_| program.counters.is_none()).and_then(|reads| reads.recipe(program.tables));
+            match recipe.map_or(Passed::Refused, |recipe| self.in_one_pass(list, &program, recipe, compute, made)) {
+                Passed::Made(handle) => {
+                    stage_time.end(Cause::Stage);
+                    return Some(handle);
+                }
+                Passed::Dropped => {
+                    stage_time.end(Cause::Stage);
+                    #[cfg(feature = "diagnostics")]
+                    drawstat::add(drawstat::LIST_DROPPED, 1);
+                    return None;
+                }
+                Passed::Refused => crate::submission::tablefill::add(crate::submission::tablefill::N::PassRefused, 1),
+            }
+        }
+        let program = Program { reads: program.reads.filter(|_| program.way.as_read), ..program };
+        let mut words = std::mem::take(&mut self.scratch.words);
+        let mut starts = std::mem::take(&mut self.scratch.starts);
+        let mut selected = std::mem::take(&mut self.scratch.selected);
         words.begin();
         starts.clear();
         let lists = (&mut words, &mut starts, &mut selected);
@@ -549,7 +589,8 @@ impl State {
             let checked = !table_plan.constant_reads.is_empty() || crate::diag::view_targets::any_stale_descriptor();
             #[cfg(not(feature = "diagnostics"))]
             let checked = false;
-            if retain && !checked && !apart && stage_words::plain(
+            let counters = program.counters.filter(|c| c.slot == slot).map_or(&[][..], |c| c.entries);
+            if retain && !checked && !apart && counters.is_empty() && stage_words::plain(
                 built, reach as usize, &table_plan.half_dwords,
                 table_plan.every_slot, &table_plan.slot_bits, reads,
             ) {
@@ -566,11 +607,17 @@ impl State {
                 });
                 continue;
             }
-            let twins = if table_plan.half_dwords.is_empty() {
+            let mut twins = if table_plan.half_dwords.is_empty() {
                 Vec::new()
             } else {
                 half_twins(heap, &self.live, table, &table_plan.half_dwords)
             };
+            let halves = twins.len();
+            twins.extend(counters.iter().filter_map(|&k| {
+                let view = title_view(heap, &self.live, table + u64::from(k) * 32)?;
+                let raw = raw_counters::raw(&view)?;
+                Some((k, view, raw))
+            }));
             let len = built.words.len();
             let viewed = slot_viewed(built, table_plan.every_slot, &table_plan.slot_bits, reads, !bytes_slots_skipped());
             let has_bytes = !viewed.is_empty();
@@ -602,14 +649,19 @@ impl State {
                     .iter()
                     .map(|(k, ..)| built.entries.iter().find(|&&e| e & crate::submission::tablefill::INDEX == *k).map(|&e| entry_kind(e)))
                     .collect();
-                if !twins.is_empty() {
+                if halves != 0 {
                     crate::textures::views::halves::add(crate::textures::views::halves::N::Fresh, 1);
                 }
-                for ((k, view, twin), kind) in twins.iter().zip(kinds) {
+                for (n, ((k, view, twin), kind)) in twins.iter().zip(kinds).enumerate() {
                     let Some(kind) = kind else {
                         continue;
                     };
                     let word = self.twin_entry(list, host, heap_key, view, twin, kind)?;
+                    if n < halves {
+                        crate::textures::views::halves::add(crate::textures::views::halves::N::Twins, 1);
+                    } else {
+                        raw_counters::given(*k, view);
+                    }
                     if let Some(w) = words.get_mut(start + *k as usize) {
                         *w = word_of(word);
                     }
@@ -635,21 +687,10 @@ impl State {
             }
             #[cfg(feature = "diagnostics")]
             if let Some(placed) = starts.last() {
-                for &(dword, end, computed) in &table_plan.constant_reads {
-                    let k = (dword / 8) as usize;
-                    let word = match placed.source {
-                        Source::Table(at) => self.built_ref(compute, at).words.get(k).copied(),
-                        Source::Own(start) => private.words[start..start + placed.len].get(k).copied(),
-                    };
-                    if word.is_some_and(|w| w & coroq_shader::emit::CONSTANTS_IN_HEAP != 0)
-                        && let Some(View::Constant(address, size)) = crate::submission::descriptor::view(table + k as u64 * 32)
-                    {
-                        let place = (std::ptr::from_ref(program.host) as usize, slot, dword);
-                        crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || {
-                            program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
-                        });
-                    }
-                }
+                self.constant_reads_told(&program, table_plan, table, |k| match placed.source {
+                    Source::Table(at) => self.built_ref(compute, at).words.get(k).copied(),
+                    Source::Own(start) => private.words[start..start + placed.len].get(k).copied(),
+                });
             }
         }
         let lone = starts.is_empty();
@@ -742,6 +783,21 @@ impl State {
             listed(made, starts);
         }
         Some(host.gpu_handle(view))
+    }
+
+    #[cfg(feature = "diagnostics")]
+    fn constant_reads_told(&self, program: &Program<'_>, plan: &TablePlan, table: u64, word: impl Fn(usize) -> Option<u32>) {
+        for &(dword, end, computed) in &plan.constant_reads {
+            let k = (dword / 8) as usize;
+            if word(k).is_some_and(|w| w & coroq_shader::emit::CONSTANTS_IN_HEAP != 0)
+                && let Some(View::Constant(address, size)) = crate::submission::descriptor::view(table + k as u64 * 32)
+            {
+                let place = (std::ptr::from_ref(program.host) as usize, plan.slot, dword);
+                crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || {
+                    program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
+                });
+            }
+        }
     }
 
     pub(super) fn listed_word(&self, compute: bool, slot: u8, entry: u32) -> Option<u32> {
@@ -1225,6 +1281,20 @@ impl State {
     }
 }
 
+fn title_view(
+    heap: &crate::submission::descriptor::Heap,
+    live: &crate::submission::descriptor::stage::Live,
+    handle: u64,
+) -> Option<View> {
+    heap.index(handle)?;
+    if let Some(r) = crate::submission::descriptor::staged_record(handle)
+        && let Some(taken) = crate::submission::descriptor::stage::find(&r, live)
+    {
+        return Some(taken.view().clone());
+    }
+    crate::submission::descriptor::view(handle)
+}
+
 fn half_twins(
     heap: &crate::submission::descriptor::Heap,
     live: &crate::submission::descriptor::stage::Live,
@@ -1234,16 +1304,7 @@ fn half_twins(
     let mut twins = Vec::new();
     for &dword in halves {
         let k = dword / 8;
-        let handle = table + u64::from(k) * 32;
-        let view = if heap.index(handle).is_none() {
-            None
-        } else if let Some(r) = crate::submission::descriptor::staged_record(handle)
-            && let Some(taken) = crate::submission::descriptor::stage::find(&r, live)
-        {
-            Some(taken.view().clone())
-        } else {
-            crate::submission::descriptor::view(handle)
-        };
+        let view = title_view(heap, live, table + u64::from(k) * 32);
         if let Some(twin) = crate::textures::views::halves::looked(view.as_ref())
             && let Some(view) = view
             && !twins.iter().any(|w: &(u32, View, View)| w.0 == k)

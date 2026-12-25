@@ -9,6 +9,10 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::{GUID, Interface};
 
+use crate::host::queue_trail::{self, Mapping};
+
+pub(crate) mod by_use;
+pub(crate) mod gives_way;
 pub(crate) mod to_card;
 
 const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
@@ -138,6 +142,7 @@ struct Entry {
     chunks: BTreeMap<u32, Chunk>,
     dead: bool,
     copied: u64,
+    named_from: Option<u64>,
 }
 
 struct Registry {
@@ -283,6 +288,14 @@ fn span_chunks(width: u64, chunk: u64, at: u64, len: u64) -> Option<(u32, u32)> 
 
 #[cfg(test)]
 #[test]
+fn twins_go_back_eight_at_a_time_unless_the_switch_gives_another_number() {
+    for (setting, most) in [(None, 8), (Some("0"), usize::MAX), (Some(" 24 "), 24), (Some("words"), 8)] {
+        assert_eq!(twins_back_from(setting), most, "{setting:?}");
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn sparse_widths_and_spans_saturate_instead_of_wrapping() {
     assert_eq!(round_up_to_chunk(0, 4), Some(4));
     assert_eq!(round_up_to_chunk(5, 4), Some(8));
@@ -403,7 +416,16 @@ impl Sparse {
             r.next += 1;
             r.buffers.insert(
                 id,
-                Entry { resource: resource.clone(), chunk, width, class, chunks: BTreeMap::new(), dead: false, copied: 0 },
+                Entry {
+                    resource: resource.clone(),
+                    chunk,
+                    width,
+                    class,
+                    chunks: BTreeMap::new(),
+                    dead: false,
+                    copied: 0,
+                    named_from: None,
+                },
             );
             id
         };
@@ -426,6 +448,12 @@ impl Sparse {
 
     pub(crate) fn resource(&self) -> &ID3D12Resource {
         &self.resource
+    }
+
+    pub(crate) fn named_from(&self, address: u64) {
+        if let Some(entry) = registry().buffers.get_mut(&self.id) {
+            entry.named_from = Some(address);
+        }
     }
 
     pub(crate) fn span(self: &Arc<Self>, at: u64, len: u64) -> Option<Span> {
@@ -572,6 +600,7 @@ impl Span {
         self.fresh
     }
 
+    #[cfg(test)]
     pub(crate) fn in_pc(&self) -> bool {
         let registry = registry();
         let Some(entry) = registry.buffers.get(&self.sparse.id) else { return false };
@@ -626,6 +655,19 @@ pub(crate) fn copied<'a>(resources: impl IntoIterator<Item = &'a ID3D12Resource>
     }
 }
 
+fn twins_back_from(setting: Option<&str>) -> usize {
+    match setting.and_then(|most| most.trim().parse().ok()) {
+        Some(0) => usize::MAX,
+        Some(most) => most,
+        None => 8,
+    }
+}
+
+fn twins_back_at_once() -> usize {
+    static MOST: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *MOST.get_or_init(|| twins_back_from(std::env::var("COROQ_TWIN_PAGES_BACK").ok().as_deref()))
+}
+
 struct Op {
     resource: ID3D12Resource,
     tile: u32,
@@ -644,6 +686,7 @@ pub(crate) fn send(host: &crate::host::Host) {
     let (mut maps, mut unmaps, mut geometry_maps, mut geometry_unmaps) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut geometry = false;
     let mut copies = 0;
+    let mut twins_left = twins_back_at_once();
     let mut back: Vec<crate::memory::heaps::Tiles> = Vec::new();
     let mut ended: Vec<ID3D12Resource> = Vec::new();
     {
@@ -682,6 +725,13 @@ pub(crate) fn send(host: &crate::host::Host) {
             let Some(e) = buffers.get_mut(&id).filter(|e| !e.dead) else { continue };
             if !e.chunks.get(&c).is_some_and(|k| k.mapped && k.users == 0 && k.idle_at == Some(at)) {
                 continue;
+            }
+            if e.class == Class::DepthTwins {
+                if twins_left == 0 {
+                    idle.push_front((at, id, c));
+                    break;
+                }
+                twins_left -= 1;
             }
             let Some(k) = e.chunks.remove(&c) else { continue };
             let tiles = (e.chunk / TILE) as u32;
@@ -783,7 +833,7 @@ fn coalesce(ops: &mut Vec<Op>) {
 fn update(queue: &ID3D12CommandQueue, ops: &mut Vec<Op>) {
     coalesce(ops);
     let key = |o: &Op| (o.resource.as_raw() as usize, o.heap.as_ref().map_or(0, |h| h.0.as_raw() as usize));
-    let unmap = ops.first().is_some_and(|o| o.heap.is_none());
+    let mapping = if ops.first().is_some_and(|o| o.heap.is_none()) { Mapping::Unmap } else { Mapping::Map };
     let (mut calls, mut regions, mut tiles) = (0u32, 0u32, 0u32);
     let (mut coords, mut sizes, mut flags, mut offsets, mut counts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for group in ops.chunk_by(|a, b| key(a) == key(b)) {
@@ -818,7 +868,7 @@ fn update(queue: &ID3D12CommandQueue, ops: &mut Vec<Op>) {
             );
         }
     }
-    crate::host::queue_trail::tiles(queue, unmap, calls, regions, tiles);
+    queue_trail::tiles(queue, mapping, [calls, regions, tiles]);
 }
 
 pub(crate) fn held(class: Class) -> [u64; 3] {

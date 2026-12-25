@@ -84,7 +84,7 @@ fn device13() -> Option<&'static ID3D12Device13> {
         .as_ref()
 }
 
-pub(crate) fn private_committed(start: usize, len: usize) -> bool {
+fn private_committed(start: usize, len: usize) -> bool {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_PRIVATE, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
     };
@@ -113,8 +113,12 @@ pub(crate) fn private_committed(start: usize, len: usize) -> bool {
 
 pub(crate) fn placed(at: usize, len: usize) -> windows::core::Result<(ID3D12Resource, ID3D12Heap)> {
     let device13 = device13().ok_or_else(windows::core::Error::empty)?;
-    let host = crate::host::host().ok_or_else(windows::core::Error::empty)?;
     let heap: ID3D12Heap = unsafe { device13.OpenExistingHeapFromAddress1(at as *const _, len)? };
+    Ok((buffer_in(&heap, 0, len)?, heap))
+}
+
+pub(crate) fn buffer_in(heap: &ID3D12Heap, offset: u64, len: usize) -> windows::core::Result<ID3D12Resource> {
+    let host = crate::host::host().ok_or_else(windows::core::Error::empty)?;
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: len as u64,
@@ -127,8 +131,8 @@ pub(crate) fn placed(at: usize, len: usize) -> windows::core::Result<(ID3D12Reso
         ..Default::default()
     };
     let mut buffer: Option<ID3D12Resource> = None;
-    unsafe { host.device.CreatePlacedResource(&heap, 0, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer)? };
-    Ok((buffer.ok_or_else(windows::core::Error::empty)?, heap))
+    unsafe { host.device.CreatePlacedResource(heap, offset, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer)? };
+    buffer.ok_or_else(windows::core::Error::empty)
 }
 
 pub(crate) struct Opened {

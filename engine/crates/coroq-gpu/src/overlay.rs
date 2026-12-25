@@ -38,6 +38,10 @@ pub fn menu_visible() -> bool {
     SHOWN[Place::Middle as usize].load(Ordering::Acquire)
 }
 
+pub fn screen_up() -> bool {
+    menu_visible() || curtain::covers() || crate::presentation::splash::showing()
+}
+
 pub fn menu_wheel() -> i32 {
     let delta = WHEEL.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(v % 120)).unwrap_or_default();
     delta / 120
@@ -129,6 +133,15 @@ fn panel_beside_menu() -> bool {
     static ON: LazyLock<bool> = LazyLock::new(|| {
         let on = std::env::var("COROQ_PANEL_BESIDE_MENU").ok().is_none_or(|v| v.trim() != "0");
         tracing::info!(on, "overlay: the performance panel stands beside the settings menu or gives way to it (COROQ_PANEL_BESIDE_MENU, =0 the menu is drawn over it)");
+        on
+    });
+    *ON
+}
+
+fn panel_small_beside_menu() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var("COROQ_PANEL_SMALL_BESIDE_MENU").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(on, "overlay: a performance panel without room beside the settings menu stands there in its simple view (COROQ_PANEL_SMALL_BESIDE_MENU, =0 it gives way)");
         on
     });
     *ON

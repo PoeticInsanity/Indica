@@ -12,6 +12,7 @@ use windows::core::Interface;
 
 use crate::device::object::This;
 use crate::host::HostList;
+use crate::memory::fed_heap::frame_pages::{self, Way};
 use crate::submission::descriptor::RtvRecord;
 use crate::submission::tablefill::Described;
 
@@ -122,6 +123,7 @@ impl State {
             staged_memo: _,
             record_words,
             kept_lists,
+            own_slots,
             root_uav_slots,
             table_slots,
             persistent,
@@ -142,6 +144,7 @@ impl State {
             posed,
             promoted,
             raw_chains,
+            marks,
         } = self;
         for &run in dynamic.iter() {
             crate::submission::descriptor::release_dynamic(run);
@@ -195,6 +198,7 @@ impl State {
         seen.clear();
         record_words.clear();
         kept_lists.clear();
+        own_slots.clear();
         root_uav_slots.reuse();
         table_slots.iter_mut().flatten().for_each(SlotTable::forget);
         persistent.iter_mut().for_each(Persistent::unmake);
@@ -217,6 +221,7 @@ impl State {
         posed.forget();
         promoted.clear();
         *raw_chains = Default::default();
+        *marks = Default::default();
     }
 
     pub(crate) fn is_bare(&self) -> bool {
@@ -277,6 +282,7 @@ impl State {
         self.list_views.clear();
         self.list_room.forget();
         self.raw_constants.clear();
+        self.own_slots.clear();
         self.promoted.clear();
         self.tables_gone = true;
     }
@@ -367,6 +373,7 @@ impl State {
     }
 
     pub(crate) fn set_view(&mut self, compute: bool, slot: u32, address: u64, size: u64) {
+        crate::memory::streamed::card_pieces::named(address, size);
         set(self.roots(compute), slot, Root::View(address, size));
     }
 
@@ -392,9 +399,10 @@ impl State {
     fn set_vertex_buffers_as(&mut self, start: u32, views: &[VertexView], same: bool) {
         let mut changed = !same;
         for (i, v) in views.iter().enumerate() {
+            let v = VertexView { address: frame_pages::given(v.address, Way::Buffer), ..*v };
             if let Some(slot) = self.vertex.get_mut(start as usize + i) {
-                changed |= *slot != *v;
-                *slot = *v;
+                changed |= *slot != v;
+                *slot = v;
             }
         }
         if changed {
@@ -423,6 +431,7 @@ impl State {
 
     fn set_index_buffer_as(&mut self, view: Option<&IndexView>, same: bool) {
         let view = view.copied().unwrap_or_default();
+        let view = IndexView { address: frame_pages::given(view.address, Way::Buffer), ..view };
         if !same || self.index != view {
             self.input_index = None;
         }

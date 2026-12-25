@@ -4,7 +4,7 @@
 #[path = "steps/spill.rs"]
 pub(crate) mod spill;
 
-use crate::memory::commit::Judge;
+use crate::memory::commit::{Judge, nearly_full, pressed_most_mb};
 
 pub(crate) const CALM: u8 = 0;
 pub(crate) const LOWER: u8 = 1;
@@ -104,8 +104,9 @@ pub(crate) const RAM_PCT: u64 = 95;
 pub(crate) const AVAIL_LOW_PCT: u64 = 15;
 
 pub(crate) fn commit_full(m: &Memory, pct: u64, least: u64, judge: Judge) -> bool {
+    let most = pressed_most_mb().map(|mb| mb << 20);
     let near_limit =
-        m.limit > 0 && (m.total.saturating_mul(100) >= m.limit.saturating_mul(pct) || m.limit.saturating_sub(m.total) < least);
+        nearly_full(m.total, m.limit, pct, most) || (m.limit > 0 && m.limit.saturating_sub(m.total) < least);
     let floor = judge.least_available_mb() << 20;
     let low_ram = match judge {
         Judge::Commit => m.avail < floor,

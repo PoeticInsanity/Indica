@@ -19,7 +19,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | [Système](f10-system.fr.md) | La langue, la console, les DLC, le processeur, relancer le jeu |
 
 - Pour régler tous les graphismes d'un coup, prenez un **Préréglage** dans Paramètres rapides.
-- Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
+- Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Pour les garder tous ouverts, dans F10 comme dans le lanceur, activez **Déplier toutes les sections** dans le lanceur : Paramètres › Général. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
 - Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette partie ; votre choix est gardé. »
 - **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [paramètres conseillés](recommendations.fr.md) pour ce PC.
 

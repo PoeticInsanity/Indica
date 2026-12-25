@@ -40,7 +40,7 @@
         {"group": "effects", "label": "menu.part.effects", "fold": true, "rows": ["motion_blur", "motion_blur_limit", "motion_blur_scale", "vignette", "depth_of_field", "heat_haze", "dark_edges", "aim_vignette", "speed_vignette", "film_grain", "lens_flares", "cutscene_bars"]}
       ]},
       {"page": "controls", "label": "menu.tab.controls", "icon": "gamepad-2", "groups": [
-        {"group": "controls", "rows": ["keys.layout", "mouse.sensitivity", "mouse.invert_y", "mouse.vehicle_camera", "pad.menu_open", "prompts.style", "dualsense.vibration_intensity"]},
+        {"group": "controls", "rows": ["truekeys", "keys.layout", "mouse.sensitivity", "mouse.invert_y", "mouse.vehicle_camera", "pad.menu_open", "prompts.style", "dualsense.vibration_intensity"]},
         {"group": "keys", "label": "menu.part.keys", "fold": true, "rows": ["keys.context", "keys.*", "on_foot.sprint_mode", "on_foot.walk_scale", "on_foot.aim", "keys.reset"], "launcher": ["keys.files"]},
         {"group": "mouse", "label": "menu.part.mouse", "fold": true, "rows": ["mouse.enabled", "mouse.scope_sensitivity", "mouse.steady_aim", "mouse.vehicle_sensitivity", "mouse.vertical_sensitivity", "mouse.wheel_invert", "mouse.wheel_zoom", "camera_turn", "pad.ignore_kbm", "keys.native.enabled"], "launcher": ["keys.native.pressure", "mouse_raw_reclaim", "vehicle_right_click"]},
         {"group": "steering", "label": "menu.part.steering", "fold": true, "rows": ["keys.MouseSteer", "steering.key_ramp", "steering.gas_ramp"]},
@@ -193,6 +193,20 @@
         ]
       },
       {
+        "preset": "fps", "label": "preset.fps", "line": "preset.fps.line", "plain": "preset.fps.line.plain", "help": "preset.fps.help",
+        "settings": {
+          "upscaler": "card", "dlss_mode": "performance", "frame_generation": "off", "ray_tracing_mode": "off", "texture_detail": "card",
+          "draw_distance": 70, "crowd_density": 50, "traffic_density": 50, "full_reflections": null,
+          "title_settings": {
+            "directional_shadow_quality": "medium", "local_shadow_quality": "low", "reflection_quality": "low", "bvh_quality": "low",
+            "rt_directional_shadows": "low", "rt_local_shadows": "low", "rt_lod_light_shadows": "off", "rt_dynamic_shadows": "off"
+          }
+        },
+        "cases": [
+          {"when": {"card_gib_under": 7}, "settings": {"ray_tracing_mode": "card"}}
+        ]
+      },
+      {
         "preset": "ps5pro", "label": "preset.ps5pro", "line": "preset.ps5pro.line", "help": "preset.ps5pro.help", "switch": "COROQ_PRESET_PS5PRO", "console": "series-x",
         "settings": {
           "upscaler": "card", "dlss_mode": "dlaa", "dlss_preset": "default", "render_scale": 99, "sharpen": 0, "frame_generation": "2x", "frame_generation_multiplier": 2,
@@ -271,7 +285,7 @@
     "frame_warp": {"type": "bool", "default": false, "effect": "live", "label": "menu.frame_warp"},
     "frame_warp_reach": {"type": "integer", "values": [10, 15, 19, 25, 30, 40], "default": 19, "effect": "live", "label": "menu.frame_warp_reach", "unit": "0.1 degree"},
     "frame_warp_edges": {"type": "word", "values": ["mirror", "stretch"], "default": "mirror", "effect": "live", "label": "menu.frame_warp_edges"},
-    "frame_rate_cap": {"type": "integer", "values": [0, 20, 30, 40, 60, 120], "default": 0, "effect": "live", "label": "panel.title_labels.1"},
+    "frame_rate_cap": {"type": "integer", "values": [0, 20, 30, 40, 60, 75, 90, 120, 144], "default": 0, "effect": "live", "label": "panel.title_labels.1"},
     "frame_rate_cap_frames": {"type": "word", "values": ["displayed", "rendered"], "nullable": true, "default": "displayed", "effect": "live", "label": "menu.cap_frames"},
     "frame_rate_vrr": {"type": "bool", "default": false, "effect": "live", "label": "menu.vrr_cap"},
     "background_frame_cap": {"type": "integer", "values": [0, 30, 60], "default": 0, "effect": "live", "label": "menu.background_cap"},
@@ -380,6 +394,7 @@
     "fg_motion_blur": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.fg_motion_blur", "switch": true},
     "save_background": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.save_background", "switch": true},
     "xma_lead_wait": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.xma_lead_wait", "switch": true},
+    "truekeys": {"type": "word", "values": ["truekeys", "coroq"], "default": "truekeys", "absent": "truekeys", "effect": "next_start", "label": "menu.sw.truekeys", "switch": true},
     "mouse_raw_reclaim": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.mouse_raw_reclaim", "switch": true},
     "vehicle_right_click": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.vehicle_right_click", "switch": true},
     "storm_rain": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.storm_rain", "switch": true},

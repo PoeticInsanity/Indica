@@ -8,13 +8,14 @@ use std::mem::offset_of;
 use crate::device::object::{
     self, ALLOCATOR, E_INVALIDARG, HRESULT, Iid, LIST, Object, S_OK, Table, This, guid,
 };
+use crate::memory::fed_heap::frame_pages::{self, Way};
 use crate::submission::draw::drops;
 use crate::submission::queue::Written;
 use crate::submission::split_proof;
 use crate::textures::resource::PAGEABLE_IIDS;
 
 #[cfg(test)]
-mod compute_tests;
+pub(crate) mod compute_tests;
 #[cfg(test)]
 pub(crate) mod missing_tests;
 pub mod notes;
@@ -112,6 +113,7 @@ struct List {
     worked: std::sync::atomic::AtomicBool,
     syncs: std::sync::atomic::AtomicU32,
     pristine: std::sync::atomic::AtomicBool,
+    recorded: crate::diag::rested_frames::Recorded,
     compute: bool,
 }
 
@@ -125,8 +127,8 @@ const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
 pub(crate) fn with_state(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate::submission::draw::State)) {
     notes::done(this);
     let Some(list) = host_list(this) else { return };
-    if crate::host::arc::commands::units() > 0 {
-        list.add_arc_units(1);
+    if crate::host::arc::commands::units() > 0 && !crate::host::arc::commands::by_call() {
+        list.list.spent().add(1);
     }
     #[cfg(feature = "diagnostics")]
     let started = std::time::Instant::now();
@@ -188,6 +190,10 @@ pub(crate) fn claim_or_drop(lists: &[This]) -> Option<Vec<This>> {
         }
     }
     kept
+}
+
+pub(crate) fn recorded<'a>(this: This) -> &'a crate::diag::rested_frames::Recorded {
+    unsafe { &(*this.cast::<List>()).recorded }
 }
 
 pub(crate) fn host_list<'a>(this: This) -> Option<&'a crate::host::HostList> {
@@ -397,9 +403,13 @@ fn idle_list(compute: bool) -> Option<Box<crate::host::HostList>> {
 }
 
 fn fresh_list(compute: bool) -> Option<Box<crate::host::HostList>> {
+    fresh_part(compute, crate::host::HostList::open)
+}
+
+fn fresh_part(compute: bool, open: fn(&crate::host::HostList)) -> Option<Box<crate::host::HostList>> {
     let list = match idle_list(compute) {
         Some(list) => {
-            list.open();
+            open(&list);
             Some(list)
         }
         None => crate::host::host().and_then(|h| h.new_title_list(true, compute).ok()).map(Box::new),
@@ -615,15 +625,18 @@ pub(crate) fn cut_when_long(this: This, units: u64) {
     let Some(current) = list.host.as_ref() else {
         return;
     };
-    let so_far = current.arc_units();
+    let so_far = current.list.spent().units();
+    let counted = if crate::host::arc::commands::by_call() { 0 } else { units };
     if !crate::host::arc::commands::goes_on(limit, so_far, units) || current.untouched() {
-        current.add_arc_units(units);
+        current.list.spent().add(counted);
         return;
     }
-    let Some(fresh) = fresh_list(list.compute) else {
+    let late = crate::host::arc::commands::parts_opened_late() && crate::submission::record_workers::wide();
+    let open = if late { crate::host::HostList::open_where_written } else { crate::host::HostList::open };
+    let Some(fresh) = fresh_part(list.compute, open) else {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| tracing::warn!("command lists: no host list to go on in past the Arc unit limit (said once)"));
-        current.add_arc_units(units);
+        current.list.spent().add(counted);
         return;
     };
     let open = crate::submission::query::hand_over(current);
@@ -640,7 +653,13 @@ pub(crate) fn cut_when_long(this: This, units: u64) {
             .unwrap_or_else(|e| e.into_inner())
             .replay(host);
         crate::submission::query::take_over(host, open);
-        host.add_arc_units(units);
+        host.list.spent().add(counted);
+    }
+}
+
+fn cut_before(this: This, units: u64) {
+    if crate::host::arc::commands::besides() {
+        cut_when_long(this, units);
     }
 }
 
@@ -977,6 +996,7 @@ fn new_list(
         worked: std::sync::atomic::AtomicBool::new(false),
         syncs: std::sync::atomic::AtomicU32::new(0),
         pristine: std::sync::atomic::AtomicBool::new(false),
+        recorded: Default::default(),
         compute,
     });
     notes::belongs(&list);
@@ -1005,6 +1025,10 @@ extern "system" fn list_type(this: This) -> u32 {
 }
 extern "system" fn close(this: This) -> HRESULT {
     let _zone = coroq_telemetry::zone!("list: close");
+    frame_pages::landed();
+    if unsafe { (*this.cast::<List>()).notes.is_none() } {
+        recorded(this).closed();
+    }
     if let Some(host) = host_list(this) {
         host.close();
         crate::host::list_fence::title_list_closed_empty(host);
@@ -1026,6 +1050,7 @@ fn emptied(this: This) {
     let _zone = coroq_telemetry::zone!("list: reset");
     crate::presentation::framegen::dlssfg::discard_recording(this);
     let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    list.recorded.opened();
     list.uploads.lock().unwrap_or_else(|e| e.into_inner()).clear();
     list.earlier.clear();
     list.gate.clear();
@@ -1189,6 +1214,7 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
     {
         direct_part(this, Direct::Layout);
     }
+    cut_before(this, crate::host::arc::commands::barriers(count as usize));
     if let Some(list) = host_list(this)
         && !barriers.is_null()
     {
@@ -1320,6 +1346,7 @@ extern "system" fn copy_buffer_region(
 ) {
     let _zone = coroq_telemetry::zone_fine!("list: copy buffer region");
     split_proof::plain(this, split_proof::COPY, || [(0, dst as u64), (0, src as u64), (0, len + 1)]);
+    cut_before(this, crate::host::arc::commands::COPY);
     if let Some(list) = host_list(this)
         && let Some(to) = buffer_range(dst, dst_offset, len)
         && let Some(from) = buffer_range(src, src_offset, len)
@@ -1357,6 +1384,7 @@ extern "system" fn copy_resource(this: This, dst: This, src: This) {
     split_proof::plain(this, split_proof::COPY, || [(dst as usize, dst as u64), (src as usize, src as u64), (0, 1)]);
     let _zone = coroq_telemetry::zone_fine!("list: copy resource");
     direct_for_textures(this, [dst, src]);
+    cut_before(this, crate::host::arc::commands::COPY);
     let Some(list) = host_list(this) else {
         return;
     };
@@ -1457,6 +1485,7 @@ extern "system" fn copy_texture_region(
     if let (Some(dst), Some(src)) = unsafe { (dst.as_ref(), src.as_ref()) } {
         direct_for_textures(this, [dst.resource, src.resource]);
     }
+    cut_before(this, crate::host::arc::commands::COPY);
     let (Some(list), Some(&dst), Some(&src)) = (host_list(this), unsafe { dst.as_ref() }, unsafe {
         src.as_ref()
     }) else {
@@ -2035,6 +2064,7 @@ extern "system" fn resolve(
     if !direct_part(this, Direct::Resolve) {
         return;
     }
+    cut_before(this, crate::host::arc::commands::WORK);
     if let Some(list) = host_list(this)
         && let (Some(to_copy), Some(from_copy)) = (
             crate::textures::resource::host_copy(dst),
@@ -2119,6 +2149,7 @@ extern "system" fn clear_rtv(
     if !direct_part(this, Direct::Clear) {
         return;
     }
+    cut_before(this, crate::host::arc::commands::WORK);
     let (Some(list), Some(record)) = (host_list(this), crate::submission::descriptor::rtv_record(handle))
     else {
         return;
@@ -2158,6 +2189,18 @@ extern "system" fn clear_rtv(
     });
 }
 
+fn part_to_clear(handle: u64, count: u32) -> Option<Rect> {
+    if count != 0 {
+        return None;
+    }
+    let [left, top, right, bottom] = crate::submission::clear_part::of_a_whole_clear(|| {
+        let record = crate::submission::descriptor::dsv_record(handle)?;
+        let desc = unsafe { crate::textures::resource::host_resource(record.resource)?.GetDesc() };
+        Some([desc.Width as u32, desc.Height])
+    })?;
+    Some(Rect { left, top, right, bottom })
+}
+
 extern "system" fn clear_dsv(
     this: This,
     handle: u64,
@@ -2169,6 +2212,8 @@ extern "system" fn clear_dsv(
 ) {
     let _zone = coroq_telemetry::zone_fine!("list: clear");
     use windows::Win32::Graphics::Direct3D12::D3D12_CLEAR_FLAGS;
+    let part = part_to_clear(handle, count);
+    let (count, rects) = part.as_ref().map_or((count, rects), |part| (1, std::ptr::from_ref(part)));
     split_proof::plain(this, split_proof::CLEAR, || {
         let value = u64::from(depth.to_bits()) << 32 | u64::from(stencil) << 8 | u64::from(flags & 3) | 1 << 16;
         [(0, 1), (0, value), (0, u64::from(count) + 1)]
@@ -2177,6 +2222,7 @@ extern "system" fn clear_dsv(
     if clear_flags == 0 || !direct_part(this, Direct::Clear) {
         return;
     }
+    cut_before(this, crate::host::arc::commands::WORK);
     let (Some(list), Some(record)) = (host_list(this), crate::submission::descriptor::dsv_record(handle))
     else {
         return;
@@ -2220,6 +2266,8 @@ extern "system" fn clear_dsv(
 
 extern "system" fn copy_memory(this: This, dst: u64, src: u64, len: u64, _flags: u32) {
     let _zone = coroq_telemetry::zone_fine!("list: copy memory");
+    cut_before(this, crate::host::arc::commands::COPY);
+    let [dst, src] = [dst, src].map(|address| frame_pages::given(address, Way::Buffer));
     if let Some(list) = host_list(this)
         && dst != 0
         && src != 0
@@ -2431,7 +2479,7 @@ fn upload_block(this: This, size: u32, alignment: u32) -> *mut u8 {
 extern "system" fn ignored_state(_: This) {}
 
 mod state {
-    use super::{This, with_state};
+    use super::{This, Way, frame_pages, with_state};
     use crate::submission::draw::{IndexView, VertexView};
     use crate::submission::split_proof;
     use windows::Win32::Foundation::RECT;
@@ -2523,12 +2571,14 @@ mod state {
     }
     pub(super) extern "system" fn compute_view(this: This, slot: u32, address: u64) {
         let _zone = coroq_telemetry::zone_fine!("list: root view");
+        let address = frame_pages::given(address, Way::RootView);
         #[cfg(feature = "diagnostics")]
         crate::diag::title_writers::record_root_view_bind(true, slot, address, false);
         with_state(this, |_, s| s.set_view(true, slot, address, 0));
     }
     pub(super) extern "system" fn graphics_view(this: This, slot: u32, address: u64) {
         let _zone = coroq_telemetry::zone_fine!("list: root view");
+        let address = frame_pages::given(address, Way::RootView);
         #[cfg(feature = "diagnostics")]
         crate::diag::title_writers::record_root_view_bind(false, slot, address, false);
         with_state(this, |_, s| s.set_view(false, slot, address, 0));
@@ -2549,15 +2599,19 @@ mod state {
         with_state(this, |_, s| s.set_view(compute, slot, address, size));
     }
     pub(super) extern "system" fn compute_srv(this: This, slot: u32, address: u64) {
+        let address = frame_pages::given(address, Way::RootView);
         sized_view(this, true, slot, address, root_size(true, false, slot, address));
     }
     pub(super) extern "system" fn graphics_srv(this: This, slot: u32, address: u64) {
+        let address = frame_pages::given(address, Way::RootView);
         sized_view(this, false, slot, address, root_size(false, false, slot, address));
     }
     pub(super) extern "system" fn compute_uav(this: This, slot: u32, address: u64) {
+        let address = frame_pages::given(address, Way::RootView);
         sized_view(this, true, slot, address, root_size(true, true, slot, address));
     }
     pub(super) extern "system" fn graphics_uav(this: This, slot: u32, address: u64) {
+        let address = frame_pages::given(address, Way::RootView);
         sized_view(this, false, slot, address, root_size(false, true, slot, address));
     }
     pub(super) extern "system" fn index_buffer(this: This, view: *const IndexView) {
@@ -2772,6 +2826,10 @@ extern "system" fn execute_indirect(
     let Some((stride, args)) = crate::device::signature::layout(signature) else {
         return;
     };
+    let offset = match crate::textures::resource::buffer_bytes(arguments) {
+        Some((base, _)) if frame_pages::some_in_card() => frame_pages::offset_given(base as u64, offset),
+        _ => offset,
+    };
     let address = indirect_record_bytes(args, stride, max).and_then(|bytes| {
         crate::textures::resource::buffer_bytes(arguments)
             .and_then(|(p, width)| indirect_buffer_address(p as u64, width, offset, bytes))
@@ -2792,7 +2850,7 @@ extern "system" fn execute_indirect(
         }
         let units = if kind == MESH { crate::host::arc::commands::MESH } else { crate::host::arc::commands::WORK };
         cut_when_long(this, units);
-        if crate::submission::indirect::group::on() {
+        if crate::submission::indirect::group::opens() {
             group_clamps(this, kind, max, counter.is_some());
         }
         with_state(this, |list, s| {
@@ -3009,6 +3067,7 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
     {
         direct_part(this, Direct::Layout);
     }
+    cut_before(this, crate::host::arc::commands::barriers(count as usize));
     if count > 0 && early {
         with_state(this, |list, state| crate::presentation::upscale::rr::before_discard(list, state, count, groups));
     }

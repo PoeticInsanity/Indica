@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(super) mod even;
 mod first;
+pub(crate) mod gate;
 mod stand_ins;
 mod wake;
 
@@ -142,6 +144,7 @@ pub(super) fn line() {
     }
     first::line();
     wake::line();
+    even::line();
     crate::presentation::reflex::flip_config::line();
     let [plain, writes, outside] = COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
     if outside == 0 {

@@ -100,9 +100,10 @@ internal sealed partial class Shell {
         var side = new StackPanel();
         columns.Children.Add(card);
         var known = installed == null ? null : Changelog.In(installed.notes,locale.Code);
-        if (known != null && known.known != null && known.known.Count > 0) {
+        var beside = known == null || known.known == null ? new List<string>() : known.known;
+        if (beside.Count > 0) {
             var issues = NewsPane(side,T("newsGroup_known"));
-            foreach (string text in known.known) NewsLine(issues,"triangle-exclamation-point","Amber",text);
+            foreach (string text in beside) NewsLine(issues,"triangle-exclamation-point","Amber",text);
         }
         var others = file.releases.Where(r => r != first).ToList();
         var rows = new Dictionary<string,Grid>();
@@ -113,7 +114,7 @@ internal sealed partial class Shell {
         if (side.Children.Count > 0) columns.Children.Add(side);
         host.Children.Add(columns);
         Action mark = delegate { foreach (var pair in rows) ((Border)pair.Value.Children[0]).Background = pair.Key == newsShown ? P("RowOn") : null; };
-        Func<FrameworkElement> draw = () => newsShown == null ? NewsRelease(first,first == installed,null) : NewsRelease(ReleaseOf(newsShown),false,delegate { newsTurn(null); });
+        Func<FrameworkElement> draw = () => newsShown == null ? NewsRelease(first,beside,null) : NewsRelease(ReleaseOf(newsShown),beside,delegate { newsTurn(null); });
         newsTurn = version => {
             string left = newsShown;
             newsShown = version == first.version ? null : version;
@@ -127,7 +128,7 @@ internal sealed partial class Shell {
         card.Child = draw();
         mark();
     }
-    FrameworkElement NewsRelease(ChangelogRelease r,bool installed,Action back) {
+    FrameworkElement NewsRelease(ChangelogRelease r,List<string> beside,Action back) {
         var holder = new StackPanel();
         var body = Pane(holder);
         ((FrameworkElement)holder.Children[0]).Margin = new Thickness(0);
@@ -146,15 +147,15 @@ internal sealed partial class Shell {
         body.Children.Add(head);
         AutomationProperties.SetName(holder,"Coroq " + r.version);
         var items = high == null ? null : high.items;
-        if (items == null || items.Count == 0) { NewsGroups(body,r,installed); return holder; }
+        if (items == null || items.Count == 0) { NewsGroups(body,r,beside); return holder; }
         var list = new StackPanel(); body.Children.Add(list);
         foreach (string item in items) NewsLine(list,"sparkles","Muted",item);
         var groups = new StackPanel();
         bool open = newsOpen.Contains(r.version);
-        if (open) NewsGroups(groups,r,installed);
+        if (open) NewsGroups(groups,r,beside);
         var all = Unfolder(groups,"whatsNewAll","Coroq " + r.version,"LinkStyle",open,on => {
             if (on) newsOpen.Add(r.version); else newsOpen.Remove(r.version);
-            if (on && groups.Children.Count == 0) NewsGroups(groups,r,installed);
+            if (on && groups.Children.Count == 0) NewsGroups(groups,r,beside);
         });
         all.HorizontalAlignment = HorizontalAlignment.Left; all.Margin = new Thickness(-8,0,0,-6);
         list.Children.Add(new Border { BorderBrush = P("Edge"), BorderThickness = new Thickness(0,1,0,0), Padding = new Thickness(0,8,0,0), Child = all });
@@ -176,12 +177,13 @@ internal sealed partial class Shell {
         row.Children.Add(Words(Tied(text),14,20,P("Ink"),400,true));
         list.Children.Add(new Border { BorderBrush = P("Edge"), BorderThickness = new Thickness(0,list.Children.Count == 0 ? 0 : 1,0,0), Padding = new Thickness(0,10,0,10), Child = row });
     }
-    void NewsGroups(Panel list,ChangelogRelease r,bool installed) {
+    void NewsGroups(Panel list,ChangelogRelease r,List<string> beside) {
         var notes = Changelog.In(r.notes,locale.Code);
         if (notes == null) return;
         foreach (string group in Changelog.Groups) {
             var lines = notes.Group(group);
-            if (lines == null || lines.Count == 0 || installed && group == "known") continue;
+            if (lines != null && group == "known") lines = lines.Except(beside).ToList();
+            if (lines == null || lines.Count == 0) continue;
             var name = Words(T("newsGroup_" + group),14,20,P("Ink"),600); name.Margin = new Thickness(0,12,0,6);
             list.Children.Add(name);
             foreach (string text in lines) {

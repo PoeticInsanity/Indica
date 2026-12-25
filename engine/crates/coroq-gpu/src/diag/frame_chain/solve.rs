@@ -124,7 +124,7 @@ impl Record {
                         waits.push(*e);
                     }
                     What::Woke => record.wakes.entry(e.key).or_default().push((e.from, n)),
-                    What::Queued | What::Job | What::Step | What::Holds => {}
+                    What::Queued | What::Job | What::Step | What::Holds | What::Worked => {}
                     What::Sent => {
                         record.senders.insert(e.from, n);
                     }
@@ -152,6 +152,11 @@ impl Record {
     fn woken(&self, key: u64, until: i64) -> Option<(i64, usize)> {
         let at = self.wakes.get(&key)?;
         at.partition_point(|&(at, _)| at <= until).checked_sub(1).map(|i| at[i])
+    }
+
+    fn tells(&self, thread: usize, until: i64) -> bool {
+        let Thread { role, ran, waits } = &self.threads[thread];
+        *role != Role::Other || waits.first().is_some_and(|w| w.to <= until) || ran.first().is_some_and(|p| p.from < until)
     }
 
     fn card_ended(&self, until: i64) -> Option<(i64, usize)> {
@@ -291,7 +296,7 @@ impl Walk<'_> {
 
     fn thread(&mut self, n: usize) -> Place {
         let here = Place::Thread(n);
-        let Thread { role, waits, .. } = &self.record.threads[n];
+        let Thread { role, ran, waits } = &self.record.threads[n];
         let next = waits.partition_point(|w| w.to <= self.at);
         if let Some(w) = waits.get(next)
             && w.from < self.at
@@ -300,8 +305,17 @@ impl Walk<'_> {
             return here;
         }
         let Some(wait) = next.checked_sub(1).map(|i| waits[i]) else {
-            self.run(n, self.from);
-            return here;
+            if *role != Role::Other {
+                self.run(n, self.from);
+                return here;
+            }
+            if let Some(first) = ran.first() {
+                self.run(n, first.from);
+            }
+            let presents = &self.record.presents;
+            let before = presents.partition_point(|&(shown, _)| shown < self.at).checked_sub(1).map(|i| presents[i]);
+            self.piece(before.map_or(self.from, |(shown, _)| shown), Name::by(Kind::NoCause, Role::Other));
+            return before.map_or(here, |(_, thread)| Place::Thread(thread));
         };
         self.run(n, wait.to);
         if self.at <= self.from {
@@ -319,7 +333,7 @@ impl Walk<'_> {
                 _ => self.piece(wait.from, Name::by(Kind::NoCause, *role)),
             },
             key => match self.record.woken(key, wait.to) {
-                Some((at, waker)) if at > wait.from => {
+                Some((at, waker)) if at > wait.from && self.record.tells(waker, at) => {
                     self.piece(at, waking);
                     return Place::Thread(waker);
                 }

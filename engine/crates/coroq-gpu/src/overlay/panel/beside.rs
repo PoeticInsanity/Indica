@@ -6,6 +6,8 @@ use super::draw::Rect;
 
 const APART: f32 = 12.0;
 const LEAST: f32 = 0.25;
+const SMALLER: f32 = 0.8;
+const LEGIBLE: f32 = 0.9 / 1080.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Standing {
@@ -37,6 +39,13 @@ fn free(panel: &Rect, screen: [u32; 2], apart: f32, menu: &Stand) -> Option<Rect
         }
     }
     Some(Rect::new(left, top, right - left, bottom - top))
+}
+
+pub(super) fn smaller(panel: impl Fn(f32) -> Rect, screen: [u32; 2], wanted: f32, menu: &Stand) -> Option<(f32, Rect)> {
+    let least = (wanted * SMALLER).min(screen[1] as f32 * LEGIBLE);
+    std::iter::successors(Some(wanted), |scale| Some(scale - 0.25))
+        .take_while(|&scale| scale >= least)
+        .find_map(|scale| free(&panel(scale), screen, APART * scale, menu).map(|area| (scale, area)))
 }
 
 pub(super) fn sample_scale(room: &Rect, width: f32, height: f32, wanted: f32) -> Option<f32> {
@@ -76,6 +85,38 @@ mod tests {
         let page = Stand { sample: Some(room), share: 1.0, ..menu };
         assert_eq!(stands(Rect::new(18.0, 18.0, 664.0, 380.0), page), Standing::Sample(room));
         assert!(matches!(stands(Rect::new(18.0, 18.0, 252.0, 249.0), page), Standing::Place(_)));
+    }
+
+    #[test]
+    fn the_simple_view_stands_in_its_corner_beside_the_menu() {
+        use super::super::ui::{FIRST_UNITS, Place, View};
+        let small = |screen: [u32; 2], wanted: f32, corner: usize| {
+            let [width, height] = screen.map(|side| side as f32);
+            let [w, h] = [1320.0, 800.0].map(|side| side * height / 1080.0);
+            let sheet = Rect::new((width - w) / 2.0, (height - h) / 2.0, w, h);
+            let menu = Stand { sheet: Some(sheet), ..Stand::default() };
+            let at = |scale: f32| Place::Corner(corner).rect(FIRST_UNITS[View::Simple as usize].map(|side| side * scale), screen, scale, 0.0);
+            let (scale, area) = smaller(at, screen, wanted, &menu)?;
+            let panel = at(scale);
+            assert!(panel.right() + APART * scale <= sheet.x || sheet.right() + APART * scale <= panel.x, "{screen:?} {panel:?}");
+            assert!(area.x <= panel.x && panel.right() <= area.right() && area.y <= panel.y && panel.bottom() <= area.bottom());
+            Some(scale)
+        };
+        for corner in 0..4 {
+            for (screen, wanted, scale) in [
+                ([1920, 1080], 1.0, Some(1.0)),
+                ([1920, 1080], 1.25, Some(1.0)),
+                ([1920, 1080], 1.5, Some(1.0)),
+                ([2560, 1440], 1.0, Some(1.0)),
+                ([2560, 1440], 1.25, Some(1.25)),
+                ([2560, 1440], 1.5, Some(1.25)),
+                ([3840, 2160], 1.5, Some(1.5)),
+                ([3840, 2160], 2.0, Some(2.0)),
+                ([1280, 1024], 1.0, None),
+            ] {
+                assert_eq!(small(screen, wanted, corner), scale, "{screen:?} at {wanted}, corner {corner}");
+            }
+        }
     }
 
     #[test]
