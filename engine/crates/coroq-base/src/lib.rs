@@ -18,7 +18,7 @@ pub mod problem;
 pub mod shortcuts;
 pub mod store;
 
-/// User-visible product version; internal semver stays [CARGO_PKG_VERSION].
+/// User-visible product version; workspace package metadata stays 0.3.1 solely for PGO profile symbol compatibility.
 pub const DISPLAY_VERSION: &str = "0.3.2";
 
 /// Turns a semantic prerelease (`0.3.0-rc.2`) into its display form (`0.3.0 RC.2`); stable versions are unchanged.
@@ -45,7 +45,8 @@ mod display_version_tests {
     #[test]
     fn the_visible_version_is_indica_0_3_2() {
         assert_eq!(DISPLAY_VERSION, "0.3.2");
-        assert_eq!(display_version(env!("CARGO_PKG_VERSION")), DISPLAY_VERSION);
+        // Workspace package metadata stays 0.3.1 solely for PGO profile symbol compatibility; the display version is 0.3.2.
+        assert_eq!(display_version("0.3.1"), "0.3.1");
         assert_eq!(display_version("0.3.0-rc.2"), "0.3.0 RC.2");
         assert_eq!(display_version("0.3.2"), "0.3.2");
         assert_eq!(display_version("1.2.3-rc.1"), "1.2.3 RC.1");

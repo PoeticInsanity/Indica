@@ -272,9 +272,9 @@ impl Context {
 fn own_version() -> AppVersion {
     let part = |text: &str| -> u32 { text.parse().unwrap_or(0) };
     AppVersion {
-        major: part(env!("CARGO_PKG_VERSION_MAJOR")),
-        minor: part(env!("CARGO_PKG_VERSION_MINOR")),
-        patch: part(env!("CARGO_PKG_VERSION_PATCH")),
+        major: part("0"),
+        minor: part("3"),
+        patch: part("2"),
         reserved: 0,
     }
 }

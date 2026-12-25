@@ -51,7 +51,8 @@ pub fn run() {
     }
     let icon = if std::path::Path::new("assets/indica.ico").exists() { "assets/indica.ico" } else { "assets/coroq.ico" };
     let ico = std::fs::read(icon).expect("the engine icon");
-    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
+    // Display version 0.3.2 while the workspace package metadata stays 0.3.1 for PGO profile symbol compatibility.
+    let version = "0.3.2".to_string();
     let display = match version.split_once("-rc.") {
         Some((core, number)) => format!("{core} RC.{number}"),
         None => version.clone(),

@@ -91,7 +91,7 @@ pub(super) fn leave(dir: &Path) {
     LOST_NOW.store(true, Relaxed);
     let when = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let lost_after = BEGAN.get().map_or(Duration::ZERO, |(began, _)| began.elapsed());
-    let was = format!("unix time {when}, coroq {}", env!("CARGO_PKG_VERSION"));
+    let was = format!("unix time {when}, coroq {}", "0.3.2");
     Lost { was, kept: Some(Kept { lost_after, traced: 0 }) }.write(dir);
 }
 

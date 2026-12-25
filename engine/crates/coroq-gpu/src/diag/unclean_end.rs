@@ -16,7 +16,7 @@ pub(crate) fn before() -> bool {
         .get_or_init(|| {
             let dir = coroq_base::logging::title_log_dir()?;
             let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let line = format!("unix time {when}, process {}, coroq {}", std::process::id(), env!("CARGO_PKG_VERSION"));
+            let line = format!("unix time {when}, process {}, coroq {}", std::process::id(), "0.3.2");
             let found = replace_mark(dir, &line);
             super::exit_origin::record(super::exit_origin::Event::MarkAttempt(when));
             if let Some(was) = &found {

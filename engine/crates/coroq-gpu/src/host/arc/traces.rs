@@ -10,7 +10,7 @@ use crate::host::vendor_profile::INTEL;
 
 const MARK: &str = "arc-traces.next";
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = "0.3.2";
 
 const LOST: &str = "a session lost the card";
 
