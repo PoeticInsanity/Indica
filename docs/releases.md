@@ -15,10 +15,12 @@ Release downloads and notes are published on [GitHub Releases](https://github.co
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.2`). The version lives
-in `engine/Cargo.toml`, `launcher/Cargo.toml` and their lock files; user-visible surfaces show the display form
-`0.3.2`, while the semantic version is `0.3.2` and the Windows numeric/file version is `0.3.2.0`. The 0.3.0 stable
-release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by semantic version or prerelease
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.2`). The launcher
+version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.2`, the
+semantic version is `0.3.2` and the Windows numeric/file version is `0.3.2.0`. Under the 0.3.2 Option A rebuild, the
+engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility, while the
+engine's user-visible display and version resource are `0.3.2`; the launcher, CLI and installer are `0.3.2`. The 0.3.0
+stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by semantic version or prerelease
 (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.2` > `0.3.1` > `0.3.0`), never by numeric assembly version.
 Indica 0.3.2 is the current stable hotfix on the Coroq 1.5.1 base; Indica 0.3.1 was live briefly and is superseded by
 0.3.2 on the same base; 0.3.0 remains the previous stable release on the Coroq 1.5.0 base.
@@ -168,7 +170,7 @@ render changes remain deferred to separate later review.
 | 3 | Shader Prep screen | Included: dedicated page with live counts, Prepare all, Pause and per-game cards. |
 | 4 | Safe launch modes and Stock graphics repair UI | Included: Settings > Safety persisted Safe launch toggle (default off, skips user mods, hooks and QoL add-ons while keeping lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
 | 5 | Settings, keybind and plugin backups and rollback | Included: automatic and manual snapshots and atomic rollback for launcher settings, per-game graphics/overlay, saved presets and small QoL/plugin configuration; automatic keys backups. |
-| 6 | Keybind editor | Included and corrected in 0.3.2: Settings > Controls editor reads and writes the selected game's controls overlay (`games\<hash>\overlay.toml`; root `overlay.toml` only when no game is selected) with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Coroq-style segmented Control preset pill slider with Indica Classic and Indica Modern stops applying on selection and Custom when neither matches (My Keybinds apply and save remain separate rows), corrected maps (A/jump/confirm to Space and Enter, X to X, Sprint to LShift, Walk to Left Alt at 40% walk speed, Space and Enter jump, Space no longer mapped to X and Shift no longer jumps; Classic uses hold mode on Left Shift to hold the left stick, Modern uses click mode on Left Shift to click the left stick once; neither sends A or jumps), per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys/KeysHeld locks; Current layout reflects the match; all nine languages. |
+| 6 | Keybind editor | Included and corrected in 0.3.2: Settings > Controls editor reads and writes the selected game's controls overlay (`games\<hash>\overlay.toml`; root `overlay.toml` only when no game is selected) with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Coroq-style segmented Control preset pill slider with the single **Indica Classic** stop applying on selection and Custom when the overlay does not match (My Keybinds apply and save remain separate rows), stock Action game bindings verbatim (Space and Enter jump and confirm, R is X, LShift is the stock LS binding) plus only Walk on Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`), with no custom A, X, LS or B overrides, no `[keys] Sprint` binding and no `on_foot.sprint_mode` change, Current layout reflecting the match; per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
 | 7 | Ultrawide quick controls and preview | Included: 32:9 quick panel and Indica-drawn safe-area preview on Display. |
 | 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
 | 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |
@@ -176,9 +178,9 @@ render changes remain deferred to separate later review.
 ### Driving keys (0.3.2)
 
 While at the wheel, the game's native keyboard horn key is **G** and its headlights key is **H**; on a controller,
-clicking the left stick is the horn and **B** is the lights. Indica's reference **Indica Classic** and **Indica
-Modern** layouts map **LS** to **Left Ctrl** in all contexts, so **Left Ctrl** also sounds the horn while driving (with
-**G** as the native driving key); no extra binding is added beyond the game's native wheel controls.
+clicking the left stick is the horn and **B** is the lights. **Indica Classic** keeps the stock **Action game** binding
+with **LS** on **LShift**, so **Left Shift** also sounds the horn while driving (with **G** as the native driving key);
+no extra binding is added beyond the game's native wheel controls.
 
 ### Bundled QoL payloads (0.3.1 payload set, carried by 0.3.2)
 
@@ -245,13 +247,14 @@ is one flat runtime folder (ViceHook, adapter, plugins and Kerosene data side by
 **PGO gate: existing-profile rebuild for the Indica 0.3.2 hotfix.** Indica 0.3.2 reuses the unchanged 0.3.1 profile
 `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
 `64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`; recorded on frozen engine code
-`13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base) with no recapture. The 0.3.2 post-version-bump rebuild
-runs the upstream `engine/pgo/build.sh` existing-profile gate with `COROQ_PGO_MAX_MISSING=0`,
-`COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override; the original default-1024 KiB
-refusal at 1066.2 KiB remains carried evidence for the same profile. The final 0.3.2 engine, watch and
-`PGO-REPORT.txt` sizes and SHA-256 values, plus the `.text` growth comparison against the previous build, are added
-from the final rebuild handoff before release. The complete 0.3.1 profile capture and gate record follows below
-unchanged as history.
+`13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base) with no recapture. The 0.3.2 Option A rebuild keeps the
+engine workspace and crate package metadata at `0.3.1` solely for PGO profile symbol compatibility, while the engine's
+user-visible display and version resource are `0.3.2`; the launcher, CLI and installer are `0.3.2`. It runs the
+upstream `engine/pgo/build.sh` existing-profile gate with `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the
+documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override; the original default-1024 KiB refusal at 1066.2 KiB remains
+carried evidence for the same profile. The final 0.3.2 engine, watch and `PGO-REPORT.txt` sizes and SHA-256 values,
+plus the `.text` growth comparison against the previous build, are added from the final rebuild handoff before release.
+The complete 0.3.1 profile capture and gate record follows below unchanged as history.
 
 ## PGO evaluation (0.3.1)
 
