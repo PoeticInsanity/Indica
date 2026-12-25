@@ -273,10 +273,6 @@
   "kbDelete": "Удалить",
   "kbMySaved": "Текущая раскладка сохранена как Мои привязки",
   "kbMyApplied": "Мои привязки применены",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "Записывает общие привязки клавиатуры и мыши, Walk на левом Alt при 40% скорости ходьбы и режим спринта holda, не меняет остальные настройки и применяется сразу",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "Записывает общие привязки клавиатуры и мыши, Walk на левом Alt при 40% скорости ходьбы и режим спринта tap, не меняет остальные настройки и применяется сразу",
   "kbPresetApplied": "Применено: {0}",
   "kbProfileCurrent": "Текущий профиль ({0})",
   "kbProfileName": "Имя ({0})",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "Восстановлено: {0}, ошибок: {1}",
   "stockRepairFailed": "Не удалось восстановить графические настройки",
   "stockBackupReady": "Готово копий: {0}",
-  "kbPresetApplyClassic": "Применить Indica Classic",
-  "kbPresetApplyModern": "Применить Indica Modern"
+  "kbPresetSlider": "Набор управления",
+  "kbPresetSliderHint": "Выбор Indica Classic или Indica Modern применяется сразу: A на Пробеле и Enter (прыжок и подтверждение), X на X, Sprint на левом Shift с режимом спринта holda для Classic или tap для Modern, прицел на Mouse2, выстрел на Mouse1 и Walk на левом Alt при 40% скорости ходьбы; остальные настройки остаются"
 }

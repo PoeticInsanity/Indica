@@ -273,10 +273,6 @@
   "kbDelete": "Löschen",
   "kbMySaved": "Aktuelle Belegung als Meine Belegungen gespeichert",
   "kbMyApplied": "Meine Belegungen angewendet",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "Schreibt gemeinsame Tastatur- und Mausbelegungen, Walk auf linkem Alt bei 40 % Gehgeschwindigkeit und holda-Sprintmodus, lässt andere Einstellungen unverändert und wird sofort angewendet",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "Schreibt gemeinsame Tastatur- und Mausbelegungen, Walk auf linkem Alt bei 40 % Gehgeschwindigkeit und tap-Sprintmodus, lässt andere Einstellungen unverändert und wird sofort angewendet",
   "kbPresetApplied": "{0} angewendet",
   "kbProfileCurrent": "Aktuelles Profil ({0})",
   "kbProfileName": "Name ({0})",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "{0} wiederhergestellt, {1} fehlgeschlagen",
   "stockRepairFailed": "Grafikeinstellungen konnten nicht repariert werden",
   "stockBackupReady": "Sicherungen bereit: {0}",
-  "kbPresetApplyClassic": "Indica Classic anwenden",
-  "kbPresetApplyModern": "Indica Modern anwenden"
+  "kbPresetSlider": "Steuerungsvorgabe",
+  "kbPresetSliderHint": "Die Wahl von Indica Classic oder Indica Modern wird sofort angewendet: A auf Leertaste und Eingabe (Springen und Bestätigen), X auf X, Sprint auf linker Umschalttaste mit holda-Sprintmodus für Classic oder tap-Sprintmodus für Modern, Zielen auf Mouse2, Schießen auf Mouse1 und Walk auf linkem Alt bei 40 % Gehgeschwindigkeit; andere Einstellungen bleiben"
 }

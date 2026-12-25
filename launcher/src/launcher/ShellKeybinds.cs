@@ -21,13 +21,13 @@ internal sealed partial class Shell {
     void KbCancelCapture() { kbBind = -1; kbSlot = 0; kbCaptureNote = null; }
     string KbOverlayText() {
         if (demo) return kbDemoOverlay;
-        try { return File.ReadAllText(OverlayKey.PathIn(home)); }
+        try { return File.ReadAllText(OverlayKey.PathIn(SettingsHome)); }
         catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; return null; }
     }
     void KbWrite(Func<string,string> change) {
         if (demo) { kbDemoOverlay = change(kbDemoOverlay ?? ""); return; }
         AutoBackup("keys");
-        try { OverlayKey.Change(home,before => change(before ?? "")); } finally { KeyWritten(); }
+        try { OverlayKey.Change(SettingsHome,before => change(before ?? "")); } finally { KeyWritten(); }
     }
     string KbErrorText(Exception e) {
         var bad = e as InvalidDataException;
@@ -46,7 +46,7 @@ internal sealed partial class Shell {
         string word = null;
         try {
             if (demo) word = demoGraphics == null ? null : demoGraphics.SwitchWord(TrueKeys.Key);
-            else word = GraphicsSettings.Load(TitleFolder(current)).SwitchWord(TrueKeys.Key);
+            else word = GraphicsSettings.Load(SettingsHome).SwitchWord(TrueKeys.Key);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
         string forced = SwitchKeys.Forced(SwitchKeys.Find(TrueKeys.Key));
         return (forced ?? word) != TrueKeys.Ours ? M("menu.sw.truekeys.has_it") : null;
@@ -177,18 +177,14 @@ internal sealed partial class Shell {
     void KbPresetGroup(Panel panel,KeybindStoreData store,string overlay) {
         var group = RowGroup(panel,T("kbPresetsGroup"));
         PlainLine(group,T("kbPresetsScope"));
-        int at = ControlPresets.Selected(overlay);
-        string current = at >= 0 ? M("menu.keys.preset." + ControlPresets.All[at].Id) : M("menu.keys.preset.custom");
+        int which = ControlPresets.Selected(overlay);
+        string current = which >= 0 ? M("menu.keys.preset." + ControlPresets.All[which].Id) : M("menu.keys.preset.custom");
         KbLine(group,T("kbPresetCurrent"),Words(current,14,20,P("Ink"),500),null);
         bool held = KeysHeld != null || PadHeld != null || KbTrueKeysLock() != null;
-        var classic = RowButton(T("kbPresetApplyClassic"),delegate { KbApplyPreset(0); });
-        classic.IsEnabled = !held;
-        KbLine(group,T("kbPresetClassicRow"),classic,null);
-        PlainLine(group,T("kbPresetClassicHint"));
-        var modern = RowButton(T("kbPresetApplyModern"),delegate { KbApplyPreset(1); });
-        modern.IsEnabled = !held;
-        KbLine(group,T("kbPresetModernRow"),modern,null);
-        PlainLine(group,T("kbPresetModernHint"));
+        UIElement slider = Segmented(T("kbPresetSlider"),new[]{ M("menu.keys.preset.classic"),M("menu.keys.preset.modern") },which,
+            i => { if (!held) KbApplyPreset(i); },!held);
+        KbLine(group,T("kbPresetSlider"),slider,which < 0 ? M("menu.keys.preset.custom") : null);
+        PlainLine(group,T("kbPresetSliderHint"));
         bool hasMy = store.my != null && (store.my.keys != null || store.my.pad != null);
         var mine = RowButton(T("kbMyApply"),delegate { KbApplyMy(); });
         mine.IsEnabled = hasMy && !held;

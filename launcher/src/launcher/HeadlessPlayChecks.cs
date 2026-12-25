@@ -49,6 +49,8 @@ internal static class HeadlessPlayChecks {
             string graphicsFile = GraphicsSettings.PathIn(titleHome);
             Need(env["COROQ_GRAPHICS_FILE"] == graphicsFile && File.Exists(graphicsFile) && env["COROQ_DATA_DIR"] == data && env["COROQ_CACHE_DIR"] == Path.Combine(cache,"series-x"),
                 "settings and folders passed to the engine (" + env["COROQ_GRAPHICS_FILE"] + ")");
+            Need(env["COROQ_SETTINGS"] == LaunchPrep.SettingsPath(titleHome) && env["COROQ_SETTINGS"] == OverlayKey.PathIn(titleHome) && LaunchPrep.SettingsPath(titleHome) == OverlayKey.PathIn(titleHome),
+                "launch prep points COROQ_SETTINGS at the title overlay (" + env["COROQ_SETTINGS"] + ")");
             Need(env["COROQ_MODS"] == "loose.dll" && env["COROQ_LOAD_DLLS"] == hook,"user mods and hooks kept");
             Need(env[SessionEnd.RelaunchEnv] == "1" && !String.IsNullOrEmpty(env["COROQ_SESSION_DIR"]) && !String.IsNullOrEmpty(env["COROQ_LIVE_FILE"]),
                 "relaunch flag and session channel (" + env[SessionEnd.RelaunchEnv] + ", " + env["COROQ_SESSION_DIR"] + ", " + env["COROQ_LIVE_FILE"] + ")");

@@ -239,7 +239,7 @@
   "section_controls": "Controls",
   "section_safety": "Safety",
   "kbPresetsGroup": "Control presets",
-  "kbPresetsScope": "Preset and layout choices for your saved bindings",
+  "kbPresetsScope": "Preset choices for your saved bindings",
   "kbKeyboardGroup": "Keyboard and mouse",
   "kbKeyboardScope": "Edits keyboard and mouse bindings only; the controller stays as it is",
   "kbGamepadGroup": "Controller",
@@ -273,10 +273,6 @@
   "kbDelete": "Delete",
   "kbMySaved": "Saved the current layout as My Keybinds",
   "kbMyApplied": "Applied My Keybinds",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "Writes shared keyboard and mouse bindings, Walk on Left Alt at 40% walk speed and holda sprint mode, leaves other settings alone and applies immediately",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "Writes shared keyboard and mouse bindings, Walk on Left Alt at 40% walk speed and tap sprint mode, leaves other settings alone and applies immediately",
   "kbPresetApplied": "Applied {0}",
   "kbProfileCurrent": "Current {0} profile",
   "kbProfileName": "Name ({0})",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "{0} restored, {1} failed",
   "stockRepairFailed": "Graphics settings could not be repaired",
   "stockBackupReady": "{0} backup(s) ready",
-  "kbPresetApplyClassic": "Apply Indica Classic",
-  "kbPresetApplyModern": "Apply Indica Modern"
+  "kbPresetSlider": "Control preset",
+  "kbPresetSliderHint": "Selecting Indica Classic or Indica Modern applies immediately: A on Space and Enter (jump and confirm), X on X, Sprint on Left Shift with holda sprint mode for Classic or tap sprint mode for Modern, aim Mouse2, shoot Mouse1 and Walk on Left Alt at 40% walk speed; other settings stay"
 }
