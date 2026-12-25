@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and sign an Indica update feed (schema 2, local tool, never shipped).
 
-Targets Indica 0.3.x on the Coroq 1.5.1 base (0.3.0 stable remains on Coroq 1.5.0).
+Targets Indica 0.3.x on the Coroq 1.5.1 base (0.3.1 is current stable; 0.3.0 remains the previous stable on Coroq 1.5.0).
 Publish the signed file as latest.json on the matching dedicated branch:
   rc     -> indica-update-rc
   stable -> indica-update-stable

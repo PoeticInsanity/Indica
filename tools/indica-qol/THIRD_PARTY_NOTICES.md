@@ -115,6 +115,7 @@ Hashes, archive structure, no-0.27.0 exclusions, layout, seed contents,
 installer/payload inclusion, download-only catalog separation and fail-closed
 checks are covered by `test_qol_payload.py` and `qol_payload.py`. No payload
 was executed, launched or installed while packaging. Live compatibility of
-Kerosene 0.14.1-alpha and Spotify Radio 0.3.3 under Coroq 1.5.1 with ViceHook
-0.33.0 (Kerosene upstream ships 0.27.0) remains a user-approved live test
-window before release.
+ViceHook 0.33.0 and its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha and
+Spotify Radio 0.3.3 under Coroq 1.5.1 (Kerosene upstream ships 0.27.0), and of
+the download-only Leonida Motels and Homestead add-ons, was not validated in a
+live game session for 0.3.1 and remains a user-approved live test window.

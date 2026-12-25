@@ -21,7 +21,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 - **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Usually only the files that changed are downloaded, and each one is first checked against its published SHA-256.
 - **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tested, **Test builds** has everything first, bugs included.
 - **Go back.** The version before an update stays on this PC: **Go back to …** restores it, with nothing to download. Your saves, settings and prepared shaders stay.
-- **What is sent.** Nothing, except your activity on Discord when a Discord application ID is configured on this PC (`INDICA_DISCORD_APP_ID`) and its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files.
+- **What is sent.** Nothing, except your activity on Discord while the switch in Settings › **Privacy** is on. Indica uses its built-in official Discord app by default, or a valid Discord application ID you set on this PC (`INDICA_DISCORD_APP_ID`); it sends only your activity and session time, never the game title or anything about your PC. The launcher goes online only for its updates and to repair its own files.
 
 ## In the game
 

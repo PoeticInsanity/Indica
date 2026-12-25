@@ -1,9 +1,10 @@
 # Indica signed update feed (Coroq 1.5.1 base)
 
 These local tools prepare the signed update feed and payload for Indica on the Coroq
-1.5.1 base (Indica 0.3.0 stable remains on the Coroq 1.5.0 base). They never publish
-anything and never embed a signing key. The private Ed25519 seed stays outside the
-repository (Lead/Reviewer-only); the public key embedded in the launcher is:
+1.5.1 base (Indica 0.3.1 is the current stable release; 0.3.0 remains the previous
+stable on the Coroq 1.5.0 base). They never publish anything and never embed a
+signing key. The private Ed25519 seed stays outside the repository
+(Lead/Reviewer-only); the public key embedded in the launcher is:
 
     df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd
 
@@ -12,7 +13,7 @@ repository (Lead/Reviewer-only); the public key embedded in the launcher is:
 | Channel | Versions accepted | Feed branch | Feed URL |
 | --- | --- | --- | --- |
 | `stable` | `X.Y.Z` (no prerelease) | `indica-update-stable` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json` |
-| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.0-rc.2`; beta/test/exp refused) | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.1-rc.1`; beta/test/exp refused) | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches are
 used by old 0.1.2/0.2.0 launchers and must not be overwritten with Coroq/Indica

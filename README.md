@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica 0.3.1 — in development, based on Coroq 1.5.1 (GPL-3.0-or-later), itself a fork of Kelvaroq. Current stable: 0.3.0.</sub>
+  <sub>Indica 0.3.1 — stable release based on Coroq 1.5.1 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
@@ -60,9 +60,9 @@ work, always with the player's consent.
 | Area | What it does |
 | --- | --- |
 | **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. DLSS 5 is experimental and off by default; it is unofficial on the GeForce RTX 40 series, where it is confirmed on an RTX 4090. Series X and Series S console modes. |
-| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software), five built-in graphics presets (Series S, Series X, Ultra, Ultrawide and Ultrawide Max) and recommended settings for the graphics card, with their reasons. Saves copied before and after each session. In nine languages. |
-| **In game** | **F10** opens the menu: quick settings first, then graphics, display, controls, sound, the overlay and the system, from the keyboard, the mouse or a controller. **F9** shows the FPS in large figures, the time of the last frames, what limits the FPS and the VRAM; pressed again, it shows the details. **F12** takes screenshots. |
-| **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
+| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play with a dedicated Shader Prep page, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software), five built-in graphics presets (Series S, Series X, Ultra, Ultrawide and Ultrawide Max) and recommended settings for the graphics card, with their reasons. Quick Play, settings backups and rollback, and a hidden QoL add-on manager. Saves copied before and after each session. In nine languages. |
+| **In game** | **F10** opens the menu: quick settings first, then graphics, display, controls, sound, the overlay and the system, including the QoL Improvements add-on fold, from the keyboard, the mouse or a controller. **F9** shows the FPS in large figures, the time of the last frames, what limits the FPS and the VRAM; pressed again, it shows the details. **F12** takes screenshots. |
+| **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `--play` runs a headless launch without a launcher window or tray. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
 | **Benchmark** | A scripted camera flies the same six zones at noon and at 22:00 on every PC. Three measures (your settings, a fixed graphics card measure, a fixed processor measure), repeated runs, comparisons and setting sweeps. Results stay on your PC. |
 | **Diagnostics** | Every error starts with a code and says how to repair it (`coroq-cli explain <code>`). The crash card names the module at fault, and a diagnostics report is a ZIP that stays on your PC until you share it. |
 
@@ -187,11 +187,11 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs. Indica 0.3.0 (current stable) ships an engine built with a profile recorded on
-the frozen final Indica 0.3.0 engine and verified with the upstream `build.sh` gates (0 functions without profile data,
-0 mismatched, size guard passed); see [PGO evaluation](docs/releases.md#pgo-evaluation-stable).
-Indica 0.3.1 is in development on Coroq 1.5.1; its release notes, package contents and any refreshed profile are
-finalized with that release. **PGO restoration gate for Indica 0.3.0: passed** — final profile verified above.
+it again and which LLVM tools it needs. Indica 0.3.0 shipped an engine built with a profile recorded on the frozen final
+Indica 0.3.0 engine and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
+size guard passed); see [PGO evaluation](docs/releases.md#pgo-evaluation-stable). **PGO restoration gate for Indica
+0.3.0: passed** — final profile verified above. The 0.3.1 engine on Coroq 1.5.1 is a new engine line; no new Indica
+PGO evaluation is claimed for 0.3.1.
 
 ### Launcher
 

@@ -110,8 +110,9 @@ Fields A2 should read:
   also hard-codes those hashes and refuses them anywhere in `qol/`.
 - `native_store`: lock for the separate native download-only store
   `%LOCALAPPDATA%\Indica\qol\native` (not shipped in `qol/`; `qol\live` stays
-  the five bundled components). Option (a) approved in principle; engine
-  `mods.rs` load change and PGO gate are A1/Lead scope.
+  the five bundled components). Option (a) is implemented in 0.3.1: the
+  launcher owns the store and F10 rows, and engine `mods.rs` loads native QoL
+  mods from that hidden store through `COROQ_QOL_MODS`.
 - `download_only`: text-only catalog for **Leonida Motels 0.8.0** and
   **Homestead 0.4.0** (default OFF, official asset URL + size + SHA-256,
   licensing/credit, native store layout, UI/offline/error notes). Never

@@ -6,6 +6,69 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.1] - 2026-12-25
+
+Stable release based on the complete Coroq 1.5.1 engine and launcher, adding the QoL add-on layer, Discord
+presence, headless `--play`, the curated five-preset lineup with preset history, Shader Prep, Quick Play, settings
+backup and rollback, and the performance and ultrawide overview panels.
+
+### Added
+
+- QoL Improvements fold on F10's System page above DLC and add-ons, with six rows (Fair Races, Kerosene, Spotify
+  Radio, Discord presence, Leonida Motels, Homestead) in all nine languages, backed by a hidden add-on manager whose
+  files never appear in Mods. Bundled offline components: ViceHook 0.33.0, ViceHook Kelvaroq adapter 0.33.0, Fair
+  Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, with upstream notices under `qol/licenses/`.
+- Optional download-on-toggle native QoL entries for Leonida Motels 0.8.0 and Homestead 0.4.0 (default OFF, never
+  bundled; exact official release assets with pinned archive size, SHA-256 and runtime pins, extracted to the hidden
+  native store after archive-safety checks and installed atomically). Garage Homestead Add-on 0.6 is parked and not
+  offered.
+- Launcher-owned Discord presence, default ON for new installs with the built-in official Grand Theft Auto VI app ID
+  (`1445160676522856458`), minimal `In game` status plus session timer, optional valid custom app ID override and
+  migration that preserves the previous privacy choice.
+- Headless `--play` without a launcher window or tray, with shared launch preparation, saves, restart handling, exit
+  code propagation and Discord presence hooks; desktop, Start menu and Steam game shortcuts use the published
+  76,630-byte GTA VI icon while launcher/setup/uninstall keep the Indica leaf.
+- Curated five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max), corrected Ultra defaults,
+  persistent preset history with Undo across restarts, hardware notes on saved presets and a one-click Ultrawide
+  action with non-32:9 warning.
+- Shader Prep page, Quick Play (Continue last save / New game with an isolated profile under `%LOCALAPPDATA%\Indica\quickplay`),
+  settings backups and atomic rollback in Settings General, performance-at-a-glance summary and ultrawide quick
+  controls with safe-area preview.
+
+### Changed
+
+- Rebased on the complete Coroq 1.5.1 base: TrueKeys keyboard and mouse support, 16:10 output, frame-rate limit
+  steps 75/90/144, Expand all sections, VRAM guidance below 10 GB and upstream engine and launcher fixes. Indica's
+  curated preset lineup replaces the upstream preset list.
+- Version 0.3.1 across engine, launcher, CLI, MCP, installer and docs (`0.3.1.0` Windows file version); release
+  tree, installer and update payload verify and include the pinned `qol/` folder (259 files including
+  `qol/manifest.json`).
+- Engine loads native QoL mods separately through `COROQ_QOL_MODS`, resolved only under
+  `%LOCALAPPDATA%\Indica\qol\native`, independent of user `COROQ_MODS`; user mods load first, then QoL native mods,
+  then host callbacks.
+- Persisted `safeLaunch` and stock graphics repair with timestamped backups exist in backend/preferences only; no
+  visible launcher control is added in this release.
+
+### Fixed
+
+- QoL live rows that clash with a user hook name are suppressed while the warning stays visible; missing or invalid
+  native QoL entries are logged without failing startup, and duplicates are refused.
+- QoL downloads fail closed on offline errors, unsafe archive entries or pin mismatches, leave the previous install
+  intact and clean temporary staging.
+- Setup and VRAM guidance no longer mention the removed Performance preset; a cancelled Quick Play launch clears its
+  pending fresh profile.
+
+### Release engineering and limits
+
+- `tools/indica-qol` pinned cache, layout, license, download-only separation and fail-closed tests pass; static
+  installer checks and update build-tool tests pass. Live in-game validation of the QoL components and download-only
+  add-ons, TrueKeys, and Ultrawide hardware validation remain pending.
+- No new Indica PGO evaluation is recorded for the 0.3.1 engine; the recorded PGO evaluation belongs to 0.3.0.
+- A dedicated keybind editor is not included in 0.3.1; existing Controls/F10 rebinding and the opt-in Indica Classic
+  and Indica Modern control presets remain available.
+- Installer and programs are unsigned; Windows SmartScreen may warn and Windows 11 Smart App Control blocks them
+  without exception.
+
 ## [0.3.0] - 2026-12-24
 
 First stable release, based on the complete Coroq 1.5.0 engine and launcher. It carries forward the RC.2 1.5.0 features,

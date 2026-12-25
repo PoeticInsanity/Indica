@@ -1,9 +1,8 @@
 # Releases and updates
 
 How an Indica 0.3.x release is numbered, built and published, and what the launcher verifies before it installs an
-update. Current stable is Indica 0.3.0 (Coroq 1.5.0 base); Indica 0.3.1 is in development on the Coroq 1.5.1 base,
-with release-specific details finalized with that release. Players need none of this: updates are in the launcher
-under **Settings > Updates**.
+update. Current stable is Indica 0.3.1 (Coroq 1.5.1 base); Indica 0.3.0 (Coroq 1.5.0 base) remains the previous
+stable release. Players need none of this: updates are in the launcher under **Settings > Updates**.
 
 Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
 
@@ -15,20 +14,20 @@ Release downloads and notes are published on [GitHub Releases](https://github.co
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.0`). The version lives
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.1`). The version lives
 in `engine/Cargo.toml`, `launcher/Cargo.toml` and their lock files; user-visible surfaces show the display form
-`0.3.0`, while the semantic version is `0.3.0` and the Windows numeric/file version is `0.3.0.0`. 0.3.0 shares the numeric
-version `0.3.0.0` with RC1 and RC2: ordering is always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`,
-`0.3.0` stable > `0.3.0-rc.N`), never by numeric assembly version. Indica 0.3.1 is in development on the Coroq 1.5.1
-base; its exact version/notes/package contents and any refreshed PGO record are finalized with that release, while the
-signed-updater and channel rules below stay unchanged.
+`0.3.1`, while the semantic version is `0.3.1` and the Windows numeric/file version is `0.3.1.0`. The 0.3.0 stable
+release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by semantic version or prerelease
+(`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.1` > `0.3.0`), never by numeric assembly version.
+Indica 0.3.1 is the current stable release on the Coroq 1.5.1 base; 0.3.0 remains the previous stable release on the
+Coroq 1.5.0 base.
 
 The updater has two channels, each on its own signed feed branch:
 
 | Channel | Versions accepted | Feed branch | Default build |
 | --- | --- | --- | --- |
 | `stable` | `0.Y.Z` with no prerelease | `indica-update-stable` | stable builds |
-| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.0-rc.2`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.1-rc.1`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
 
 A prerelease build defaults to `rc`; a stable build defaults to `stable`. An explicit choice in **Settings > Updates** is
 preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq launcher normalize to the build default and
@@ -41,16 +40,16 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
    and update the notes.
 2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
-   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). For 0.3.1 the
-   portable package must carry the pinned `qol/` folder from the external payload cache (see
+   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). The 0.3.1
+   portable package carries the pinned `qol/` folder from the external payload cache (see
    [Bundled QoL payloads (0.3.1)](#bundled-qol-payloads-031)); packaging fails closed when the cache is absent or any
    pinned byte differs.
-3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 stable uses the Coroq 1.5.0 base;
-   the 0.3.1 line uses the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
+3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 used the Coroq 1.5.0 base;
+   0.3.1 uses the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
    SHA-256, and the manifest listing every file including itself. The tree must contain every pinned
    NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
    `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
-   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), and (for 0.3.1) the verified `qol/` folder
+   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), and the verified `qol/` folder
    (`qol/manifest.json` plus 258 files, 27,694,512 bytes before the manifest). `scripts/release_tree.py` and
    `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file or any pinned QoL file
    is missing or changed.
@@ -59,7 +58,7 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0 --out indica-payload.zip --parity-out parity-0.3.0.json
+     --version 0.3.1 --out indica-payload.zip --parity-out parity-0.3.1.json
    ```
 
    The payload zip contains **every** file of the release tree, including `indica-files.json`, and nothing from a
@@ -88,19 +87,19 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    signing seed and the signer whose public key matches the launcher's embedded key:
 
    ```powershell
-   python tools/indica-update/build-feed.py --channel stable --version 0.3.0 `
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.1 `
      --build-id <build-id> --payload indica-payload.zip --notes-file <notes.md> `
      --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
    ```
 
    Commit only `latest.json` on the matching branch (`indica-update-stable` for stable releases; `indica-update-rc` for prerelease builds). Publish the feed only
    after explicit user approval; preparing it locally does not publish anything.
-7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.0 shows the right
+7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.1 shows the right
    version/display text, stages the payload and refuses tampered feeds, wrong channels, upstream 1.x versions, missing
    assets and wrong SHA-256/size.
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches belong to old 0.1.2/0.2.0 launchers. They must
-not be overwritten with 1.5.0 payloads; the current updater rejects schema-1 feeds.
+not be overwritten with Coroq/Indica 1.5.x payloads; the current updater rejects schema-1 feeds.
 
 ## Complete-tree payload and parity (no stripped fork)
 
@@ -145,7 +144,7 @@ update payload and parity audit preserve every Coroq 1.5.1 file/component alongs
 all engine, launcher, runtime, locale, docs, licence, script-hook/mod/CLI/MCP and save behaviour). Indica's curated
 five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max) replaces the upstream preset list; the
 upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
-stable-release record; 0.3.1-specific parity and PGO results are finalized with that release.
+0.3.0 release record; no new Indica PGO evaluation is claimed for 0.3.1 on the Coroq 1.5.1 base.
 
 ### Bundled QoL payloads (0.3.1)
 
@@ -179,20 +178,30 @@ upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/i
   `{app}\qol`, `live_root` `qol/live`, `launcher_seed.target` `%LOCALAPPDATA%\Indica\qol\live`, seed-if-absent policy,
   `defaults` (Fair Races/Kerosene/Discord ON, Spotify OFF), component/license metadata and every file hash. The
   launcher seeds the hidden store without overwriting user settings and composes the flat live folder as the managed
-  QoL layer; the QoL files never appear in the Mods tab.
+  QoL layer; the QoL files never appear in the Mods tab. The F10 System page shows the six QoL Improvements rows
+  (Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead) above DLC and add-ons, in
+  all nine languages.
 - **Download-on-toggle catalog (not bundled):** `qol/manifest.json` also carries text-only `download_only` entries
   for **Leonida Motels 0.8.0** and **Homestead 0.4.0** (default OFF; official asset URLs, sizes, pinned SHA-256,
   license/credit terms, and UI/offline/error requirements) and `native_store`
-  `%LOCALAPPDATA%\Indica\qol\native` (Option (a) approved in principle; `Motels.dll` + `Motels.ini` sidecar;
-  `homestead.dll` + `Homestead\`; `qol\live` stays bundled-only). Both are all-rights-reserved/no-mirror licenses:
-  download only from the exact official releases, never bundle, mirror, cache or rehost. **Garage Homestead Add-on
-  0.6** is parked in `parked_addons` (not included, not offered, not an approved download entry). Engine `mods.rs`
-  support and its batched end-of-cycle PGO gate are A1/Lead scope; see `tools/indica-qol/DOWNLOAD_ONLY.md`.
+  `%LOCALAPPDATA%\Indica\qol\native` (`Motels.dll` + `Motels.ini` sidecar; `homestead.dll` + `Homestead\`;
+  `qol\live` stays bundled-only). Both carry restrictive licenses (Motels all rights reserved; Homestead personal
+  play and share-links only): download only from the exact official releases, never bundle, mirror, cache or rehost.
+  The launcher's download-on-toggle verifies archive size
+  and SHA-256, rejects unsafe archive entries and verifies runtime pins before atomic install; files are never placed
+  in `qol\live`. **Garage Homestead Add-on 0.6** is parked in `parked_addons` (not included, not offered, not an
+  approved download entry; it requires VISE 0.9.7 + vise-luau + Homestead 0.3.0, which Indica does not ship).
+- **Engine loading:** `mods.rs` loads hidden native QoL mods through `COROQ_QOL_MODS` (separate from `COROQ_MODS`,
+  basenames only, resolved only under `%LOCALAPPDATA%\Indica\qol\native`, missing/invalid entries logged without
+  failing startup, duplicates refused); user mods load first, then QoL native mods, then host callbacks. QoL live
+  rows that clash with a user hook name are suppressed while the warning stays visible.
 - **Validation:** `tools/indica-qol/test_qol_payload.py` covers pinned cache/layout/seeds/licenses, no-0.27/script
   refusals, package/installer/payload integration (including `groups.qol` and manifest hash) and asserts download-only
   and parked artifacts never enter the bundled manifest, cache, portable package, release tree, installer or payload.
-  Live validation of Kerosene 0.14.1-alpha and Spotify Radio 0.3.3 under Coroq 1.5.1 + ViceHook 0.33.0, and of the
-  download-only mods via the native store, remains a user test window before release.
+  The launcher store, download, conflict and UI tests live in `QolUiChecks.cs`; engine native-load tests live in
+  `mods.rs`. Live validation of ViceHook 0.33.0 and its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify
+  Radio 0.3.3 under Coroq 1.5.1, and of the download-only Motels/Homestead mods via the native store, was not run in
+  game for 0.3.1 and remains a user-approved live test window; see `tools/indica-qol/DOWNLOAD_ONLY.md`.
 
 ## PGO evaluation (stable)
 
@@ -219,8 +228,8 @@ function 274.0 KiB (baseline 470.7 KiB; limit 1024 KiB). Shipped binaries:
   `6051ebaddd1ba74895d91e4c9c17c76fa460d025e7451d3e37b7a458ad66bf7a`
 
 No live manual in-game benchmark was run for this release; the profile was recorded by the automated benchmark routes
-above and all engine gates passed. For Indica 0.3.1 on the Coroq 1.5.1 base the PGO evaluation is repeated on the
-rebased engine; the 0.3.0 results here remain recorded for the current stable release.
+above and all engine gates passed. The 0.3.0 results here remain the recorded PGO evaluation for the 0.3.0 release;
+no new Indica PGO evaluation is recorded for the 0.3.1 engine on the Coroq 1.5.1 base.
 
 ## PGO evaluation (RC2)
 
@@ -406,7 +415,8 @@ third-party notices are preserved in `NOTICE`, `THIRD_PARTY.md`, `CHANGELOG.md` 
 
 Coroq 1.5.1 brings TrueKeys keyboard/mouse support, the launcher/F10 "FPS first" preset, 16:10 output, extra frame-rate
 limit steps (75/90/144), the "Expand all sections" switch, VRAM guidance for cards under 10 GB and engine/launcher
-fixes; Indica 0.3.1 ports those changes on top of Indica's identity and QoL work while keeping the signed Indica
+fixes; Indica 0.3.1 includes those changes on top of Indica's identity and QoL work (with Indica's curated five-preset
+lineup replacing the upstream preset list) while keeping the signed Indica
 updater described above. Upstream Coroq's own release process is different and is not used by Indica: Coroq publishes
 forge release assets (`CoroqSetup.exe`, `Coroq-X.Y.Z-windows-x64.zip`/`Coroq-windows-x64.zip`, small-update zips) plus
 a hand-maintained `downloads` branch holding per-version `SHA256SUMS.txt`, `coroq-files.json`, `changelog.json` and
