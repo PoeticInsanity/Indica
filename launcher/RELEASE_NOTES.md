@@ -92,7 +92,7 @@ changes remain deferred to separate later review.
 | 3 | Shader Prep screen | Yes. Dedicated Shader Prep page with live ready, prepared, preparing and queued counts, Prepare all and Pause actions, and per-game cards with progress, log and intensity controls. |
 | 4 | Safe launch modes and Stock graphics repair UI | Yes. Visible Settings > Safety page: persisted Safe launch toggle (default off; skips user mods, hooks and QoL add-ons, keeps lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
 | 5 | Settings, keybind and plugin backups and rollback | Yes. Automatic and manual settings snapshots with SHA-256 manifest, newest 12 kept, atomic rollback with pre-restore backup; automatic keys backups; covers launcher settings, per-game graphics and overlay, saved presets and small hidden QoL and plugin configuration. |
-| 6 | Keybind editor | Yes. Dedicated editor under Settings > Controls reads and writes the selected game's controls overlay at `games\<hash>\overlay.toml` (root `overlay.toml` only when no game is selected). Keyboard and mouse and controller sections detect key and controller conflicts (including D-pad and pad labels); **Control preset** is a Coroq-style segmented pill slider with **Indica Classic** and **Indica Modern** stops that applies on selection and shows **Custom** when neither matches, while **My Keybinds** apply and save stay separate action rows. Both presets map A/jump/confirm to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed; Classic holds Shift to sprint (`holda`), Modern taps Shift (`tap`). Per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys and KeysHeld locks. |
+| 6 | Keybind editor | Yes. Dedicated editor under Settings > Controls with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern preset mechanism with separate Apply Indica Classic and Apply Indica Modern actions and hints that they set Walk on Left Alt (40% walk speed) and the sprint mode (holda for Classic, tap for Modern), Current layout reflecting Classic, Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save, apply and delete, reset, automatic keys backups and TrueKeys and KeysHeld locks. |
 | 7 | Ultrawide quick controls and preview | Yes. Display page 32:9 quick panel and Indica-drawn preview of the 16:9 safe area, HUD placement, image fit and cutscene bars; writes backed up first. |
 | 8 | Performance panel | Yes. Performance-at-a-glance summary (frame generation state, multiplier, generator, route, VRAM budget, estimate and peak) above every Performance view plus the F9 overlay. |
 | 9 | Steam and Quick Play improvements | Yes. Steam shortcuts launch with `--play` and the GTA VI icon; Quick Play Continue last save and New game with an isolated profile under Local Indica quickplay. |
@@ -198,21 +198,16 @@ the upstream "FPS first" and RTX 5090 presets are not offered.
   settings, per-game `graphics.json`/`overlay.toml`, saved presets and small text configuration from the hidden QoL
   store and mods, and never include saves, caches or payload binaries. Rollback validates the manifest, writes a
   pre-restore snapshot first and restores atomically.
-- **Keybind editor:** a dedicated editor in Settings > **Controls** reads and writes the selected game's controls
-  overlay at `games\<hash>\overlay.toml` (inside the game's own settings folder), so presets and edits reach that
-  game; the root `overlay.toml` is used only when no game is selected. It has separate **Keyboard and mouse** and
-  **Controller** sections that capture keys, mouse buttons and wheel and controller buttons by action, and detect
-  conflicts for keys and controller buttons (including D-pad and pad labels). The **Control preset** row is a
-  Coroq-style segmented pill slider with stops **Indica Classic** and **Indica Modern**; choosing a stop applies the
-  preset immediately and shows **Custom** when the overlay matches neither, while **Current layout** reflects
-  Classic, Modern or Custom. **My Keybinds** apply and save stay separate action rows, not a third slider stop.
-  Both presets map A (jump/confirm) to **Space** and **Enter**, **X** to **X**, **Sprint** to **LShift**, and **Walk**
-  to **Left Alt** at 40% walk speed (`on_foot.walk_scale = 0.4`); Space is no longer mapped to X and Shift no longer
-  jumps. They differ in sprint mode: Indica Classic holds Shift to sprint (`holda`), Indica Modern taps Shift to
-  sprint (`tap`). Keyboard and mouse and controller profiles are stored per device in
-  `%APPDATA%\Indica\keybinds\profiles.json` (this device only); profiles can be saved, applied and deleted, bindings
-  reset to defaults, and edits take an automatic keys backup. Capture is locked while a key or stick is held or
-  TrueKeys owns keyboard and mouse. Labels are translated in all nine languages.
+- **Keybind editor:** a dedicated editor in Settings > **Controls** has separate **Keyboard and mouse** and
+  **Controller** sections. It captures keys, mouse buttons and wheel for keyboard bindings and controller buttons by
+  action and detects conflicts for keys and controller buttons (including D-pad and pad labels). It uses one preset
+  mechanism — **Indica Classic** and **Indica Modern** — with distinct **Apply Indica Classic** and **Apply Indica
+  Modern** actions and clear hints that they set **Walk** to **Left Alt** (40% walk speed) and the sprint mode
+  (`holda` for Classic, `tap` for Modern); **Current layout** reflects Classic, Modern or Custom and the visible
+  **Walk** row refreshes to **Left Alt**. It also offers **My Keybinds**. Keyboard and mouse and controller profiles are stored per
+  device in `%APPDATA%\Indica\keybinds\profiles.json` (this device only); profiles can be saved, applied and deleted,
+  bindings reset to defaults, and edits take an automatic keys backup. Capture is locked while a key or stick is held
+  or TrueKeys owns keyboard and mouse. Labels are translated in all nine languages.
 - **Performance at a glance:** every Performance tab view now sits below a summary panel showing frame generation
   state, multiplier and active generator, the active frame-generation route (direct NGX with pixel-scale or legacy
   normalized motion vectors, MFG Unlocker, unofficial RTX 20/30 DLSS route, FSR, XeSS or off), and the VRAM budget,

@@ -1,8 +1,9 @@
 # Indica signed update feed (Coroq 1.5.1 base)
 
 These local tools prepare the signed update feed and payload for Indica on the Coroq
-1.5.1 base (Indica 0.3.1 is the current stable release; 0.3.0 remains the previous
-stable on the Coroq 1.5.0 base). They never publish anything and never embed a
+1.5.1 base (Indica 0.3.2 is the current stable hotfix; 0.3.1 was live briefly and
+is superseded; 0.3.0 remains the previous stable on the Coroq 1.5.0 base). They
+never publish anything and never embed a
 signing key. The private Ed25519 seed stays outside the repository
 (Lead/Reviewer-only); the public key embedded in the launcher is:
 
@@ -13,7 +14,7 @@ signing key. The private Ed25519 seed stays outside the repository
 | Channel | Versions accepted | Feed branch | Feed URL |
 | --- | --- | --- | --- |
 | `stable` | `X.Y.Z` (no prerelease) | `indica-update-stable` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json` |
-| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.1-rc.1`; beta/test/exp refused) | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.2-rc.1`; beta/test/exp refused) | `indica-update-rc` | `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json` |
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches are
 used by old 0.1.2/0.2.0 launchers and must not be overwritten with Coroq/Indica
@@ -40,7 +41,7 @@ feed, the update fails closed and says so.
 
 ## Steps (local preparation; publication is a separate user-approved gate)
 
-1. Build the complete Coroq 1.5.1-based Indica 0.3.1 release tree and its
+1. Build the complete Coroq 1.5.1-based Indica 0.3.2 release tree and its
    `indica-files.json` manifest (every release file plus the manifest itself,
    SHA-256 of each file). The tree must include the Coroq 1.5.1 base binaries and
    docs (including TrueKeys in `docs/f10-controls.md`/`.fr.md`, the updated
@@ -51,12 +52,12 @@ feed, the update fails closed and says so.
    `native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
    `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`) and the
    verified `qol/` folder.
-2. Build the payload (complete Coroq 1.5.1-based 0.3.1 release tree only; never a subset/stripped tree):
+2. Build the payload (complete Coroq 1.5.1-based 0.3.2 release tree only; never a subset/stripped tree):
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.1 --out indica-payload.zip `
-     --parity-out parity-0.3.1.json
+     --version 0.3.2 --out indica-payload.zip `
+     --parity-out parity-0.3.2.json
    ```
 
    The tool requires every Coroq 1.5.1 base/Indica component and group (launcher,
@@ -64,8 +65,9 @@ feed, the update fails closed and says so.
    manual migration, licenses, D3D12, shader-replace, FSR, XeSS, Streamline
    including every pinned runtime file such as `native/streamline/nvngx_dlssnr.dll`,
    benchmark, MFG-unlocker), refuses private/user-data paths, and verifies that
-   `indica-files.json` lists exactly every file with matching SHA-256. For 0.3.1 it
-   also requires `<tree>/qol/` to match `tools/indica-qol/qol-manifest.json`
+   `indica-files.json` lists exactly every file with matching SHA-256. For 0.3.2
+   (carrying the pinned 0.3.1 QoL payload set) it also requires `<tree>/qol/` to
+   match `tools/indica-qol/qol-manifest.json`
    byte-for-byte (including all 258 pinned QoL payload files; build/stage it from
    `tools/indica-qol/qol_payload.py` or via the portable package) and fails closed
    on a missing or tampered QoL tree. A tree missing a pinned Streamline runtime
@@ -83,7 +85,7 @@ feed, the update fails closed and says so.
 4. Build the signed schema-2 feed with the launcher public key checked:
 
    ```powershell
-   python tools/indica-update/build-feed.py --channel stable --version 0.3.1 `
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.2 `
      --build-id <build-id> --payload indica-payload.zip `
      --notes-file <notes.md> --key <seed-hex-file> `
      --signer tools/indica-feed-signer/target/release/indica-feed-signer.exe `
