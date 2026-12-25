@@ -338,5 +338,9 @@
   "stockBackupsKept": "Cópias mantidas: {0}",
   "stockBackupsNone": "Nenhum arquivo existente precisou de cópia",
   "stockRestoreFailed": "Não foi possível restaurar a cópia de gráficos",
-  "kbPresetMyRow": "Predefinição Meus comandos"
+  "kbPresetMyRow": "Predefinição Meus comandos",
+  "stockRestoreCount": "Cópias gráficas restauradas: {0}",
+  "stockRestorePartial": "{0} restauradas, {1} falharam",
+  "stockRepairFailed": "Não foi possível reparar as configurações gráficas",
+  "stockBackupReady": "Cópias prontas: {0}"
 }

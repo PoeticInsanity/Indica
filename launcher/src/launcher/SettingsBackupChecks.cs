@@ -27,6 +27,8 @@ internal static class SettingsBackupChecks {
         Write(Path.Combine(game,"graphics.json"),"{\"upscaler\":\"dlss\",\"version\":1}\n");
         Write(Path.Combine(game,"overlay.toml"),"[overlay]\nkey = \"Insert\"\n");
         Write(Path.Combine(home,"presets","Mine.json"),"{\"format\":\"coroq-preset\",\"name\":\"Mine\"}\n");
+        string profilesText = "{\"schema\":1,\"profiles\":[{\"id\":\"p1\",\"name\":\"Mine\",\"device\":\"keyboard\"}],\"my\":null}\n";
+        Write(Path.Combine(home,"keybinds",KeybindProfiles.FileName),profilesText);
         string qol = Path.Combine(local,"Indica","qol");
         Write(Path.Combine(qol,"state.json"),"{\"schema\":1}\n");
         Write(Path.Combine(qol,"live","FairRaces.ini"),"enabled=1\n");
@@ -42,16 +44,19 @@ internal static class SettingsBackupChecks {
             var names = zip.Entries.Select(e => e.FullName).ToList();
             Need(names.Contains("backup.json") && names.Contains("roaming/settings") && names.Contains("roaming/games/abc123/graphics.json")
                 && names.Contains("roaming/games/abc123/overlay.toml") && names.Contains("roaming/presets/Mine.json") && names.Contains("local/qol/state.json")
-                && names.Contains("local/qol/live/FairRaces.ini") && names.Contains("local/qol/live/Kerosene/settings.ini") && names.Contains("local/mods/notes.ini"),
+                && names.Contains("local/qol/live/FairRaces.ini") && names.Contains("local/qol/live/Kerosene/settings.ini") && names.Contains("local/mods/notes.ini")
+                && names.Contains("roaming/keybinds/" + KeybindProfiles.FileName),
                 "expected files are in the snapshot: " + String.Join(", ",names));
             Need(!names.Any(n => n.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)),"payload binaries are never copied");
         }
 
         Write(Path.Combine(game,"graphics.json"),"{\"upscaler\":\"fsr\",\"version\":1}\n");
         Write(Path.Combine(qol,"state.json"),"{\"schema\":1,\"changed\":true}\n");
+        Write(Path.Combine(home,"keybinds",KeybindProfiles.FileName),"{\"schema\":1,\"profiles\":[],\"my\":null}\n");
         prefs = SettingsBackup.Restore(home,prefs,first,local);
-        Need(Read(Path.Combine(game,"graphics.json")).Contains("\"dlss\"") && Read(Path.Combine(qol,"state.json")) == "{\"schema\":1}\n",
-            "restore puts settings and QoL config back: graphics=" + Read(Path.Combine(game,"graphics.json")) + " state=" + Read(Path.Combine(qol,"state.json")));
+        Need(Read(Path.Combine(game,"graphics.json")).Contains("\"dlss\"") && Read(Path.Combine(qol,"state.json")) == "{\"schema\":1}\n"
+            && Read(Path.Combine(home,"keybinds",KeybindProfiles.FileName)) == profilesText,
+            "restore puts settings, QoL config and keybind profiles back: graphics=" + Read(Path.Combine(game,"graphics.json")) + " state=" + Read(Path.Combine(qol,"state.json")));
         Need(prefs != null && prefs.language == "en","restore returns the loaded preferences");
         var listed = SettingsBackup.List(home);
         Need(listed.Count(i => i.Valid) == 2 && listed.Any(i => i.Reason == "beforeRestore"),"restore keeps a before-restore snapshot");

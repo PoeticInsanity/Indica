@@ -338,5 +338,9 @@
   "stockBackupsKept": "Copias conservadas: {0}",
   "stockBackupsNone": "Ningún archivo existente necesitó copia",
   "stockRestoreFailed": "No se pudo restaurar la copia de gráficos",
-  "kbPresetMyRow": "Ajuste Mis mandos"
+  "kbPresetMyRow": "Ajuste Mis mandos",
+  "stockRestoreCount": "Copias gráficas restauradas: {0}",
+  "stockRestorePartial": "{0} restauradas, {1} fallidas",
+  "stockRepairFailed": "No se pudieron reparar los ajustes gráficos",
+  "stockBackupReady": "Copias listas: {0}"
 }

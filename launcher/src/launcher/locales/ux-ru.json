@@ -338,5 +338,9 @@
   "stockBackupsKept": "Сохранено копий: {0}",
   "stockBackupsNone": "Ни один существующий файл не требовал копии",
   "stockRestoreFailed": "Не удалось восстановить копию графики",
-  "kbPresetMyRow": "Набор «Мои привязки»"
+  "kbPresetMyRow": "Набор «Мои привязки»",
+  "stockRestoreCount": "Восстановлено копий графики: {0}",
+  "stockRestorePartial": "Восстановлено: {0}, ошибок: {1}",
+  "stockRepairFailed": "Не удалось восстановить графические настройки",
+  "stockBackupReady": "Готово копий: {0}"
 }

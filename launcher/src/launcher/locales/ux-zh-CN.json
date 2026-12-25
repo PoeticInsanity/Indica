@@ -338,5 +338,9 @@
   "stockBackupsKept": "保留的备份：{0}",
   "stockBackupsNone": "没有现有文件需要备份",
   "stockRestoreFailed": "无法恢复图形备份",
-  "kbPresetMyRow": "“我的按键”预设"
+  "kbPresetMyRow": "“我的按键”预设",
+  "stockRestoreCount": "已恢复 {0} 个图形备份",
+  "stockRestorePartial": "已恢复 {0} 个，失败 {1} 个",
+  "stockRepairFailed": "无法修复图形设置",
+  "stockBackupReady": "有 {0} 个备份可恢复"
 }

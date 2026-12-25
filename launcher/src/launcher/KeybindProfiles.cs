@@ -41,6 +41,7 @@ internal sealed class KeybindStoreData {
 }
 internal sealed class BindConflict {
     internal int Vk, Physical;
+    internal bool Pad;
     internal readonly List<string> Names = new List<string>();
     internal string KeyLabel;
 }
@@ -490,8 +491,8 @@ internal static class KeybindEditor {
         var shown = PadDisplayed(overlay,padContext);
         var byPhysical = Enumerable.Range(0,shown.Length).GroupBy(i => shown[i]).Where(g => g.Count() > 1).OrderBy(g => g.Key);
         foreach (var group in byPhysical) {
-            var c = new BindConflict { Physical = group.Key, KeyLabel = GameMenu.PadButtons[group.Key] };
-            c.Names.AddRange(group.Select(i => GameMenu.PadButtons[i]));
+            var c = new BindConflict { Physical = group.Key, Pad = true, KeyLabel = GameMenu.Actions[group.Key] };
+            c.Names.AddRange(group.Select(i => GameMenu.Actions[i]));
             list.Add(c);
         }
         return list;

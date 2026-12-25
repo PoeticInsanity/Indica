@@ -338,5 +338,9 @@
   "stockBackupsKept": "Zachowane kopie: {0}",
   "stockBackupsNone": "Żaden istniejący plik nie wymagał kopii",
   "stockRestoreFailed": "Nie udało się przywrócić kopii grafiki",
-  "kbPresetMyRow": "Ustawienie Moje przypisania"
+  "kbPresetMyRow": "Ustawienie Moje przypisania",
+  "stockRestoreCount": "Przywrócone kopie grafiki: {0}",
+  "stockRestorePartial": "Przywrócono {0}, niepowodzenia: {1}",
+  "stockRepairFailed": "Nie udało się naprawić ustawień graficznych",
+  "stockBackupReady": "Gotowe kopie: {0}"
 }

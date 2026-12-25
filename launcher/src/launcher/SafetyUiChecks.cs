@@ -79,6 +79,20 @@ internal sealed partial class Shell {
             need(toastTexts.Contains(shell.T("stockRepairDone")) && !String.IsNullOrEmpty(shell.safetyResult),"result and backup status show in the toast and status notice (toasts: " + String.Join(" | ",toastTexts) + "; result: " + shell.safetyResult + ")");
             need(LogicalTexts(shell.sectionHost).Any(t => t != null && (t == Tied(shell.safetyResult) || t == shell.safetyResult || t.Contains(Tied(shell.T("stockRepairCount","2"))))),
                 "the repair status row shows the result count and backup status (" + String.Join(" | ",LogicalTexts(shell.sectionHost).Where(x => x != null && x.Contains("2"))) + ")");
+            need(LogicalTexts(shell.sectionHost).Contains(Tied(shell.T("stockBackupReady","2"))),"the all-games target shows the number of ready backups");
+
+            // Restore all restores the latest backup across the shared home AND every game home with backups, consuming both
+            click(rowButton(shell.T("stockRestoreDo")));
+            need(inAsk(shell.T("stockRestoreDo")) != null,"Restore all asks for confirmation");
+            click(inAsk(shell.T("stockRestoreDo")));
+            var restoreAllToast = LogicalTexts(shell.toastHost).ToList();
+            shell.LayPage(new Size(1280,800));
+            need(File.ReadAllText(GraphicsSettings.PathIn(dir)) == sharedBefore && File.ReadAllText(GraphicsSettings.PathIn(gameHome)) == gameBefore,
+                "Restore all restores the shared and the game's graphics from their latest backups");
+            need(Safety.StockBackups(dir).Count == 0 && Safety.StockBackups(gameHome).Count == 0,"Restore all consumes both restored backups");
+            need(shell.safetyResult == shell.T("stockRestoreCount","2") && restoreAllToast.Contains(shell.T("stockRestored")) && restoreAllToast.Contains(shell.T("stockRestoreCount","2")),
+                "Restore all reports the restored count in the status and toast (" + shell.safetyResult + " / " + String.Join(" | ",restoreAllToast) + ")");
+            need(LogicalTexts(shell.sectionHost).Any(t => t != null && (t == Tied(shell.safetyResult) || t == shell.safetyResult)),"the restore count is shown in the status row");
 
             // selected single game repair leaves the shared file alone
             shell.safetyTarget = 1; shell.RefreshSection(); shell.LayPage(new Size(1280,800));
@@ -90,7 +104,7 @@ internal sealed partial class Shell {
             perGame2.Save(gameHome,"launcher");
             click(rowButton(shell.T("stockRepairDo"))); click(inAsk(shell.T("stockRepairDo")));
             shell.LayPage(new Size(1280,800));
-            need(File.ReadAllText(GraphicsSettings.PathIn(dir)) == sharedAfterAll && GraphicsSettings.Load(gameHome).Upscaler == "dlss" && Safety.StockBackups(gameHome).Count >= 2,
+            need(File.ReadAllText(GraphicsSettings.PathIn(dir)) == sharedAfterAll && GraphicsSettings.Load(gameHome).Upscaler == "dlss" && Safety.StockBackups(gameHome).Count == 1,
                 "a selected single game's repair changes only that game and keeps its backup");
             // restore latest backup for the selected single game
             var gameBackup = Safety.StockBackups(gameHome)[0];
@@ -99,16 +113,12 @@ internal sealed partial class Shell {
             need(inAsk(shell.T("stockRestoreDo")) != null,"Restore asks for confirmation");
             click(inAsk(shell.T("stockRestoreDo")));
             shell.LayPage(new Size(1280,800));
-            need(File.ReadAllText(GraphicsSettings.PathIn(gameHome)) == backupText && !File.Exists(gameBackup) && GraphicsSettings.Load(gameHome).Upscaler == "fsr",
+            need(File.ReadAllText(GraphicsSettings.PathIn(gameHome)) == backupText && !File.Exists(gameBackup) && Safety.StockBackups(gameHome).Count == 0 && GraphicsSettings.Load(gameHome).Upscaler == "fsr",
                 "confirming Restore puts the game's latest backup back and consumes it");
             need(File.ReadAllText(GraphicsSettings.PathIn(dir)) == sharedAfterAll,"restoring the single game leaves the shared file alone");
 
             // absent backup is refused gracefully without a confirmation or a file change
-            shell.safetyTarget = 0; shell.RefreshSection();
-            // consume the shared backup first
-            click(rowButton(shell.T("stockRestoreDo"))); click(inAsk(shell.T("stockRestoreDo")));
-            shell.LayPage(new Size(1280,800));
-            need(Safety.StockBackups(dir).Count == 0,"the shared backup is consumed by the restore");
+            shell.safetyTarget = 0; shell.RefreshSection(); shell.LayPage(new Size(1280,800));
             string sharedAfterRestore = File.ReadAllText(GraphicsSettings.PathIn(dir));
             int overlays = shell.overlay.Children.Count;
             click(rowButton(shell.T("stockRestoreDo")));
@@ -129,8 +139,27 @@ internal sealed partial class Shell {
             int before = shell.overlay.Children.Count;
             click(rowButton(shell.T("stockRestoreDo")));
             need(shell.overlay.Children.Count == before && shell.safetyResult == shell.T("stockRestoreNone"),"restoring a target with no backup is refused gracefully");
+
+            // partial failure: one target's restore fails while the other targets are restored and their backups consumed
+            shell.safetyTarget = 0; shell.RefreshSection(); shell.LayPage(new Size(1280,800));
+            var repaired = Safety.RepairStockGraphics(dir,shell.prefs);
+            need(repaired.Count >= 2 && Safety.StockBackups(dir).Count == 1 && Safety.StockBackups(gameHome).Count == 1,"repair prepares shared and game backups for the partial restore test");
+            string brokenHome = Path.Combine(dir,"games","broken");
+            Directory.CreateDirectory(brokenHome);
+            File.Copy(Safety.StockBackups(dir)[0],Path.Combine(brokenHome,"graphics.json.stock-backup-20990101-000000"),false);
+            Directory.CreateDirectory(GraphicsSettings.PathIn(brokenHome));
+            shell.safetyTarget = 0; shell.RefreshSection(); shell.LayPage(new Size(1280,800));
+            click(rowButton(shell.T("stockRestoreDo")));
+            need(inAsk(shell.T("stockRestoreDo")) != null,"Restore all asks when a target has backups");
+            click(inAsk(shell.T("stockRestoreDo")));
+            var partialToast = LogicalTexts(shell.toastHost).ToList();
+            shell.LayPage(new Size(1280,800));
+            need(shell.safetyResult == shell.T("stockRestorePartial","2","1") && partialToast.Contains(shell.T("stockRestorePartial","2","1")),
+                "partial restore reports restored and failed counts in status and toast (" + shell.safetyResult + " / " + String.Join(" | ",partialToast) + ")");
+            need(Safety.StockBackups(dir).Count == 0 && Safety.StockBackups(gameHome).Count == 0 && Safety.StockBackups(brokenHome).Count == 1,
+                "partial restore consumes the restored backups and keeps the failed target's backup");
         } finally { shell.Close(); }
-        Console.WriteLine("safetyUi: visible safe-launch switch bound to prefs.safeLaunch and persisted (off by default, lists kept); visible stock graphics repair for shared/all and a selected game, confirmation and Cancel, exact backups, language kept, latest backup restore per target, noisy-free absent backup refusal, status/toast notices, all in 9 languages with the settings page checks");
+        Console.WriteLine("safetyUi: visible safe-launch switch bound to prefs.safeLaunch and persisted (off by default, lists kept); visible stock graphics repair for shared/all and a selected game, confirmation and Cancel, exact backups, language kept; Restore all restores shared and every game with backups and consumes each backup; selected-game restore; partial restore reports restored/failed counts; absent backup refusal; status/toast notices, all in 9 languages with the settings page checks");
     }
 }
 }

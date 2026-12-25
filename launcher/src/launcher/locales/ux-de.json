@@ -338,5 +338,9 @@
   "stockBackupsKept": "Behaltene Sicherungen: {0}",
   "stockBackupsNone": "Keine vorhandenen Dateien brauchten eine Sicherung",
   "stockRestoreFailed": "Die Grafik-Sicherung konnte nicht wiederhergestellt werden",
-  "kbPresetMyRow": "Vorgabe Meine Belegungen"
+  "kbPresetMyRow": "Vorgabe Meine Belegungen",
+  "stockRestoreCount": "Grafik-Sicherungen wiederhergestellt: {0}",
+  "stockRestorePartial": "{0} wiederhergestellt, {1} fehlgeschlagen",
+  "stockRepairFailed": "Grafikeinstellungen konnten nicht repariert werden",
+  "stockBackupReady": "Sicherungen bereit: {0}"
 }

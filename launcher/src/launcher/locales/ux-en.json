@@ -338,5 +338,9 @@
   "stockBackupsKept": "Backups kept: {0}",
   "stockBackupsNone": "No existing files needed a backup",
   "stockRestoreFailed": "The graphics backup could not be restored",
-  "kbPresetMyRow": "My Keybinds preset"
+  "kbPresetMyRow": "My Keybinds preset",
+  "stockRestoreCount": "Restored {0} graphics backup(s)",
+  "stockRestorePartial": "{0} restored, {1} failed",
+  "stockRepairFailed": "Graphics settings could not be repaired",
+  "stockBackupReady": "{0} backup(s) ready"
 }

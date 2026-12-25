@@ -10,6 +10,10 @@ namespace Coroq {
 internal sealed class StockBackup {
     internal string SettingsHome, Backup;
 }
+internal sealed class StockRestoreResult {
+    internal string SettingsHome, Backup;
+    internal bool Restored;
+}
 
 // Safe launch modes (#4): Preferences.safeLaunch persists "play without user mods, script hooks or QoL add-ons"
 // for every launch path (Shell.Launch and headless --play share LaunchPrep). The one-shot "Play once without mods"
@@ -98,6 +102,38 @@ internal static class Safety {
         foreach (string old in StockBackups(settingsHome).Skip(KeepBackups)) {
             try { File.Delete(old); } catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
+    }
+
+    /// <summary>Homes with a stock repair backup: the shared home and every
+    /// games/&lt;game&gt; home that has a backup, in a stable order.</summary>
+    internal static List<string> StockBackupHomes(string home) {
+        var homes = new List<string>();
+        if (String.IsNullOrEmpty(home)) return homes;
+        if (StockBackups(home).Count > 0) homes.Add(home);
+        string games = Path.Combine(home,"games");
+        try {
+            if (Directory.Exists(games))
+                foreach (string dir in Directory.GetDirectories(games).OrderBy(d => d,StringComparer.OrdinalIgnoreCase))
+                    if (StockBackups(dir).Count > 0) homes.Add(dir);
+        } catch (Exception e) { if (e is OutOfMemoryException) throw; }
+        return homes;
+    }
+
+    /// <summary>Restores each target's newest backup and consumes it; one
+    /// target's failure leaves its backup in place and is reported in the
+    /// results without stopping the other targets.</summary>
+    internal static List<StockRestoreResult> RestoreAllStockGraphics(string home) {
+        var results = new List<StockRestoreResult>();
+        foreach (string target in StockBackupHomes(home)) {
+            var backups = StockBackups(target);
+            if (backups.Count == 0) continue;
+            string backup = backups[0];
+            bool ok = false;
+            try { ok = RestoreStockGraphics(target,backup); }
+            catch (Exception e) { if (e is OutOfMemoryException) throw; ok = false; }
+            results.Add(new StockRestoreResult { SettingsHome = target, Backup = backup, Restored = ok });
+        }
+        return results;
     }
 
     internal static bool RestoreStockGraphics(string settingsHome,string backup = null) {

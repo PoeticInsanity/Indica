@@ -57,6 +57,7 @@ internal static class SettingsBackup {
         string presets = Path.Combine(home,"presets");
         if (Directory.Exists(presets)) foreach (string file in Directory.GetFiles(presets,"*.json").OrderBy(x => x,StringComparer.OrdinalIgnoreCase))
             if (SafeSegment(Path.GetFileName(file))) add("roaming/presets/" + Path.GetFileName(file),file);
+        add("roaming/keybinds/" + KeybindProfiles.FileName,Path.Combine(home,KeybindProfiles.FolderName,KeybindProfiles.FileName));
         string local = String.IsNullOrEmpty(localRoot) ? Product.Local : localRoot;
         AddTree("local/qol",Path.Combine(local,"Indica","qol"),found,add,true);
         AddTree("local/mods",Path.Combine(local,"Indica","mods"),found,add,false);
@@ -91,6 +92,7 @@ internal static class SettingsBackup {
         string[] parts = name.Split('/');
         if (parts.Length == 4 && parts[0] == "roaming" && parts[1] == "games" && SafeSegment(parts[2]) && (parts[3] == "graphics.json" || parts[3] == "overlay.toml")) return true;
         if (parts.Length == 3 && parts[0] == "roaming" && parts[1] == "presets" && parts[2].EndsWith(".json",StringComparison.OrdinalIgnoreCase) && SafeSegment(parts[2])) return true;
+        if (parts.Length == 3 && parts[0] == "roaming" && parts[1] == "keybinds" && parts[2] == KeybindProfiles.FileName) return true;
         if (parts.Length >= 3 && parts[0] == "local" && (parts[1] == "qol" || parts[1] == "mods")) {
             if (parts.Skip(2).All(SafeSegment) && parts.Skip(2).Any(p => p.Equals("removed",StringComparison.OrdinalIgnoreCase) && parts[1] == "mods")) return false;
             string ext = Path.GetExtension(name).ToLowerInvariant();
@@ -221,6 +223,7 @@ internal static class SettingsBackup {
         if (name == "roaming/settings") return Path.Combine(home,"settings");
         if (name.StartsWith("roaming/games/",StringComparison.Ordinal)) return Path.Combine(home,"games",name.Substring("roaming/games/".Length).Replace('/','\\'));
         if (name.StartsWith("roaming/presets/",StringComparison.Ordinal)) return Path.Combine(home,"presets",name.Substring("roaming/presets/".Length));
+        if (name == "roaming/keybinds/" + KeybindProfiles.FileName) return Path.Combine(home,KeybindProfiles.FolderName,KeybindProfiles.FileName);
         if (name.StartsWith("local/qol/",StringComparison.Ordinal)) return Path.Combine(local,"Indica","qol",name.Substring("local/qol/".Length).Replace('/','\\'));
         if (name.StartsWith("local/mods/",StringComparison.Ordinal)) return Path.Combine(local,"Indica","mods",name.Substring("local/mods/".Length).Replace('/','\\'));
         throw new InvalidDataException("unknown target " + name);

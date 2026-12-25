@@ -145,6 +145,10 @@ internal static class KeybindEditorChecks {
         string padSwapped = KeybindEditor.ApplyPadSelection(null,0,0,GameMenu.PadIndex("B"));
         var padMap = GameMenu.ReadPad(padSwapped,0);
         Need(padMap[1] == 0 && padMap[0] == 1 && KeybindEditor.PadConflicts(padSwapped,0).Count == 0,"choosing a used controller button swaps the two actions");
+        var dpadConflicts = KeybindEditor.PadConflicts("[pad]\nDPadUp = \"Y\"\nY = \"X\"\n",0);
+        Need(dpadConflicts.Count == 1 && dpadConflicts[0].Pad && dpadConflicts[0].KeyLabel == "DpadUp" && dpadConflicts[0].Physical == GameMenu.PadIndex("DPadUp")
+            && dpadConflicts[0].Names.Contains("DpadUp") && dpadConflicts[0].Names.Contains("Y"),
+            "controller conflicts keep action names for D-pad rows and the physical button label for display");
 
         // reserved / overlay keys refused
         Need(KeybindEditor.RefuseKey(0x79,OverlayKey.Insert,OverlayKey.F9) == "panel" && KeybindEditor.RefuseKey(0x78,OverlayKey.Insert,OverlayKey.F9) == "panel"
@@ -291,7 +295,80 @@ internal sealed partial class Shell {
             LogicalAll<Button>(shade).First(b => NameOf(b) == shell.T("kbResetDo")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             string reset = File.ReadAllText(overlayFile);
             need(KeybindEditor.MatchesKeyboard(reset,KeybindEditor.SnapshotKeyboard(null)) && KeybindProfiles.LoadStrict(dir).profiles.Count == 1,"confirming Reset resets keyboard bindings and keeps saved profiles");
+
+            // layout dropdown offers only Classic and Action; Custom is display-only and never overwrites custom keys
+            string customOverlay = "[keys]\nA = \"Z\"\n\n[mouse]\nenabled = false\n";
+            shell.KbWrite(text => customOverlay);
+            shell.kbContext = 0; shell.kbPadContext = 0;
+            shell.RefreshSection(); shell.LayPage(new Size(1280,800));
+            need(GameMenu.LayoutOf(GameMenu.ReadKeys(File.ReadAllText(overlayFile))) == -1,"the test overlay is a custom layout");
+            var layoutBox = LogicalAll<ComboBox>(shell.sectionHost).FirstOrDefault(b => NameOf(b) == shell.T("kbLayoutRow"));
+            need(layoutBox != null && layoutBox.Items.Count == 2,"the layout dropdown offers exactly two choices");
+            string[] layoutNames = layoutBox.Items.Cast<ComboBoxItem>().Select(i => Convert.ToString(i.Content)).ToArray();
+            need(layoutNames.SequenceEqual(new[]{ shell.M("menu.keys.layout.classic"),shell.M("menu.keys.layout.action") })
+                && !layoutNames.Contains(shell.M("menu.keys.layout.custom")),"the layout dropdown never offers Custom (" + String.Join(" | ",layoutNames) + ")");
+            need(layoutBox.SelectedIndex == -1,"a custom layout has no selected layout choice");
+            DependencyObject host = System.Windows.Media.VisualTreeHelper.GetParent(layoutBox);
+            host = host == null ? null : System.Windows.Media.VisualTreeHelper.GetParent(host);
+            need(host != null && LogicalTexts(host).Contains(shell.M("menu.keys.layout.custom")),"Custom is shown only as status in the layout row");
+            string customBefore = File.ReadAllText(overlayFile);
+            shell.KbApplyLayout(2); shell.KbApplyLayout(-1);
+            need(File.ReadAllText(overlayFile) == customBefore && GameMenu.LayoutOf(GameMenu.ReadKeys(File.ReadAllText(overlayFile))) == -1,
+                "a Custom or out-of-range layout pick is a strict no-op and never overwrites custom keys");
+
+            // duplicate controller bindings including D-pad: localized physical button label + inline warnings on D-pad/Y rows
+            var dupPad = GameMenu.OwnPad();
+            dupPad[GameMenu.PadIndex("DPadUp")] = GameMenu.PadIndex("Y");
+            dupPad[GameMenu.PadIndex("Y")] = GameMenu.PadIndex("X");
+            shell.kbPadContext = 0;
+            shell.KbWrite(text => GameMenu.WithPad(text,dupPad,0));
+            shell.RefreshSection(); shell.LayPage(new Size(1280,800));
+            var padConflicts = KeybindEditor.PadConflicts(File.ReadAllText(overlayFile),0);
+            need(padConflicts.Count == 1 && padConflicts[0].Pad && padConflicts[0].Names.Contains("DpadUp") && padConflicts[0].Names.Contains("Y"),
+                "the controller overlay has a D-pad conflict using action names");
+            string dpadName = shell.M("bind.DpadUp"), yName = shell.M("bind.Y");
+            string expectedSummary = shell.T("kbConflictLine",dpadName,String.Join(", ",padConflicts[0].Names.Select(n => shell.M("bind." + n))));
+            var padTexts = LogicalTexts(shell.sectionHost).ToList();
+            need(padTexts.Contains(expectedSummary),"the controller conflict summary shows the localized physical button label (" + expectedSummary + ")");
+            need(padTexts.Contains(shell.T("kbPadConflictWarn",yName)) && padTexts.Contains(shell.T("kbPadConflictWarn",dpadName)),
+                "inline warnings on the D-pad and Y action rows name the conflicting actions");
         } finally { shell.Close(); }
+
+        // TrueKeys and KeysHeld lock coverage in the new editor
+        var lockPrefs = new Preferences { onboarded = true, language = "en", data = Path.Combine(baseDir,"lock-data"), cache = Path.Combine(baseDir,"lock-cache") };
+        var lockGame = new GameEntry { title = "Locked", path = Path.Combine(baseDir,"title.exe") };
+        lockPrefs.library.Add(lockGame);
+        string lockDir = Directory.CreateDirectory(Path.Combine(baseDir,"lock","Roaming","Indica")).FullName;
+        var lockShell = new Shell(lockDir,lockPrefs,false) { hardware = Hardware.Sample() };
+        string forcedWas = Environment.GetEnvironmentVariable("COROQ_KEY_BINDINGS");
+        try {
+            lockShell.current = lockGame; lockShell.page = "settings"; lockShell.section = "controls";
+            TrueKeys.ForTests = new TrueKeys { Version = "0.6.2", LoaderKept = true };
+            lockShell.lastPageFailure = null; lockShell.LayPage(new Size(1280,800));
+            need(lockShell.lastPageFailure == null && lockShell.KbTrueKeysLock() == lockShell.M("menu.sw.truekeys.has_it"),"active TrueKeys locks the launcher keybind editor");
+            string aLabel = lockShell.T("kbKeyRow",lockShell.M("bind.A").TrimEnd('.','。'));
+            var lockedButtons = LogicalAll<Button>(lockShell.sectionHost).Where(b => NameOf(b) != null).ToList();
+            need(lockedButtons.Any(b => NameOf(b).StartsWith(aLabel + ",",StringComparison.Ordinal) && !b.IsEnabled),"TrueKeys disables the keyboard binding slot buttons");
+            need(lockedButtons.Where(b => NameOf(b) == lockShell.T("kbPresetApply")).All(b => !b.IsEnabled) && lockedButtons.Any(b => NameOf(b) == lockShell.T("kbPresetApply")),
+                "TrueKeys disables the preset apply buttons");
+            string lockOverlay = OverlayKey.PathIn(lockDir);
+            lockShell.KbBeginCapture(0,0); lockShell.KbCaptureKeyForTests(Key.Z);
+            need(!File.Exists(lockOverlay) && lockShell.kbCaptureNote == lockShell.M("menu.sw.truekeys.has_it"),"TrueKeys refuses capture without writing");
+            lockShell.KbCancelCapture();
+            TrueKeys.ForTests = null;
+            Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS","0");
+            lockShell.lastPageFailure = null; lockShell.LayPage(new Size(1280,800));
+            need(lockShell.KeysHeld != null && lockShell.KbTrueKeysLock() == null,"COROQ_KEY_BINDINGS=0 activates the forced keyboard lock");
+            lockedButtons = LogicalAll<Button>(lockShell.sectionHost).Where(b => NameOf(b) != null).ToList();
+            need(lockedButtons.Any(b => NameOf(b).StartsWith(aLabel + ",",StringComparison.Ordinal) && !b.IsEnabled),"the forced keyboard lock disables the binding slot buttons");
+            lockShell.KbBeginCapture(0,0); lockShell.KbCaptureKeyForTests(Key.Z);
+            need(!File.Exists(lockOverlay) && lockShell.kbCaptureNote == lockShell.KeysHeld,"the forced keyboard lock refuses capture without writing");
+            lockShell.KbCancelCapture();
+        } finally {
+            TrueKeys.ForTests = null;
+            Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",forcedWas);
+            lockShell.Close();
+        }
 
         // controls + safety render headlessly in every launcher language
         string labels = Directory.CreateDirectory(Path.Combine(baseDir,"demo")).FullName;

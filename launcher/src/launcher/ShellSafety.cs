@@ -41,7 +41,7 @@ internal sealed partial class Shell {
             catch (Exception e) {
                 if (!Diagnostics.Unavailable(e)) throw;
                 Toast(T("failedTitle"),locale.Error(e),"error");
-                safetyResult = T("stockRestoreFailed");
+                safetyResult = T("stockRepairFailed");
                 RefreshSection();
                 return;
             }
@@ -52,19 +52,38 @@ internal sealed partial class Shell {
     }
     void SafetyRestoreAction() {
         GameEntry game; string targetHome, label;
-        SafetyTarget(out game,out targetHome,out label);
-        var backups = Safety.StockBackups(targetHome);
-        if (backups.Count == 0) {
+        bool all = !SafetyTarget(out game,out targetHome,out label);
+        int pending = all ? Safety.StockBackupHomes(home).Count : Safety.StockBackups(targetHome).Count;
+        if (pending == 0) {
             safetyResult = T("stockRestoreNone");
             Toast(T("stockRestoreNone"),null,"info");
             RefreshSection();
             return;
         }
-        string latest = backups[0];
         Ask(T("stockRestoreAskTitle"),T("stockRestoreAskBody",label),T("stockRestoreDo"),delegate {
-            bool ok = Safety.RestoreStockGraphics(targetHome,latest);
-            safetyResult = ok ? T("stockRestored") : T("stockRestoreFailed");
-            Toast(ok ? T("stockRestored") : T("stockRestoreFailed"),Path.GetFileName(latest),ok ? "success" : "error");
+            List<StockRestoreResult> results;
+            if (all) results = Safety.RestoreAllStockGraphics(home);
+            else {
+                results = new List<StockRestoreResult>();
+                var backups = Safety.StockBackups(targetHome);
+                if (backups.Count > 0) {
+                    bool single = false;
+                    try { single = Safety.RestoreStockGraphics(targetHome,backups[0]); }
+                    catch (Exception e) { if (e is OutOfMemoryException) throw; single = false; }
+                    results.Add(new StockRestoreResult { SettingsHome = targetHome, Backup = backups[0], Restored = single });
+                }
+            }
+            int restored = results.Count(r => r.Restored), failed = results.Count(r => !r.Restored);
+            if (restored == 0 && failed == 0) { safetyResult = T("stockRestoreNone"); Toast(T("stockRestoreNone"),null,"info"); }
+            else if (failed > 0) {
+                string partial = T("stockRestorePartial",restored.ToString(locale.Culture),failed.ToString(locale.Culture));
+                safetyResult = partial;
+                Toast(partial,null,"error");
+            } else {
+                string count = T("stockRestoreCount",restored.ToString(locale.Culture));
+                safetyResult = count;
+                Toast(T("stockRestored"),count,"success");
+            }
             RefreshSection();
         });
     }
@@ -89,10 +108,17 @@ internal sealed partial class Shell {
         SettingLine(repair,T("stockRepair"),repairButton,T("stockRepairHint"));
         GameEntry targetGame; string targetHome, targetLabel;
         SafetyTarget(out targetGame,out targetHome,out targetLabel);
-        var backups = Safety.StockBackups(targetHome);
         var restoreButton = RowButton(T("stockRestoreDo"),delegate { SafetyRestoreAction(); });
         SettingLine(repair,T("stockRestore"),restoreButton,T("stockRestoreHint"));
-        SettingLine(repair,T("stockBackupStatus"),null,backups.Count > 0 ? backups[0] : T("stockBackupNone"));
+        string backupNote;
+        if (targetGame == null) {
+            int homes = Safety.StockBackupHomes(home).Count;
+            backupNote = homes > 0 ? T("stockBackupReady",homes.ToString(locale.Culture)) : T("stockBackupNone");
+        } else {
+            var backups = Safety.StockBackups(targetHome);
+            backupNote = backups.Count > 0 ? backups[0] : T("stockBackupNone");
+        }
+        SettingLine(repair,T("stockBackupStatus"),null,backupNote);
         SettingLine(repair,T("stockStatus"),null,safetyResult ?? T("stockStatusReady"));
     }
 }

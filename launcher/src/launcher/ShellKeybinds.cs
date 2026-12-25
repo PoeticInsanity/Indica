@@ -97,8 +97,8 @@ internal sealed partial class Shell {
         KbCaptureValue(KeyInterop.VirtualKeyFromKey(key));
     }
 
-    FrameworkElement KbSlotButtons(string label,int bind,int[] keys) {
-        var model = new SettingRow("kb.slot." + bind,label,null,null).Locked(KeysHeld);
+    FrameworkElement KbSlotButtons(string label,int bind,int[] keys,string locked) {
+        var model = new SettingRow("kb.slot." + bind,label,null,null).Locked(locked);
         var parts = new List<UIElement>();
         for (int i = 0; i < keys.Length; i++) {
             int slot = i;
@@ -118,7 +118,7 @@ internal sealed partial class Shell {
     }
     string KbConflictSummary(List<BindConflict> conflicts) {
         if (conflicts.Count == 0) return T("kbNoConflicts");
-        return String.Join("\n",conflicts.Select(c => T("kbConflictLine",KbKeyLabel(c.Vk),String.Join(", ",c.Names.Select(KbActionName)))));
+        return String.Join("\n",conflicts.Select(c => T("kbConflictLine",c.Pad ? KbActionName(c.KeyLabel) : KbKeyLabel(c.Vk),String.Join(", ",c.Names.Select(KbActionName)))));
     }
     RowView KbLine(Panel list,string label,UIElement control,string note,bool warning = false) {
         var row = SettingLine(list,label,control,note);
@@ -221,7 +221,7 @@ internal sealed partial class Shell {
             bool waiting = KbCapturing && kbBind == a;
             string note = waiting ? (kbCaptureNote ?? T("kbBindHint")) : KbConflictNote(kbConflicts,name,false);
             bool warning = waiting && kbCaptureNote != null || !waiting && note != null;
-            var row = KbLine(kbGroup,label,KbSlotButtons(label,a,kbKeys[a]),kbLock ?? note,warning);
+            var row = KbLine(kbGroup,label,KbSlotButtons(label,a,kbKeys[a],kbLock),kbLock ?? note,warning);
             row.Note.Foreground = warning ? P("Amber") : P("Faint");
         }
         string[] extras = ExtrasOf(kbContext,true);
@@ -232,7 +232,7 @@ internal sealed partial class Shell {
             bool waiting = KbCapturing && kbBind == bind;
             string note = waiting ? (kbCaptureNote ?? T("kbBindHint")) : KbConflictNote(kbConflicts,name,false);
             bool warning = waiting && kbCaptureNote != null || !waiting && note != null;
-            var row = KbLine(kbGroup,label,KbSlotButtons(label,bind,GameMenu.ReadExtraKeys(overlay,kbContext,name)),kbLock ?? note,warning);
+            var row = KbLine(kbGroup,label,KbSlotButtons(label,bind,GameMenu.ReadExtraKeys(overlay,kbContext,name),kbLock),kbLock ?? note,warning);
             row.Note.Foreground = warning ? P("Amber") : P("Faint");
         }
         var resetKb = RowButton(T("kbResetDo"),delegate { KbAskReset(KeybindProfiles.Keyboard); });
@@ -267,9 +267,9 @@ internal sealed partial class Shell {
         resetPad.IsEnabled = PadHeld == null;
         KbLine(padGroup,T("kbResetPad"),resetPad,T("kbResetPadHint"));
         int layout = GameMenu.LayoutOf(GameMenu.ReadKeys(overlay));
-        string[] layoutLabels = new[]{ M("menu.keys.layout.classic"),M("menu.keys.layout.action"),M("menu.keys.layout.custom") };
-        var layoutBox = Dropdown(T("kbLayoutRow"),layoutLabels,layout < 0 ? 2 : layout,i => Guard(delegate { KbApplyLayout(i); }),232,PadHeld == null,new string[]{ null,null,T("kbPadHint") },null);
-        KbLine(padGroup,T("kbLayoutRow"),layoutBox,PadHeld);
+        string[] layoutLabels = new[]{ M("menu.keys.layout.classic"),M("menu.keys.layout.action") };
+        var layoutBox = Dropdown(T("kbLayoutRow"),layoutLabels,layout == 1 ? 1 : layout == 0 ? 0 : -1,i => Guard(delegate { KbApplyLayout(i); }),232,kbLock == null,null,null);
+        KbLine(padGroup,T("kbLayoutRow"),layoutBox,kbLock ?? (layout < 0 ? M("menu.keys.layout.custom") : null));
         string[] menuOpen = PadMenuChoices();
         var menuBox = Dropdown(T("kbControllerOption",M("menu.pad.open")),menuOpen,GameMenu.ReadPadMenuOpen(overlay),i => Guard(delegate { KbSetPadMenuOpen(i); }),232,PadHeld == null,null,null);
         KbLine(padGroup,T("kbControllerOption",M("menu.pad.open")),menuBox,PadHeld);
@@ -401,7 +401,7 @@ internal sealed partial class Shell {
         RefreshSection();
     }
     void KbApplyLayout(int layout) {
-        if (PadHeld != null) return;
+        if (layout < 0 || layout > 1 || KeysHeld != null || KbTrueKeysLock() != null) return;
         KbCancelCapture();
         KbWrite(text => GameMenu.WithLayout(text,layout));
         RefreshSection();

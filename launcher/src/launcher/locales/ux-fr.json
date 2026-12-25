@@ -338,5 +338,9 @@
   "stockBackupsKept": "Sauvegardes conservées : {0}",
   "stockBackupsNone": "Aucun fichier existant à sauvegarder",
   "stockRestoreFailed": "La sauvegarde graphique n’a pas pu être restaurée",
-  "kbPresetMyRow": "Préréglage Mes commandes"
+  "kbPresetMyRow": "Préréglage Mes commandes",
+  "stockRestoreCount": "Sauvegardes graphiques restaurées : {0}",
+  "stockRestorePartial": "{0} restaurée(s), {1} en échec",
+  "stockRepairFailed": "Les réglages graphiques n’ont pas pu être réparés",
+  "stockBackupReady": "Sauvegardes prêtes : {0}"
 }
