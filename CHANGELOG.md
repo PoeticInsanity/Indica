@@ -80,14 +80,20 @@ the performance and ultrawide overview panels.
 - `tools/indica-qol` pinned cache, layout, license, download-only separation and fail-closed tests pass; static
   installer checks and update build-tool tests pass. Live in-game validation of the QoL components and download-only
   add-ons, TrueKeys, and Ultrawide hardware validation remain pending.
-- The PGO profile was recorded again on the frozen final 0.3.1 engine (Coroq 1.5.1 base, engine code commit
-  `13e12842`) using the automated six-zone `virage-reference` and five-zone `varied-weather-1` benchmark routes.
-  Equal-weight merge: 17768608 bytes, SHA-256 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions, 7366 covered
-  during training. Upstream `build.sh` gates: 0 missing (limit 499), 0 mismatched (limit 5), freshness
-  passed; the default 1024 KiB per-function limit refused at 1066.2 KiB (`bind_all`), and the documented
-  `COROQ_PGO_MAX_FUNCTION_KB=1280` override passed with no function over 1280 KiB. Final engine
-  48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`; watch 233984 bytes, SHA-256
-  `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`.
+- The PGO profile was recorded on frozen engine code `13e12842` (Coroq 1.5.1 base) using the automated six-zone
+  `virage-reference` and five-zone `varied-weather-1` benchmark routes. Equal-weight merge: 17768608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions, 7366 covered during training.
+  The same profile was reused unchanged across the PS5 Pro contract/test-only rebuild (no recapture). The original
+  capture gates passed; the default 1024 KiB per-function limit refused at 1066.2 KiB (`bind_all`), accepted with the
+  documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override. The final existing-profile rebuild ran upstream
+  `engine/pgo/build.sh` with `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and
+  `COROQ_PGO_MAX_FUNCTION_KB=1280`: `PGO-REPORT.txt` 1,152 bytes, SHA-256
+  `28acd2cbff85e95062d09751494da9d3410f9abdacb74f1286689b854ea742c0`; 0 functions without profile data (limit 0),
+  0 mismatched (limit 0), freshness gate passed, `.text` 31.06 MiB to 31.06 MiB (+0.0%) against the previous build,
+  largest function 1066.2 KiB and size guard passed (no function over 1280 KiB). Final engine 48,416,256 bytes,
+  SHA-256 `9cb0e3fb5201097d69b3c0238d8d50f0abbfe2c29ac510e660d85b3af3758050`; watch 233,984 bytes, SHA-256
+  `227064aa51130da046341a50d27d92285df7ac9a7ddafba7be6628010ded2bea`. The PS5 Pro contract/test-only addition was
+  gated on this rebuild without recapture.
 - All nine approved QoL items are included in 0.3.1: unified add-on manager and QoL Improvements group, preset
   library and history, Shader Prep screen, Safe launch modes and Stock graphics repair UI, settings/keybind/plugin
   backups and rollback, Keybind editor, ultrawide quick controls and preview, performance panel, and Steam and Quick

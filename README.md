@@ -187,10 +187,14 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs. Indica 0.3.1 ships an engine built with a fresh profile recorded on the frozen
-final 0.3.1 engine (Coroq 1.5.1 base) by the automated benchmark routes and verified with the upstream `build.sh` gates
-(0 functions without profile data, 0 mismatched, freshness passed; the documented 1280 KiB per-function size-limit
-override and its default-limit refusal are disclosed in the evaluation); see
+it again and which LLVM tools it needs. Indica 0.3.1 ships an engine built with a fresh profile recorded on frozen
+engine code `13e12842` (Coroq 1.5.1 base) by the automated benchmark routes and reused unchanged across the PS5 Pro
+contract/test-only rebuild (no recapture). The final existing-profile `build.sh` rebuild used 0 missing and 0 mismatched
+limits plus the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original profile capture passed and the
+default 1024 KiB per-function limit refused at 1066.2 KiB; the final report records 0 functions without profile data
+(limit 0), 0 mismatched (limit 0), freshness passed, `.text` growth +0.0% against the previous build and size guard
+passed. Final engine 48,416,256 bytes, SHA-256 `9cb0e3fb5201097d69b3c0238d8d50f0abbfe2c29ac510e660d85b3af3758050`;
+watch 233,984 bytes, SHA-256 `227064aa51130da046341a50d27d92285df7ac9a7ddafba7be6628010ded2bea`. See
 [PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031). The Indica 0.3.0 record remains in
 [PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
 
