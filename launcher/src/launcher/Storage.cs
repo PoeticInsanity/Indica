@@ -378,6 +378,8 @@ internal sealed class Preferences {
     public string dataBefore { get; set; }
     public bool discordHidden { get; set; }
     public bool discordGameTitle { get; set; }
+    public string discordAppId { get; set; }
+    public bool qolDiscordPresence { get; set; }
     public bool cardDiagnostics { get; set; }
     public bool mipTiming { get; set; }
     public bool agentOn { get; set; }
@@ -433,7 +435,7 @@ internal sealed class Preferences {
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
         theme = "system"; textSize = "small"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
-        sessionLog = true; discordHidden = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
+        sessionLog = true; qolDiscordPresence = true; discordHidden = false; discordAppId = null; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
         profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Indica");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");
@@ -463,6 +465,8 @@ internal sealed class Preferences {
         if (schema_version != 2 || recent < 1 || recent > 100 || days < 0 || days > 365 ||
             (language != "system" && !Locale.Codes.Contains(language))) throw new Problem("badSettings");
         if (theme == null) theme = "system";
+        if (!PresenceConfig.ValidId(discordAppId)) discordAppId = null;
+        discordHidden = !qolDiscordPresence;
         textSize = TextSize.Clean(textSize);
         if (startPage == null) startPage = "library";
         if (console == null) console = "series-x";
@@ -523,6 +527,8 @@ internal sealed class Preferences {
         object single;
         if (props.TryGetValue("executable",out single)) Library.Adopt(prefs,single as string);
         if (!props.ContainsKey("sessionLog")) prefs.sessionLog = true;
+        if (!props.ContainsKey("qolDiscordPresence")) prefs.qolDiscordPresence = true;
+        prefs.discordHidden = !prefs.qolDiscordPresence;
         if (!props.ContainsKey("nvProfile")) prefs.nvProfile = true;
         if (!props.ContainsKey("nvGlobalCache")) prefs.nvGlobalCache = true;
         if (!props.ContainsKey("agentChosen")) AgentPolicy.Settle(prefs,props.ContainsKey("agentOn"),home);

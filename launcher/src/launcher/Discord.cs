@@ -12,13 +12,15 @@ using System.Threading.Tasks;
 namespace Coroq {
 internal static class PresenceConfig {
     internal const string AppIdVariable = "INDICA_DISCORD_APP_ID";
+    internal const string OfficialAppId = "1445160676522856458";
     internal const string LogoAsset = "indica_logo", SeriesXAsset = "series_x", SeriesSAsset = "series_s";
-    internal static string ClientId {
-        get {
-            string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
-            return ValidId(chosen) ? chosen : "";
-        }
+    internal static string Resolve(string configured) {
+        string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
+        if (ValidId(chosen)) return chosen;
+        return ValidId(configured) ? configured : OfficialAppId;
     }
+    internal static string ClientId { get { return Resolve(null); } }
+    internal static bool IsOfficial(string id) { return id == OfficialAppId; }
     internal static bool ValidId(string id) {
         if (id == null || id.Length < 17 || id.Length > 20 || id[0] == '0') return false;
         foreach (char c in id) if (c < '0' || c > '9') return false;

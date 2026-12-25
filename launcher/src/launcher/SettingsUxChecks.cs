@@ -85,7 +85,7 @@ internal sealed partial class Shell {
                 foreach (string key in new[]{ "nvProfileKeep","nvHeap","nvGlobalCache","nvRepairRow","defenderExcl" }) at(key,"pc");
                 foreach (string key in new[]{ "prepLevel","warmMode","preload","shadersEveryGame","diskUse.shaders","diskUse.saves","screenshots","diskUse.logs","diskUnneeded","recent","days","saveCopy" }) at(key,"storage");
                 foreach (string key in new[]{ "updateChoice","updateChannel","whatsNewShow" }) at(key,"updates");
-                foreach (string key in new[]{ "discordPresence","discordGameTitle","sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
+                foreach (string key in new[]{ "discordPresence","sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
                 string host = new Uri(ProductNames.Repository).Host, sent = shell.T("nothingSent",host);
                 need(sent.Contains("Discord") && shell.T("discordPresence").Contains("Discord"),code + ": what leaves the PC while Discord is on, said where its switch is");
                 need(sent.Contains(host) && !sent.Contains("GitHub"),code + ": the one site the launcher connects to");
@@ -93,7 +93,7 @@ internal sealed partial class Shell {
                 try {
                     Environment.SetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS","0");
                     var alone = new StackPanel(); shell.BuildSection("privacy",alone);
-                    need(shell.Sections().Contains("privacy") && LogicalAll<CheckBox>(alone).Count() == 2,code + ": the Discord switches stay without the launcher's own logs");
+                    need(shell.Sections().Contains("privacy") && LogicalAll<CheckBox>(alone).Count() == 1,code + ": the Discord switch stays without the launcher's own logs");
                 } finally { Environment.SetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS",kept); }
                 foreach (string key in new[]{ "aboutLauncher","aboutEngine","firstStart" }) at(key,"about");
                 foreach (string key in new[]{ "streamBudget","cardBudget" }) need(!owner.ContainsKey(shell.T(key)),code + ": " + key + " belongs to a game");
@@ -160,11 +160,11 @@ internal sealed partial class Shell {
             } finally { shell.Close(); Motion.Asked = false; }
         }
         Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
-        var open = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
+        var open = new Shell(home,new Preferences { onboarded = true, language = "en", qolDiscordPresence = false },true);
         try {
             var panel = new StackPanel(); open.BuildSection("privacy",panel);
-            need(!LogicalAll<CheckBox>(panel).Any(c => NameOf(c) == open.T("discordPresence") || NameOf(c) == open.T("discordGameTitle")),
-                "no Discord switches without a configured application ID");
+            var box = LogicalAll<CheckBox>(panel).FirstOrDefault(c => NameOf(c) == open.T("discordPresence"));
+            need(box != null && box.IsChecked == false,"the privacy Discord switch follows the saved off choice");
             need(LogicalTexts(panel).Any(t => t != null && t.Contains("INDICA_DISCORD_APP_ID")),"privacy text names the optional application ID");
         } finally { open.Close(); Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,savedDiscordId); }
         Console.WriteLine("settingsUx: seven pages, " + rows + " rows in " + Locale.Codes.Length + " languages, each in one place; " + pages

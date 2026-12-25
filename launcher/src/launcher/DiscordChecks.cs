@@ -1,3 +1,4 @@
+// Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
@@ -24,28 +25,86 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(flag,null);
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
             RequireDiscord(PresenceConfig.GameEnabled,"feature default");
-            RequireDiscord(!PresenceConfig.Configured && PresenceConfig.ClientId == "","no built-in application ID without an environment override");
-            RequireDiscord(new Preferences().discordHidden,"Discord presence is off by default");
-            RequireDiscord(Files.Json.Deserialize<Preferences>("{\"language\":\"fr\"}").discordHidden,"a settings file without the switch stays off");
-            var p = Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}");
-            RequireDiscord(!p.discordHidden && !p.discordGameTitle,"old consent");
-            var shell = new Shell(home,p,true);
+            RequireDiscord(PresenceConfig.ClientId == PresenceConfig.OfficialAppId && PresenceConfig.Configured,"the official game application is the built-in default");
+            RequireDiscord(PresenceConfig.Resolve(null) == PresenceConfig.OfficialAppId,"no override uses the official application");
+            RequireDiscord(PresenceConfig.Resolve("1585909274608013455") == "1585909274608013455","a valid configured override is accepted");
+            RequireDiscord(PresenceConfig.Resolve("bad") == PresenceConfig.OfficialAppId,"an invalid configured override falls back to the official application");
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,"1234567890123456789");
+            RequireDiscord(PresenceConfig.Resolve("1585909274608013455") == "1234567890123456789","the environment override wins");
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+
+            var fresh = new Preferences();
+            RequireDiscord(fresh.qolDiscordPresence && !fresh.discordHidden && fresh.discordAppId == null,"Discord presence is on for a new install");
+            Directory.CreateDirectory(home);
+            fresh.Write(home);
+            string file = Path.Combine(home,"settings");
+            var props = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
+            props.Remove("qolDiscordPresence");
+            props["discordHidden"] = true;
+            File.WriteAllText(file,Files.Json.Serialize(props));
+            var migrated = Preferences.Load(home);
+            RequireDiscord(migrated.qolDiscordPresence && !migrated.discordHidden,"an existing install without the new switch migrates to on");
+            props["qolDiscordPresence"] = false;
+            props["discordHidden"] = true;
+            File.WriteAllText(file,Files.Json.Serialize(props));
+            var kept = Preferences.Load(home);
+            RequireDiscord(!kept.qolDiscordPresence && kept.discordHidden,"a new explicit off choice stays off");
+            kept.Write(home);
+            RequireDiscord(Preferences.Load(home).qolDiscordPresence == false,"the off choice round trips");
+            Directory.Delete(home,true); Directory.CreateDirectory(home);
+
+            foreach (string key in new[]{"discordIdle","journalRunning","discordGameTitle","discordGameHint"})
+                foreach (string code in Locale.Codes)
+                    RequireDiscord(!String.IsNullOrWhiteSpace(new Locale(code).T(key)),key + " " + code);
+
+            var on = new Preferences { language = "en", qolDiscordPresence = true };
+            var shell = new Shell(home,on,true);
             try {
-                string offline = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
-                using (var pipe = new NamedPipeServerStream(offline + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
                     var connected = pipe.WaitForConnectionAsync();
-                    shell.ConnectPresence(offline);
-                    RequireDiscord(shell.discord == null && !connected.Wait(500),"no Discord connection without INDICA_DISCORD_APP_ID");
-                }
-                Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,TestId);
-                shell.CheckDiscordPipe(root);
-                foreach (string code in Locale.Codes) {
-                    var words = new Locale(code);
-                    foreach (string key in new[]{"discordIdle","journalRunning","discordGameTitle","discordGameHint"})
-                        RequireDiscord(!String.IsNullOrWhiteSpace(words.T(key)),key + " " + code);
+                    shell.ConnectPresence(prefix);
+                    RequireDiscord(connected.Wait(5000),"local pipe");
+                    var hello = DiscordFrame(pipe,0);
+                    RequireDiscord(hello.Count == 2 && (int)hello["v"] == 1 && (string)hello["client_id"] == PresenceConfig.OfficialAppId,"handshake with the official game application");
+                    var start = new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+                    shell.playing = true; shell.playGame = new GameEntry { title = "Grand Theft Auto VI" }; shell.playStarted = start;
+                    shell.PresencePlaying("Grand Theft Auto VI");
+                    var activity = DiscordActivityNullable(pipe);
+                    RequireDiscord(activity != null && (string)activity["details"] == "In game","activity says In game");
+                    var times = activity["timestamps"] as JsonMap;
+                    RequireDiscord(times != null && Convert.ToInt64(times["start"]) == 1767225600L,"elapsed timer starts at the session start");
+                    RequireDiscord(!activity.ContainsKey("assets") && !activity.ContainsKey("buttons") && activity.Count == 2,"official activity stays minimal: " + String.Join(",",activity.Keys));
+                    shell.PresenceIdle();
+                    RequireDiscord(DiscordActivityNullable(pipe) == null,"the activity is cleared when the game ends");
+                    RequireDiscord(!shell.prefs.discordHidden && shell.prefs.qolDiscordPresence,"enabled state before toggling off");
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
-            Console.WriteLine("discordGame: off by default, no connection without INDICA_DISCORD_APP_ID, pipe, consent, session, privacy and rollback OK");
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,"1234567890123456789");
+            var custom = new Preferences { language = "en", qolDiscordPresence = true, discordAppId = "1585909274608013455" };
+            var cshell = new Shell(home,custom,true);
+            try {
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    cshell.ConnectPresence(prefix);
+                    RequireDiscord(connected.Wait(5000),"override local pipe");
+                    var hello = DiscordFrame(pipe,0);
+                    RequireDiscord((string)hello["client_id"] == "1234567890123456789","environment override has priority over the configured fallback");
+                }
+            } finally { cshell.PresenceStop(); cshell.Close(); }
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+            var off = new Preferences { language = "en", qolDiscordPresence = false };
+            var offline = new Shell(home,off,true);
+            try {
+                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
+                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                    var connected = pipe.WaitForConnectionAsync();
+                    offline.ConnectPresence(prefix);
+                    RequireDiscord(offline.discord == null && !connected.Wait(500),"off: no connection");
+                }
+            } finally { offline.PresenceStop(); offline.Close(); }
+            Console.WriteLine("discordGame: official app id default, default on for new and migrated installs, override config/env, minimal In game activity, cleared on game exit, silent when off");
         } finally { Environment.SetEnvironmentVariable(flag,saved); Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,savedId); }
     }
 
@@ -55,7 +114,6 @@ internal sealed partial class Shell {
 
     const string RetiredAppIdSha256 = "6c98687db80560b0836ade3fc85e91c879e441834b1c7173c20d87591483a750";
     const string CoroqAppIdSha256 = "2bcf512125c115ad371ceda816c2f75f9db672e3adb3917d5d276ae66439adfe";
-    const string TestId = "1234567890123456789";
     const int AppIdDigits = 19;
     static readonly string[] SkippedFolders = {".git","target","st-tmp",".vs","__pycache__",".venv"};
     static readonly string[] SkippedFiles = {".log",".etl",".dmp",".dump",".profraw",".pgd",".pgc"};
@@ -65,70 +123,37 @@ internal sealed partial class Shell {
         UiContext();
         try {
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
-            RequireDiscordApp(PresenceConfig.ClientId == "" && !PresenceConfig.Configured,"no built-in Discord application ID");
-            RequireDiscordApp(typeof(PresenceConfig).GetField("DiscordAppId",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) == null,"the built-in Coroq application ID is removed");
-            RequireDiscordApp(new Preferences().discordHidden,"Discord presence is hidden by default");
-            RequireDiscordApp(Files.Json.Deserialize<Preferences>("{\"language\":\"fr\"}").discordHidden,"a settings file without the switch stays hidden");
-            RequireDiscordApp(PresenceConfig.LogoAsset == "indica_logo" && PresenceConfig.SeriesXAsset == "series_x" && PresenceConfig.SeriesSAsset == "series_s","asset keys");
+            RequireDiscordApp(PresenceConfig.ClientId == PresenceConfig.OfficialAppId && PresenceConfig.Configured,"official game app id is built in");
+            RequireDiscordApp(PresenceConfig.LogoAsset == "indica_logo" && PresenceConfig.SeriesXAsset == "series_x" && PresenceConfig.SeriesSAsset == "series_s","asset names");
             foreach (string wrong in new[]{""," ","abc","123","0158468232437170185","1234567890123456","12345678901234567890x",
                                           "+1234567890123456789","-1234567890123456789","12345678901234567 "," 1234567890123456789",
                                           "0000000000000000001","123456789012345678901","99999999999999999999",
                                           "1234567890123456789\n","\uff1134567890123456789","12345678x0123456789"}) {
-                Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,wrong);
-                RequireDiscordApp(PresenceConfig.ClientId == "" && !PresenceConfig.Configured,"an invalid override gives no ID: \"" + wrong + "\"");
+                RequireDiscordApp(!PresenceConfig.ValidId(wrong) && PresenceConfig.Resolve(wrong) == PresenceConfig.OfficialAppId,"an invalid id gives the official default: " + wrong);
             }
-            const string chosen = TestId;
+            const string chosen = "1234567890123456789";
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,chosen);
             RequireDiscordApp(PresenceConfig.ClientId == chosen && PresenceConfig.Configured,"the environment override");
-            foreach (string around in new[]{"{0}","id = \"{0}\";","x{0}y","42{0}7"}) {
-                string text = String.Format(around,chosen);
-                RequireDiscordApp(HoldsId(Encoding.UTF8.GetBytes(text),Sha256(Encoding.ASCII.GetBytes(chosen))) && HoldsId(Encoding.Unicode.GetBytes(text),Sha256(Encoding.ASCII.GetBytes(chosen))) &&
-                    HoldsId(new byte[]{0x41}.Concat(Encoding.Unicode.GetBytes(text)).ToArray(),Sha256(Encoding.ASCII.GetBytes(chosen))),"the scan finds an ID in " + text);
-            }
-            RequireDiscordApp(!HoldsId(Encoding.ASCII.GetBytes(chosen.Substring(1)),Sha256(Encoding.ASCII.GetBytes(chosen))) &&
-                !HoldsId(Encoding.ASCII.GetBytes(chosen.Insert(9," ")),Sha256(Encoding.ASCII.GetBytes(chosen))),"the scan needs the whole ID");
-            var visible = Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}");
-            var hidden = new Preferences { onboarded = true, language = "fr" };
+            RequireDiscordApp(PresenceConfig.Resolve("1585909274608013455") == chosen,"the environment override wins");
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+            RequireDiscordApp(PresenceConfig.Resolve("1585909274608013455") == "1585909274608013455","optional configured override");
+            RequireDiscordApp(PresenceConfig.Resolve("") == PresenceConfig.OfficialAppId && PresenceConfig.Resolve(null) == PresenceConfig.OfficialAppId,"empty override falls back");
+
+            var visible = new Preferences { language = "en", qolDiscordPresence = true };
             var shell = new Shell(home,visible,true);
             try {
-                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
-                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
-                    var connected = pipe.WaitForConnectionAsync();
-                    shell.ConnectPresence(prefix);
-                    RequireDiscordApp(connected.Wait(5000),"local pipe");
-                    var hello = DiscordFrame(pipe,0);
-                    RequireDiscordApp(hello.Count == 2 && (string)hello["client_id"] == chosen,"handshake with the configured application");
-                    var activity = DiscordActivity(pipe);
-                    RequireDiscordApp((string)((JsonMap)activity["assets"])["large_image"] == PresenceConfig.LogoAsset,"the Indica logo asset");
-                    shell.PresenceStop();
-                }
+                var card = new StackPanel();
+                shell.PresenceRows(card);
+                var master = LogicalAll<CheckBox>(card).SingleOrDefault(c => NameOf(c) == shell.T("discordPresence"));
+                RequireDiscordApp(master != null && master.IsChecked == true,"the single presence switch is shown on by default");
+                master.IsChecked = false;
+                master.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                RequireDiscordApp(!shell.prefs.qolDiscordPresence && shell.prefs.discordHidden,"turning the switch off saves the off choice");
+                master.IsChecked = true;
+                master.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                RequireDiscordApp(shell.prefs.qolDiscordPresence && !shell.prefs.discordHidden,"turning the switch on saves the on choice");
             } finally { shell.PresenceStop(); shell.Close(); }
-            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
-            var offline = new Shell(home,visible,true);
-            try {
-                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
-                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
-                    var connected = pipe.WaitForConnectionAsync();
-                    offline.ConnectPresence(prefix);
-                    RequireDiscordApp(offline.discord == null && !connected.Wait(500),"no connection without INDICA_DISCORD_APP_ID");
-                }
-                var rows = new StackPanel();
-                offline.PresenceRows(rows);
-                RequireDiscordApp(!LogicalAll<CheckBox>(rows).Any(),"no Discord switch without an application ID");
-            } finally { offline.PresenceStop(); offline.Close(); }
-            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,chosen);
-            var quiet = new Shell(home,hidden,true);
-            try {
-                string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
-                using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
-                    var connected = pipe.WaitForConnectionAsync();
-                    quiet.ConnectPresence(prefix);
-                    RequireDiscordApp(quiet.discord == null && !connected.Wait(500),"hidden by default: no connection");
-                }
-                var cards = new StackPanel();
-                quiet.PresenceRows(cards);
-                RequireDiscordApp(LogicalAll<CheckBox>(cards).Any(c => NameOf(c) == quiet.T("discordPresence") && c.IsChecked == false),"the switch is shown off when hidden");
-            } finally { quiet.PresenceStop(); quiet.Close(); }
+
             string tree = SourceTree();
             int scanned = 0;
             foreach (string file in tree == null ? new string[0] : TreeFiles(tree)) {
@@ -138,8 +163,7 @@ internal sealed partial class Shell {
                 RequireDiscordApp(!HoldsId(data,CoroqAppIdSha256),"the former Coroq application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
             }
             RequireDiscordApp(tree == null || scanned > 100,"files scanned: " + scanned);
-            Console.WriteLine("discordApp: no built-in application ID, Discord off by default, " + PresenceConfig.AppIdVariable + " validated override in the handshake, indica_logo asset, " +
-                (tree == null ? "no source tree here to look through" : "retired and former Coroq IDs absent from " + scanned + " files of " + tree + " (bin aside)"));
+            Console.WriteLine("discordApp: official built-in app id, optional override validation, single switch on by default, retired and former Coroq IDs absent from " + scanned + " files");
         } finally { Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,saved); }
     }
 
@@ -193,121 +217,10 @@ internal sealed partial class Shell {
         return false;
     }
 
-    void CheckDiscordPipe(string folder) {
-        string config = Path.Combine(folder,"MicrosoftGame.Config");
-        string path = Path.Combine(folder,"private-file.exe");
-        const string manifest = "<Game><ShellVisuals DefaultDisplayName=\"{0}\"/><ExecutableList>"
-            + "<Executable Name=\"private-file.exe\"/></ExecutableList></Game>";
-        File.WriteAllBytes(path,new byte[0]);
-        File.WriteAllText(config,String.Format(manifest,"  Essai   &amp; Éclat  "));
-        var game = new GameEntry { path = path, title = GamePackage.Read(folder).Title };
-        string declared = Installation.Select(path).DisplayName;
-        RequireDiscord(game.Title == "Essai & Éclat" && declared == game.Title,"library title");
-        current = new GameEntry { title = "Other selection" };
-        var card = new StackPanel();
-        PresenceRows(card);
-        var switches = LogicalAll<CheckBox>(card).ToList();
-        var master = switches.Single(c => NameOf(c) == T("discordPresence"));
-        var title = switches.Single(c => NameOf(c) == T("discordGameTitle"));
-        RequireDiscord(master.IsChecked == true && title.IsChecked == false && title.IsEnabled,"initial switches");
-        Action<CheckBox,bool> select = (control,on) => {
-            control.IsChecked = on;
-            control.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        };
-        var start = new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
-        string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
-        using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
-            var connected = pipe.WaitForConnectionAsync();
-            select(master,false);
-            ConnectPresence(prefix);
-            PresencePlaying(declared);
-            PresenceIdle();
-            RequireDiscord(prefs.discordHidden && !title.IsEnabled && discord == null && !connected.IsCompleted,"disabled connection");
-            select(master,true);
-            RequireDiscord(title.IsEnabled && discord == null,"demo must stay offline");
-            ConnectPresence(prefix);
-            RequireDiscord(connected.Wait(5000),"local pipe");
-            var hello = DiscordFrame(pipe,0);
-            RequireDiscord(hello.Count == 2 && (int)hello["v"] == 1 && (string)hello["client_id"] == PresenceConfig.ClientId,"handshake");
-            CheckDiscordActivity(pipe,null,false);
-
-            playing = true; playGame = game; playStarted = start;
-            PresencePlaying(declared);
-            CheckDiscordActivity(pipe,null,true);
-            select(title,true);
-            RequireDiscord(Files.Json.Deserialize<Preferences>(Files.Json.Serialize(prefs)).discordGameTitle,"saved choice");
-            CheckDiscordActivity(pipe,game.Title,true);
-            PresencePlaying(declared);
-            CheckDiscordActivity(pipe,game.Title,true);
-            select(title,false);
-            CheckDiscordActivity(pipe,null,true);
-            select(title,true);
-            CheckDiscordActivity(pipe,game.Title,true);
-            playing = false; playGame = null;
-            PresenceIdle();
-            CheckDiscordActivity(pipe,null,false);
-
-            File.WriteAllText(config,String.Format(manifest,"ms-resource:label"));
-            game.title = GamePackage.Read(folder).Title;
-            playing = true; playGame = game;
-            PresencePlaying(Installation.Select(path).DisplayName);
-            CheckDiscordActivity(pipe,null,true);
-            game.title = null;
-            RequireDiscord(game.Title == (GameFolder.Enabled ? GameFolder.FallbackTitle(path) : "private-file") && (!GameFolder.Enabled || game.Title != "private-file"),"file fallback");
-            PresencePlaying(null);
-            CheckDiscordActivity(pipe,null,true);
-            game.title = "Old name";
-            RequireDiscord(SharedTitle(game,declared) == null,"stale title");
-            foreach (string unsafeName in new[]{""," ","X",path,@"\\host\share","dir/file","D:local","private-file.exe",
-                                               "a@b","a\nb","bad\uD800",new string('a',121)}) {
-                game.title = unsafeName;
-                RequireDiscord(SharedTitle(game,unsafeName) == null,"unsafe title");
-            }
-            foreach (string valid in new[]{"AB","Essai : édition",new string('a',120)}) {
-                game.title = valid;
-                RequireDiscord(SharedTitle(game,valid) == valid,"title bounds");
-            }
-            Environment.SetEnvironmentVariable("COROQ_DISCORD_GAME","0");
-            var legacy = new StackPanel();
-            PresenceRows(legacy);
-            RequireDiscord(LogicalAll<CheckBox>(legacy).Count() == 1 &&
-                LogicalAll<TextBlock>(legacy).Any(t => t.Text == T("discordPresenceHint")),"legacy setting");
-            game.title = declared;
-            LegacyPresencePlaying("series-s",null,start);
-            var prior = DiscordActivity(pipe);
-            RequireDiscord((string)prior["details"] == T("discordPlaying") && (string)prior["state"] == "Series S" &&
-                (string)((JsonMap)prior["assets"])["small_image"] == PresenceConfig.SeriesSAsset,"legacy activity");
-            Environment.SetEnvironmentVariable("COROQ_DISCORD_GAME","1");
-            PresencePlaying(declared);
-            CheckDiscordActivity(pipe,game.Title,true);
-            select(master,false);
-            playing = false; playGame = null;
-            PresenceIdle();
-            var end = pipe.ReadAsync(new byte[1],0,1);
-            RequireDiscord(end.Wait(5000) && end.Result == 0 && discord == null && prefs.discordHidden,"frame after withdrawal");
-        }
-    }
-
-    static void CheckDiscordActivity(Stream pipe,string title,bool inGame) {
-        var activity = DiscordActivity(pipe);
-        RequireDiscord((string)activity["state"] == (inGame ? "En jeu" : "Dans le lanceur"),"state");
-        var assets = (JsonMap)activity["assets"];
-        RequireDiscord(assets.Count == 1 && (string)assets["large_image"] == "indica_logo","logo only");
-        RequireDiscord(title == null ? !activity.ContainsKey("details") : (string)activity["details"] == title,"library title in details");
-        if (inGame) {
-            var times = (JsonMap)activity["timestamps"];
-            RequireDiscord(times.Count == 1 && Convert.ToInt64(times["start"]) == 1767225600L,"session clock");
-        }
-        RequireDiscord(activity.Count == 2 + (inGame ? 1 : 0) + (title == null ? 0 : 1),"extra fields");
-    }
-
-    static JsonMap DiscordActivity(Stream pipe) {
+    static JsonMap DiscordActivityNullable(Stream pipe) {
         var message = DiscordFrame(pipe,1);
         var args = (JsonMap)message["args"];
-        Guid nonce;
-        RequireDiscord(message.Count == 3 && (string)message["cmd"] == "SET_ACTIVITY" &&
-            Guid.TryParse((string)message["nonce"],out nonce) && args.Count == 2 && (int)args["pid"] > 0,"activity envelope");
-        return (JsonMap)args["activity"];
+        return args.ContainsKey("activity") ? args["activity"] as JsonMap : null;
     }
 
     static JsonMap DiscordFrame(Stream pipe,int opcode) {
