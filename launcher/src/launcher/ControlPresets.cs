@@ -16,17 +16,17 @@ internal sealed class ControlPreset {
 /// maps, mouse camera/invert, prompts style, sprint mode, the shared Walk key and
 /// its 40% walk speed, Sprint on Left Shift, and A on Space/Enter with X on X);
 /// legacy Indica-only actions such as Dive stay reference metadata. Classic and
-/// Modern share the same keys and differ only in on_foot.sprint_mode (holda on
-/// Shift for Classic, tap Shift for Modern). New 1.5.0 settings such as
+/// Modern share the same keys and differ only in on_foot.sprint_mode (hold on
+/// Shift/left stick for Classic, click on left stick for Modern; never gamepad A). New 1.5.0 settings such as
 /// steering.gas_ramp and per-context [pad.*] sections are never touched. Values
 /// stay off disk until the player picks a preset in the controls page.</summary>
 internal static class ControlPresets {
     internal const string ClassicId = "classic", ModernId = "modern";
     internal const string WalkKey = "LAlt", SprintKey = "LShift", WalkScale = "0.4";
     internal static readonly ControlPreset Classic = new ControlPreset {
-        Id = ClassicId, LabelKey = "menu.keys.preset.classic", Dive = "Z", SprintMode = "holda", Walk = WalkKey, IsDefault = true };
+        Id = ClassicId, LabelKey = "menu.keys.preset.classic", Dive = "Z", SprintMode = "hold", Walk = WalkKey, IsDefault = true };
     internal static readonly ControlPreset Modern = new ControlPreset {
-        Id = ModernId, LabelKey = "menu.keys.preset.modern", Dive = "Ctrl", SprintMode = "tap", Walk = WalkKey, IsDefault = false };
+        Id = ModernId, LabelKey = "menu.keys.preset.modern", Dive = "Ctrl", SprintMode = "click", Walk = WalkKey, IsDefault = false };
     internal static readonly ControlPreset[] All = { Classic, Modern };
     internal static ControlPreset Default { get { return Classic; } }
 
@@ -78,8 +78,8 @@ internal static class ControlPresets {
     /// applied; it never touches the disk. Both presets write the shared key
     /// maps, mouse camera/invert, prompts style, sprint mode, the on-foot Walk
     /// key (Left Alt), its 40% walk speed and Sprint on Left Shift. Classic and
-    /// Modern share these keys and differ only in on_foot.sprint_mode (holda vs
-    /// tap). steering.gas_ramp/key_ramp and every [pad.*] section (on foot,
+    /// Modern share these keys and differ only in on_foot.sprint_mode (hold vs
+    /// click, both left-stick based and never gamepad A). steering.gas_ramp/key_ramp and every [pad.*] section (on foot,
     /// vehicle, boat, aircraft) stay exactly as they were; legacy Dive and other
     /// pre-1.5 actions are reference metadata only and are never written.</summary>
     internal static string Apply(string before,int which) {
@@ -101,7 +101,7 @@ internal static class ControlPresets {
         text = GameMenu.WithSectionField(text,"mouse","invert_y","false");
         text = GameMenu.WithSectionField(text,"prompts","style","\"auto\"");
         text = GameMenu.WithSectionField(text,"on_foot","sprint_mode","\"" + preset.SprintMode + "\"",
-            "# What the Sprint key (Left Shift) does while moving: tap (Shift tapped over and over), holda (Shift held).");
+            "# What the Sprint key (Left Shift) does while moving: hold (hold left stick), click (click left stick); never gamepad A.");
         text = GameMenu.WithSectionField(text,"keys","Walk","\"" + preset.Walk + "\"");
         text = GameMenu.WithSectionField(text,"keys","Sprint","\"" + SprintKey + "\"");
         text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
@@ -127,7 +127,7 @@ internal static class ControlPresets {
             if (got[0] != want || got[1] != 0) return false;
         }
         string mode = GameMenu.SectionField(overlay ?? "","on_foot","sprint_mode");
-        string effectiveMode = String.IsNullOrWhiteSpace(mode) ? "tap" : mode.Trim().Trim('"').ToLowerInvariant();
+        string effectiveMode = String.IsNullOrWhiteSpace(mode) ? "" : mode.Trim().Trim('"').ToLowerInvariant();
         if (effectiveMode != preset.SprintMode) return false;
         string walk = GameMenu.SectionField(overlay ?? "","keys","Walk");
         if (walk == null) return false;

@@ -46,6 +46,14 @@ internal static class ControlPresetsChecks {
             Need(GameMenu.Text(code,"menu.walk_speed.help") != null && GameMenu.Text(code,"bind.Walk.help") != null,code + ": Walk help");
         }
 
+        // Preset sprint modes are left-stick based only: hold (HoldLs) or click (Click), never holda/tap
+        // (HoldA/TapA emit gamepad A, which is jump/confirm, so Shift would jump).
+        Need(ControlPresets.All.Select(p => p.SprintMode).SequenceEqual(new[]{"hold","click"})
+            && !ControlPresets.All.Any(p => p.SprintMode == "holda" || p.SprintMode == "tap")
+            && ControlPresets.Apply(null,0).Contains("sprint_mode = \"hold\"") && ControlPresets.Apply(null,1).Contains("sprint_mode = \"click\"")
+            && !ControlPresets.Apply(null,0).Contains("sprint_mode = \"holda\"") && !ControlPresets.Apply(null,1).Contains("sprint_mode = \"tap\"")
+            && !ControlPresets.Apply(null,0).Contains("sprint_mode = \"tap\"") && !ControlPresets.Apply(null,1).Contains("sprint_mode = \"holda\""),
+            "preset sprint modes are limited to hold (HoldLs) and click (Click) on the left stick; holda/tap (emit gamepad A/jump) are never used");
         for (int which = 0; which < ControlPresets.All.Length; which++) {
             var preset = ControlPresets.All[which];
             string text = ControlPresets.Apply(null,which);
@@ -107,22 +115,22 @@ internal static class ControlPresetsChecks {
                 Need(!footKeys.Contains(Vk("LShift")) && footKeys.Count(v => v == Vk("Space")) == 1 && footKeys.Count(v => v == Vk("X")) == 1,
                     "Classic: Shift is only Sprint and Space/X each appear once in the shared map");
                 Need(!footKeys.Contains(Vk("Z")),"Classic: reference Dive Z is free of the pad keys and resolves the old duplicate Ctrl");
-                Need(ControlPresets.DiveOf(preset) == "Z" && preset.SprintMode == "holda","Classic: reference Dive Z and holda sprint");
+                Need(ControlPresets.DiveOf(preset) == "Z" && preset.SprintMode == "hold","Classic: reference Dive Z and hold (left stick) sprint");
                 Need(!footKeys.Contains(Vk("Z")) && footKeys.Contains(Vk("Ctrl")),"Classic: LS keeps Ctrl, Z free for the reference Dive");
             } else {
-                Need(ControlPresets.DiveOf(preset) == "Ctrl" && preset.SprintMode == "tap","Modern: previous layout with reference Dive Ctrl and tap sprint");
+                Need(ControlPresets.DiveOf(preset) == "Ctrl" && preset.SprintMode == "click","Modern: previous layout with reference Dive Ctrl and click (left stick) sprint");
                 Need(Pair(GameMenu.ReadContextKeys(text,0),"LS")[0] == Vk("Ctrl"),"Modern: LS stays Ctrl with Dive Ctrl as in the previous layout");
             }
         }
         Need(!ControlPresets.Apply(null,0).Contains("Dive =") && !ControlPresets.Apply(null,1).Contains("Dive ="),"Indica-only Dive is not written into the shared keys section");
-        Need(ControlPresets.Apply(null,0).Replace("sprint_mode = \"holda\"","sprint_mode = \"tap\"") == ControlPresets.Apply(null,1),
-            "Classic and Modern shared keys differ only in on_foot.sprint_mode; Walk is Left Alt and Sprint is Left Shift in both, Dive and other Indica-only binds stay reference-only");
+        Need(ControlPresets.Apply(null,0).Replace("sprint_mode = \"hold\"","sprint_mode = \"click\"") == ControlPresets.Apply(null,1),
+            "Classic and Modern shared keys differ only in on_foot.sprint_mode (hold vs click, both left-stick based); Walk is Left Alt and Sprint is Left Shift in both, Dive and other Indica-only binds stay reference-only");
         string classic = ControlPresets.Apply(null,0);
         string modern = ControlPresets.Apply(null,1);
         Need(ControlPresets.Selected(classic) == 0 && ControlPresets.Selected(modern) == 1 && ControlPresets.SelectedId(modern) == "modern"
             && ControlPresets.Matches(classic,ControlPresets.Classic) && !ControlPresets.Matches(classic,ControlPresets.Modern)
             && ControlPresets.Matches(modern,ControlPresets.Modern) && !ControlPresets.Matches(modern,ControlPresets.Classic),
-            "Classic and Modern remain distinguishable by their written sprint_mode (holda vs tap) while sharing keys");
+            "Classic and Modern remain distinguishable by their written sprint_mode (hold vs click, never holda/tap) while sharing keys");
         string legacyModern = GameMenu.WithoutFields(modern,k => k == "keys.walk" || k == "keys.sprint" || k == "on_foot.walk_scale");
         string legacyClassic = GameMenu.WithoutFields(classic,k => k == "keys.walk" || k == "keys.sprint" || k == "on_foot.walk_scale");
         Need(GameMenu.SectionField(legacyModern,"keys","Walk") == null && GameMenu.SectionField(legacyModern,"keys","Sprint") == null && GameMenu.SectionField(legacyModern,"on_foot","walk_scale") == null,"legacy Modern has no Walk, Sprint or walk_scale");
@@ -133,15 +141,19 @@ internal static class ControlPresetsChecks {
         string backModern = ControlPresets.Apply(legacyModern,1);
         Need(ControlPresets.Matches(backModern,ControlPresets.Modern) && ControlPresets.Selected(backModern) == 1
             && GameMenu.SectionField(backModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(backModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(backModern,"on_foot","walk_scale") == "0.4"
-            && GameMenu.SectionField(backModern,"on_foot","sprint_mode") == "tap",
-            "selecting the preset writes Walk, Sprint, 40 percent walk speed and tap sprint back into a legacy Modern layout");
+            && GameMenu.SectionField(backModern,"on_foot","sprint_mode") == "click",
+            "selecting the preset writes Walk, Sprint, 40 percent walk speed and click (left stick) sprint back into a legacy Modern layout");
         string backClassic = ControlPresets.Apply(legacyClassic,0);
         Need(ControlPresets.Selected(backClassic) == 0 && GameMenu.SectionField(backClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(backClassic,"keys","Sprint") == "LShift"
-            && GameMenu.SectionField(backClassic,"on_foot","walk_scale") == "0.4" && GameMenu.SectionField(backClassic,"on_foot","sprint_mode") == "holda",
-            "selecting the preset writes Walk, Sprint, 40 percent walk speed and holda sprint back into a legacy Classic layout");
+            && GameMenu.SectionField(backClassic,"on_foot","walk_scale") == "0.4" && GameMenu.SectionField(backClassic,"on_foot","sprint_mode") == "hold",
+            "selecting the preset writes Walk, Sprint, 40 percent walk speed and hold (left stick) sprint back into a legacy Classic layout");
         Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "on_foot.walk_scale")) == 1
             && ControlPresets.Matches(GameMenu.WithoutFields(modern,k => k == "on_foot.walk_scale"),ControlPresets.Modern),
             "a missing walk_scale matches the engine's 40 percent default");
+        Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "on_foot.sprint_mode")) == -1
+            && ControlPresets.Selected(GameMenu.WithoutFields(classic,k => k == "on_foot.sprint_mode")) == -1
+            && !ControlPresets.Matches(GameMenu.WithoutFields(modern,k => k == "on_foot.sprint_mode"),ControlPresets.Modern),
+            "a missing sprint_mode never matches a preset and shows Custom");
         Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "keys.walk")) == -1,
             "a missing Walk row never matches a preset");
         Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "keys.sprint")) == -1 && ControlPresets.Selected(GameMenu.WithoutFields(classic,k => k == "keys.sprint")) == -1
@@ -171,7 +183,7 @@ internal static class ControlPresetsChecks {
                 "an explicit preset pick restores Walk LAlt, Sprint LShift, 40 percent and the preset's sprint mode");
         }
         Need(ControlPresets.Selected(ControlPresets.Apply(classic,1)) == 1 && ControlPresets.Selected(ControlPresets.Apply(modern,0)) == 0
-            && GameMenu.SectionField(ControlPresets.Apply(modern,0),"on_foot","sprint_mode") == "holda"
+            && GameMenu.SectionField(ControlPresets.Apply(modern,0),"on_foot","sprint_mode") == "hold"
             && GameMenu.SectionField(ControlPresets.Apply(modern,0),"keys","Walk") == "LAlt"
             && GameMenu.SectionField(ControlPresets.Apply(modern,0),"keys","Sprint") == "LShift",
             "switching between Classic and Modern changes only the shared preset fields cleanly");
@@ -194,7 +206,7 @@ internal static class ControlPresetsChecks {
                 preset.Id + ": Walk LAlt, Sprint LShift and 40% walk speed applied while other extra binds stay");
             Need(ControlPresets.Apply(merged,which) == merged,preset.Id + ": applying again changes nothing");
         }
-        string custom = modern.Replace("sprint_mode = \"tap\"","sprint_mode = \"click\"");
+        string custom = modern.Replace("sprint_mode = \"click\"","sprint_mode = \"holda\"");
         Need(ControlPresets.Selected(custom) == -1,"a custom layout stays custom");
         string customPad = ControlPresets.Apply(Sample,0).Replace("gas_ramp = 700","gas_ramp = 0");
         Need(ControlPresets.Selected(customPad) == 0,"gas_ramp alone does not make an Indica Classic layout custom");
@@ -207,8 +219,8 @@ internal static class ControlPresetsChecks {
         string picked = ControlPresets.Apply(existing,0);
         Need(ControlPresets.Matches(picked,ControlPresets.Classic) && GameMenu.SectionField(picked,"steering","gas_ramp") == "700"
             && File.ReadAllBytes(file).SequenceEqual(before),"switching is computed for an explicit pick, the existing file and its gas_ramp stay untouched until then");
-        Console.WriteLine("controlPresets: Indica Classic is the default selection (A Space/Enter jump, X X only, Sprint Left Shift holda, Walk Left Alt at 40%, Dive Z, Y F, DpadRight E/Right, aim Mouse2, shoot Mouse1),"
-            + " Indica Modern shares the same keys/Walk/Sprint with tap sprint and Dive Ctrl and stays distinct by sprint_mode, pre-Walk/Sprint layouts show Custom until re-picked, custom Walk/Sprint/walk speed stays custom,"
+        Console.WriteLine("controlPresets: Indica Classic is the default selection (A Space/Enter jump, X X only, Sprint Left Shift hold left stick, Walk Left Alt at 40%, Dive Z, Y F, DpadRight E/Right, aim Mouse2, shoot Mouse1),"
+            + " Indica Modern shares the same keys/Walk/Sprint with click left stick sprint and Dive Ctrl and stays distinct by sprint_mode, never holda/tap (which emit gamepad A/jump), pre-Walk/Sprint layouts show Custom until re-picked, custom Walk/Sprint/walk speed stays custom,"
             + " labels in " + Locale.Codes.Length + " languages, no function/overlay hotkey conflict, Left Alt free of pad keys, gas_ramp and per-context pad sections kept,"
             + " other settings and extra binds kept, no silent overwrite");
     }

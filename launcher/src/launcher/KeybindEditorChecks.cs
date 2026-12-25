@@ -178,6 +178,11 @@ internal static class KeybindEditorChecks {
             Need(KeybindEditor.MatchesGamepad(applied,KeybindEditor.SnapshotGamepad(presetSource)),"preset " + which + " keeps every controller context unchanged");
         }
         Need(ControlPresets.Selected(null) == 0 && KeybindProfiles.LoadStrict(home).my != null,"Indica Classic is the shown default without writing and My Keybinds stays saved");
+        Need(ControlPresets.Classic.SprintMode == "hold" && ControlPresets.Modern.SprintMode == "click"
+            && !ControlPresets.All.Any(p => p.SprintMode == "holda" || p.SprintMode == "tap")
+            && ControlPresets.Apply(null,0).Contains("sprint_mode = \"hold\"") && ControlPresets.Apply(null,1).Contains("sprint_mode = \"click\"")
+            && !ControlPresets.Apply(null,0).Contains("sprint_mode = \"holda\"") && !ControlPresets.Apply(null,1).Contains("sprint_mode = \"tap\""),
+            "preset sprint modes are hold (HoldLs) and click (Click) on the left stick only, never holda/tap that emit gamepad A/jump");
 
         // locale completeness, placeholders and 9 languages
         var en = new Locale("en","en").Strings;
@@ -331,9 +336,10 @@ internal sealed partial class Shell {
             };
             need(rowTexts(shell.T("kbPresetCurrent")).Contains(shell.M("menu.keys.preset.custom")),"the current layout row shows Custom for a custom overlay");
             string sliderHint = shell.T("kbPresetSliderHint");
-            need(sliderHint.Contains("Space") && sliderHint.Contains("Enter") && sliderHint.Contains("Left Shift") && sliderHint.Contains("holda") && sliderHint.Contains("tap")
-                && sliderHint.Contains("Left Alt") && sliderHint.Contains("40%") && sliderHint.Contains("immediately"),
-                "the Control preset slider hint states A on Space and Enter, Sprint on Left Shift with holda/tap sprint mode, Walk on Left Alt at 40% and immediate application");
+            need(sliderHint.Contains("Space") && sliderHint.Contains("Enter") && sliderHint.Contains("Left Shift") && sliderHint.Contains("hold left stick") && sliderHint.Contains("click left stick")
+                && sliderHint.Contains("Left Alt") && sliderHint.Contains("40%") && sliderHint.Contains("immediately")
+                && !sliderHint.Contains("holda") && !sliderHint.Contains("Tap A") && !sliderHint.Contains("Hold A"),
+                "the Control preset slider hint states A on Space and Enter, Classic hold Left Shift/left stick, Modern tap Left Shift/click left stick, Walk on Left Alt at 40% and immediate application without holda/tap A wording");
             Func<string,RadioButton> presetStop = target => LogicalAll<RadioButton>(shell.sectionHost).FirstOrDefault(r => Convert.ToString(r.Content) == target);
             var customClassicStop = presetStop(shell.M("menu.keys.preset.classic"));
             var customModernStop = presetStop(shell.M("menu.keys.preset.modern"));
@@ -347,8 +353,9 @@ internal sealed partial class Shell {
             customClassicStop.IsChecked = true;
             shell.LayPage(new Size(1280,800));
             string afterClassic = File.ReadAllText(overlayFile);
-            need(GameMenu.SectionField(afterClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterClassic,"keys","Sprint") == "LShift" && GameMenu.SectionField(afterClassic,"on_foot","sprint_mode") == "holda" && GameMenu.SectionField(afterClassic,"on_foot","walk_scale") == "0.4"
-                && ControlPresets.Selected(afterClassic) == 0,"Apply Indica Classic writes Indica Classic with Walk Left Alt, Sprint Left Shift, 40% walk speed and holda sprint");
+            need(GameMenu.SectionField(afterClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterClassic,"keys","Sprint") == "LShift" && GameMenu.SectionField(afterClassic,"on_foot","sprint_mode") == "hold" && GameMenu.SectionField(afterClassic,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(afterClassic) == 0 && !afterClassic.Contains("sprint_mode = \"holda\"") && !afterClassic.Contains("sprint_mode = \"tap\"") ,
+                "Apply Indica Classic writes Indica Classic with Walk Left Alt, Sprint Left Shift, 40% walk speed and hold sprint (left stick, never holda/tap)");
             var classicFoot = GameMenu.ReadContextKeys(afterClassic,0);
             need(KbPair(classicFoot,"A","Space","Enter") && KbPair(classicFoot,"X","X") && KeybindEditor.KeyboardConflicts(afterClassic,0).Count == 0,
                 "Apply Indica Classic puts A on Space and Enter (no Shift) and X on X only without conflicts");
@@ -363,8 +370,9 @@ internal sealed partial class Shell {
             modernStop.IsChecked = true;
             shell.LayPage(new Size(1280,800));
             string afterModern = File.ReadAllText(overlayFile);
-            need(GameMenu.SectionField(afterModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(afterModern,"on_foot","sprint_mode") == "tap" && GameMenu.SectionField(afterModern,"on_foot","walk_scale") == "0.4"
-                && ControlPresets.Selected(afterModern) == 1,"Apply Indica Modern writes Indica Modern with Walk Left Alt, Sprint Left Shift, 40% walk speed and tap sprint");
+            need(GameMenu.SectionField(afterModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(afterModern,"on_foot","sprint_mode") == "click" && GameMenu.SectionField(afterModern,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(afterModern) == 1 && !afterModern.Contains("sprint_mode = \"holda\"") && !afterModern.Contains("sprint_mode = \"tap\""),
+                "Apply Indica Modern writes Indica Modern with Walk Left Alt, Sprint Left Shift, 40% walk speed and click sprint (left stick, never holda/tap)");
             var modernFoot = GameMenu.ReadContextKeys(afterModern,0);
             need(KbPair(modernFoot,"A","Space","Enter") && KbPair(modernFoot,"X","X") && KeybindEditor.KeyboardConflicts(afterModern,0).Count == 0,
                 "Apply Indica Modern puts A on Space and Enter (no Shift) and X on X only without conflicts");
@@ -423,8 +431,9 @@ internal sealed partial class Shell {
             selectedShell.LayPage(new Size(1280,800));
             need(File.Exists(titleOverlay),"Apply Indica Classic with a selected game creates the title overlay");
             string titleClassic = File.ReadAllText(titleOverlay);
-            need(GameMenu.SectionField(titleClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(titleClassic,"keys","Sprint") == "LShift" && GameMenu.SectionField(titleClassic,"on_foot","sprint_mode") == "holda" && GameMenu.SectionField(titleClassic,"on_foot","walk_scale") == "0.4"
-                && ControlPresets.Selected(titleClassic) == 0,"Apply Indica Classic writes the Indica Classic preset to the selected game's title overlay");
+            need(GameMenu.SectionField(titleClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(titleClassic,"keys","Sprint") == "LShift" && GameMenu.SectionField(titleClassic,"on_foot","sprint_mode") == "hold" && GameMenu.SectionField(titleClassic,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(titleClassic) == 0 && !titleClassic.Contains("sprint_mode = \"holda\"") && !titleClassic.Contains("sprint_mode = \"tap\""),
+                "Apply Indica Classic writes the Indica Classic preset (sprint_mode hold, left stick) to the selected game's title overlay");
             var titleClassicFoot = GameMenu.ReadContextKeys(titleClassic,0);
             need(KbPair(titleClassicFoot,"A","Space","Enter") && !titleClassicFoot[Array.IndexOf(GameMenu.Actions,"A")].Contains(KeybindEditorChecks.Vk("Shift"))
                 && KbPair(titleClassicFoot,"X","X") && !titleClassicFoot[Array.IndexOf(GameMenu.Actions,"X")].Contains(KeybindEditorChecks.Vk("Space"))
@@ -440,8 +449,9 @@ internal sealed partial class Shell {
             selectedShell.LayPage(new Size(1280,800));
             need(selectedStop(selectedShell.M("menu.keys.preset.modern")).IsChecked == true,"the slider selects Indica Modern for the selected game");
             string titleModern = File.ReadAllText(titleOverlay);
-            need(GameMenu.SectionField(titleModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(titleModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(titleModern,"on_foot","sprint_mode") == "tap" && GameMenu.SectionField(titleModern,"on_foot","walk_scale") == "0.4"
-                && ControlPresets.Selected(titleModern) == 1,"Apply Indica Modern writes the Indica Modern preset to the selected game's title overlay");
+            need(GameMenu.SectionField(titleModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(titleModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(titleModern,"on_foot","sprint_mode") == "click" && GameMenu.SectionField(titleModern,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(titleModern) == 1 && !titleModern.Contains("sprint_mode = \"holda\"") && !titleModern.Contains("sprint_mode = \"tap\""),
+                "Apply Indica Modern writes the Indica Modern preset (sprint_mode click, left stick) to the selected game's title overlay");
             var titleModernFoot = GameMenu.ReadContextKeys(titleModern,0);
             need(KbPair(titleModernFoot,"A","Space","Enter") && !titleModernFoot[Array.IndexOf(GameMenu.Actions,"A")].Contains(KeybindEditorChecks.Vk("Shift"))
                 && KbPair(titleModernFoot,"X","X") && !titleModernFoot[Array.IndexOf(GameMenu.Actions,"X")].Contains(KeybindEditorChecks.Vk("Space"))
@@ -464,7 +474,7 @@ internal sealed partial class Shell {
             string afterApply = File.ReadAllText(titleOverlay);
             var savedProfile = KeybindProfiles.LoadStrict(selectedDir).profiles.Single(x => x.name == "Selected Profile");
             need(GameMenu.ReadContextKeys(afterApply,0)[0][0] == KeybindEditorChecks.Vk("Z") && KeybindEditor.MatchesKeyboard(afterApply,savedProfile.data)
-                && GameMenu.SectionField(afterApply,"on_foot","sprint_mode") == "tap" && File.ReadAllText(rootOverlay) == rootBefore,
+                && GameMenu.SectionField(afterApply,"on_foot","sprint_mode") == "click" && File.ReadAllText(rootOverlay) == rootBefore,
                 "applying a keyboard profile with a selected game writes the title overlay only, leaves unrelated settings and the root overlay untouched");
             selectedShell.KbAskReset(KeybindProfiles.Keyboard);
             var resetShade = selectedShell.overlay.Children.OfType<Grid>().LastOrDefault();
