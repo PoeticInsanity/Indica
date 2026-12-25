@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="engine/assets/brand/indica-icon.svg" width="128" alt="Indica">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="engine/assets/brand/indica-lockup-dark.svg">
+    <img src="engine/assets/brand/indica-lockup-light.svg" width="520" alt="Indica — violet leaf cluster above the drawn INDICA wordmark">
+  </picture>
 </p>
 
 <p align="center">
