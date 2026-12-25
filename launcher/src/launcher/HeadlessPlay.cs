@@ -10,8 +10,9 @@ using System.Linq;
 namespace Coroq {
 internal static class HeadlessPlay {
     // Loose hooks for A2's Discord presence: a headless --play launch has no Shell window.
-    internal static Action<string,GraphicsSettings,DateTime> PresenceStarted;
-    internal static Action PresenceEnded;
+    // Seeded directly to the shared no-window presence module; tests/integrators may replace them.
+    internal static Action<string,GraphicsSettings,DateTime> PresenceStarted = PresenceHeadless.Started;
+    internal static Action PresenceEnded = PresenceHeadless.Ended;
     // Tests: stand in for starting the engine; returns its exit code.
     internal static Func<ProcessStartInfo,int> EngineProbe;
     internal static Action<JournalSession> JournalProbe;
@@ -33,12 +34,18 @@ internal static class HeadlessPlay {
     }
 
     internal static int Run(string home,Preferences prefs,string path) {
+        // A headless --play launch never carries a windowed Quick Play pending profile.
+        QuickPlay.ClearPending();
+        var previousPreferences = PresenceHeadless.ActivePreferences;
+        PresenceHeadless.ActivePreferences = prefs;
         try { return Play(home,prefs,path); }
         catch (Exception e) {
             if (e is OutOfMemoryException) throw;
             var locale = new Locale(prefs != null ? prefs.language : "en");
             try { Log(home,"Headless play: " + (e is Problem ? locale.Error(e) : e.GetType().Name + ": " + e.Message)); } catch (Exception) {}
             return 1;
+        } finally {
+            PresenceHeadless.ActivePreferences = previousPreferences;
         }
     }
 

@@ -12,15 +12,27 @@ internal sealed partial class Shell {
         if (!demo && !Product.TestHeadless) ConnectPresence("discord-ipc-");
     }
     void ConnectPresence(string pipePrefix) {
-        if (discord != null || !PresenceConfig.Configured || prefs.discordHidden) return;
-        discord = new DiscordPresence(PresenceConfig.ClientId,pipePrefix);
-        if (PresenceConfig.GameEnabled) { UpdateDiscordActivity(); return; }
-        if (current != null && working) return;
-        PresenceIdle();
+        if (discord != null || !prefs.qolDiscordPresence) return;
+        string id = PresenceConfig.Resolve(prefs.discordAppId);
+        discord = new DiscordPresence(id,pipePrefix);
+        UpdateDiscordActivity();
     }
     void PresenceStop() {
         var d = discord; discord = null;
-        if (d != null) d.Stop(!prefs.discordHidden);
+        if (d != null) d.Stop(true);
+    }
+    internal void PresenceClear() {
+        sessionDisplayName = null;
+        if (discord != null) discord.Show(null);
+    }
+    void UpdateDiscordActivity() {
+        if (discord == null || !prefs.qolDiscordPresence) return;
+        if (!playing || playGame == null) { discord.Show(null); return; }
+        // The built-in official game app takes a strictly minimal payload;
+        // assets and the optional state are only for a valid custom app override.
+        string id = PresenceConfig.Resolve(prefs.discordAppId);
+        string customState = !PresenceConfig.IsOfficial(id) && prefs.discordGameTitle ? SharedTitle(playGame,sessionDisplayName) : null;
+        discord.Show(DiscordPayload.InGame(id,customState,playStarted));
     }
     static string SharedTitle(GameEntry game,string declared) {
         if (String.IsNullOrWhiteSpace(declared) || declared != game.title || declared.Length < 2 || declared.Length > 120 ||
@@ -29,76 +41,22 @@ internal sealed partial class Shell {
         foreach (char c in declared) if (Char.IsControl(c)) return null;
         return game.Title;
     }
-    void UpdateDiscordActivity() {
-        if (discord == null || prefs.discordHidden) return;
-        var activity = new Dictionary<string,object> {
-            {"state",T(playing ? "journalRunning" : "discordIdle")},
-            {"assets",new Dictionary<string,object> { {"large_image",PresenceConfig.LogoAsset} }}
-        };
-        if (playing && playGame != null) {
-            string title = prefs.discordGameTitle ? SharedTitle(playGame,sessionDisplayName) : null;
-            if (title != null) activity["details"] = title;
-            activity["timestamps"] = SessionTime(playStarted);
-        }
-        discord.Show(activity);
-    }
-    static Dictionary<string,object> SessionTime(DateTime since) {
-        return new Dictionary<string,object> { {"start",new DateTimeOffset(since).ToUnixTimeSeconds()} };
-    }
-    static Dictionary<string,object> LegacyActivity(string details,string state,string console,DateTime? since) {
-        var assets = new Dictionary<string,object> { {"large_image",PresenceConfig.LogoAsset}, {"large_text",ProductNames.Product} };
-        if (console != null) {
-            assets["small_image"] = console == "series-s" ? PresenceConfig.SeriesSAsset : PresenceConfig.SeriesXAsset;
-            assets["small_text"] = console == "series-s" ? "Series S" : "Series X";
-        }
-        var a = new Dictionary<string,object> { {"details",details}, {"assets",assets},
-            {"buttons",new object[]{ new Dictionary<string,object> { {"label",ProductNames.Product}, {"url",Brand.Site} } }} };
-        if (state != null) a["state"] = state;
-        if (since.HasValue) a["timestamps"] = SessionTime(since.Value);
-        return a;
-    }
-    void PresenceIdle() {
-        sessionDisplayName = null;
-        if (PresenceConfig.GameEnabled) { UpdateDiscordActivity(); return; }
-        if (discord != null && !prefs.discordHidden) discord.Show(LegacyActivity(T("discordLauncher"),null,null,null));
-    }
+    void PresenceIdle() { PresenceClear(); }
     void PresencePlaying(string displayName) {
         sessionDisplayName = displayName;
         UpdateDiscordActivity();
     }
     void LegacyPresencePlaying(string console,GraphicsSettings g,DateTime started) {
-        if (discord == null || prefs.discordHidden) return;
-        string name = console == "series-s" ? "Series S" : "Series X";
-        var parts = new List<string>();
-        if (g != null) {
-            if (g.Upscaler == "dlss") parts.Add("DLSS " + DlssName(g.DlssMode));
-            else if (g.Upscaler == "fsr" || g.Upscaler == "xess") parts.Add(GameMenu.Choice(g.Upscaler,"en"));
-            string rate = g.MenuFrameRate;
-            if (rate != null && rate != "0") parts.Add(T("discordTarget",rate));
-        }
-        string state = name + (parts.Count > 0 ? " · " + String.Join(" · ",parts) : "");
-        if (state.Length > 64) state = name;
-        discord.Show(LegacyActivity(T("discordPlaying"),state,console == "series-s" ? "series-s" : "series-x",started));
+        UpdateDiscordActivity();
     }
     void PresenceRows(Panel list) {
-        if (!PresenceConfig.Configured) return;
-        bool share = PresenceConfig.GameEnabled;
-        CheckBox title = null;
-        SettingLine(list,T("discordPresence"),Switch(T("discordPresence"),!prefs.discordHidden,true,on => {
+        SettingLine(list,T("discordPresence"),Switch(T("discordPresence"),prefs.qolDiscordPresence,true,on => {
+            prefs.qolDiscordPresence = on;
             prefs.discordHidden = !on;
-            if (title != null) title.IsEnabled = on;
             if (!on) PresenceStop();
             Persist();
             if (on) PresenceStart();
-        }),T(share ? "discordGameHint" : "discordPresenceHint"));
-        if (!share) return;
-        title = Switch(T("discordGameTitle"),prefs.discordGameTitle,!prefs.discordHidden,on => {
-            if (prefs.discordHidden) return;
-            prefs.discordGameTitle = on;
-            UpdateDiscordActivity();
-            Persist();
-        });
-        SettingLine(list,T("discordGameTitle"),title);
+        }),T("discordGameHint"));
     }
 }
 }

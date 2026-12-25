@@ -167,6 +167,7 @@ internal sealed partial class Shell {
         var asked = new Func<FrameworkElement>[]{ () => SettingsWarningStrip(g), () => OutputStrip(g), () => ConsoleStrip(g), () => VramStrip(g), () => FgBaseStrip(g), () => HeavyStrip(g), ForeignStrip }.Select(f => f()).FirstOrDefault(x => x != null);
         if (asked != null) { asked.Margin = new Thickness(0,0,0,16); body.Children.Add(asked); }
         body.Children.Add(ShaderPane(g));
+        AddQuickPlayPane(body,g);
         body.Children.Add(GameFacts(g));
         var panes = Panes(body);
         PicturePane(panes,g);

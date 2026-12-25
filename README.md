@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="engine/assets/brand/indica-icon.svg" width="128" alt="Indica">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="engine/assets/brand/indica-lockup-dark.svg">
+    <img src="engine/assets/brand/indica-lockup-light.svg" width="520" alt="Indica — violet leaf cluster above the drawn INDICA wordmark">
+  </picture>
 </p>
 
 <p align="center">
@@ -17,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/PoeticInsanity/Indica/releases/latest">Indica releases</a> ·
-  <a href="https://git.gtahub.st/PoeticInsanity/Indica/releases/latest">GTAHub mirror</a> ·
+  <a href="https://git.gtahub.st/PoeticInsanity/Indica/releases">GTAHub mirror</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -57,7 +60,7 @@ work, always with the player's consent.
 | Area | What it does |
 | --- | --- |
 | **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. DLSS 5 is experimental and off by default; it is unofficial on the GeForce RTX 40 series, where it is confirmed on an RTX 4090. Series X and Series S console modes. |
-| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software) and a preset chosen for the graphics card, with its reasons. Saves copied before and after each session. In nine languages. |
+| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software), five built-in graphics presets (Series S, Series X, Ultra, Ultrawide and Ultrawide Max) and recommended settings for the graphics card, with their reasons. Saves copied before and after each session. In nine languages. |
 | **In game** | **F10** opens the menu: quick settings first, then graphics, display, controls, sound, the overlay and the system, from the keyboard, the mouse or a controller. **F9** shows the FPS in large figures, the time of the last frames, what limits the FPS and the VRAM; pressed again, it shows the details. **F12** takes screenshots. |
 | **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
 | **Benchmark** | A scripted camera flies the same six zones at noon and at 22:00 on every PC. Three measures (your settings, a fixed graphics card measure, a fixed processor measure), repeated runs, comparisons and setting sweeps. Results stay on your PC. |
@@ -77,7 +80,7 @@ work, always with the player's consent.
 </p>
 
 <p align="center">
-  <sub>The games and figures in these pictures are samples.</sub>
+  <sub>These screenshots are from Indica 0.3.0. The games, backdrops and figures in these pictures are samples.</sub>
 </p>
 
 What each version changes is in the [release notes](launcher/RELEASE_NOTES.md), with the measured figures and the
@@ -108,12 +111,12 @@ you have one, [tell us how it runs](#help-and-community).
    settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
-**Slow download?** The same files are on the [GTAHub mirror](https://git.gtahub.st/PoeticInsanity/Indica/releases/latest).
-
 **Without an installer:** the same version is in
 [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip).
 Extract the whole archive into a folder of its own, for example `D:\Games\Indica`, and start `Indica.exe`. Keep the folder
 complete: the engine is in `native\`, next to `Indica.exe`.
+
+Release downloads are also mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases).
 
 Indica keeps its settings, logs and reports in `%APPDATA%\Indica`, and its saves, shader caches and mods in
 `%LOCALAPPDATA%\Indica`.

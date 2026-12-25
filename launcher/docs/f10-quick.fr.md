@@ -8,27 +8,28 @@ Un préréglage pour tous les graphismes, puis les paramètres que les joueurs c
 
 ## Préréglage
 
-**Préréglage** règle toute l'image en un choix. Validez pour ouvrir la liste ; ← → passent d'un préréglage fourni à l'autre.
+**Préréglage** règle toute l'image en un choix. Validez pour ouvrir la liste ; ← → passent d'un préréglage fourni à l'autre. **Ultra** est le préréglage par défaut des nouveaux jeux et il est marqué **pour ce PC**.
 
 | Préréglage | Ce que vous obtenez |
 | --- | --- |
-| **Console** | Même image que sur la console : ni mise à l'échelle ni génération d'images, textures complètes et FPS du jeu. Lourd pour la plupart des PC. |
-| **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le ray tracing si elle en est capable, des textures adaptées à sa VRAM. Il suit les [paramètres conseillés](recommendations.fr.md) du lanceur. Sur une carte de 6 Go, c'est **Performance** qui est marqué pour ce PC. |
-| **Qualité** | Pour une carte qui a de la réserve : mise à l'échelle en Qualité, ou taille native jusqu'en 1080p, ombres et ray tracing en Élevée, pas d'images générées, textures complètes à partir de 10 Go de mémoire vidéo. Ce que vous aviez réglé plus haut ne bouge pas. |
-| **Performance** | Plus de FPS : mise à l'échelle en Performance, ombres et ray tracing allégés, distance d'affichage à 80 %, foule et trafic à 70 %. Une carte qui génère des images et a plus de 8 Go reçoit aussi la génération d'images ×2, avec **Génération automatique**. |
-| **FPS d'abord** | Plus de FPS sans images générées, avec une image moins nette : pas de ray tracing, mise à l'échelle en Performance, ombres et reflets légers, distance d'affichage à 70 %, foule et trafic à 50 %. Une carte de moins de 7 Go garde le ray tracing : sans lui, les cibles de rendu n'y partagent plus leur VRAM. |
-| **PS5 Pro** | Proche de l'image d'une PS5 Pro : 2560 × 1440 en taille native, avec le ray tracing. Le jeu tourne à 30 FPS et la génération d'images les double. Proposé quand la console est la Series X. |
-| **RTX 5090 Ultra HQ, DLAA** et **RTX 5090 Ultra HQ, DLSS** | Chaque paramètre au plus haut pour un écran 4K HDR, en taille native ou avec DLSS Qualité, et la génération d'images ×2. Ils activent aussi le HDR, DLSS 5 et Frame Warp ; les deux derniers sont expérimentaux. Proposés seulement avec une RTX 5090 de bureau. |
+| **Series S** | Comme sur Xbox Series S : profil console Series S et ses propres valeurs console, ni mise à l’échelle ni génération d’images, textures complètes et 30 FPS prévus par le jeu. |
+| **Series X** | Même image que sur Xbox Series X : profil console Series X et ses propres valeurs console, ni mise à l’échelle ni génération d’images, textures complètes et 30 FPS prévus par le jeu. |
+| **Ultra**, pour ce PC | Le réglage Ultra d’Indica pour les cartes graphiques confortables : DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16×, textures complètes et limite de 30 FPS du jeu. Les options graphiques du jeu utilisent leurs niveaux effectifs réels, les options sans effet étant poussées au maximum. |
+| **Ultrawide** | Détail de classe PS5 Pro avec DLSS Quality, génération d’images fixe ×2 et les réglages bruts de ray reconstruction d’Ultra, configuré pour un écran ultra-large 32:9 sans bordure (5120×1440 ; validation matérielle sur RTX 4090 à venir). |
+| **Ultrawide Max** | Les réglages corrigés d’Ultra avec DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16× et textures complètes, configurés pour un écran ultra-large 32:9 sans bordure (5120×1440 ; résolution du jeu 2560×1440) avec la limite de 30 FPS du jeu. Un écran 32:9 est requis pour le rendu prévu ; les autres écrans l’affichent ajusté avec des bandes. Validation matérielle à venir. |
 | Les vôtres | Les préréglages que vous avez enregistrés, ici ou dans le lanceur. |
 
-- Votre limite de FPS ne change pas. Seuls **Console**, qui remet celle du jeu, et **PS5 Pro** y touchent.
-- **Console**, **Équilibré**, **Qualité**, **Performance** et **FPS d'abord** ne changent que des lignes de [Graphismes](f10-graphics.fr.md). Les autres changent aussi [Affichage](f10-display.fr.md), et ceux de la RTX 5090 changent [Système](f10-system.fr.md) en plus.
-- Le ray tracing change au prochain lancement : la barre en bas du menu prévient quand un préréglage l'attend.
+- **Ultra** est le préréglage par défaut des nouveaux jeux et il est marqué **pour ce PC** ; vous pouvez choisir un autre préréglage fourni ou le vôtre à tout moment.
+- Les cinq préréglages fournis règlent la **Limite de FPS** sur 30 FPS. **Series S** et **Series X** laissent la cadence du jeu à son profil console ; **Ultra**, **Ultrawide** et **Ultrawide Max** appliquent la cadence de 60 Hz approuvée du titre.
+- **Series S** et **Series X** changent le réglage **Console** et des lignes de [Graphismes](f10-graphics.fr.md). **Ultra**, **Ultrawide** et **Ultrawide Max** changent des lignes de Graphismes et d’[Affichage](f10-display.fr.md) : Ultra règle 2560×1440 sans bordure, et les deux préréglages Ultrawide règlent 5120×1440 en 32:9 sans bordure.
+- **Ultrawide** et **Ultrawide Max** sont proposés quand la console est Series X. En Series S, ils restent dans la liste, grisés, et demandent de choisir Series X d’abord.
+- **Ultrawide** et **Ultrawide Max** sont conçus pour un écran 32:9 ; sur les autres écrans, l’image est ajustée avec des bandes et reste rendue en 5120×1440.
+- Le ray tracing change au prochain lancement : la barre en bas du menu prévient quand un préréglage l’attend.
 
 ## Après un choix
 
-- **Annuler** (Suppr, ou X à la manette) remet ce que vous aviez. Le bouton reste à côté du nom jusqu'à votre prochain changement.
-- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « Depuis Qualité, 2 paramètres modifiés ».
+- **Annuler** (Suppr, ou X à la manette) remet ce que vous aviez. Le bouton reste à côté du nom jusqu’à votre prochain changement.
+- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « Depuis Ultra, 2 paramètres modifiés ».
 - **Rétablir** (Suppr, ou X) revient au préréglage.
 - **Enregistrer** (S, ou Y) garde vos paramètres dans un préréglage à vous, nommé d'après son contenu, comme « DLSS Qualité, 1440p ». Le lanceur le montre aussi, et c'est là qu'on le renomme ou le supprime.
 

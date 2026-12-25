@@ -4,7 +4,8 @@
 
   python installer/build_installer.py --tree TREE --version "0.3.0"
 
-TREE is the release tree written by scripts/release_tree.py tree. The setup is unsigned.
+TREE is the release tree written by scripts/release_tree.py tree, including the
+verified qol/ folder (tools/indica-qol/qol-manifest.json). The setup is unsigned.
 
 --version takes the display form ("0.3.0") or semver ("0.3.0"); prerelease forms such as 0.3.0-rc.2 are also accepted. The display form
 goes into the ARP DisplayName/DisplayVersion and marker, the semver names the output
@@ -24,6 +25,41 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+QOL_PAYLOAD = ROOT.parent / "tools" / "indica-qol" / "qol_payload.py"
+REQUIRED_TREE_FILES = (
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+    "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+    "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
+    "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+    "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+    "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+    "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+    "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+    "indica-files.json", "qol/manifest.json",
+)
+
+
+def check_qol_tree(tree):
+    """Refuse to compile a 0.3.1 installer without the pinned qol/ payload tree."""
+    import importlib.util
+
+    if not QOL_PAYLOAD.is_file():
+        raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.verify_tree(Path(tree))
+
+
+def check_151_tree(tree):
+    """Every 0.3.1 installer tree must carry the Coroq 1.5.1 TrueKeys documentation."""
+    tree = Path(tree)
+    for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+        path = tree / name
+        if not path.is_file():
+            raise ValueError(f"release tree is missing {name} (Coroq 1.5.1 TrueKeys docs)")
+        if "TrueKeys" not in path.read_text(encoding="utf-8", errors="replace"):
+            raise ValueError(f"{name} does not document Coroq 1.5.1 TrueKeys")
 
 
 def version_parts(version):
@@ -78,9 +114,14 @@ def main():
     if not re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.[0-9]+)?", semver):
         parser.error("--version X.Y.Z, X.Y.Z-rc.N, X.Y.Z-beta.N or X.Y.Z-test.N")
     tree = args.tree.resolve()
-    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
+    for required in REQUIRED_TREE_FILES:
         if not (tree / required).is_file():
             parser.error(f"{tree} is not a release tree: no {required} (scripts/release_tree.py tree)")
+    try:
+        check_151_tree(tree)
+        check_qol_tree(tree)
+    except Exception as exc:
+        parser.error(f"{tree} is not a valid Indica 0.3.1 release tree: {exc}")
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",

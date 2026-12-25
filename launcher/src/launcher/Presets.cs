@@ -161,10 +161,17 @@ internal static class Presets {
             }
             if (inner.Count > 0) settings[own.Key] = inner; else settings.Remove(own.Key);
         }
-        return new Preset { Name = theirs.Name, Of = theirs.Of, Settings = settings };
+        return new Preset { Name = theirs.Name, Of = theirs.Of, Hardware = theirs.Hardware, Settings = settings };
+    }
+    internal static string CleanHardware(string text) {
+        if (text == null) return null;
+        var kept = new string(text.Where(c => !Char.IsControl(c)).ToArray()).Trim();
+        if (kept.Length > 160) kept = kept.Substring(0,160).TrimEnd();
+        return kept.Length == 0 ? null : kept;
     }
     internal static string Export(Preset p) {
         var doc = new Dictionary<string,object> { {"format",Format}, {"version",Version}, {"name",p.Name}, {"graphics_version",p.Of}, {"settings",Shared(p.Settings)} };
+        if (!String.IsNullOrEmpty(p.Hardware)) doc["hardware"] = p.Hardware;
         return Files.Json.Serialize(doc);
     }
     internal static string ReadFile(string path) {
@@ -185,10 +192,11 @@ internal static class Presets {
         Dictionary<string,object> doc;
         try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); }
         catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
-        object format, version, name, of, settings;
-        if (doc == null || doc.Keys.Any(k => k != "format" && k != "version" && k != "name" && k != "graphics_version" && k != "settings" && k != "saved_at")
+        object format, version, name, of, settings, hardware = null;
+        if (doc == null || doc.Keys.Any(k => k != "format" && k != "version" && k != "name" && k != "graphics_version" && k != "settings" && k != "saved_at" && k != "hardware")
             || !doc.TryGetValue("format",out format) || !object.Equals(format,Format) || !doc.TryGetValue("version",out version) || !(version is int) || (int)version < 1 || (int)version > Version)
             throw new Problem("presetBadFormat");
+        if (doc.TryGetValue("hardware",out hardware) && hardware != null && !(hardware is string)) throw new Problem("presetBadFormat");
         if (!doc.TryGetValue("name",out name) || !(name is string) || Clean((string)name) == null || ((string)name).Length > MostName * 2) throw new Problem("presetBadName");
         int graphics = GraphicsSettings.Version;
         if (doc.TryGetValue("graphics_version",out of)) { if (!(of is int) || (int)of < 1) throw new Problem("presetBadFormat"); graphics = (int)of; }
@@ -196,10 +204,10 @@ internal static class Presets {
         if (!doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) throw new Problem("presetBadFormat");
         var refused = Refused((Dictionary<string,object>)settings);
         if (refused.HasValue) throw new Problem(refused.Value.Key,refused.Value.Value);
-        return new Preset { Name = Clean((string)name), Of = graphics, Settings = (Dictionary<string,object>)settings };
+        return new Preset { Name = Clean((string)name), Of = graphics, Hardware = CleanHardware(hardware as string), Settings = (Dictionary<string,object>)settings };
     }
     internal sealed class Preset {
-        internal string Name, File;
+        internal string Name, File, Hardware;
         internal DateTime Saved;
         internal int Of = GraphicsSettings.Version;
         internal Dictionary<string,object> Settings = new Dictionary<string,object>();
@@ -221,10 +229,11 @@ internal static class Presets {
                 string text = read(file);
                 if (text == null) continue;
                 var doc = Files.Json.Deserialize<Dictionary<string,object>>(text);
-                object format, name, settings, of, saved;
+                object format, name, settings, of, saved, hardware;
                 if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Format)) continue;
                 if (!doc.TryGetValue("name",out name) || Clean(name as string) == null || !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) continue;
                 var p = new Preset { Name = Clean((string)name), File = file, Settings = (Dictionary<string,object>)settings };
+                if (doc.TryGetValue("hardware",out hardware) && hardware is string) p.Hardware = CleanHardware((string)hardware);
                 if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;
                 DateTime when;
                 if (doc.TryGetValue("saved_at",out saved) && DateTime.TryParse(saved as string,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out when)) p.Saved = when;
@@ -239,7 +248,7 @@ internal static class Presets {
         foreach (var pair in graphics ?? new Dictionary<string,object>()) if (!Left.Contains(pair.Key)) kept[pair.Key] = pair.Value;
         return kept;
     }
-    internal static Preset Save(string home,string name,Dictionary<string,object> graphics,DateTime now) {
+    internal static Preset Save(string home,string name,Dictionary<string,object> graphics,DateTime now,string hardware = null) {
         name = Clean(name);
         if (name == null) throw new ArgumentException("name");
         var list = List(home);
@@ -254,10 +263,11 @@ internal static class Presets {
             file = Path.Combine(folder,stem + ".json");
             for (int n = 2; System.IO.File.Exists(file); n++) file = Path.Combine(folder,stem + " " + n.ToString(CultureInfo.InvariantCulture) + ".json");
         }
-        var p = new Preset { Name = name, File = file, Saved = now, Settings = Kept(graphics) };
+        var p = new Preset { Name = name, File = file, Saved = now, Hardware = CleanHardware(hardware), Settings = Kept(graphics) };
         p.Settings.Remove(OfThisPc);
         var doc = new Dictionary<string,object> { {"format",Format}, {"version",Version}, {"name",name}, {"graphics_version",p.Of},
             {"saved_at",now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)}, {"settings",p.Settings} };
+        if (p.Hardware != null) doc["hardware"] = p.Hardware;
         Files.WriteAtomic(file,Files.Json.Serialize(doc));
         return p;
     }

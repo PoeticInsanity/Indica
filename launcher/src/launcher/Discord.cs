@@ -12,13 +12,15 @@ using System.Threading.Tasks;
 namespace Coroq {
 internal static class PresenceConfig {
     internal const string AppIdVariable = "INDICA_DISCORD_APP_ID";
+    internal const string OfficialAppId = "1445160676522856458";
     internal const string LogoAsset = "indica_logo", SeriesXAsset = "series_x", SeriesSAsset = "series_s";
-    internal static string ClientId {
-        get {
-            string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
-            return ValidId(chosen) ? chosen : "";
-        }
+    internal static string Resolve(string configured) {
+        string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
+        if (ValidId(chosen)) return chosen;
+        return ValidId(configured) ? configured : OfficialAppId;
     }
+    internal static string ClientId { get { return Resolve(null); } }
+    internal static bool IsOfficial(string id) { return id == OfficialAppId; }
     internal static bool ValidId(string id) {
         if (id == null || id.Length < 17 || id.Length > 20 || id[0] == '0') return false;
         foreach (char c in id) if (c < '0' || c > '9') return false;
@@ -27,6 +29,29 @@ internal static class PresenceConfig {
     }
     internal static bool Configured { get { return ClientId.Length > 0; } }
     internal static bool GameEnabled { get { return Product.Enabled("COROQ_DISCORD_GAME"); } }
+}
+
+/// <summary>One place for the Discord activity payload. The built-in official
+/// game app always receives the strictly minimal In game details and timer;
+/// assets and an optional state are only for a valid custom app override.</summary>
+internal static class DiscordPayload {
+    internal static Dictionary<string,object> Start(DateTime started) {
+        return new Dictionary<string,object> { {"start",new DateTimeOffset(started.ToUniversalTime()).ToUnixTimeSeconds()} };
+    }
+    internal static Dictionary<string,object> InGame(string appId,string customState,DateTime started) {
+        var activity = new Dictionary<string,object> {
+            {"details","In game"},
+            {"timestamps",Start(started)}
+        };
+        if (!String.IsNullOrEmpty(appId) && PresenceConfig.ValidId(appId) && !PresenceConfig.IsOfficial(appId)) {
+            activity["assets"] = new Dictionary<string,object> {
+                {"large_image",PresenceConfig.LogoAsset},
+                {"large_text",ProductNames.Product}
+            };
+            if (!String.IsNullOrWhiteSpace(customState)) activity["state"] = customState;
+        }
+        return activity;
+    }
 }
 
 internal sealed class DiscordPresence {
@@ -85,7 +110,7 @@ internal sealed class DiscordPresence {
             wake.WaitOne(pipe == null ? 30000 : 15000);
         }
         if (pipe != null) {
-            try { Write(pipe,2,"{}"); } catch (Exception e) { if (!(e is IOException || e is ObjectDisposedException || e is InvalidOperationException)) throw; }
+            try { Write(pipe,2,"{}"); } catch (Exception e) { if (!(e is IOException || e is ObjectDisposedException || e is InvalidOperationException || e is AggregateException)) throw; }
             pipe.Dispose();
         }
     }

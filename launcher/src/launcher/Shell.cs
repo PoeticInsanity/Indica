@@ -743,6 +743,7 @@ internal sealed partial class Shell : Window {
         var steps = new StackPanel { Margin = new Thickness(12,0,12,12) };
         if (railSetup) SetupRail(steps,foot);
         else {
+            NavItem(foot,"shaders",Icons.Of("flame"),T("warmup"),null);
             NavItem(foot,"news",Icons.Of("sparkles"),T("news"),UpdateWaiting);
             NavItem(foot,"help",Icons.Of("life-buoy"),T("navHelp"),null);
             NavItem(foot,"settings",Icons.Of("settings"),T("settings"),null);
@@ -909,6 +910,7 @@ internal sealed partial class Shell : Window {
             switch (page) {
                 case "details": content = DetailsPage(current); break;
                 case "settings": content = SettingsPage(); break;
+                case "shaders": content = ShaderPrepPage(); break;
                 case "setup": content = SetupPage(); break;
                 case "news": content = NewsPage(); break;
                 case "help": content = HelpPage(); break;

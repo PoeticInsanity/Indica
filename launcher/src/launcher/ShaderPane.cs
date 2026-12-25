@@ -225,7 +225,7 @@ internal sealed partial class Shell {
         string choice = "cancelled";
         Action then = null;
         Func<string,string,Action,string,Button> way = (label,said,act,style) => Btn(label,delegate { choice = said; then = act; sheet.Close(); },style);
-        sheet.Closed = delegate { GateChoice(g,choice); if (then != null) then(); };
+        sheet.Closed = delegate { if (choice == "cancelled") QuickPlay.ClearPending(); GateChoice(g,choice); if (then != null) then(); };
         Func<string,Button> now = style => way(T("playNow"),"play now",delegate { Launch(g,true); },style), whole = style => way(T("prepareThenPlay"),"prepare, then play",delegate { PrepareThenPlay(g); },style);
         var cancel = Btn(T("cancel"),delegate { sheet.Close(); },"Ghost");
         if (Precompile.NeededFirst) sheet.Foot(cancel,whole("Button"),now("Primary")); else sheet.Foot(cancel,now("Button"),whole("Primary"));

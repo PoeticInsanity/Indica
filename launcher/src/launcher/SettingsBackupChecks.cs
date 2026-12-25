@@ -1,0 +1,95 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+namespace Coroq {
+internal static class SettingsBackupChecks {
+    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("settingsBackup: " + what); }
+    static string Read(string path) { return File.ReadAllText(path); }
+    static void Write(string path,string text) {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path,text);
+    }
+    internal static void Run(string root) {
+        string dir = Path.Combine(root,"settings-backup");
+        if (Directory.Exists(dir)) Directory.Delete(dir,true);
+        string home = Path.Combine(dir,"Roaming","Indica"), local = Path.Combine(dir,"Local");
+        var prefs = new Preferences { data = Path.Combine(dir,"data"), cache = Path.Combine(dir,"cache"), language = "en" };
+        prefs.Write(home);
+        string game = Path.Combine(home,"games","abc123");
+        Write(Path.Combine(game,"graphics.json"),"{\"upscaler\":\"dlss\",\"version\":1}\n");
+        Write(Path.Combine(game,"overlay.toml"),"[overlay]\nkey = \"Insert\"\n");
+        Write(Path.Combine(home,"presets","Mine.json"),"{\"format\":\"coroq-preset\",\"name\":\"Mine\"}\n");
+        string qol = Path.Combine(local,"Indica","qol");
+        Write(Path.Combine(qol,"state.json"),"{\"schema\":1}\n");
+        Write(Path.Combine(qol,"live","FairRaces.ini"),"enabled=1\n");
+        Write(Path.Combine(qol,"live","Kerosene","settings.ini"),"menu_key=F4\n");
+        Write(Path.Combine(local,"Indica","mods","notes.ini"),"mods=1\n");
+        File.WriteAllBytes(Path.Combine(local,"Indica","mods","big.dll"),new byte[]{ 1,2,3 });
+        File.WriteAllBytes(Path.Combine(qol,"live","ViceHook.dll"),new byte[]{ 4,5,6 });
+
+        string first = SettingsBackup.Write(home,prefs,"manual",null,local);
+        Need(File.Exists(first) && SettingsBackup.List(home).Any(i => i.Valid && i.File == first),"a manual snapshot is listed");
+        using (var disk = File.OpenRead(first))
+        using (var zip = new ZipArchive(disk,ZipArchiveMode.Read)) {
+            var names = zip.Entries.Select(e => e.FullName).ToList();
+            Need(names.Contains("backup.json") && names.Contains("roaming/settings") && names.Contains("roaming/games/abc123/graphics.json")
+                && names.Contains("roaming/games/abc123/overlay.toml") && names.Contains("roaming/presets/Mine.json") && names.Contains("local/qol/state.json")
+                && names.Contains("local/qol/live/FairRaces.ini") && names.Contains("local/qol/live/Kerosene/settings.ini") && names.Contains("local/mods/notes.ini"),
+                "expected files are in the snapshot: " + String.Join(", ",names));
+            Need(!names.Any(n => n.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)),"payload binaries are never copied");
+        }
+
+        Write(Path.Combine(game,"graphics.json"),"{\"upscaler\":\"fsr\",\"version\":1}\n");
+        Write(Path.Combine(qol,"state.json"),"{\"schema\":1,\"changed\":true}\n");
+        prefs = SettingsBackup.Restore(home,prefs,first,local);
+        Need(Read(Path.Combine(game,"graphics.json")).Contains("\"dlss\"") && Read(Path.Combine(qol,"state.json")) == "{\"schema\":1}\n",
+            "restore puts settings and QoL config back: graphics=" + Read(Path.Combine(game,"graphics.json")) + " state=" + Read(Path.Combine(qol,"state.json")));
+        Need(prefs != null && prefs.language == "en","restore returns the loaded preferences");
+        var listed = SettingsBackup.List(home);
+        Need(listed.Count(i => i.Valid) == 2 && listed.Any(i => i.Reason == "beforeRestore"),"restore keeps a before-restore snapshot");
+
+        string damaged = Path.Combine(dir,"damaged.zip"); File.Copy(first,damaged);
+        using (var disk = File.Open(damaged,FileMode.Open))
+        using (var zip = new ZipArchive(disk,ZipArchiveMode.Update)) {
+            var entry = zip.GetEntry("roaming/settings");
+            string text; using (var reader = new StreamReader(entry.Open())) text = reader.ReadToEnd();
+            entry.Delete();
+            using (var writer = new StreamWriter(zip.CreateEntry("roaming/settings").Open())) writer.Write(text + "changed");
+        }
+        SettingsBackup.Manifest manifest;
+        Need(!SettingsBackup.Inspect(damaged,out manifest),"a modified backup is refused");
+        bool refused = false;
+        try { SettingsBackup.Restore(home,prefs,damaged,local); } catch (InvalidDataException) { refused = true; }
+        Need(refused,"restore refuses a damaged backup");
+
+        string extra = Path.Combine(dir,"extra.zip"); File.Copy(first,extra);
+        using (var disk = File.Open(extra,FileMode.Open))
+        using (var zip = new ZipArchive(disk,ZipArchiveMode.Update))
+        using (var writer = new StreamWriter(zip.CreateEntry("roaming/../../escape").Open())) writer.Write("x");
+        SettingsBackup.Manifest extraManifest;
+        Need(!SettingsBackup.Inspect(extra,out extraManifest),"an extra path is refused");
+
+        for (int n = 0; n < SettingsBackup.Keep + 2; n++) SettingsBackup.Write(home,prefs,"manual",null,local);
+        var kept = SettingsBackup.List(home);
+        Need(kept.Count(i => i.Valid) == SettingsBackup.Keep,"older snapshots are pruned to " + SettingsBackup.Keep);
+
+        var en = new Locale("en");
+        foreach (string key in new[]{"settingsBackup","settingsBackupHint","backupChoose","backupNone","backupReason.manual","backupReason.beforeRestore","backupRestore","backupRestoreTitle","backupRestored","backupNow","backupCreated"})
+            foreach (string code in Locale.Codes)
+                Need(!String.IsNullOrWhiteSpace(new Locale(code).T(key)),key + " " + code);
+        foreach (string code in Locale.Codes) {
+            Need(!String.IsNullOrWhiteSpace(new Locale(code).T("backupLine","a","b")),"backupLine " + code);
+            Need(!String.IsNullOrWhiteSpace(new Locale(code).T("backupRestoreBody","x")),"backupRestoreBody " + code);
+        }
+        Console.WriteLine("settingsBackup: settings/graphics/overlay/presets/QoL config snapshotted without binaries, prune " + SettingsBackup.Keep + ", rollback + beforeRestore, damaged/extra refused, 9 locales");
+    }
+}
+}

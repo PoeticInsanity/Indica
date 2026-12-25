@@ -74,6 +74,7 @@ internal sealed partial class Shell {
         blindTry = null;
         var body = perfBody = new StackPanel();
         if (perfTrail.Count == 0) body.Children.Add(perfPick = PerfSwitcher(g));
+        PerfSummaryPanel(body,g);
         switch (perfAt.View) {
             case "live": LiveView(body); break;
             case "runs": RunsView(body,g); break;

@@ -163,6 +163,8 @@ zhCN.LockedFiles=Windows 重启后将删除以下文件：%n%n%1
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; Complete release tree, including qol/ (pinned QoL runtime + licenses + manifest).
+; build_installer.py verifies qol/ against tools/indica-qol/qol-manifest.json before ISCC runs.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

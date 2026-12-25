@@ -1,6 +1,11 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build and test the portable x64 Windows distribution. Run with Python 3.11+."""
+"""Build and test the portable x64 Windows distribution. Run with Python 3.11+.
+
+Every Indica 0.3.1 package also bundles the pinned qol/ folder from the external
+payload cache (--qol-cache, $INDICA_QOL_CACHE or ../payload-cache/indica-0.3.1-qol).
+The cache is verified by size/SHA-256 before packaging; nothing is downloaded here.
+"""
 
 import argparse
 import hashlib
@@ -19,6 +24,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target"
+QOL_PAYLOAD = ROOT.parent / "tools" / "indica-qol" / "qol_payload.py"
 PLATFORM = "x86_64-pc-windows-msvc"
 PYTHON = "python-3.14.10-embed-amd64.zip"
 CAPSTONE = "capstone-5.0.7-py3-none-win_amd64.whl"
@@ -191,6 +197,52 @@ STREAMLINE_LICENCES = {
 MODS_DOCS = ("docs/mods.md", "docs/mods.fr.md")
 SETTINGS_DOCS = ("docs/settings.md", "docs/settings.fr.md")
 MIGRATION_DOCS = ("docs/manual-migration.md",)
+CLI_DOC = "docs/cli.md"
+COROQ_151_FILES = (
+    "src/launcher/TrueKeys.cs",
+    "src/launcher/EmptiedCache.cs",
+    "src/launcher/contract/graphics-contract.json",
+    "src/launcher/contract/vram-model.json",
+    "docs/f10-controls.md",
+    "docs/f10-controls.fr.md",
+    "docs/f10-quick.md",
+    "docs/f10-quick.fr.md",
+)
+
+
+def check_coroq_151(root=ROOT):
+    """Require the Coroq 1.5.1 binaries' source assets/contracts and TrueKeys docs."""
+    root = Path(root)
+    for name in COROQ_151_FILES:
+        if not (root / name).is_file():
+            raise ValueError(f"Coroq 1.5.1 base file is missing: {name}")
+    contract = json.loads((root / "src/launcher/contract/graphics-contract.json").read_text(encoding="utf-8"))
+    if contract.get("format") != "coroq-graphics-contract":
+        raise ValueError("graphics-contract.json is not the Coroq graphics contract")
+    keys = contract.get("keys")
+    truekeys = keys.get("truekeys") if isinstance(keys, dict) else None
+    if not isinstance(truekeys, dict) or "truekeys" not in (truekeys.get("values") or []):
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys setting")
+    cap = keys.get("frame_rate_cap") if isinstance(keys, dict) else None
+    if not isinstance(cap, dict) or not {75, 90, 144}.issubset(set(cap.get("values") or [])):
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 frame-rate limit values (75/90/144)")
+    pages = (contract.get("menu") or {}).get("pages") if isinstance(contract.get("menu"), dict) else None
+    rows = [row for page in pages or [] if isinstance(page, dict) and page.get("page") == "controls"
+            for group in page.get("groups") or [] if isinstance(group, dict) for row in group.get("rows") or []]
+    if "truekeys" not in rows:
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys Controls row")
+    for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+        if "TrueKeys" not in (root / name).read_text(encoding="utf-8"):
+            raise ValueError(f"{name} does not document Coroq 1.5.1 TrueKeys")
+    launcher_vram = (root / "src/launcher/contract/vram-model.json").read_bytes()
+    engine_vram = root.parent / "engine/assets/vram-model.json"
+    if not engine_vram.is_file():
+        raise ValueError("Coroq 1.5.1 base file is missing: engine/assets/vram-model.json")
+    if engine_vram.read_bytes() != launcher_vram:
+        raise ValueError("launcher and engine vram-model.json copies differ (Coroq 1.5.1 contract)")
+    vram = json.loads(launcher_vram)
+    if vram.get("series_s") != [6400, 6150] or vram.get("series_x") != [7300, 7200]:
+        raise ValueError("vram-model.json is not the Coroq 1.5.1 model")
 
 
 def guide_docs(root=ROOT):
@@ -672,9 +724,31 @@ def rust_notices(archive, metadata):
     )
 
 
-def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None):
+def qol_payload_tool():
     import importlib.util
 
+    if not QOL_PAYLOAD.is_file():
+        raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def qol_package_files(cache=None):
+    """Verified qol/ release-tree files that every 0.3.1 portable package carries."""
+    module = qol_payload_tool()
+    root = Path(cache) if cache is not None else module.default_cache_root()
+    try:
+        return module.portable_entries(root)
+    except Exception as exc:
+        raise ValueError(f"pinned QoL payload cache is missing or invalid ({root}): {exc}") from exc
+
+
+def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None, qol=None):
+    import importlib.util
+
+    check_coroq_151(ROOT)
     spec = importlib.util.spec_from_file_location("check_shipped_text", Path(__file__).resolve().with_name("check_shipped_text.py"))
     checker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(checker)
@@ -781,6 +855,10 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
                         source.extractfile(member).read(),
                     )
     rust_notices(archive, metadata)
+    if qol is None:
+        raise ValueError("QoL payload entries were not supplied: every 0.3.1 package bundles qol/")
+    for name, data in sorted(qol.items()):
+        put(archive, name, data)
 
 
 def verify(path):
@@ -788,6 +866,7 @@ def verify(path):
         copied = Path(tmp) / "application"
         with zipfile.ZipFile(path) as archive:
             archive.extractall(copied)
+        qol_payload_tool().verify_tree(copied)
         env = {
             k: os.environ[k]
             for k in ("SystemRoot", "WINDIR", "TEMP", "TMP")
@@ -836,6 +915,9 @@ def verify(path):
         for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():
             if not (copied / name).is_file():
                 raise ValueError(f"the package has no {name}")
+        for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+            if b"TrueKeys" not in (copied / name).read_bytes():
+                raise ValueError(f"the package's {name} does not document Coroq 1.5.1 TrueKeys")
         subprocess.run(
             [str(copied / "native/coroq-engine.exe"), "run", "--help"],
             check=True,
@@ -886,9 +968,21 @@ def main():
         help="VIrage's tracks/ at the release's commit (default: the release's own tracks/), made into "
         "native/benchmark/virage/tracks.json (pinned); without either, no tracks.json",
     )
+    parser.add_argument(
+        "--qol-cache",
+        type=Path,
+        default=os.environ.get("INDICA_QOL_CACHE"),
+        help="pinned Indica 0.3.1 QoL payload cache (default: $INDICA_QOL_CACHE or "
+        "../payload-cache/indica-0.3.1-qol); required and verified by hash before packaging",
+    )
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("the package build and portable smoke test require Windows")
+    try:
+        check_coroq_151(ROOT)
+        qol = qol_package_files(args.qol_cache)
+    except Exception as exc:
+        parser.error(str(exc))
     native = TARGET / "release/native"
     engine = None
     if args.engine_dir is not None:
@@ -932,7 +1026,7 @@ def main():
             virage = virage_files(Path(args.virage_dir)) if args.virage_dir is not None else None
             if virage is not None:
                 virage["tracks"] = virage_tracks(Path(args.virage_dir), args.virage_tracks)
-            package(archive, release, cache, metadata, native, streamline, engine, virage)
+            package(archive, release, cache, metadata, native, streamline, engine, virage, qol=qol)
         verify(candidate)
         os.replace(candidate, target)
     with target.open("rb") as stream:

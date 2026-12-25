@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Build the Indica 1.5.0 signed-feed update payload from a release tree (local tool).
+"""Build the Indica signed-feed update payload from a complete release tree (Coroq 1.5.1 base).
 
 The output zip contains every file of the release tree, including the release
-manifest (`indica-files.json`), and is uploaded as `indica-payload.zip` on the
-matching GitHub release. The launcher verifies its SHA-256 and size from the
-signed feed before staging any file.
+manifest (`indica-files.json`) and the pinned QoL payload, and is uploaded as
+`indica-payload.zip` on the matching GitHub release. The launcher verifies its
+SHA-256 and size from the signed feed before staging any file.
 
 Example:
   python tools/indica-update/build-payload.py \
-    --tree D:\\VodkaMod\\staging\\indica-0.3.0 \
-    --version 0.3.0 --out indica-payload.zip
+    --tree D:\\VodkaMod\\staging\\indica-0.3.1 \
+    --version 0.3.1 --out indica-payload.zip
 
 Never reads saves, user settings, caches, logs, keys or private files.
 """
@@ -31,11 +31,17 @@ MAX_TOTAL = 32 << 30
 MAX_ENTRIES = 20000
 REQUIRED_FILES = (
     "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
-    "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "IndicaSetup.exe",
+    "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+    "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
     "native/streamline/nvngx_dlssnr.dll",
     "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
-    "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
+    "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+    "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+    "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+    "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
 )
+TRUEKEYS_DOCS = ("docs/f10-controls.md", "docs/f10-controls.fr.md")
 REQUIRED_GROUPS = (
     "docs/", "licenses/", "runtime/", "native/D3D12/", "native/shader-replace/",
     "native/fsr/", "native/xess/", "native/streamline/", "native/manifest/",
@@ -44,6 +50,22 @@ REQUIRED_GROUPS = (
 PRIVATE_PREFIXES = ("data/", "cache/", "logs/", "backups/", "secrets/", ".git/")
 PRIVATE_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 PACKAGE_WINDOWS = Path(__file__).resolve().parents[2] / "launcher" / "scripts" / "package_windows.py"
+QOL_PAYLOAD = Path(__file__).resolve().parents[2] / "tools" / "indica-qol" / "qol_payload.py"
+
+
+def verify_qol_tree(tree: Path) -> dict:
+    """Require and verify the pinned 0.3.1 qol/ folder before writing a payload."""
+    try:
+        import importlib.util
+
+        if not QOL_PAYLOAD.is_file():
+            raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+        spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.verify_tree(tree)
+    except Exception as exc:
+        fail(f"release tree qol/ is missing or invalid: {exc}")
 
 
 def fail(message: str) -> "None":
@@ -84,8 +106,8 @@ def sha256_bytes(data: bytes) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tree", required=True, help="complete 1.5.0 Indica release tree (with indica-files.json)")
-    parser.add_argument("--version", required=True, help="version such as 0.3.0 or 0.3.0-rc.2 (no leading v)")
+    parser.add_argument("--tree", required=True, help="complete Indica 0.3.1 release tree (Coroq 1.5.1 base; with indica-files.json)")
+    parser.add_argument("--version", required=True, help="version such as 0.3.1 or 0.3.1-rc.1 (no leading v)")
     parser.add_argument("--out", required=True, help="output payload zip, upload as indica-payload.zip")
     parser.add_argument("--file-list", default="indica-files.json", help="manifest file name inside the release tree")
     parser.add_argument("--parity-out", default="", help="optional parity report JSON for the A1 parity audit (required for release builds)")
@@ -133,7 +155,7 @@ def main() -> int:
         fail(f"release tree has no manifest {args.file_list} (build it with the release tooling first)")
     for required in REQUIRED_FILES:
         if required not in names:
-            fail(f"release tree is incomplete (missing required 1.5.0 component): {required}")
+            fail(f"release tree is incomplete (missing required Coroq 1.5.1/Indica component): {required}")
     for streamline in pinned_streamline_names():
         required = "native/streamline/" + streamline
         if required not in names:
@@ -141,9 +163,15 @@ def main() -> int:
     lower_names = [name.lower() for name in names]
     for prefix in REQUIRED_GROUPS:
         if not any(name.startswith(prefix.lower()) for name in lower_names):
-            fail(f"release tree is incomplete (missing required 1.5.0 component group): {prefix}")
+            fail(f"release tree is incomplete (missing required Coroq 1.5.1 component group): {prefix}")
+    record_map = dict(records)
+    for doc_name in TRUEKEYS_DOCS:
+        if "TrueKeys" not in record_map[doc_name].decode("utf-8", "replace"):
+            fail(f"release tree is incomplete (missing Coroq 1.5.1 TrueKeys docs): {doc_name}")
     manifest_path = tree / args.file_list
     manifest_bytes = manifest_path.read_bytes()
+    qol_manifest = verify_qol_tree(tree)
+    qol_manifest_bytes = (tree / "qol" / "manifest.json").read_bytes()
     try:
         manifest = json.loads(manifest_bytes.decode("utf-8-sig"))
     except Exception as exc:
@@ -179,10 +207,12 @@ def main() -> int:
     payload_sha = sha256_bytes(raw)
     if args.parity_out:
         hashes_by_name = {name: sha256_bytes(data) for name, data in records}
-        groups = {"launcher": 0, "native": 0, "runtime": 0, "docs": 0, "licenses": 0, "other": 0}
+        groups = {"launcher": 0, "native": 0, "runtime": 0, "docs": 0, "licenses": 0, "qol": 0, "other": 0}
         for name, _ in records:
             lower = name.lower()
-            if lower.startswith("native/"):
+            if lower.startswith("qol/"):
+                groups["qol"] += 1
+            elif lower.startswith("native/"):
                 groups["native"] += 1
             elif lower.startswith("runtime/"):
                 groups["runtime"] += 1
@@ -199,6 +229,7 @@ def main() -> int:
             "product": "indica",
             "version": version,
             "channel": "stable" if "-" not in version else "rc",
+            "coroq_base": "1.5.1",
             "complete_tree": True,
             "file_list": args.file_list,
             "file_list_sha256": sha256_bytes(manifest_bytes),
@@ -207,6 +238,11 @@ def main() -> int:
             "file_count": len(records),
             "total_uncompressed_bytes": total,
             "groups": groups,
+            "qol": {
+                "manifest_sha256": sha256_bytes(qol_manifest_bytes),
+                "file_count": qol_manifest["file_count"] + 1,
+                "total_bytes": qol_manifest["total_bytes"] + len(qol_manifest_bytes),
+            },
             "files": [{"path": name, "size": len(data), "sha256": hashes_by_name[name]} for name, data in records],
         }
         parity_path = Path(args.parity_out)

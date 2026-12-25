@@ -9,6 +9,15 @@ from pathlib import Path
 FORBIDDEN = (("the benchmark tool's name", re.compile("vi" + "rage", re.IGNORECASE)),)
 FILES = ("RELEASE_NOTES.md", "changelog.json")
 FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
+CURATED_PRESETS = ("Series S", "Series X", "Ultra", "Ultrawide", "Ultrawide Max")
+PRESET_DOCS = ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md")
+STALE_PRESET_LINE = re.compile(
+    r"FPS first|FPS d['’]abord|RTX 5090|"
+    r"^\|\s*\*\*(?:Performance|Balanced|Console|Quality|PS5 Pro|FPS first|FPS d['’]abord|Équilibré|Qualité)\*\*|"
+    r"^## (?:What Balanced sets|Ce que règle Équilibré)$|"
+    r"\*\*(?:From Balanced|Depuis Équilibré)|"
+    r"(?:preset|préréglage) \*\*Performance\*\*"
+)
 
 
 def shipped_texts(root):
@@ -43,6 +52,24 @@ def code_findings(root):
     return found
 
 
+def preset_findings(root):
+    found = []
+    root = Path(root)
+    for relative in PRESET_DOCS:
+        path = root / relative
+        if not path.is_file():
+            found.append(f"{relative}: the curated preset guide is missing")
+            continue
+        text = path.read_text(encoding="utf-8")
+        for preset in CURATED_PRESETS:
+            if f"**{preset}**" not in text:
+                found.append(f"{relative}: the curated preset {preset} is missing")
+        for number, line in enumerate(text.splitlines(), 1):
+            if STALE_PRESET_LINE.search(line):
+                found.append(f"{relative}:{number}: stale upstream preset text: {line.strip()[:120]}")
+    return found
+
+
 def version_findings(root):
     found = []
     notes = root / "RELEASE_NOTES.md"
@@ -60,7 +87,7 @@ def version_findings(root):
 
 
 def findings(root):
-    found = code_findings(root) + version_findings(root)
+    found = code_findings(root) + preset_findings(root) + version_findings(root)
     for path in shipped_texts(root):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for what, pattern in FORBIDDEN:

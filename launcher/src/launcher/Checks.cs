@@ -5628,6 +5628,19 @@ internal static class Checks {
             case "compatLayer": CompatLayerChecks.Run(); break;
             case "tempFolder": TempFolderChecks.Run(home); break;
             case "perfViews": Shell.PerfViewChecks(Path.Combine(root,"perfviews")); break;
+            case "presetLibrary":
+                PresetLibraryChecks.Run(root);
+                Shell.PresetLibraryWindowChecks(home);
+                break;
+            case "settingsBackup": SettingsBackupChecks.Run(root); break;
+            case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
+            case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
+            case "perfSummary": Shell.PerfSummaryChecks(home); break;
+            case "quickPlay":
+                QuickPlayChecks.Run(root);
+                Shell.QuickPlayWindowChecks(home);
+                break;
+            case "headlessPresence": Shell.HeadlessPresenceChecks(home); break;
             default: throw new ArgumentException(suite);
         }
     }

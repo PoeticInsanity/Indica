@@ -43,7 +43,7 @@ internal sealed partial class Shell {
     }
     static List<Presets.Preset> DemoPresets() {
         return new List<Presets.Preset> {
-            new Presets.Preset { Name = "1440p, evening", File = "1440p, evening.json", Saved = Demo.Clock.AddDays(-1), Settings = new Dictionary<string,object> {
+            new Presets.Preset { Name = "1440p, evening", File = "1440p, evening.json", Saved = Demo.Clock.AddDays(-1), Hardware = "Demo GPU · 16 GB", Settings = new Dictionary<string,object> {
                 {"upscaler","dlss"}, {"dlss_mode","quality"}, {"frame_generation","2x"}, {"reflex","on"}, {"title_settings",new Dictionary<string,object> { {"resolution","2560x1440"} }} } },
             new Presets.Preset { Name = "4K RT", File = "4K RT.json", Saved = Demo.Clock.AddDays(-2), Settings = new Dictionary<string,object> {
                 {"upscaler","dlss"}, {"dlss_mode","balanced"}, {"reflex","on"}, {"ray_tracing_mode","dxr"}, {"title_settings",new Dictionary<string,object> { {"resolution","3840x2160"} }} } } };
@@ -110,45 +110,88 @@ internal sealed partial class Shell {
         return state.Rows.Count == 1 ? GameMenu.Format(M("preset.changed.one"),from) : GameMenu.Format(M("preset.changed"),from,state.Rows.Count.ToString(locale.Culture));
     }
 
+    string PresetHardware(GraphicsPreset p) {
+        return p == null || !p.Own || p.File == null || String.IsNullOrEmpty(p.File.Hardware) ? null : p.File.Hardware;
+    }
+    string PresetSubline(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
+        string line = PresetLineOf(p,g,pc), hardware = PresetHardware(p);
+        if (hardware == null) return line;
+        string note = T("presetHardware",hardware);
+        return String.IsNullOrEmpty(line) ? note : line + " · " + note;
+    }
+    List<GraphicsPreset> QuickWidePresets() {
+        var pc = PcFor(CurrentGraphics());
+        return PresetsFor(pc).Where(p => !p.Own && IsWidePreset(p)).ToList();
+    }
+    static bool IsWidePreset(GraphicsPreset p) {
+        return p.Id == "ultrawide" || p.Id == "ps5pro" || p.Id == "ultrawidemax" || p.Label == "preset.ultrawide" || p.Label == "preset.ultrawidemax";
+    }
     string PresetName(GameEntry game) { var state = PresetStateOf(GraphicsFor(game)); return state.Custom ? M("preset.custom") : PresetTitle(state.Preset); }
     string PresetLine(GameEntry game) {
         var g = GraphicsFor(game);
         var state = PresetStateOf(g);
-        return state.Custom ? ChangedWords(state) : PresetLineOf(state.Preset,g,PcFor(g));
+        string line = state.Custom ? ChangedWords(state) : PresetSubline(state.Preset,g,PcFor(g));
+        return line;
     }
     bool PresetCustom(GameEntry game) { return PresetStateOf(GraphicsFor(game)).Custom; }
 
     string GraphicsText(GameEntry game) {
         return demo ? Files.Json.Serialize((demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults())).Written()) : Snapshot(GraphicsSettings.PathIn(TitleHome(game)));
     }
+    string HardwareNoteNow() {
+        try {
+            var parts = new List<string>();
+            var hw = hardware ?? CurrentHardware();
+            var gpu = hw == null ? null : hw.Preferred;
+            if (gpu != null && !String.IsNullOrWhiteSpace(gpu.name)) parts.Add(gpu.name.Trim());
+            if (gpu != null && gpu.vram > 0) parts.Add(((gpu.vram + (1L << 30) - 1) >> 30).ToString(System.Globalization.CultureInfo.InvariantCulture) + " GB");
+            var screen = GameMonitor(CurrentGraphics());
+            if (screen != null && screen.Width > 0 && screen.Height > 0) parts.Add(screen.Width + "x" + screen.Height);
+            return String.Join(" · ",parts);
+        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
+    }
     void ChangePreset(GameEntry game,string said,Action<GraphicsSettings> change) {
         var now = GraphicsFor(game);
         if (now.ReadOnly) return;
+        AutoBackup("preset");
         var back = new PresetBack { Game = TitleKey(game), Before = GraphicsText(game), Console = game.console, Shaders = game.shaders, Prepared = game.prepared };
         change(now);
         SaveFor(game,now);
         MfgConfigWrittenIn(TitleHome(game),now);
         back.After = GraphicsText(game);
-        presetBack = back.Before == null || back.Before == back.After ? null : back;
+        if (!demo) {
+            PresetHistory.Record(home,TitleKey(game),back.Before,back.After,said,back.Console,game.console,back.Shaders,game.shaders,back.Prepared,game.prepared);
+            presetBack = null;
+        } else presetBack = back.Before == null || back.Before == back.After ? null : back;
         if (!demo) Persist();
         LogImage(said,demo ? now : GraphicsFor(game));
         if (game.console != back.Console) AfterConsole();
         UpdateStatus(); RenderPage(false);
     }
     bool PresetUndoOffered(GameEntry game) {
-        return presetBack != null && presetBack.Game == TitleKey(game) && presetBack.After == GraphicsText(game);
+        if (demo) return presetBack != null && presetBack.Game == TitleKey(game) && presetBack.After == GraphicsText(game);
+        return PresetHistory.CanUndo(home,TitleKey(game),GraphicsText(game));
     }
     void UndoPreset(GameEntry game) {
         if (!PresetUndoOffered(game)) return;
-        var back = presetBack;
-        presetBack = null;
-        if (demo) demoGraphics = GraphicsSettings.FromText(back.Before);
-        else {
-            try { using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Files.WriteAtomic(GraphicsSettings.PathIn(TitleHome(game)),back.Before); }
+        AutoBackup("presetUndo");
+        string before, beforeConsole, beforeShaders;
+        int beforePrepared;
+        if (demo) {
+            var back = presetBack;
+            presetBack = null;
+            before = back.Before; beforeConsole = back.Console; beforeShaders = back.Shaders; beforePrepared = back.Prepared;
+            demoGraphics = GraphicsSettings.FromText(before);
+        } else {
+            var step = PresetHistory.Peek(home,TitleKey(game),GraphicsText(game));
+            if (step == null) return;
+            before = step.before; beforeConsole = step.beforeConsole; beforeShaders = step.beforeShaders; beforePrepared = step.beforePrepared;
+            try { using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Files.WriteAtomic(GraphicsSettings.PathIn(TitleHome(game)),before); }
             finally { SharedWritten(); }
+            PresetHistory.Consume(step);
         }
-        bool moved = game.console != back.Console;
-        game.BackTo(back.Console,back.Shaders,back.Prepared);
+        bool moved = game.console != beforeConsole;
+        game.BackTo(beforeConsole,beforeShaders,beforePrepared);
         if (moved) ConsoleMoved(game);
         var now = GraphicsFor(game);
         MfgConfigWrittenIn(TitleHome(game),now);
@@ -185,7 +228,8 @@ internal sealed partial class Shell {
         Action save = delegate {
             try {
                 var g = GraphicsFor(game);
-                var made = Presets.Save(home,name,GraphicsPresets.Kept(g),DateTime.UtcNow);
+                AutoBackup("preset");
+                var made = Presets.Save(home,name,GraphicsPresets.Kept(g),DateTime.UtcNow,HardwareNoteNow());
                 GraphicsPresets.Keep(GraphicsPresets.OwnOf(made),g);
                 SaveFor(game,g);
                 PresetSaid("\"" + made.Name + "\" saved and in use");
@@ -269,7 +313,8 @@ internal sealed partial class Shell {
         }
         Action keep = delegate {
             try {
-                Presets.Save(home,p.Name,p.Settings,DateTime.UtcNow);
+                AutoBackup("preset");
+                Presets.Save(home,p.Name,p.Settings,DateTime.UtcNow,p.Hardware);
                 PresetSaid("\"" + p.Name + "\" imported");
                 Toast(T("presetImported"),p.Name,"success");
             } catch (Exception e) { PresetFailed(e); return; }
