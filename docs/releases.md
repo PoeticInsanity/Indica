@@ -141,8 +141,10 @@ publish the payload or feed until the user approves; publication is a separate g
 
 The same complete-tree and parity rule applies to Indica 0.3.1 on the Coroq 1.5.1 base: the release tree, manifest,
 update payload and parity audit preserve every Coroq 1.5.1 file/component alongside additive Indica changes
-(including TrueKeys support, the FPS-first preset, 16:10 output and all engine, launcher, runtime, locale, docs,
-licence, script-hook/mod/CLI/MCP and save behaviour). The 0.3.0 details and PGO records in this page remain the
+(including TrueKeys support, 16:10 output, extra frame-rate limit steps 75/90/144, the Expand all sections switch and
+all engine, launcher, runtime, locale, docs, licence, script-hook/mod/CLI/MCP and save behaviour). Indica's curated
+five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max) replaces the upstream preset list; the
+upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
 stable-release record; 0.3.1-specific parity and PGO results are finalized with that release.
 
 ### Bundled QoL payloads (0.3.1)

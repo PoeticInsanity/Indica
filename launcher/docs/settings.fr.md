@@ -40,7 +40,7 @@ La ligne **Préréglage de commandes** du lanceur propose **Indica Classic** (le
 2. Choisissez **Enregistrer ces paramètres sous…** pour garder ceux du moment, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
 3. Copiez le fichier `.json` sur l'autre PC. Là, ouvrez la même liste et choisissez **Importer…**.
 
-Un préréglage contient la résolution, la limite de FPS et les réglages graphiques de **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de VRAM. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
+Un préréglage contient le mode d'affichage, la résolution, la limite de FPS et les réglages graphiques de **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue et limite de VRAM. Les préréglages fournis **Series S** et **Series X** choisissent aussi leur Console ; vos propres préréglages ne changent jamais la console. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
 
 Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Si vous choisissez un préréglage alors que la ligne indique **Personnalisé**, ces paramètres restent dans la liste sous **Personnalisé**, *comme avant* : choisissez-les et ils reviennent tous. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json` ; les paramètres d'avant sont sous `custom`.
 
@@ -174,7 +174,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
-| `truekeys` | Clavier et souris gérés par, quand TrueKeys est dans le dossier du jeu | `truekeys`, `coroq` | `truekeys` | Prochain lancement |
+| `truekeys` | Clavier et souris gérés par, quand TrueKeys est dans le dossier du jeu | `truekeys` ou Indica | `truekeys` | Prochain lancement |
 | `mouse_raw_reclaim` | Récupérer la souris après un overlay | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
 | `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |
