@@ -48,14 +48,14 @@ def version_findings(root):
     notes = root / "RELEASE_NOTES.md"
     if notes.is_file():
         first = notes.read_text(encoding="utf-8").splitlines()[:1]
-        if first != ["# Indica 0.3.0 RC.2"]:
-            found.append("RELEASE_NOTES.md:1: the release notes must start with # Indica 0.3.0 RC.2")
+        if first != ["# Indica 0.3.0"]:
+            found.append("RELEASE_NOTES.md:1: the release notes must start with # Indica 0.3.0")
     changelog = root / "changelog.json"
     if changelog.is_file():
         doc = json.loads(changelog.read_text(encoding="utf-8"))
         releases = doc.get("releases") or []
-        if not releases or releases[0].get("version") != "0.3.0-rc.2":
-            found.append("changelog.json: the first release must be 0.3.0-rc.2")
+        if not releases or releases[0].get("version") != "0.3.0":
+            found.append("changelog.json: the first release must be 0.3.0")
     return found
 
 

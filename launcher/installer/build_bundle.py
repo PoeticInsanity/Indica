@@ -3,10 +3,10 @@
 """Indica Setup = the launcher-styled front-end (IndicaSetup.exe) carrying the Inno Setup
 installer (installer/indica.iss) as a resource, which it runs silently.
 
-  1. python installer/build_bundle.py light --tree TREE --version "0.3.0 RC.2"
+  1. python installer/build_bundle.py light --tree TREE --version "0.3.0"
      Builds the front-end without payload and puts it in the release tree as IndicaSetup.exe
      (installed beside the launcher, it opens from Windows' Apps list to uninstall).
-  2. python installer/build_bundle.py full --tree TREE --version "0.3.0 RC.2"
+  2. python installer/build_bundle.py full --tree TREE --version "0.3.0"
      Builds the silent installer from the tree, then the front-end carrying it, and writes
      target/dist/IndicaSetup.exe, unsigned. Every release publishes it under that one name
      beside the backend Indica-Setup-<semver>.exe.

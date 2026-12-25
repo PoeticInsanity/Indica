@@ -65,7 +65,7 @@ class BuildToolsTest(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def payload(self, version: str = "0.3.0-rc.2", parity: bool = True) -> subprocess.CompletedProcess[str]:
+    def payload(self, version: str = "0.3.0", parity: bool = True) -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, str(PAYLOAD), "--tree", str(self.tree), "--version", version, "--out", str(self.tmp / "indica-payload.zip")]
         if parity:
             cmd += ["--parity-out", str(self.tmp / "parity.json")]
@@ -84,8 +84,8 @@ class BuildToolsTest(unittest.TestCase):
             self.assertIn("native/shader-replace/sample-4.bin", zf.namelist())
         parity = json.loads((self.tmp / "parity.json").read_text(encoding="utf-8"))
         self.assertTrue(parity["complete_tree"])
-        self.assertEqual(parity["version"], "0.3.0-rc.2")
-        self.assertEqual(parity["channel"], "rc")
+        self.assertEqual(parity["version"], "0.3.0")
+        self.assertEqual(parity["channel"], "stable")
         self.assertEqual(parity["payload_sha256"], hashlib.sha256(zip_path.read_bytes()).hexdigest())
         self.assertEqual(parity["payload_size"], zip_path.stat().st_size)
         self.assertEqual(parity["file_count"], len(self.files))
@@ -121,7 +121,8 @@ class BuildToolsTest(unittest.TestCase):
             self.assertNotEqual(self.payload(version, parity=False).returncode, 0, version)
             self.assertNotEqual(self.feed(version).returncode, 0, version)
         self.assertNotEqual(self.feed("0.3.0").returncode, 0, "stable version on rc feed must be refused")
-        self.assertEqual(self.payload("0.3.0-rc.2", parity=False).returncode, 0)
+        self.assertEqual(self.payload("0.3.0", parity=False).returncode, 0)
+        self.assertEqual(self.payload("0.3.0-rc.2", parity=False).returncode, 0, "prerelease payloads remain supported")
 
     def feed(self, version: str) -> subprocess.CompletedProcess[str]:
         return run([sys.executable, str(FEED), "--channel", "rc", "--version", version, "--build-id", "x",

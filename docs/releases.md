@@ -10,10 +10,10 @@ installs an update. Players need none of this: updates are in the launcher under
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.0-rc.2`). The version lives
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.0`). The version lives
 in `engine/Cargo.toml`, `launcher/Cargo.toml` and their lock files; user-visible surfaces show the display form
-`0.3.0 RC.2`, while the semantic version is `0.3.0-rc.2` and the Windows numeric/file version is `0.3.0.0`. RC1 and RC2
-share the numeric version `0.3.0.0`: ordering is always by semantic version/prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`,
+`0.3.0`, while the semantic version is `0.3.0` and the Windows numeric/file version is `0.3.0.0`. 0.3.0 shares the numeric
+version `0.3.0.0` with RC1 and RC2: ordering is always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`,
 `0.3.0` stable > `0.3.0-rc.N`), never by numeric assembly version.
 
 The updater has two channels, each on its own signed feed branch:
@@ -42,7 +42,7 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0-rc.2 --out indica-payload.zip --parity-out parity-0.3.0-rc.2.json
+     --version 0.3.0 --out indica-payload.zip --parity-out parity-0.3.0.json
    ```
 
    The payload zip contains **every** file of the release tree, including `indica-files.json`, and nothing from a
@@ -57,7 +57,7 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 
    | Asset | Role |
    | --- | --- |
-   | `IndicaSetup.exe` | installer / RC1 -> RC2 in-place setup |
+   | `IndicaSetup.exe` | installer and in-place update setup |
    | `Indica-Setup-<version>.exe` | version-named installer copy when used |
    | `Indica-<version>-portable.zip` | portable build |
    | `RELEASE-NOTES.md` | release notes |
@@ -69,30 +69,30 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    signing seed and the signer whose public key matches the launcher's embedded key:
 
    ```powershell
-   python tools/indica-update/build-feed.py --channel rc --version 0.3.0-rc.2 `
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.0 `
      --build-id <build-id> --payload indica-payload.zip --notes-file <notes.md> `
      --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
    ```
 
-   Commit only `latest.json` on the matching branch (`indica-update-rc` or `indica-update-stable`). Publish the feed only
+   Commit only `latest.json` on the matching branch (`indica-update-stable` for stable releases; `indica-update-rc` for prerelease builds). Publish the feed only
    after explicit user approval; preparing it locally does not publish anything.
-7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm RC2 shows the right
+7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.0 shows the right
    version/display text, stages the payload and refuses tampered feeds, wrong channels, upstream 1.x versions, missing
    assets and wrong SHA-256/size.
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches belong to old 0.1.2/0.2.0 launchers. They must
-not be overwritten with 1.5.0 payloads; the RC2 updater rejects schema-1 feeds.
+not be overwritten with 1.5.0 payloads; the current updater rejects schema-1 feeds.
 
 ## Complete-tree payload and parity (no stripped fork)
 
-Indica RC2 is complete Coroq 1.5.0 plus additive Indica changes, never a stripped fork. The signed payload and
+Indica 0.3.0 is complete Coroq 1.5.0 plus additive Indica changes, never a stripped fork. The signed payload and
 manifest preserve every functional file/component/runtime/shaders/tools/locales/docs/licenses/script-hook + mod
 support/CLI/MCP/save behavior of the Indica 1.5.0 release tree. `indica-files.json`, the signed `indica-payload.zip`,
 `UpdateManifest` staging and `FileRepair` use the same complete file inventory: staging copies every changed file and
 lists unchanged files with hashes; nothing is filtered by an allowlist. Repair restores missing/changed files named by
 that same list. Add-on, script-hook and mod support code/docs remain in the tree.
 
-Intentional differences from upstream 1.5.0 are limited to: brand/names/links/assets/version (`Indica 0.3.0 RC.2`),
+Intentional differences from upstream 1.5.0 are limited to: brand/names/links/assets/version (`Indica 0.3.0`),
 lockup/theme, preset order/Ultrawide/Ultra, Classic/Modern with Walk on Left Alt at 40% in both (presets are opt-in,
 fresh installs keep stock controls and pre-Walk layouts show Custom until Classic or Modern is re-selected; the legacy
 VODKA-only RightStickMouse bind is absent) and the new 1.5.0 fields preserved, fresh Indica AppData
@@ -102,7 +102,7 @@ tool is an unintended cut and must fail parity review.
 
 A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JSON from `build-payload.py` (all
 paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
-publish the payload or feed until the user approves; RC2 publication is a separate gate.
+publish the payload or feed until the user approves; publication is a separate gate.
 
 ## PGO evaluation (RC2)
 

@@ -16,7 +16,7 @@ embedded in the launcher is:
 
 The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches are
 used by old 0.1.2/0.2.0 launchers and must not be overwritten with 1.5.0
-payloads. The RC2 launcher only reads schema-2 feeds from the two branches above.
+payloads. The 0.3.0 launcher only reads schema-2 feeds from the two branches above.
 A prerelease build defaults to the `rc` channel; a stable build defaults to
 `stable`. An explicit channel choice in Settings > Updates is kept. Legacy
 `beta`/`testers` update-channel preferences normalize to the build default.
@@ -27,7 +27,7 @@ Every published release for the 1.5.0 launcher uploads these assets:
 
 | Asset | Role |
 | --- | --- |
-| `IndicaSetup.exe` | installer (manual install and RC1 -> RC2 in-place setup) |
+| `IndicaSetup.exe` | installer (manual install and in-place setup update) |
 | `Indica-Setup-<version>.exe` | version-named copy of the installer, when the release process names it |
 | `Indica-<version>-portable.zip` | portable build |
 | `RELEASE-NOTES.md` | release notes |
@@ -45,8 +45,8 @@ feed, the update fails closed and says so.
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.0-rc.2 --out indica-payload.zip `
-     --parity-out parity-0.3.0-rc.2.json
+     --version 0.3.0 --out indica-payload.zip `
+     --parity-out parity-0.3.0.json
    ```
 
    The tool requires every 1.5.0 component/group (launcher, engine/watch, runtime, docs,
@@ -61,15 +61,15 @@ feed, the update fails closed and says so.
 4. Build the signed schema-2 feed with the launcher public key checked:
 
    ```powershell
-   python tools/indica-update/build-feed.py --channel rc --version 0.3.0-rc.2 `
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.0 `
      --build-id <build-id> --payload indica-payload.zip `
      --notes-file <notes.md> --key <seed-hex-file> `
      --signer tools/indica-feed-signer/target/release/indica-feed-signer.exe `
      --out latest.json
    ```
 
-5. Commit only `latest.json` on the matching feed branch (`indica-update-rc` or
-   `indica-update-stable`).
+5. Commit only `latest.json` on the matching feed branch (`indica-update-stable` for stable releases;
+   `indica-update-rc` for prerelease builds).
 
 The rc channel accepts only `-rc.N` (N >= 1) prerelease versions; `-beta.N`,
 `-test.N`, `-exp.N` and `-rc.0` are refused by the launcher and the tools.

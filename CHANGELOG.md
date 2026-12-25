@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.0] - 2026-12-24
+
+First stable release, based on the complete Coroq 1.5.0 engine and launcher. It carries forward the RC.2 1.5.0 features,
+fixes, presets, controls and isolated data folders, and adds the stable-release brand, overlay, icon, MCP and PGO work.
+
+### Added
+
+- OpenCode as a first-class MCP client: connect it from Settings › AI agents, or add Indica under `mcp.servers` in the
+  global `opencode.json`; the configuration reloads live.
+- Game window, taskbar, Alt-Tab and splash-window icons use the GTA VI logo supplied for the game; the launcher, setup and
+  uninstall entry keep the Indica leaf.
+- Stable builds default to the stable update channel and accept only the signed Indica stable feed; an explicit RC choice
+  is preserved.
+
+### Changed
+
+- Restored the Purple Haze overlay inks in `figures.rs` for the F9/F10 performance overlay, shader preparation signs,
+  benchmark graphs and the F10 inline FPS mini-graph; aligned the approved glass panel tint and edge polish.
+- Product, launcher, engine, setup, changelog, release notes and documentation versions moved to stable `0.3.0`
+  (`0.3.0.0` Windows file version), preserving RC1/RC2 history.
+
+### Fixed
+
+- Replaced the stock Coroq orange C + flame engine and watcher icon with the approved game icon.
+- Restored the Purple Haze overlay palette regression introduced by the Coroq 1.5.0 rebase.
+
+### Release engineering
+
+- The PGO profile was recorded again on the frozen final stable engine after the brand and overlay changes and verified
+  with the upstream `build.sh` gates (0 missing, 0 mismatched, size guard passed).
+- Stable updater verification covers default stable channel, exact signed stable feed and payload URL, production-key
+  stable fixture (update detection, download/size/SHA-256/verify/stage/apply, current-version no-op, tampered and
+  wrong-channel refusals), and RC1/RC2 in-place/updater simulations. Live publication remains a separate approval gate.
+
 ## [0.3.0 RC.2] - 2026-12-24
 
 Second RC candidate, based on Coroq 1.5.0. This replaces the earlier RC.1 candidate (based on Coroq 1.4.2) and brings

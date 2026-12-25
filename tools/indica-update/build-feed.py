@@ -6,7 +6,7 @@ Publish the signed file as latest.json on the matching dedicated branch:
   stable -> indica-update-stable
 
 Example:
-  python tools/indica-update/build-feed.py --channel rc --version 0.3.0-rc.2 \
+  python tools/indica-update/build-feed.py --channel stable --version 0.3.0 \
     --build-id 1310262253fb-20261224120000 --payload indica-payload.zip \
     --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
 
@@ -44,7 +44,7 @@ def fail(message: str) -> "None":
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--channel", required=True, choices=CHANNELS)
-    parser.add_argument("--version", required=True, help="version such as 0.3.0-rc.2 (no leading v)")
+    parser.add_argument("--version", required=True, help="version such as 0.3.0 or 0.3.0-rc.2 (no leading v)")
     parser.add_argument("--build-id", required=True)
     parser.add_argument("--payload", required=True, help="indica-payload.zip built from the 1.5.0 release tree")
     parser.add_argument("--payload-url", default="", help="must be the matching Indica release download URL")

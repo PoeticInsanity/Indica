@@ -434,6 +434,26 @@ internal static class UpdateFeedChecks {
         Need(UpdateFeed.Accepts("stable","stable") && UpdateFeed.Accepts("rc","rc") && !UpdateFeed.Accepts("stable","rc") && !UpdateFeed.Accepts("rc","stable"),"never cross-channel");
         Need(ReleaseNumber.Parse("0.3.0-rc.2") > ReleaseNumber.Parse("0.3.0-rc.1") && ReleaseNumber.Parse("0.3.0") > ReleaseNumber.Parse("0.3.0-rc.2") &&
             ReleaseNumber.Parse("0.3.0-rc.1") > ReleaseNumber.Parse("0.2.0"),"semantic ordering rc.2 > rc.1 and stable > rc");
+        Need(Product.Version == "0.3.0" && Product.DisplayVersion == "0.3.0","this stable build is Indica 0.3.0");
+        Need(IndicaUpdate.DefaultChannel(Product.Version) == "stable" && UpdateFeed.ChannelFor(Product.Version,new Preferences()) == "stable" &&
+            UpdateFeed.ChannelFor(Product.Version,new Preferences { updateChannel = "rc" }) == "rc" &&
+            UpdateFeed.ChannelFor("0.3.0-rc.2",new Preferences()) == "rc",
+            "stable 0.3.0 defaults to the stable channel; explicit rc choice and rc builds stay rc");
+        var stableSource = UpdateSource.Production();
+        Need(stableSource.FeedUri("stable").AbsoluteUri == IndicaUpdate.FeedUrl("stable") &&
+            stableSource.FeedUri("stable").AbsoluteUri == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json",
+            "default stable channel uses the exact Indica signed stable feed");
+        var lockedStable = UpdateSource.Parse(IndicaUpdate.FeedUrl("stable"),true);
+        Need(lockedStable != null && lockedStable.AcceptsChannel("stable") && !lockedStable.AcceptsChannel("rc") &&
+            lockedStable.FeedUri("stable").AbsoluteUri == IndicaUpdate.FeedUrl("stable") && lockedStable.FeedUri("rc") == null,
+            "an explicit stable source stays locked to the stable channel");
+        Need(IndicaUpdate.PayloadUrl("0.3.0") == "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0/indica-payload.zip" &&
+            stableSource.AcceptsPayloadUrl(new Uri(IndicaUpdate.PayloadUrl("0.3.0")),"0.3.0") &&
+            !stableSource.AcceptsPayloadUrl(new Uri(IndicaUpdate.PayloadUrl("0.3.0-rc.2")),"0.3.0"),
+            "stable payload URL must be the exact v0.3.0 Indica release asset");
+        Need(IndicaUpdate.Accepts("stable","0.3.0") && !IndicaUpdate.Accepts("stable","0.3.0-rc.2") && !IndicaUpdate.Accepts("rc","0.3.0") &&
+            !UpdateFeed.Accepts("stable","0.3.0-rc.2") && !UpdateFeed.Accepts("rc","0.3.0"),
+            "stable and rc channels stay strictly separated");
     }
 
     static void StrictFeed() {

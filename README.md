@@ -4,11 +4,11 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica 0.3.0 RC.2 — second RC candidate, based on Coroq 1.5.0 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
+  <sub>Indica 0.3.0 — stable release, based on Coroq 1.5.0 (GPL-3.0-or-later), itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.0 RC.2">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.0">
   <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">
@@ -126,8 +126,7 @@ for stable releases). The launcher verifies the Ed25519 signature, channel, vers
 stages an update and installs it when you restart the launcher. It never takes updates from Coroq or other upstream
 repositories. In **Settings › Updates**, **New versions** can also be set to **Only tell me** or **Do not check**,
 **Channel** selects Stable or RC, and **Go back** returns to the previous version kept on this PC. Your saves, settings
-and prepared shaders stay. RC1 (`0.3.0 RC.1`) had its automatic updater off and cannot auto-update to RC2; RC1 users
-move to RC2 through the release page or the RC2 in-place installer. See [`docs/releases.md`](docs/releases.md).
+and prepared shaders stay. A stable build defaults to the stable channel; a prerelease build defaults to the RC channel, and an explicit channel choice is kept. RC1 (`0.3.0 RC.1`) had its automatic updater off and cannot auto-update; RC1 users move to 0.3.0 through the release page or the in-place installer. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place installer or, once the signed stable feed is published, through the updater with the stable channel selected. See [`docs/releases.md`](docs/releases.md).
 
 ## Build from source
 

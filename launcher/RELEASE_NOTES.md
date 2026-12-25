@@ -1,3 +1,62 @@
+# Indica 0.3.0
+
+Stable release — 24 December 2026 — based on Coroq 1.5.0
+
+Indica 0.3.0 is the first stable release: the complete Coroq 1.5.0 engine and launcher with Indica's identity, four-preset
+lineup, control presets and isolated data folders, plus the Purple Haze overlay restoration, the GTA VI game icon, OpenCode
+MCP support and the final-engine PGO profile.
+
+## Indica in this release
+
+- **Data folders:** Indica uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA data is
+  left untouched and is never imported, changed or deleted automatically; Indica data already in its own folders stays in
+  place. No migration is required; to move settings or saves from Coroq yourself, follow the manual migration guide
+  (`docs/manual-migration.md`).
+- **Four built-in presets:** Series S, Series X, Ultra and Ultrawide, with Ultra as the default for this PC and Ultrawide
+  locked to 5120×1440 32:9 borderless. Performance and RTX 5090 are no longer offered; saved settings that named them fall
+  back to the starting preset for the PC.
+- **Control presets:** Indica Classic and Indica Modern both bind Walk to Left Alt and set Walk speed to 40%; presets are
+  opt-in and fresh installs keep stock controls. Coroq 1.5.0's Accelerate key, key ramps, per-context controller buttons
+  and unrelated settings and keys remain preserved and editable.
+- **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica name.
+  Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved; the game icon uses the GTA VI logo supplied
+  for the game while the launcher, setup and uninstall entry keep the Indica leaf.
+- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine and verified with the upstream
+  `build.sh` gates (0 functions without profile data, 0 mismatched, size guard passed); details are in `docs/releases.md`.
+  No live manual in-game benchmark was run for this release.
+
+## New
+
+- OpenCode is now a supported MCP client: connect it from Settings › AI agents or add Indica under `mcp.servers` in its
+  global `opencode.json`; the configuration reloads live.
+- The game window, taskbar, Alt-Tab and splash-window icons now use the GTA VI logo supplied for the game. The launcher,
+  setup and uninstall entry keep the Indica leaf.
+- A stable build now uses the stable update channel by default and accepts only the signed Indica stable feed; an explicit
+  RC choice is preserved.
+
+## Changed
+
+- The F9/F10 performance overlay, the shader preparation indicator and the F10 inline FPS graph use the Purple Haze palette
+  again instead of the stock Coroq orange and cream; the glass panel tint and edges follow the Indica Purple Haze theme.
+- The product version is stable `0.3.0` (display `0.3.0`, Windows file version `0.3.0.0`); the installer, uninstall entry,
+  About page, launcher rail, MCP server and CLI report `0.3.0`.
+
+## Fixed
+
+- Restored the Purple Haze overlay inks in the F9/F10 performance panel, shader-preparation and loading signs, benchmark
+  graphs and the F10 menu FPS mini-graph, including the bare graph dash.
+- Replaced the stock Coroq orange C + flame icon embedded in the engine and watcher with the GTA VI game icon.
+
+## Known issues
+
+- Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc,
+  lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame
+  generation on RTX 40. If you have one of these cards, tell us how it runs.
+- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.
+- RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
+  release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
+  once the signed stable feed is published, through the updater with the stable channel selected.
+
 # Indica 0.3.0 RC.2
 
 Second RC candidate · 24 December 2026 · based on Coroq 1.5.0

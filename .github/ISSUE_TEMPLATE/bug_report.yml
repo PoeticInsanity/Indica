@@ -62,7 +62,7 @@ body:
     attributes:
       label: Indica version
       description: Shown at the bottom left of the launcher and in **Settings › About**, or printed by `coroq-cli version`.
-      placeholder: "0.3.0 RC.2"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: dropdown
