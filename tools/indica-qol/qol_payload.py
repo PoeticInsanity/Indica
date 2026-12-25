@@ -148,6 +148,17 @@ DOWNLOAD_ONLY_PINS = {
     },
 }
 PARKED_ADDON_IDS = ("garage_homestead_addon",)
+INTERNAL_WORDING_MARKERS = (
+    "reviewer-approved",
+    "option (a)",
+    "a1/lead",
+    "phase 0",
+    "manual-test",
+    "plan's",
+    "user manual-test",
+    "approved phase 0",
+    "end-of-cycle pgo",
+)
 
 
 # Kerosene's official larp archive contains launcher/update scripts and its own
@@ -249,9 +260,24 @@ def load_manifest(path: Path | None = None) -> dict:
     return manifest
 
 
+def _reject_internal_wording(value, path: str = "") -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _reject_internal_wording(item, f"{path}/{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _reject_internal_wording(item, f"{path}[{index}]")
+    elif isinstance(value, str):
+        lower = value.lower()
+        for marker in INTERNAL_WORDING_MARKERS:
+            if marker in lower:
+                raise QolError(f"shipped QoL manifest contains internal process wording at {path}: {marker!r}")
+
+
 def validate_manifest(manifest: dict) -> None:
     if not isinstance(manifest, dict):
         raise QolError("QoL manifest must be a JSON object")
+    _reject_internal_wording(manifest)
     if manifest.get("schema") != MANIFEST_SCHEMA or manifest.get("kind") != MANIFEST_KIND:
         raise QolError("QoL manifest has the wrong schema/kind")
     if manifest.get("product") != "indica":
@@ -452,8 +478,12 @@ def _validate_download_catalog(manifest: dict) -> None:
         layout = install.get("store_layout")
         if not isinstance(layout, list) or [row.get("path") for row in layout if isinstance(row, dict)] != expected_layout:
             raise QolError(f"download-only entry {eid} native store_layout must be {expected_layout}")
-        if "qol\\native" not in str(install.get("target_layout", "")) or "Option (a)" not in str(install.get("native_load", "")):
-            raise QolError(f"download-only entry {eid} must record the native store layout and Option (a) load plan")
+        native_load = str(install.get("native_load", ""))
+        if "qol\\native" not in str(install.get("target_layout", "")) or "Indica-managed" not in native_load \
+                or "Mods tab" not in native_load:
+            raise QolError(f"download-only entry {eid} must record the native store layout and product-facing Indica-managed wording")
+        if not isinstance(download.get("verification"), str) or not download["verification"]:
+            raise QolError(f"download-only entry {eid} is missing product-facing verification text")
         for key in ("default", "size_label", "credit_link", "toggle_flow", "offline_or_error"):
             if not isinstance(entry["ui"].get(key), str) or not entry["ui"][key]:
                 raise QolError(f"download-only entry {eid} UI handling is missing {key}")

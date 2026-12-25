@@ -185,11 +185,15 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertIn("NEVER bundle", motels["license"]["terms"])
         self.assertIn("sjackp", motels["license"]["credit"])
         self.assertIn("https://github.com/sjackp/leonida-motels", motels["license"]["credit_url"])
-        self.assertIn("not copied", motels["download"]["local_verification"])
+        self.assertIn("8 files total, 405,167 bytes", motels["download"]["verification"])
+        self.assertIn("Motels.ini is created", motels["download"]["verification"])
+        self.assertNotIn("local_verification", motels["download"])
         self.assertEqual(motels["install"]["store_root"], "%LOCALAPPDATA%\\Indica\\qol\\native")
         self.assertEqual([row["path"] for row in motels["install"]["store_layout"]], ["Motels.dll", "Motels.ini"])
         self.assertIn("qol\\native", motels["install"]["target_layout"])
-        self.assertIn("Option (a)", motels["install"]["native_load"])
+        self.assertIn("Indica-managed", motels["install"]["native_load"])
+        self.assertIn("Mods tab", motels["install"]["native_load"])
+        self.assertNotIn("Option (a)", motels["install"]["native_load"])
 
         home = self.by_id["homestead"]
         self.assertEqual(home["version"], "0.4.0")
@@ -207,18 +211,23 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertIn("personal play and share links only", home["license"]["name"])
         self.assertIn("NEVER bundle, mirror, rehost", home["license"]["terms"])
         self.assertEqual(home["license"]["license_url_sha256"], "ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd")
-        self.assertIn("not copied", home["download"]["local_verification"])
-        self.assertIn("88.1 MiB", home["download"]["local_verification"])
+        self.assertIn("92,358,448", home["download"]["verification"])
+        self.assertIn("88.1 MiB", home["download"]["verification"])
+        self.assertIn("55,800,624", home["download"]["verification"])
+        self.assertNotIn("local_verification", home["download"])
         self.assertEqual(home["install"]["store_root"], "%LOCALAPPDATA%\\Indica\\qol\\native")
         self.assertEqual([row["path"] for row in home["install"]["store_layout"]], ["homestead.dll", "Homestead/"])
         self.assertIn("qol\\native", home["install"]["target_layout"])
-        self.assertIn("Option (a)", home["install"]["native_load"])
+        self.assertIn("Indica-managed", home["install"]["native_load"])
+        self.assertIn("Mods tab", home["install"]["native_load"])
+        self.assertNotIn("Option (a)", home["install"]["native_load"])
         native = self.manifest["native_store"]
         self.assertEqual(native["path"], "%LOCALAPPDATA%\\Indica\\qol\\native")
         self.assertEqual(native["qol_relative"], "native")
         self.assertIs(native["shipped_in_release_tree"], False)
         self.assertEqual(native["bundled_live_path"], "qol/live")
-        self.assertIn("Option (a)", native["note"])
+        self.assertIn("Indica-managed", native["note"])
+        self.assertIn("qol\\live", native["note"])
 
         for entry in (motels, home):
             for key in ("bundled", "installer_included", "cache_included", "default_enabled"):
@@ -239,6 +248,32 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertNotIn("garage_homestead_addon", self.by_id)
         self.assertIn("live-verified", entry["revisit_condition"])
         self.assertIn("VISE", entry["reason"])
+
+    def test_shipped_manifest_has_product_facing_wording(self) -> None:
+        markers = ("reviewer", "option (a)", "a1/lead", "phase 0", "manual-test", "plan's", "user manual", "not copied", "end-of-cycle pgo", "local_verification")
+        found = []
+
+        def walk(value, path=""):
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key == "local_verification":
+                        found.append(f"{path}/{key} (field)")
+                    walk(item, f"{path}/{key}")
+            elif isinstance(value, list):
+                for index, item in enumerate(value):
+                    walk(item, f"{path}[{index}]")
+            elif isinstance(value, str):
+                lower = value.lower()
+                for marker in markers:
+                    if marker in lower:
+                        found.append(f"{path}: {marker}")
+
+        walk(self.manifest)
+        self.assertEqual(found, [], f"internal process wording in shipped QoL manifest: {found}")
+        self.assertIn("Native QoL mods are loaded separately from the Indica-managed store", self.by_id["leonida_motels"]["install"]["native_load"])
+        self.assertIn("Native QoL mods are loaded separately from the Indica-managed store", self.by_id["homestead"]["install"]["native_load"])
+        self.assertIn("Fair Races 0.4.1 Windows zip", self.manifest["sources"][4]["provenance"])
+        self.assertIn("Not available:", self.manifest["parked_addons"][0]["reason"])
 
     def test_no_download_only_or_parked_files_in_bundled_manifest(self) -> None:
         paths = [row["path"].lower() for row in self.manifest["files"]]
@@ -263,8 +298,12 @@ class DownloadCatalogTests(unittest.TestCase):
             lambda m: m["download_only"]["entries"][1]["official"].update({"asset_sha256": "0" * 64}),
             lambda m: m["download_only"]["entries"][1]["download"]["runtime_files"][0].update({"sha256": "0" * 64}),
             lambda m: m["native_store"].update({"path": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
+            lambda m: m["native_store"].update({"note": "Reviewer-approved Option (a) in principle"}),
             lambda m: m["download_only"]["entries"][0]["install"].update({"store_root": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
+            lambda m: m["download_only"]["entries"][0]["install"].update({"native_load": "Option (a) approved in principle"}),
+            lambda m: m["download_only"]["entries"][0]["download"].pop("verification"),
             lambda m: m["download_only"]["entries"][1]["install"].update({"store_layout": [{"path": "home.dll"}]}),
+            lambda m: m["parked_addons"][0].update({"reason": "User manual-test copy exists"}),
             lambda m: m["download_only"]["entries"].append({"id": "garage_homestead_addon"}),
             lambda m: m["parked_addons"][0].update({"download_offered": True}),
             lambda m: m.update({"bundled_components": m["bundled_components"] + ["homestead"]}),
@@ -366,7 +405,7 @@ class RealCacheQolTests(unittest.TestCase):
 
     def test_real_cache_pins_and_keys(self) -> None:
         info = qol.summary(self.cache)
-        self.assertEqual(info["manifest_sha256"], "cd8772e4260787045ccd43623820f97697ed6ab9bf31597c4e5acf4c79c9fb0e")
+        self.assertEqual(info["manifest_sha256"], "59562bf77c718fd6337b6997402f804eb6c96936dd7d729ba2cd23f0710da08a")
         self.assertEqual(info["file_count"], 258)
         self.assertEqual(info["total_bytes"], 27694512)
         self.assertEqual(info["live_files"], 246)
