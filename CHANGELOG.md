@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 Stable release based on the complete Coroq 1.5.1 engine and launcher, adding the QoL add-on layer, Discord
 presence, headless `--play`, the curated five-preset lineup with preset history, Shader Prep, Quick Play, settings
-backup and rollback, and the performance and ultrawide overview panels.
+backup and rollback, a dedicated Keybind editor, visible Safe launch and Stock graphics repair/restore UI, and the
+performance and ultrawide overview panels.
 
 ### Added
 
@@ -37,6 +38,14 @@ backup and rollback, and the performance and ultrawide overview panels.
 - Shader Prep page, Quick Play (Continue last save / New game with an isolated profile under `%LOCALAPPDATA%\Indica\quickplay`),
   settings backups and atomic rollback in Settings General, performance-at-a-glance summary and ultrawide quick
   controls with safe-area preview.
+- Dedicated Keybind editor in Settings > Controls with separate keyboard and mouse and controller sections, key and
+  controller conflict detection (including D-pad and pad labels), My Keybinds, Indica Classic and Indica Modern
+  presets, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys
+  backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+- Visible Safety page in Settings with persisted Safe launch toggle (default off; skips user mods, script hooks and
+  QoL add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
+  games or one game with timestamped backups and confirmation, and Restore backup for one target or Shared and all
+  games across shared and game homes with status and partial-failure reporting; labels in all nine languages.
 
 ### Changed
 
@@ -49,8 +58,6 @@ backup and rollback, and the performance and ultrawide overview panels.
 - Engine loads native QoL mods separately through `COROQ_QOL_MODS`, resolved only under
   `%LOCALAPPDATA%\Indica\qol\native`, independent of user `COROQ_MODS`; user mods load first, then QoL native mods,
   then host callbacks.
-- Persisted `safeLaunch` and stock graphics repair with timestamped backups exist in backend/preferences only; no
-  visible launcher control is added in this release.
 
 ### Fixed
 
@@ -74,8 +81,10 @@ backup and rollback, and the performance and ultrawide overview panels.
   `COROQ_PGO_MAX_FUNCTION_KB=1280` override passed with no function over 1280 KiB. Final engine
   48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`; watch 233984 bytes, SHA-256
   `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`.
-- A dedicated keybind editor is not included in 0.3.1; existing Controls/F10 rebinding and the opt-in Indica Classic
-  and Indica Modern control presets remain available.
+- All nine approved QoL items are included in 0.3.1: unified add-on manager and QoL Improvements group, preset
+  library and history, Shader Prep screen, Safe launch modes and Stock graphics repair UI, settings/keybind/plugin
+  backups and rollback, Keybind editor, ultrawide quick controls and preview, performance panel, and Steam and Quick
+  Play improvements. God rays, old diagnostics and render changes remain deferred to separate later review.
 - Installer and programs are unsigned; Windows SmartScreen may warn and Windows 11 Smart App Control blocks them
   without exception.
 

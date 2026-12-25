@@ -5,12 +5,30 @@ Stable release - 25 December 2026 - based on Coroq 1.5.1
 Indica 0.3.1 moves Indica to the complete Coroq 1.5.1 base and adds Indica's QoL release: the bundled and
 download-on-toggle QoL add-ons, Discord presence, headless `--play` and GTA VI game shortcuts, the curated
 five-preset lineup with Ultrawide Max and persistent preset history, Shader Prep, Quick Play, settings backups and
-rollback, and the performance and ultrawide overview panels. Coroq 1.5.1's TrueKeys support, 16:10 output, extra
+rollback, a dedicated Keybind editor, visible Safe launch and Stock graphics repair/restore UI, and the performance
+and ultrawide overview panels. Coroq 1.5.1's TrueKeys support, 16:10 output, extra
 frame-rate limit steps and other changes are retained. The upstream Coroq 1.5.1 notes are preserved below as a
 historical reference; Indica uses its own curated preset lineup. The installer, uninstall entry, About page, launcher
 rail, CLI and MCP server report `0.3.1` (Windows file version `0.3.1.0`).
 
 ## Indica in this release
+
+### Approved QoL items: all nine included
+
+All nine approved QoL items are included in 0.3.1; no approved item is excluded. God rays, old diagnostics and render
+changes remain deferred to separate later review.
+
+| # | Approved QoL item | Included in 0.3.1 |
+| --- | --- | --- |
+| 1 | Unified add-on manager and QoL Improvements group | Yes. Hidden add-on store and launcher-only Settings > System QoL Improvements fold (six rows) for bundled and download-on-toggle add-ons. |
+| 2 | Preset library and history | Yes. Saved presets with hardware notes, up to 20-step persistent Undo per game across restarts, curated five-preset lineup and one-click Ultrawide action. |
+| 3 | Shader Prep screen | Yes. Dedicated Shader Prep page with live ready, prepared, preparing and queued counts, Prepare all and Pause actions, and per-game cards with progress, log and intensity controls. |
+| 4 | Safe launch modes and Stock graphics repair UI | Yes. Visible Settings > Safety page: persisted Safe launch toggle (default off; skips user mods, hooks and QoL add-ons, keeps lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
+| 5 | Settings, keybind and plugin backups and rollback | Yes. Automatic and manual settings snapshots with SHA-256 manifest, newest 12 kept, atomic rollback with pre-restore backup; automatic keys backups; covers launcher settings, per-game graphics and overlay, saved presets and small hidden QoL and plugin configuration. |
+| 6 | Keybind editor | Yes. Dedicated editor under Settings > Controls with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Indica Classic and Indica Modern presets, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save, apply and delete, reset, automatic keys backups and TrueKeys and KeysHeld locks. |
+| 7 | Ultrawide quick controls and preview | Yes. Display page 32:9 quick panel and Indica-drawn preview of the 16:9 safe area, HUD placement, image fit and cutscene bars; writes backed up first. |
+| 8 | Performance panel | Yes. Performance-at-a-glance summary (frame generation state, multiplier, generator, route, VRAM budget, estimate and peak) above every Performance view plus the F9 overlay. |
+| 9 | Steam and Quick Play improvements | Yes. Steam shortcuts launch with `--play` and the GTA VI icon; Quick Play Continue last save and New game with an isolated profile under Local Indica quickplay. |
 
 ### QoL Improvements: all nine items
 
@@ -110,6 +128,13 @@ five-preset lineup replaces the upstream preset list: the upstream "FPS first" a
   settings, per-game `graphics.json`/`overlay.toml`, saved presets and small text configuration from the hidden QoL
   store and mods, and never include saves, caches or payload binaries. Rollback validates the manifest, writes a
   pre-restore snapshot first and restores atomically.
+- **Keybind editor:** a dedicated editor in Settings > **Controls** has separate **Keyboard and mouse** and
+  **Controller** sections. It captures keys, mouse buttons and wheel for keyboard bindings and controller buttons by
+  action, detects conflicts for keys and controller buttons (including D-pad and pad labels), and offers **My
+  Keybinds**, **Indica Classic** and **Indica Modern** presets. Keyboard and mouse and controller profiles are stored
+  per device in `%APPDATA%\Indica\keybinds\profiles.json` (this device only); profiles can be saved, applied and
+  deleted, bindings reset to defaults, and edits take an automatic keys backup. Capture is locked while a key or
+  stick is held or TrueKeys owns keyboard and mouse. Labels are translated in all nine languages.
 - **Performance at a glance:** every Performance tab view now sits below a summary panel showing frame generation
   state, multiplier and active generator, the active frame-generation route (direct NGX with pixel-scale or legacy
   normalized motion vectors, MFG Unlocker, unofficial RTX 20/30 DLSS route, FSR, XeSS or off), and the VRAM budget,
@@ -118,12 +143,15 @@ five-preset lineup replaces the upstream preset list: the upstream "FPS first" a
   Screen aspect, HUD placement edges or centered, image fit bars or stretched, cutscene bars, and on-foot, vehicle
   and first-person FOV) and an Indica-drawn preview of the 16:9 safe area, HUD placement, image fit and cutscene
   bars. Writes are backed up first.
-- **Backend safety modes and stock graphics repair:** persisted `safeLaunch` (default off) makes every normal and
-  headless launch skip user mods, script hooks and QoL add-ons while keeping the stored lists; the existing one-shot
-  **Play once without mods** stays available. The backend also provides stock `graphics.json` repair: it backs up the
-  previous file beside each target (keeping five timestamped backups), writes clean stock defaults with the
-  language preserved for the shared settings or all/one game, and can restore the backup. These two capabilities are
-  backend/preferences support in 0.3.1; a dedicated launcher toggle or repair button is not part of this release.
+- **Safety UI — Safe launch and Stock graphics repair/restore:** Settings > **Safety** now exposes the persisted
+  **Safe launch** toggle (default off). When on, every normal and headless launch skips user mods, script hooks and
+  QoL add-ons while keeping the stored lists; the existing one-shot **Play once without mods** stays available. The
+  same section provides **Stock graphics repair** for **Shared and all games** or one chosen game: it backs up each
+  existing `graphics.json` beside the file (keeping five timestamped backups per target), writes clean stock
+  defaults with the language preserved, and reports repaired file and backup counts. **Restore backup** restores the
+  latest backup for one chosen target or for **Shared and all games** across shared and game homes, reports restored
+  and failed counts on partial failure, and leaves each failed target's backup in place. Repair and restore ask for
+  confirmation first and show status in the Safety section; labels are translated in all nine languages.
 
 ### Engine build and PGO
 
@@ -145,11 +173,6 @@ five-preset lineup replaces the upstream preset list: the upstream "FPS first" a
   Kerosene 0.14.1-alpha, Spotify Radio 0.3.3, and the optional Leonida Motels and Homestead downloads remains a
   user-approved live test window. TrueKeys in-game behaviour, Ultrawide and Ultrawide Max on RTX 4090 hardware, and
   real AMD Radeon/Intel Arc hardware remain unvalidated as noted in the upstream base notes.
-- **Keybind editor not included:** the planned dedicated keybind editor is not part of 0.3.1. Key rebinding remains
-  available on the existing Controls page and in F10, together with the opt-in Indica Classic and Indica Modern
-  control presets.
-- **Safe launch / stock repair UI:** persisted safe launch and stock graphics repair are available only through the
-  backend/preferences support described above in this release; no visible launcher control is added yet.
 - **Upstream limits:** Coroq 1.5.1's known issues remain as listed in the historical upstream notes below (including
   the 10 GB RTX 3080 issue and the rare >60 FPS audio-engine crash).
 
