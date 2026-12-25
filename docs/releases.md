@@ -71,12 +71,12 @@ Every QoL row is enforced as OFF = NOT LOADED:
   `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON, so `qol\live` contains only
   enabled plugin files.
 - ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
-- Seed copy-if-absent and RepairLive reconcile only enabled rows and never re-seed or restore disabled plugin files into
+- Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle only enabled rows and never re-seed or restore disabled plugin files into
   `qol\live`.
 - Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed.
 - Download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries.
-- The 0.3.2 QoL store migrates on the next launch; damaged or missing parked files fail closed, and backups and health
-  state are preserved.
+- The 0.3.2 QoL store migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched.
+  Damaged or missing parked files fail closed, and backups and health state are preserved.
 
 ### First-run graphics preset picker (0.3.3)
 
