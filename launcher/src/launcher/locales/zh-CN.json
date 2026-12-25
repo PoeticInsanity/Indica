@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "上次实测",
   "perfPanelNoVram": "此显卡无法提供显存预算",
   "perfPanelNoObserved": "尚未观测到此显卡的显存使用情况",
-  "perfPanelHint": "根据当前设置和上次会话的能力生成。显卡或设置变化时此面板会更新。"
+  "perfPanelHint": "根据当前设置和上次会话的能力生成。显卡或设置变化时此面板会更新。",
+  "quickPlayTitle": "快速游戏",
+  "quickContinue": "继续",
+  "quickContinueNote": "使用当前存档和配置",
+  "quickNewGame": "新游戏",
+  "quickNewGameNote": "以全新的隔离配置开始。绝不会改动你的存档",
+  "quickNewGameNotReady": "需要先准备着色器。就绪后再选择新游戏。",
+  "quickContinueMenu": "继续上次存档"
 }

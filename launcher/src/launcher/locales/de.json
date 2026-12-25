@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "Zuletzt beobachtet",
   "perfPanelNoVram": "Videospeicher-Budget auf dieser Karte nicht verfügbar",
   "perfPanelNoObserved": "Für diese Karte wurde noch keine VRAM-Nutzung beobachtet",
-  "perfPanelHint": "Aus den aktuellen Einstellungen und den Fähigkeiten der letzten Sitzung. Änderungen an Karte oder Einstellungen aktualisieren dieses Feld."
+  "perfPanelHint": "Aus den aktuellen Einstellungen und den Fähigkeiten der letzten Sitzung. Änderungen an Karte oder Einstellungen aktualisieren dieses Feld.",
+  "quickPlayTitle": "Schnellspiel",
+  "quickContinue": "Weiter",
+  "quickContinueNote": "Aktuelle Spielstände und aktuelles Profil verwenden",
+  "quickNewGame": "Neues Spiel",
+  "quickNewGameNote": "Mit einem frischen, getrennten Profil starten. Deine Spielstände werden nie berührt",
+  "quickNewGameNotReady": "Zuerst müssen die Shader vorbereitet werden. Wähle Neues Spiel, sobald sie bereit sind.",
+  "quickContinueMenu": "Letzten Spielstand fortsetzen"
 }

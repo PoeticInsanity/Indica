@@ -5624,6 +5624,10 @@ internal static class Checks {
             case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
             case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
             case "perfSummary": Shell.PerfSummaryChecks(home); break;
+            case "quickPlay":
+                QuickPlayChecks.Run(root);
+                Shell.QuickPlayWindowChecks(home);
+                break;
             default: throw new ArgumentException(suite);
         }
     }

@@ -185,6 +185,9 @@ internal sealed partial class Shell {
         if (launchAfterWarm == g) return list.ToArray();
         var s = ShadersOf(g);
         string unused, shut = EngineProblemNow() != null ? T("playRepair") : Shut(g,out unused) ?? (CopyIssue(g) != null ? T("copyUnrecognized") : null);
+        list.Add(new MenuEntry("play",T("quickContinueMenu"),delegate { ContinueGame(g); }) { Line = T("quickContinueNote"), Off = shut });
+        list.Add(new MenuEntry("plus",T("quickNewGame"),delegate { StartNewGame(g); }) { Line = T("quickNewGameNote"), Off = shut });
+        list.Add(MenuEntry.Rule);
         if (UpdateFirst) list.Add(new MenuEntry("play",T("playOld"),delegate { Launch(g); }) { Line = T("playOldNote"), Off = shut });
         foreach (var act in new[]{ ShaderAct.PrepareThenPlay, ShaderAct.PlayNow, ShaderAct.PrepareRest, ShaderAct.Pause })
             if (act != s.Main && s.Offers(act) && !(beside && act == ShaderAct.PlayNow)) list.Add(ActEntry(g,act,act == ShaderAct.Pause ? null : shut));

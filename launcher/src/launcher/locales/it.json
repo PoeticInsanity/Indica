@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "Ultima osservazione",
   "perfPanelNoVram": "Budget di memoria video non disponibile su questa scheda",
   "perfPanelNoObserved": "Ancora nessun uso di VRAM osservato per questa scheda",
-  "perfPanelHint": "Dalle impostazioni attuali e dalle capacità dell’ultima sessione. Le modifiche a scheda o impostazioni aggiornano questo pannello."
+  "perfPanelHint": "Dalle impostazioni attuali e dalle capacità dell’ultima sessione. Le modifiche a scheda o impostazioni aggiornano questo pannello.",
+  "quickPlayTitle": "Gioco rapido",
+  "quickContinue": "Continua",
+  "quickContinueNote": "Usa i salvataggi e il profilo attuali",
+  "quickNewGame": "Nuova partita",
+  "quickNewGameNote": "Inizia con un profilo isolato nuovo. I tuoi salvataggi non vengono mai toccati",
+  "quickNewGameNotReady": "Prima vanno preparati gli shader. Scegli Nuova partita quando sono pronti.",
+  "quickContinueMenu": "Continua l’ultimo salvataggio"
 }

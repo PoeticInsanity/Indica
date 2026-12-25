@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "Dernière observation",
   "perfPanelNoVram": "Budget de mémoire vidéo indisponible sur cette carte",
   "perfPanelNoObserved": "Aucune utilisation de la mémoire vidéo observée pour cette carte",
-  "perfPanelHint": "D’après les réglages actuels et les capacités de la dernière session. Un changement de carte ou de réglages met ce panneau à jour."
+  "perfPanelHint": "D’après les réglages actuels et les capacités de la dernière session. Un changement de carte ou de réglages met ce panneau à jour.",
+  "quickPlayTitle": "Jeu rapide",
+  "quickContinue": "Continuer",
+  "quickContinueNote": "Utiliser vos sauvegardes et votre profil actuels",
+  "quickNewGame": "Nouvelle partie",
+  "quickNewGameNote": "Commencer avec un profil isolé neuf. Vos sauvegardes ne sont jamais touchées",
+  "quickNewGameNotReady": "Les shaders doivent d’abord être préparés. Choisissez Nouvelle partie quand ils sont prêts.",
+  "quickContinueMenu": "Continuer la dernière sauvegarde"
 }

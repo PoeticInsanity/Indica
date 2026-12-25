@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "Last observed",
   "perfPanelNoVram": "Video memory budget unavailable on this card",
   "perfPanelNoObserved": "No observed VRAM use for this card yet",
-  "perfPanelHint": "From the current settings and the last session’s capabilities. Changes to the card or settings update this panel."
+  "perfPanelHint": "From the current settings and the last session’s capabilities. Changes to the card or settings update this panel.",
+  "quickPlayTitle": "Quick Play",
+  "quickContinue": "Continue",
+  "quickContinueNote": "Use your current saves and profile",
+  "quickNewGame": "New game",
+  "quickNewGameNote": "Start with a fresh isolated profile. Your saves are never touched",
+  "quickNewGameNotReady": "Shaders need preparing first. Choose New game again when they are ready.",
+  "quickContinueMenu": "Continue last save"
 }

@@ -1148,6 +1148,7 @@ internal sealed partial class Shell : Window {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (graphicsProblem == null) graphicsProblem = locale.Error(e); }
         SharedWritten();
         var effective = prefs.For(g);
+        if (QuickPlay.ApplyPending(g,effective) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Quick Play: new game uses an isolated data profile");
         string launchConsole = run != null && run.Console != null ? run.Console : cliConsole ?? g.console;
         if (ShaderPrep.PerConsole) g.On(launchConsole,delegate { preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? launchConsole : null; });
         var command = Product.Command(game,effective,locale,dark,CurrentHardware(),launchConsole);

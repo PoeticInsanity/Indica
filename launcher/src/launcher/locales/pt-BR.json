@@ -1858,5 +1858,12 @@
   "perfPanelObserved": "Última observação",
   "perfPanelNoVram": "Orçamento de memória de vídeo indisponível nesta placa",
   "perfPanelNoObserved": "Ainda não há uso de VRAM observado para esta placa",
-  "perfPanelHint": "Com base nas configurações atuais e nos recursos da última sessão. Mudanças na placa ou nas configurações atualizam este painel."
+  "perfPanelHint": "Com base nas configurações atuais e nos recursos da última sessão. Mudanças na placa ou nas configurações atualizam este painel.",
+  "quickPlayTitle": "Jogo rápido",
+  "quickContinue": "Continuar",
+  "quickContinueNote": "Usar seus saves e perfil atuais",
+  "quickNewGame": "Novo jogo",
+  "quickNewGameNote": "Começar com um perfil isolado novo. Seus saves nunca são tocados",
+  "quickNewGameNotReady": "Prepare os shaders primeiro. Escolha Novo jogo quando estiverem prontos.",
+  "quickContinueMenu": "Continuar o último save"
 }
