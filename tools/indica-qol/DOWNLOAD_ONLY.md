@@ -10,10 +10,13 @@ catalog without bundling any download-only bytes.
 
 ## Indica 0.3.3 enforcement (upcoming)
 
-For the upcoming Indica 0.3.3 release, QoL OFF = NOT LOADED is enforced for every QoL row: native mods (Leonida
-Motels, Homestead) and Discord presence run only when enabled, healthy and installed; download-on-toggle never
-downloads while OFF; damaged or missing parked files fail closed, and backups and health state are preserved;
-migration preserves 0.3.2 stores. The native store layout and catalog below are unchanged.
+For the upcoming Indica 0.3.3 release, QoL OFF = NOT LOADED is enforced for every QoL row: disabled live plugins
+(Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside `qol\live` in
+`%LOCALAPPDATA%\Indica\qol\parked`, while Seed copy-if-absent and RepairLive reconcile only enabled rows and never
+re-seed or restore disabled plugin files into `qol\live`. Native mods (Leonida Motels, Homestead) and Discord presence
+run only when enabled, healthy and installed; download-on-toggle never downloads while OFF; the 0.3.2 QoL store
+migrates on the next launch; damaged or missing parked files fail closed, and backups and health state are preserved.
+The native store layout and catalog below are unchanged.
 
 ## Separation from the bundled installer payload
 

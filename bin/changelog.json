@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T23:32:40Z",
+ "generated": "2026-12-25T23:34:13Z",
  "releases": [
   {
    "version": "0.3.3",
@@ -131,10 +131,10 @@
       "Indica Classic remains the single segmented Control preset stop, with Custom when the overlay does not match. Existing users' overlays are not silently rewritten; applying the preset or the first-run flow writes this layout."
      ],
      "fixed": [
-      "QoL OFF means not loaded: disabled live plugins (Fair Races, Kerosene, Spotify Radio including .asi, config and data) are parked outside the QoL live folder and restored only when toggled ON; only enabled plugin files stay in that folder.",
-      "ViceHook and its adapter are loaded only when an enabled live plugin needs them; seed and repair respect toggles and never re-seed or restore disabled files; download-on-toggle never downloads while OFF.",
+      "QoL OFF means not loaded: disabled live plugins (Fair Races, Kerosene, Spotify Radio including .asi, config and data) are parked outside the QoL live folder in the %LOCALAPPDATA% Indica qol parked folder and restored only when toggled ON; only enabled plugin files stay in that folder.",
+      "ViceHook and its adapter are loaded only when an enabled live plugin needs them; Seed copy-if-absent and RepairLive reconcile only enabled rows and never re-seed or restore disabled plugin files; download-on-toggle never downloads while OFF.",
       "Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed; COROQ_QOL_MODS and COROQ_LOAD_DLLS include only enabled entries.",
-      "Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are preserved.",
+      "The 0.3.2 QoL store migrates on the next launch; damaged or missing parked files fail closed, and backups and health state are preserved.",
       "Launcher taskbar identity bug fixed for 0.3.3: on 0.3.2 the running launcher taskbar button took the GTA VI game shortcut identity and icon because Windows associated coroq-desktop.exe with the game shortcut. Current 0.3.2 installs keep the old behavior; the fix lands in 0.3.3.",
       "In 0.3.3 coroq-desktop.exe sets explicit taskbar AppUserModelID PoeticInsanity.Indica.Launcher so its taskbar button and window show the Indica title and leaf icon, not the game shortcut identity.",
       "The GTA VI icon remains on the actual game window (coroq-engine.exe) and GTA VI game shortcuts (desktop, Start menu and Steam shortcuts, embedded game.ico and the Indica shortcuts icon cache); existing game shortcuts and cache keep the GTA VI icon on update or launch.",
@@ -155,10 +155,10 @@
       "Indica Classic reste l’unique arrêt segmenté du préréglage de commandes, avec Personnalisé quand l’overlay ne correspond pas. Les overlays des utilisateurs existants ne sont pas réécrits en silence ; appliquer le préréglage ou le flux de premier lancement écrit cette disposition."
      ],
      "fixed": [
-      "QoL désactivé signifie non chargé : les plugins live désactivés (Fair Races, Kerosene, Spotify Radio avec .asi, configuration et données) sont garés hors du dossier live QoL et restaurés seulement lorsqu’on les active ; seuls les fichiers de plugins activés restent dans ce dossier.",
-      "ViceHook et son adaptateur ne sont chargés que lorsqu’un plugin live activé en a besoin ; les seeds et la réparation respectent les interrupteurs et ne réamorcent ni ne restaurent jamais les fichiers désactivés ; le téléchargement à l’activation ne télécharge jamais lorsque désactivé.",
+      "QoL désactivé signifie non chargé : les plugins live désactivés (Fair Races, Kerosene, Spotify Radio avec .asi, configuration et données) sont garés hors du dossier live QoL dans le dossier %LOCALAPPDATA% Indica qol parked et restaurés seulement lorsqu’on les active ; seuls les fichiers de plugins activés restent dans ce dossier.",
+      "ViceHook et son adaptateur ne sont chargés que lorsqu’un plugin live activé en a besoin ; Seed copy-if-absent et RepairLive ne réconcilient que les lignes activées et ne réamorcent ni ne restaurent jamais les fichiers de plugins désactivés ; le téléchargement à l’activation ne télécharge jamais lorsque désactivé.",
       "Les mods natifs (Leonida Motels, Homestead) et la présence Discord ne tournent que s’ils sont activés, sains et installés ; COROQ_QOL_MODS et COROQ_LOAD_DLLS n’incluent que les entrées activées.",
-      "La migration préserve les magasins 0.3.2 ; les fichiers garés endommagés ou manquants échouent en mode fermé, et les sauvegardes et l’état de santé sont préservés.",
+      "Le magasin QoL 0.3.2 migre au prochain lancement ; les fichiers garés endommagés ou manquants échouent en mode fermé, et les sauvegardes et l’état de santé sont préservés.",
       "Bogue d’identité de barre des tâches du lanceur corrigé pour 0.3.3 : sur 0.3.2, le bouton de barre des tâches du lanceur en cours prenait l’identité et l’icône du raccourci de jeu GTA VI parce que Windows associait coroq-desktop.exe au raccourci de jeu. Les installations 0.3.2 actuelles gardent l’ancien comportement ; le correctif arrive dans 0.3.3.",
       "En 0.3.3, coroq-desktop.exe définit l’AppUserModelID explicite de barre des tâches PoeticInsanity.Indica.Launcher pour que son bouton et sa fenêtre affichent le titre et l’icône feuille Indica, et non l’identité du raccourci de jeu.",
       "L’icône GTA VI reste sur la vraie fenêtre de jeu (coroq-engine.exe) et les raccourcis de jeu GTA VI (raccourcis Bureau, menu Démarrer et Steam, game.ico intégré et cache d’icônes des raccourcis Indica) ; les raccourcis de jeu et le cache existants gardent l’icône GTA VI à la mise à jour ou au lancement.",
@@ -179,10 +179,10 @@
       "Indica Classic sigue siendo la única parada segmentada del preajuste de Controles, con Personalizado cuando el overlay no coincide. Los overlays de usuarios existentes no se reescriben en silencio; aplicar el preajuste o el flujo de primer inicio escribe este diseño."
      ],
      "fixed": [
-      "QoL desactivado significa no cargado: los plugins live desactivados (Fair Races, Kerosene, Spotify Radio incluidos .asi, configuración y datos) se aparcan fuera de la carpeta live de QoL y se restauran solo al activarlos; solo los archivos de plugins activados permanecen en esa carpeta.",
-      "ViceHook y su adaptador solo se cargan cuando un plugin live activado los necesita; las semillas y la reparación respetan los interruptores y nunca resembrar ni restauran archivos desactivados; la descarga al activar nunca descarga estando desactivado.",
+      "QoL desactivado significa no cargado: los plugins live desactivados (Fair Races, Kerosene, Spotify Radio incluidos .asi, configuración y datos) se aparcan fuera de la carpeta live de QoL en la carpeta %LOCALAPPDATA% Indica qol parked y se restauran solo al activarlos; solo los archivos de plugins activados permanecen en esa carpeta.",
+      "ViceHook y su adaptador solo se cargan cuando un plugin live activado los necesita; Seed copy-if-absent y RepairLive reconcilian solo las filas activadas y nunca resembrar ni restauran archivos de plugins desactivados; la descarga al activar nunca descarga estando desactivado.",
       "Los mods nativos (Leonida Motels, Homestead) y la presencia de Discord solo se ejecutan si están activados, sanos e instalados; COROQ_QOL_MODS y COROQ_LOAD_DLLS incluyen solo las entradas activadas.",
-      "La migración conserva los almacenes 0.3.2; los archivos aparcados dañados o ausentes fallan de forma cerrada, y las copias de seguridad y el estado de salud se conservan.",
+      "El almacén QoL 0.3.2 migra en el próximo inicio; los archivos aparcados dañados o ausentes fallan de forma cerrada, y las copias de seguridad y el estado de salud se conservan.",
       "Error de identidad de barra de tareas del lanzador corregido para 0.3.3: en 0.3.2 el botón de barra de tareas del lanzador en ejecución tomaba la identidad e icono del atajo de juego GTA VI porque Windows asociaba coroq-desktop.exe con el atajo del juego. Las instalaciones 0.3.2 actuales mantienen el comportamiento antiguo; la corrección llega en 0.3.3.",
       "En 0.3.3 coroq-desktop.exe establece el AppUserModelID explícito de barra de tareas PoeticInsanity.Indica.Launcher para que su botón y ventana muestren el título y la hoja Indica, no la identidad del atajo del juego.",
       "El icono GTA VI permanece en la ventana real del juego (coroq-engine.exe) y en los atajos de juego GTA VI (atajos de Escritorio, menú Inicio y Steam, game.ico integrado y caché de iconos de atajos de Indica); los atajos de juego y la caché existentes mantienen el icono GTA VI al actualizar o iniciar.",
@@ -203,10 +203,10 @@
       "Indica Classic bleibt die einzige segmentierte Steuerungs-Voreinstellungsstufe, mit Benutzerdefiniert, wenn das Overlay nicht passt. Bestehende Overlays werden nicht still überschrieben; Voreinstellung anwenden oder Erststart-Ablauf schreibt dieses Layout."
      ],
      "fixed": [
-      "QoL aus bedeutet nicht geladen: deaktivierte Live-Plugins (Fair Races, Kerosene, Spotify Radio samt .asi, Konfiguration und Daten) werden außerhalb des QoL-Live-Ordners geparkt und nur beim Einschalten wiederhergestellt; nur Dateien aktivierter Plugins bleiben in diesem Ordner.",
-      "ViceHook und sein Adapter werden nur geladen, wenn ein aktiviertes Live-Plugin sie braucht; Seeds und Reparatur beachten Schalter und setzen deaktivierte Dateien nie neu oder wieder her; Download-beim-Einschalten lädt nie, solange aus.",
+      "QoL aus bedeutet nicht geladen: deaktivierte Live-Plugins (Fair Races, Kerosene, Spotify Radio samt .asi, Konfiguration und Daten) werden außerhalb des QoL-Live-Ordners im Ordner %LOCALAPPDATA% Indica qol parked geparkt und nur beim Einschalten wiederhergestellt; nur Dateien aktivierter Plugins bleiben in diesem Ordner.",
+      "ViceHook und sein Adapter werden nur geladen, wenn ein aktiviertes Live-Plugin sie braucht; Seed copy-if-absent und RepairLive gleichen nur aktivierte Zeilen ab und setzen deaktivierte Plugin-Dateien nie neu oder wieder her; Download-beim-Einschalten lädt nie, solange aus.",
       "Native Mods (Leonida Motels, Homestead) und Discord-Präsenz laufen nur aktiviert, gesund und installiert; COROQ_QOL_MODS und COROQ_LOAD_DLLS enthalten nur aktivierte Einträge.",
-      "Die Migration erhält 0.3.2-Speicher; beschädigte oder fehlende geparkte Dateien schlagen geschlossen fehl, und Sicherungen sowie Gesundheitszustand bleiben erhalten.",
+      "Der 0.3.2-QoL-Speicher migriert beim nächsten Start; beschädigte oder fehlende geparkte Dateien schlagen geschlossen fehl, und Sicherungen sowie Gesundheitszustand bleiben erhalten.",
       "Taskleisten-Identitätsfehler des Launchers für 0.3.3 behoben: Unter 0.3.2 nahm die Taskleistenschaltfläche des laufenden Launchers die Identität und das Symbol der GTA-VI-Spielverknüpfung an, weil Windows coroq-desktop.exe der Spielverknüpfung zuordnete. Aktuelle 0.3.2-Installationen behalten das alte Verhalten; der Fix kommt in 0.3.3.",
       "In 0.3.3 setzt coroq-desktop.exe die ausdrückliche Taskleisten-AppUserModelID PoeticInsanity.Indica.Launcher, sodass Schaltfläche und Fenster Indica-Titel und Blattsymbol zeigen, nicht die Identität der Spielverknüpfung.",
       "Das GTA-VI-Symbol bleibt am eigentlichen Spielfenster (coroq-engine.exe) und an GTA-VI-Spielverknüpfungen (Desktop-, Startmenü- und Steam-Verknüpfungen, eingebettetes game.ico und Indica-Verknüpfungssymbol-Cache); vorhandene Spielverknüpfungen und Cache behalten das GTA-VI-Symbol bei Update oder Start.",
@@ -227,10 +227,10 @@
       "Indica Classic resta l’unica fermata segmentata del preset Comandi, con Personalizzato quando l’overlay non corrisponde. Gli overlay degli utenti esistenti non sono riscritti in silenzio; applicare il preset o il flusso di primo avvio scrive questo layout."
      ],
      "fixed": [
-      "QoL spento significa non caricato: i plugin live disattivati (Fair Races, Kerosene, Spotify Radio inclusi .asi, configurazione e dati) sono parcheggiati fuori dalla cartella live QoL e ripristinati solo quando riattivati; solo i file dei plugin attivi restano in quella cartella.",
-      "ViceHook e il suo adattatore sono caricati solo quando un plugin live attivo ne ha bisogno; seed e riparazione rispettano gli interruttori e non riseminano né ripristinano mai file disattivati; il download all’attivazione non scarica mai da spento.",
+      "QoL spento significa non caricato: i plugin live disattivati (Fair Races, Kerosene, Spotify Radio inclusi .asi, configurazione e dati) sono parcheggiati fuori dalla cartella live QoL nella cartella %LOCALAPPDATA% Indica qol parked e ripristinati solo quando riattivati; solo i file dei plugin attivi restano in quella cartella.",
+      "ViceHook e il suo adattatore sono caricati solo quando un plugin live attivo ne ha bisogno; Seed copy-if-absent e RepairLive riconciliano solo le righe attive e non riseminano né ripristinano mai file di plugin disattivati; il download all’attivazione non scarica mai da spento.",
       "I mod nativi (Leonida Motels, Homestead) e la presenza Discord girano solo se attivi, sani e installati; COROQ_QOL_MODS e COROQ_LOAD_DLLS includono solo le voci attive.",
-      "La migrazione preserva gli archivi 0.3.2; i file parcheggiati danneggiati o mancanti falliscono in modo chiuso, e backup e stato di salute sono preservati.",
+      "L’archivio QoL 0.3.2 migra al prossimo avvio; i file parcheggiati danneggiati o mancanti falliscono in modo chiuso, e backup e stato di salute sono preservati.",
       "Bug dell’identità in barra delle applicazioni del launcher corretto per 0.3.3: su 0.3.2 il pulsante del launcher in esecuzione prendeva identità e icona del collegamento di gioco GTA VI perché Windows associava coroq-desktop.exe al collegamento del gioco. Le installazioni 0.3.2 attuali mantengono il vecchio comportamento; la correzione arriva in 0.3.3.",
       "Su 0.3.3 coroq-desktop.exe imposta l’AppUserModelID esplicito di barra delle applicazioni PoeticInsanity.Indica.Launcher, così pulsante e finestra mostrano titolo e foglia Indica, non l’identità del collegamento di gioco.",
       "L’icona GTA VI resta sulla finestra di gioco reale (coroq-engine.exe) e sui collegamenti di gioco GTA VI (collegamenti Desktop, menu Start e Steam, game.ico incorporato e cache icone dei collegamenti Indica); i collegamenti di gioco e la cache esistenti mantengono l’icona GTA VI ad aggiornamento o avvio.",
@@ -251,10 +251,10 @@
       "Indica Classic segue como a única parada segmentada da predefinição Controles, com Personalizado quando o overlay não corresponde. Overlays de usuários existentes não são reescritos em silêncio; aplicar a predefinição ou o fluxo de primeira execução grava este layout."
      ],
      "fixed": [
-      "QoL desligado significa não carregado: plugins live desativados (Fair Races, Kerosene, Spotify Radio incluindo .asi, configuração e dados) ficam estacionados fora da pasta live de QoL e são restaurados só ao ativar; apenas arquivos de plugins ativados ficam nessa pasta.",
-      "ViceHook e seu adaptador só são carregados quando um plugin live ativado precisa deles; seeds e reparo respeitam as chaves e nunca re-semeiam nem restauram arquivos desativados; o download ao ativar nunca baixa enquanto desligado.",
+      "QoL desligado significa não carregado: plugins live desativados (Fair Races, Kerosene, Spotify Radio incluindo .asi, configuração e dados) ficam estacionados fora da pasta live de QoL na pasta %LOCALAPPDATA% Indica qol parked e são restaurados só ao ativar; apenas arquivos de plugins ativados ficam nessa pasta.",
+      "ViceHook e seu adaptador só são carregados quando um plugin live ativado precisa deles; Seed copy-if-absent e RepairLive reconciliam apenas as linhas ativadas e nunca re-semeiam nem restauram arquivos de plugins desativados; o download ao ativar nunca baixa enquanto desligado.",
       "Mods nativos (Leonida Motels, Homestead) e presença no Discord só rodam se ativados, saudáveis e instalados; COROQ_QOL_MODS e COROQ_LOAD_DLLS incluem apenas entradas ativadas.",
-      "A migração preserva os armazenamentos 0.3.2; arquivos estacionados danificados ou ausentes falham de forma fechada, e backups e estado de saúde são preservados.",
+      "O armazenamento QoL 0.3.2 migra na próxima inicialização; arquivos estacionados danificados ou ausentes falham de forma fechada, e backups e estado de saúde são preservados.",
       "Bug de identidade na barra de tarefas do launcher corrigido para 0.3.3: no 0.3.2 o botão do launcher em execução na barra assumia a identidade e o ícone do atalho do jogo GTA VI porque o Windows associava coroq-desktop.exe ao atalho do jogo. Instalações 0.3.2 atuais mantêm o comportamento antigo; a correção chega no 0.3.3.",
       "No 0.3.3 coroq-desktop.exe define o AppUserModelID explícito de barra de tarefas PoeticInsanity.Indica.Launcher para que botão e janela mostrem título e folha Indica, não a identidade do atalho do jogo.",
       "O ícone GTA VI permanece na janela real do jogo (coroq-engine.exe) e nos atalhos de jogo GTA VI (atalhos da Área de Trabalho, menu Iniciar e Steam, game.ico incorporado e cache de ícones de atalhos Indica); atalhos de jogo e cache existentes mantêm o ícone GTA VI na atualização ou inicialização.",
@@ -275,10 +275,10 @@
       "Indica Classic остаётся единственной сегментированной остановкой пресета Управление с пунктом Пользовательский, когда оверлей не совпадает. Оверлеи существующих пользователей не перезаписываются молча; применение пресета или первый запуск записывает эту раскладку."
      ],
      "fixed": [
-      "QoL выкл. означает не загружено: отключённые live-плагины (Fair Races, Kerosene, Spotify Radio включая .asi, конфиг и данные) паркуются вне live-папки QoL и восстанавливаются только при включении; в этой папке остаются только файлы включённых плагинов.",
-      "ViceHook и его адаптер загружаются только когда они нужны включённому live-плагину; seed и восстановление учитывают переключатели и никогда не пересеивают и не восстанавливают отключённые файлы; загрузка при включении никогда не качает при выключенном.",
+      "QoL выкл. означает не загружено: отключённые live-плагины (Fair Races, Kerosene, Spotify Radio включая .asi, конфиг и данные) паркуются вне live-папки QoL в папке %LOCALAPPDATA% Indica qol parked и восстанавливаются только при включении; в live-папке остаются только файлы включённых плагинов.",
+      "ViceHook и его адаптер загружаются только когда они нужны включённому live-плагину; Seed copy-if-absent и RepairLive согласуют только включённые строки и никогда не пересеивают и не восстанавливают файлы отключённых плагинов; загрузка при включении никогда не качает при выключенном.",
       "Нативные моды (Leonida Motels, Homestead) и статус Discord работают только включёнными, исправными и установленными; COROQ_QOL_MODS и COROQ_LOAD_DLLS включают только включённые записи.",
-      "Миграция сохраняет хранилища 0.3.2; повреждённые или отсутствующие припаркованные файлы закрывают отказом, а резервные копии и состояние здоровья сохраняются.",
+      "Хранилище QoL 0.3.2 мигрирует при следующем запуске; повреждённые или отсутствующие припаркованные файлы закрывают отказом, а резервные копии и состояние здоровья сохраняются.",
       "Ошибка идентичности панели задач лаунчера исправлена для 0.3.3: в 0.3.2 кнопка запущенного лаунчера на панели задач получала идентичность и значок игрового ярлыка GTA VI, потому что Windows связывала coroq-desktop.exe с игровым ярлыком. Текущие установки 0.3.2 сохраняют старое поведение; исправление входит в 0.3.3.",
       "В 0.3.3 coroq-desktop.exe задаёт явный AppUserModelID панели задач PoeticInsanity.Indica.Launcher, чтобы кнопка и окно показывали заголовок и лист Indica, а не идентичность игрового ярлыка.",
       "Значок GTA VI остаётся на настоящем игровом окне (coroq-engine.exe) и ярлыках игры GTA VI (ярлыки рабочего стола, меню Пуск и Steam, встроенный game.ico и кэш значков ярлыков Indica); существующие игровые ярлыки и кэш сохраняют значок GTA VI при обновлении или запуске.",
@@ -299,10 +299,10 @@
       "Indica Classic pozostaje jedynym segmentowanym przystankiem presetu Sterowanie, z Własny, gdy overlay nie pasuje. Overlaye istniejących użytkowników nie są po cichu nadpisywane; zastosowanie presetu lub pierwsze uruchomienie zapisuje ten układ."
      ],
      "fixed": [
-      "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki live (Fair Races, Kerosene, Spotify Radio wraz z .asi, konfiguracją i danymi) są parkowane poza folderem live QoL i przywracane tylko po włączeniu; w tym folderze zostają tylko pliki włączonych wtyczek.",
-      "ViceHook i jego adapter ładują się tylko wtedy, gdy potrzebuje ich włączona wtyczka live; seed i naprawa respektują przełączniki i nigdy nie odtwarzają ani nie przywracają wyłączonych plików; pobieranie przy włączaniu nigdy nie pobiera, gdy wyłączone.",
+      "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki live (Fair Races, Kerosene, Spotify Radio wraz z .asi, konfiguracją i danymi) są parkowane poza folderem live QoL w folderze %LOCALAPPDATA% Indica qol parked i przywracane tylko po włączeniu; w tym folderze zostają tylko pliki włączonych wtyczek.",
+      "ViceHook i jego adapter ładują się tylko wtedy, gdy potrzebuje ich włączona wtyczka live; Seed copy-if-absent i RepairLive uzgadniają tylko włączone wiersze i nigdy nie odtwarzają ani nie przywracają plików wyłączonych wtyczek; pobieranie przy włączaniu nigdy nie pobiera, gdy wyłączone.",
       "Natywne mody (Leonida Motels, Homestead) i obecność Discord działają tylko włączone, zdrowe i zainstalowane; COROQ_QOL_MODS i COROQ_LOAD_DLLS zawierają tylko włączone wpisy.",
-      "Migracja zachowuje magazyny 0.3.2; uszkodzone lub brakujące zaparkowane pliki kończą się bezpieczną odmową, a kopie zapasowe i stan zdrowia są zachowane.",
+      "Magazyn QoL 0.3.2 migruje przy następnym uruchomieniu; uszkodzone lub brakujące zaparkowane pliki kończą się bezpieczną odmową, a kopie zapasowe i stan zdrowia są zachowane.",
       "Błąd tożsamości paska zadań launchera poprawiony w 0.3.3: w 0.3.2 przycisk działającego launchera na pasku zadań przyjmował tożsamość i ikonę skrótu gry GTA VI, bo Windows kojarzył coroq-desktop.exe ze skrótem gry. Obecne instalacje 0.3.2 zachowują stare zachowanie; poprawka trafia w 0.3.3.",
       "W 0.3.3 coroq-desktop.exe ustawia jawny AppUserModelID paska zadań PoeticInsanity.Indica.Launcher, aby przycisk i okno pokazywały tytuł i liść Indica, a nie tożsamość skrótu gry.",
       "Ikona GTA VI pozostaje w rzeczywistym oknie gry (coroq-engine.exe) i w skrótach gry GTA VI (skróty pulpitu, menu Start i Steam, wbudowany game.ico oraz pamięć ikon skrótów Indica); istniejące skróty gry i pamięć zachowują ikonę GTA VI przy aktualizacji lub uruchomieniu.",
@@ -323,10 +323,10 @@
       "Indica Classic 仍是控制预设的唯一分段停靠选项，叠加配置不匹配时显示自定义。现有用户的叠加配置不会被静默改写；应用预设或首次运行流程会写入此布局。"
      ],
      "fixed": [
-      "QoL 关闭即不加载：禁用的 live 插件（Fair Races、Kerosene、Spotify Radio，包括 .asi、配置和数据）停放在 QoL live 文件夹之外，仅切换为开启时恢复；该文件夹只保留已启用插件的文件。",
-      "ViceHook 及其适配器仅在已启用的 live 插件需要时加载；初始配置和修复遵守开关，绝不为禁用文件重新播种或恢复；关闭时切换下载绝不下载。",
+      "QoL 关闭即不加载：禁用的 live 插件（Fair Races、Kerosene、Spotify Radio，包括 .asi、配置和数据）停放在 QoL live 文件夹之外的 %LOCALAPPDATA% Indica qol parked 文件夹中，仅切换为开启时恢复；该 live 文件夹只保留已启用插件的文件。",
+      "ViceHook 及其适配器仅在已启用的 live 插件需要时加载；Seed copy-if-absent 和 RepairLive 只协调已启用的行，绝不为禁用插件重新播种或恢复文件；关闭时切换下载绝不下载。",
       "原生模组（Leonida Motels、Homestead）与 Discord 状态仅在启用、健康且已安装时运行；COROQ_QOL_MODS 和 COROQ_LOAD_DLLS 只包含已启用的条目。",
-      "迁移保留 0.3.2 存储；停放文件损坏或缺失时安全失败，备份和健康状态予以保留。",
+      "0.3.2 QoL 存储在下次启动时迁移；停放文件损坏或缺失时安全失败，备份和健康状态予以保留。",
       "0.3.3 修复启动器任务栏身份问题：0.3.2 中运行中的启动器任务栏按钮采用 GTA VI 游戏快捷方式身份和图标，因为 Windows 将 coroq-desktop.exe 与该游戏快捷方式关联。当前 0.3.2 安装仍保留旧行为；修复将在 0.3.3 中提供。",
       "0.3.3 中 coroq-desktop.exe 设置显式任务栏 AppUserModelID PoeticInsanity.Indica.Launcher，使其任务栏按钮和窗口显示 Indica 标题与叶子图标，而不是游戏快捷方式身份。",
       "GTA VI 图标保留在真正的游戏窗口（coroq-engine.exe）和 GTA VI 游戏快捷方式（桌面、开始菜单和 Steam 快捷方式、内嵌 game.ico 以及 Indica 快捷方式图标缓存）上；现有游戏快捷方式和缓存在更新或启动时保留 GTA VI 图标。",

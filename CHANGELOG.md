@@ -29,13 +29,13 @@ gate and user approval. Release title is `Indica 0.3.3` only.
 ### Fixed
 
 - Enforced QoL OFF = NOT LOADED for every QoL mod: disabled live plugins (Fair Races, Kerosene, Spotify Radio including
-  `.asi`, config and data) are parked outside `qol\live` and restored only when toggled ON, so `qol\live` contains only
-  enabled plugin files. ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
-  Seed and repair respect toggles and never re-seed or restore disabled files. Native mods (Leonida Motels, Homestead)
-  and Discord presence run only when enabled, healthy and installed; download-on-toggle never downloads while OFF;
-  `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. Migration preserves 0.3.2 stores; damaged or
-  missing parked files fail closed, and backups and health state are preserved.
-
+  `.asi`, config and data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when
+  toggled ON, so `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when
+  an enabled live plugin needs them. Seed copy-if-absent and RepairLive reconcile only enabled rows and never re-seed or
+  restore disabled plugin files into `qol\live`. Native mods (Leonida Motels, Homestead) and Discord presence run only
+  when enabled, healthy and installed; download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and
+  `COROQ_LOAD_DLLS` include only enabled entries. The 0.3.2 QoL store migrates on the next launch; damaged or missing
+  parked files fail closed, and backups and health state are preserved.
 - Launcher taskbar identity regression (present in 0.3.2): on 0.3.2 the running launcher's taskbar button took the
   Grand Theft Auto VI game shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game
   shortcut (the only shortcut targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3
