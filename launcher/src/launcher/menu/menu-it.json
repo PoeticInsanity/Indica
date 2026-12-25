@@ -1279,7 +1279,7 @@
   "preset.seriesx.help": "La stessa immagine di Xbox Series X: profilo console Series X e i suoi valori di console, senza upscaling né generazione di fotogrammi, texture complete e i 30 FPS del gioco.",
   "preset.ultra": "Ultra",
   "preset.ultra.line": "{0}, generazione di fotogrammi ×2",
-  "preset.ultra.help": "Le impostazioni più alte testate per tenere 30 FPS su RTX 5080 e RTX 4090 a 1440p: DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16×, texture complete e limite di 30 FPS del gioco.",
+  "preset.ultra.help": "La messa a punto Ultra di Indica per schede grafiche con margine: DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16×, texture complete e limite di 30 FPS del gioco. Le opzioni grafiche del gioco usano i loro livelli effettivi reali, con le opzioni senza effetto al massimo.",
   "preset.ultra.note": "per questo PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.line": "{0}, ultrawide 32:9, generazione di fotogrammi ×2",
@@ -1288,5 +1288,9 @@
   "menu.keys.preset.classic": "Indica Classic",
   "menu.keys.preset.modern": "Indica Modern",
   "menu.keys.preset.custom": "Personalizzato",
-  "menu.keys.preset.help": "Indica Classic: tasti condivisi ispirati a RDR2, scatto tenendo premuto (holda), A su Shift/Enter, Y su F, mira su Mouse2 e sparo su Mouse1, e Cammina su Alt sinistro (tieni premuto per camminare lentamente con i tasti di movimento); immersione di riferimento su Z. Indica Modern: il layout precedente, scatto a tocchi, Cammina su Alt sinistro e immersione di riferimento su Ctrl. La velocità di camminata è del 40% (on_foot.walk_scale = 0.4). Scegliendone uno vengono scritti solo i tasti, il mouse, le icone e le impostazioni a piedi condivisi (modalità di scatto e velocità di camminata) dopo la scelta; il resto resta. La vecchia azione RightStickMouse, solo di VODKA, è assente e non supportata in 1.5.0; le azioni ereditate proprie di Indica (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) restano nel riferimento e il motore non le applica."
+  "menu.keys.preset.help": "Indica Classic: tasti condivisi ispirati a RDR2, scatto tenendo premuto (holda), A su Shift/Enter, Y su F, mira su Mouse2 e sparo su Mouse1, e Cammina su Alt sinistro (tieni premuto per camminare lentamente con i tasti di movimento); immersione di riferimento su Z. Indica Modern: il layout precedente, scatto a tocchi, Cammina su Alt sinistro e immersione di riferimento su Ctrl. La velocità di camminata è del 40% (on_foot.walk_scale = 0.4). Scegliendone uno vengono scritti solo i tasti, il mouse, le icone e le impostazioni a piedi condivisi (modalità di scatto e velocità di camminata) dopo la scelta; il resto resta. La vecchia azione RightStickMouse, solo di VODKA, è assente e non supportata in 1.5.0; le azioni ereditate proprie di Indica (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) restano nel riferimento e il motore non le applica.",
+  "preset.ultrawidemax.help": "Le impostazioni corrette di Ultra con DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16× e texture complete, configurate per uno schermo ultrawide 32:9 senza bordi (5120×1440; risoluzione del gioco 2560×1440) con il limite di 30 FPS del gioco. Per l'immagine prevista serve uno schermo 32:9; gli altri schermi la mostrano adattata con bande. Validazione hardware in attesa.",
+  "preset.ultrawidemax.line": "{0}, ultrawide 32:9, impostazioni Ultra, generazione di fotogrammi ×2",
+  "preset.ultrawidemax": "Ultrawide Max",
+  "preset.wideWarning": "Questo preset è pensato per uno schermo 32:9. Sugli altri schermi l'immagine viene adattata con bande e resta renderizzata a 5120×1440."
 }

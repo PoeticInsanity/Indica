@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace Coroq {
 internal sealed class PresetChoice {
-    internal string Id, Name, Line, Note;
+    internal string Id, Name, Line, Note, Warning;
 }
 
 internal sealed partial class Shell {
@@ -35,6 +35,7 @@ internal sealed partial class Shell {
         var gpu = SettingsGpu;
         return new PresetPc { Tuned = Tuned, Hardware = hardware, Lines = output == null ? 0 : output[1], Dxr = gpu == null || gpu.Dxr11 };
     }
+    PresetPc PcForLaunch(GraphicsSettings g) { return LaunchDefaults.PcFor(g,prefs,hardware,Monitors(),Tuned,current != null ? current.console : null); }
     List<Presets.Preset> PresetFiles() {
         if (demo) return DemoPresets();
         try { return Presets.List(home).Take(Presets.Most).ToList(); }
@@ -57,6 +58,12 @@ internal sealed partial class Shell {
     string PresetNote(GraphicsPreset p,PresetPc pc) {
         string note = GraphicsPresets.NoteOf(p,pc);
         return note == null ? null : M(note);
+    }
+    string PresetDisplayWarning(GraphicsPreset p,GraphicsSettings g) {
+        if (p == null || p.Id != GraphicsPresets.UltrawideMax || !GraphicsPresets.WideShape(p)) return null;
+        var screen = GameMonitor(g);
+        if (screen == null || screen.Height <= 0) return null;
+        return Math.Abs((double)screen.Width / screen.Height - 32.0 / 9.0) <= 0.05 ? null : M("preset.wideWarning");
     }
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
         var then = GraphicsPresets.Then(p,g,pc);
@@ -318,13 +325,11 @@ internal sealed partial class Shell {
     }
 
     string PlayerNow { get { return PlayerProfiles.IdOf(PlayerProfiles.InUse(prefs)); } }
-    string FirstPreset {
-        get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.StartsWith(new PresetPc { Tuned = Tuned, Hardware = hardware }); }
-    }
+    string FirstPreset { get { return LaunchDefaults.FirstPreset(prefs,Tuned,hardware); } }
     List<PresetChoice> FirstPresets() {
         var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
         var pc = PcFor(g);
-        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p,pc) }).ToList();
+        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p,pc), Warning = PresetDisplayWarning(p,g) }).ToList();
     }
     void ChooseFirstPreset(string id) {
         if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);

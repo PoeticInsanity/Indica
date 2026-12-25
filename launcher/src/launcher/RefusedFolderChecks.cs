@@ -59,6 +59,18 @@ internal sealed partial class Shell {
             }
         } finally { Refusing(closed,false); }
         need(!Directory.EnumerateFileSystemEntries(closed).Any(),"nothing left in the protected folder");
+        {
+            string title = Path.Combine(root,"title","title.exe"), links = Directory.CreateDirectory(Path.Combine(root,"links")).FullName;
+            var iconShell = new Shell(home,new Preferences { onboarded = true, language = "en" },false) { view = new Size(1280,800) };
+            var iconGame = new GameEntry { path = title, title = "Title" }; iconShell.prefs.library.Add(iconGame);
+            iconShell.Go("library"); iconShell.Lay();
+            GameShortcut.FolderProbe = where => links;
+            try { iconShell.Guard(delegate { iconShell.ShortcutChange(iconGame,GameShortcut.Desktop,true); }); } finally { GameShortcut.FolderProbe = null; }
+            string link = Path.Combine(links,GameShortcut.FileName("Title")), icon = Path.Combine(home,"shortcuts",GameShortcut.Key(title) + ".ico");
+            need(File.Exists(link) && GameShortcut.IconOf(link) == icon && File.Exists(icon) && new FileInfo(icon).Length == 76630,
+                "the desktop shortcut points at the published 76,630-byte VI game icon (" + GameShortcut.IconOf(link) + ")");
+            iconShell.Close();
+        }
         string profile = Environment.GetEnvironmentVariable("USERPROFILE"), asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS"), gone = Path.Combine(root,"gone");
         Environment.SetEnvironmentVariable("USERPROFILE",gone); Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",null);
         try {

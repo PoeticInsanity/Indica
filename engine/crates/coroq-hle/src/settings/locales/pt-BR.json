@@ -1487,10 +1487,13 @@
   "preset.seriesx.help": "A mesma imagem do Xbox Series X: perfil de console Series X e seus próprios valores de console, sem upscaling nem geração de quadros, texturas completas e os 30 FPS do próprio jogo.",
   "preset.seriesx.line": "Sem upscaling, mesma imagem do console",
   "preset.ultra": "Ultra",
-  "preset.ultra.help": "As configurações mais altas testadas para manter 30 FPS em RTX 5080 e RTX 4090 a 1440p: DLSS Quality, geração de quadros fixa ×2, Ray Reconstruction com reflexos e sombras brutos, reflexos completos, anisotropia 16×, texturas completas e limite de 30 FPS do jogo.",
+  "preset.ultra.help": "O ajuste Ultra da Indica para placas de vídeo com folga: DLSS Quality, geração de quadros fixa ×2, Ray Reconstruction com reflexos e sombras brutos, reflexos completos, anisotropia 16×, texturas completas e limite de 30 FPS do jogo. As opções gráficas do jogo usam seus níveis efetivos reais, com as opções sem efeito no máximo.",
   "preset.ultra.line": "{0}, geração de quadros ×2",
   "preset.ultra.note": "para este PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.help": "Detalhe de nível PS5 Pro com DLSS Quality, geração de quadros fixa ×2 e as configurações brutas de ray reconstruction do Ultra, ajustado para uma tela ultrawide 32:9 sem bordas (5120×1440; validação de hardware em RTX 4090 pendente).",
-  "preset.ultrawide.line": "{0}, ultrawide 32:9, geração de quadros ×2"
+  "preset.ultrawide.line": "{0}, ultrawide 32:9, geração de quadros ×2",
+  "preset.ultrawidemax.help": "As configurações corrigidas do Ultra com DLSS Quality, geração de quadros fixa ×2, Ray Reconstruction com reflexos e sombras brutos, reflexos completos, anisotropia 16× e texturas completas, ajustadas para uma tela ultrawide 32:9 sem bordas (5120×1440; resolução do jogo 2560×1440) com o limite de 30 FPS do jogo. Requer uma tela 32:9 para a imagem pretendida; outras telas a mostram ajustada com barras. Validação de hardware pendente.",
+  "preset.ultrawidemax.line": "{0}, ultrawide 32:9, ajustes Ultra, geração de quadros ×2",
+  "preset.ultrawidemax": "Ultrawide Max"
 }

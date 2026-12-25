@@ -74,6 +74,19 @@ internal static class GameShortcut {
             throw;
         } finally { Marshal.ReleaseComObject(shell); }
     }
+    internal static string IconOf(string link) {
+        if (String.IsNullOrEmpty(link) || !File.Exists(link)) return null;
+        object shell = new ShellLinkObject();
+        try {
+            ((IPersistFile)shell).Load(link,ReadOnly);
+            var path = new StringBuilder(32768); int index;
+            ((IShellLinkW)shell).GetIconLocation(path,path.Capacity,out index);
+            return path.ToString();
+        } catch (Exception e) {
+            if (e is COMException || e is UnauthorizedAccessException || e is IOException || e is ArgumentException) return null;
+            throw;
+        } finally { Marshal.ReleaseComObject(shell); }
+    }
     internal static bool Ours(string link,string program,string game,bool beside = false) {
         if (link == null) return false;
         var read = Read(link);

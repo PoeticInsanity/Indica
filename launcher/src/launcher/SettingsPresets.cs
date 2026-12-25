@@ -13,11 +13,15 @@ namespace Coroq {
 internal sealed partial class Shell {
     const double PresetListWidth = 440, PresetPickerHeight = 58;
 
-    string PresetHelp(PresetState state) { return state.Custom ? M("preset.custom.help") : state.Preset.Help == null ? null : M(state.Preset.Help); }
+    string PresetHelp(PresetState state,GraphicsSettings g) {
+        string help = state.Custom ? M("preset.custom.help") : state.Preset.Help == null ? null : M(state.Preset.Help);
+        string warning = state.Custom ? null : PresetDisplayWarning(state.Preset,g);
+        return warning == null ? help : (String.IsNullOrEmpty(help) ? warning : help + "\n" + warning);
+    }
     SettingRow PresetRow(RowsNow n) {
         var state = PresetStateOf(n.G);
         string name = state.Custom ? M("preset.custom") : PresetTitle(state.Preset), line = state.Custom ? ChangedWords(state) : PresetSubline(state.Preset,n.G,PcFor(n.G));
-        var row = Line(n,MenuMap.Preset,M("preset.name"),PresetHelp(state),null).Else(name);
+        var row = Line(n,MenuMap.Preset,M("preset.name"),PresetHelp(state,n.G),null).Else(name);
         row.Draws(name + "\n" + line + (PresetUndoOffered(n.Game) ? "\nundo" : ""),() => {
             Button open = null;
             open = Picker(name,null,delegate { OpenPresets(open,n.Game); },38);
@@ -98,7 +102,7 @@ internal sealed partial class Shell {
         return link;
     }
     FrameworkElement PresetItem(GraphicsPreset p,GraphicsSettings g,PresetPc pc,bool on,GameEntry game,Action<Action> after) {
-        string name = PresetTitle(p), note = PresetNote(p,pc), line = PresetLineOf(p,g,pc), hardware = PresetHardware(p);
+        string name = PresetTitle(p), note = PresetNote(p,pc), line = PresetLineOf(p,g,pc), hardware = PresetHardware(p), warning = PresetDisplayWarning(p,g);
         var row = new DockPanel();
         if (p.Own) {
             var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4,0,2,0) };
@@ -121,9 +125,10 @@ internal sealed partial class Shell {
         words.Children.Add(title);
         if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,12.5,16,P("Faint")));
         if (hardware != null) words.Children.Add(Words(T("presetHardware",hardware),12,16,P("Faint")));
+        if (!String.IsNullOrEmpty(warning)) words.Children.Add(Words(warning,12,16,P("Amber"),400,true));
         Grid.SetColumn(words,1); face.Children.Add(words);
         var pick = new Button { Style = S("SheetItem"), Content = face, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 48, IsEnabled = !g.ReadOnly };
-        AutomationProperties.SetName(pick,String.Join(", ",new[]{name,note,line,hardware == null ? null : T("presetHardware",hardware)}.Where(x => !String.IsNullOrEmpty(x))));
+        AutomationProperties.SetName(pick,String.Join(", ",new[]{name,note,line,hardware == null ? null : T("presetHardware",hardware),warning}.Where(x => !String.IsNullOrEmpty(x))));
         if (on) AutomationProperties.SetItemStatus(pick,T("presetInUse"));
         pick.Click += delegate { Guard(delegate { after(delegate { PickPreset(game,p); }); }); };
         row.Children.Add(pick);

@@ -1487,10 +1487,13 @@
   "preset.seriesx.help": "Même image que sur Xbox Series X : profil console Series X et ses propres valeurs console, ni mise à l’échelle ni génération d’images, textures complètes et 30 FPS prévus par le jeu.",
   "preset.seriesx.line": "Sans mise à l’échelle, même image que la console",
   "preset.ultra": "Ultra",
-  "preset.ultra.help": "Les réglages les plus élevés testés pour tenir 30 FPS sur RTX 5080 et RTX 4090 en 1440p : DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16×, textures complètes et limite de 30 FPS du jeu.",
+  "preset.ultra.help": "Le réglage Ultra d’Indica pour les cartes graphiques confortables : DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16×, textures complètes et limite de 30 FPS du jeu. Les options graphiques du jeu utilisent leurs niveaux effectifs réels, les options sans effet étant poussées au maximum.",
   "preset.ultra.line": "{0}, génération d’images ×2",
   "preset.ultra.note": "pour ce PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.help": "Détail de classe PS5 Pro avec DLSS Quality, génération d’images fixe ×2 et les réglages bruts de ray reconstruction d’Ultra, configuré pour un écran ultra-large 32:9 sans bordure (5120×1440 ; validation matérielle sur RTX 4090 à venir).",
-  "preset.ultrawide.line": "{0}, ultra-large 32:9, génération d’images ×2"
+  "preset.ultrawide.line": "{0}, ultra-large 32:9, génération d’images ×2",
+  "preset.ultrawidemax.help": "Les réglages corrigés d’Ultra avec DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16× et textures complètes, configurés pour un écran ultra-large 32:9 sans bordure (5120×1440 ; résolution du jeu 2560×1440) avec la limite de 30 FPS du jeu. Un écran 32:9 est requis pour le rendu prévu ; les autres écrans l’affichent ajusté avec des bandes. Validation matérielle à venir.",
+  "preset.ultrawidemax.line": "{0}, ultra-large 32:9, réglages Ultra, génération d’images ×2",
+  "preset.ultrawidemax": "Ultrawide Max"
 }

@@ -260,7 +260,7 @@ internal sealed partial class Shell {
     bool ResumeBackground() {
         bool essentials = AutoPrepareAllowed;
         var look = NextEmptied();
-        if (!(essentials || CompleteAllowed || look != null) || working || playing || RepairHolds || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
+        if (!(essentials || CompleteAllowed || look != null) || working || playing || RepairHolds || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
         if (BackgroundProbe == null && Hardware.Enabled && (detecting == null || !detecting.IsCompleted)) return false;
         if (afterEngines != null || afterEnding != null) return false;
         bool full = false;
@@ -565,7 +565,7 @@ internal sealed partial class Shell {
                 var next = launchAfterWarm; var nextRun = launchAfterWarmRun; launchAfterWarm = null; launchAfterWarmRun = null;
                 RefreshWarm(); LaunchAfterWarm(next,launchAfterWarmNow,nextRun); return;
             }
-            if (closeAfterPlay || closeAfterWarmup) { closeAfterPlay = closeAfterWarmup = false; Close(); return; }
+            if (closeAfterWarmup) { closeAfterWarmup = false; Close(); return; }
             if (!GoOnPreparing()) RefreshWarm();
             return;
         }

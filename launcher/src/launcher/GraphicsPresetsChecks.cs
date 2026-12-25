@@ -13,7 +13,7 @@ using System.Windows.Controls.Primitives;
 namespace Coroq {
 internal static class GraphicsPresetsChecks {
     const long G = 1L << 30;
-    static readonly string[] Ids = {"balanced","console","quality","ps5pro"};
+    static readonly string[] Ids = {"balanced","console","quality","ps5pro","ultrawidemax"};
     static readonly string[] Gone = {"performance","5090-dlaa","5090-quality"};
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("graphicsPresets: " + what); }
     static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
@@ -31,7 +31,7 @@ internal static class GraphicsPresetsChecks {
         Need(p != null,"preset " + id + " exists");
         return p;
     }
-    static string LabelWord(string id) { return id == "console" ? "Series X" : id == "balanced" ? "Series S" : id == "quality" ? "Ultra" : "Ultrawide"; }
+    static string LabelWord(string id) { return id == "console" ? "Series X" : id == "balanced" ? "Series S" : id == "quality" ? "Ultra" : id == "ultrawidemax" ? "Ultrawide Max" : "Ultrawide"; }
     static GraphicsSettings With(string id,PresetPc pc) {
         var g = GraphicsSettings.Defaults();
         GraphicsPresets.Write(Of(id),g,pc);
@@ -64,7 +64,7 @@ internal static class GraphicsPresetsChecks {
         Integrated();
         SixGigabytes();
         Before(dir);
-        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, Ultra, Ultrawide),"
+        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, Ultra, Ultrawide, Ultrawide Max),"
             + " labels in " + Locale.Codes.Length + " languages, Performance and the 5090 presets gone,"
             + " Ultra field-by-field with the approved 1440p profile, Ultrawide locked to 5120x1440 at 32:9,"
             + " Series S series-s and Series X series-x with no Series S title rows;"
@@ -82,7 +82,7 @@ internal static class GraphicsPresetsChecks {
     }
     static void Table() {
         Need(Everything.Select(p => p.Id).SequenceEqual(Ids),"the presets in order (" + String.Join(",",Everything.Select(p => p.Id)) + ")");
-        Need(GraphicsPresets.First.SequenceEqual(Ids),"the four of the final lineup");
+        Need(GraphicsPresets.First.SequenceEqual(Ids),"the five of the final lineup");
         foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,"removed preset still in the table: " + gone);
         foreach (var p in Everything) {
             foreach (string code in Locale.Codes) {
@@ -102,7 +102,7 @@ internal static class GraphicsPresetsChecks {
                         continue;
                     }
                     if (pair.Key.StartsWith("display.",StringComparison.Ordinal)) {
-                        Need(p.Id == "quality" || p.Id == "ps5pro",p.Id + ": display values belong to Ultra and Ultrawide only");
+                        Need(p.Id == "quality" || p.Id == "ps5pro" || p.Id == "ultrawidemax",p.Id + ": display values belong to Ultra, Ultrawide and Ultrawide Max only");
                         Need(Presets.Refused(Alone(pair.Key,pair.Value)) == null,p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value));
                         continue;
                     }
@@ -116,7 +116,8 @@ internal static class GraphicsPresetsChecks {
                 Need(!block.Keys.Any(k => k.StartsWith("audio.",StringComparison.Ordinal) || k == "language"),p.Id + ": no sound or language");
             }
         }
-        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pro"}) && Of("ps5pro").Console == "series-x","Ultrawide alone asks for the Series X console");
+        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pro","ultrawidemax"}) && Of("ps5pro").Console == "series-x" && Of("ultrawidemax").Console == "series-x",
+            "Ultrawide and Ultrawide Max ask for the Series X console");
     }
 
     static void Expect(GraphicsPreset p,Dictionary<string,object> expected,string what) {
@@ -130,12 +131,13 @@ internal static class GraphicsPresetsChecks {
 
     static void FinalLineup() {
         var pc = At(Pcs[0].Item2,2560,1440);
-        var seriesX = Of("console"); var seriesS = Of("balanced"); var ultra = Of("quality"); var ultrawide = Of("ps5pro");
+        var seriesX = Of("console"); var seriesS = Of("balanced"); var ultra = Of("quality"); var ultrawide = Of("ps5pro"); var ultrawidemax = Of("ultrawidemax");
         Need(seriesX.Label == "preset.seriesx" && seriesX.Line == "preset.seriesx.line" && seriesX.Help == "preset.seriesx.help","Console slot -> Series X");
         Need(seriesS.Label == "preset.seriess" && seriesS.Line == "preset.seriess.line" && seriesS.Help == "preset.seriess.help","Balanced slot -> Series S");
         Need(ultra.Label == "preset.ultra" && ultra.Line == "preset.ultra.line" && ultra.Help == "preset.ultra.help","Quality slot -> Ultra");
         Need(ultrawide.Label == "preset.ultrawide" && ultrawide.Line == "preset.ultrawide.line" && ultrawide.Help == "preset.ultrawide.help","PS5 Pro slot -> Ultrawide");
-        foreach (var p in new[]{seriesX,seriesS,ultra,ultrawide}) {
+        Need(ultrawidemax.Label == "preset.ultrawidemax" && ultrawidemax.Line == "preset.ultrawidemax.line" && ultrawidemax.Help == "preset.ultrawidemax.help","Ultrawide Max slot -> Ultrawide Max");
+        foreach (var p in new[]{seriesX,seriesS,ultra,ultrawide,ultrawidemax}) {
             Need(p.Rest && p.Cases.Count == 0 && p.Raises.Length == 0,p.Id + ": rest default with no cases or raises");
             Need(p.Plain == null,p.Id + ": no alternate line text");
         }
@@ -168,16 +170,22 @@ internal static class GraphicsPresetsChecks {
             {"rr_reflections","raw"}, {"rt_tuning","raw"}, {"rr_raw_shadows","both"}, {"full_reflections","on"},
             {"anisotropic_filtering","16"}, {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
             {"display.mode","borderless"}, {"display.width",2560}, {"display.height",1440},
-            {"title_settings.bvh_quality","high"}, {"title_settings.directional_shadow_quality","high"}, {"title_settings.frame_rate","60"},
-            {"title_settings.global_illumination_quality","ultra"}, {"title_settings.lighting_quality","ultra"}, {"title_settings.local_shadow_quality","high"},
-            {"title_settings.reflection_quality","ultra"}, {"title_settings.resolution","2560x1440"},
-            {"title_settings.rt_directional_shadows","high"}, {"title_settings.rt_dynamic_shadows","on"}, {"title_settings.rt_local_shadows","high"}, {"title_settings.rt_lod_light_shadows","on"},
-            {"title_settings.ssro_sample_count","8"}, {"title_settings.subsurface_scatter_quality","high"}, {"title_settings.texture_streaming_quality","high"},
-            {"title_settings.timecycle_quality","high"}, {"title_settings.volumetrics_lighting_quality","ultra"}, {"title_settings.volumetrics_quality","ultra"},
-            {"title_settings.volumetrics_raymarch_resolution_unclamped","on"}, {"title_settings.ped_max_texture_quality","high"},
-            {"title_settings.ped_prop_max_texture_quality","high"}, {"title_settings.vehicle_max_texture_quality","high"},
+            {"title_settings.async_compute_enabled","on"}, {"title_settings.bvh_quality","high"}, {"title_settings.desired_fps","60"},
+            {"title_settings.directional_shadow_quality","high"}, {"title_settings.frame_rate","60"}, {"title_settings.global_illumination_quality","ultra"},
+            {"title_settings.graphics_quality_preset","3"}, {"title_settings.grass_lod","4"}, {"title_settings.hair_gpu_memory_budget","ultra"},
+            {"title_settings.lighting_quality","medium"}, {"title_settings.local_shadow_quality","medium"}, {"title_settings.map_msaa","on"},
+            {"title_settings.ped_max_texture_quality","ultra"}, {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.pom_quality","ultra"},
+            {"title_settings.reflection_quality","medium"}, {"title_settings.resolution","2560x1440"},
+            {"title_settings.rt_directional_shadows","medium"}, {"title_settings.rt_dynamic_shadows","on"}, {"title_settings.rt_local_shadows","medium"},
+            {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.shadow_alpha_shadow_quality","high"}, {"title_settings.shadow_long_shadows","on"},
+            {"title_settings.shadow_soft_shadows","medium"}, {"title_settings.sharpen_intensity","2"}, {"title_settings.ssro_sample_count","8"},
+            {"title_settings.subsurface_scatter_quality","high"}, {"title_settings.texture_quality","ultra"}, {"title_settings.texture_streaming_quality","medium"},
+            {"title_settings.timecycle_quality","high"}, {"title_settings.transfer_queues_enabled","on"}, {"title_settings.vehicle_max_texture_quality","high"},
+            {"title_settings.volumetrics_lighting_quality","ultra"}, {"title_settings.volumetrics_quality","ultra"},
+            {"title_settings.volumetrics_raymarch_resolution_unclamped","on"}, {"title_settings.water_lighting_quality","medium"},
+            {"title_settings.water_quality","ultra"}, {"title_settings.water_reflection_ssr","on"},
         };
-        Expect(ultra,expectedUltra,"approved 1440p profile");
+        Expect(ultra,expectedUltra,"approved corrected 1440p profile");
         var quality = With("quality",pc);
         Need(quality.Upscaler == "dlss" && quality.DlssMode == "quality" && quality.FrameGeneration == "2x" && quality.Reflex == "boost"
             && quality.RayTracingMode == "dxr" && quality.TextureDetail == 0 && quality.DrawDistance == 100 && quality.CrowdDensity == 100 && quality.TrafficDensity == 100,
@@ -185,9 +193,9 @@ internal static class GraphicsPresetsChecks {
         Need(Equals(quality.Held("dlss_rr"),true) && quality.Held("rr_reflections") as string == "raw" && quality.Held("rt_tuning") as string == "raw"
             && quality.Held("rr_raw_shadows") as string == "both" && quality.Held("full_reflections") as string == "on"
             && quality.Held("anisotropic_filtering") as string == "16","Ultra raw RR settings and 16x anisotropy");
-        Need(quality.TitleSettings["reflection_quality"] as string == "ultra" && quality.TitleSettings["bvh_quality"] as string == "high"
-            && quality.TitleSettings["directional_shadow_quality"] as string == "high" && quality.Resolution == "2560x1440",
-            "Ultra title rows");
+        Need(quality.TitleSettings["reflection_quality"] as string == "medium" && quality.TitleSettings["bvh_quality"] as string == "high"
+            && quality.TitleSettings["directional_shadow_quality"] as string == "high" && quality.TitleSettings["shadow_alpha_shadow_quality"] as string == "high"
+            && quality.Resolution == "2560x1440","Ultra corrected title rows");
         Need(quality.DisplayNumber("width") == 2560 && quality.DisplayNumber("height") == 1440 && quality.DisplayValue("mode") as string == "borderless",
             "Ultra 1440p borderless display");
 
@@ -215,6 +223,23 @@ internal static class GraphicsPresetsChecks {
             && wide.DisplayValue("wide_ui") as string == "edges" && wide.DisplayValue("mode") as string == "borderless","Ultrawide 32:9 borderless edges");
         Need(wide.TitleSettings["bvh_quality"] as string == "ultra" && wide.TitleSettings["global_illumination_quality"] as string == "high"
             && wide.Resolution == "2560x1440","Ultrawide PS5 Pro base title rows");
+
+        var expectedMax = new Dictionary<string,object>(expectedUltra);
+        expectedMax.Remove("display.width"); expectedMax.Remove("display.height");
+        expectedMax["display.mode"] = "borderless"; expectedMax["display.shape"] = "32:9"; expectedMax["display.wide_ui"] = "edges";
+        expectedMax["display.width"] = 5120; expectedMax["display.height"] = 1440;
+        Expect(ultrawidemax,expectedMax,"Ultra settings on 32:9 Ultrawide display");
+        Need(!ultrawidemax.Settings.ContainsKey("render_scale"),"Ultrawide Max carries no render scale override");
+        Need(ultrawidemax.Console == "series-x" && ultrawidemax.Switch == "COROQ_PRESET_ULTRAWIDEMAX","Ultrawide Max console and switch");
+        var top = With("ultrawidemax",pc);
+        Need(top.Upscaler == "dlss" && top.DlssMode == "quality" && top.FrameGeneration == "2x" && top.Cap == 30 && top.TextureDetail == 0
+            && top.DisplayNumber("width") == 5120 && top.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(top) == "32:9"
+            && top.DisplayValue("wide_ui") as string == "edges" && top.DisplayValue("mode") as string == "borderless",
+            "Ultrawide Max DLSS Quality, fixed 2x, full textures, 5120x1440 32:9 borderless edges");
+        Need(top.TitleSettings["reflection_quality"] as string == "medium" && top.TitleSettings["lighting_quality"] as string == "medium"
+            && top.TitleSettings["shadow_alpha_shadow_quality"] as string == "high" && top.TitleSettings["directional_shadow_quality"] as string == "high"
+            && top.TitleSettings["water_quality"] as string == "ultra" && top.Resolution == "2560x1440",
+            "Ultrawide Max corrected Ultra title rows and 2560x1440 title resolution");
     }
 
     static readonly Tuple<string,Hardware,int,int,string,string>[] Pcs = {
@@ -319,7 +344,9 @@ internal static class GraphicsPresetsChecks {
         Need(g.Upscaler == "dlss" && g.DlssMode == "quality" && g.FrameGeneration == "2x" && g.Reflex == "boost" && g.TextureDetail == 0
             && g.DrawDistance == 100 && g.CrowdDensity == 100 && g.TrafficDensity == 100,"Ultra sets its exact approved values instead of keeping higher ones");
         Need(g.TitleChoice("directional_shadow_quality",new[]{"low","medium","high","ultra"}) == "high"
-            && g.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "ultra","Ultra title rows are exact");
+            && g.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "medium"
+            && g.TitleChoice("shadow_alpha_shadow_quality",new[]{"low","medium","high","ultra"}) == "high"
+            && g.TitleChoice("water_quality",new[]{"low","medium","high","ultra"}) == "ultra","Ultra title rows are exact");
         Need(Is(g,pc,"quality"),"Ultra in use (" + Rows(State(g,pc)) + ")");
 
         var small = At(Pcs[1].Item2,1920,1080);
@@ -338,7 +365,7 @@ internal static class GraphicsPresetsChecks {
             && g.DisplayNumber("width") == 5120 && g.DisplayNumber("height") == 1440 && OutputShapes.ShapeOf(g) == "32:9","Ultrawide set");
         Need(g.DlssMode == "quality" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Ultra is told as it would be written, what Ultrawide had set given back first");
         var then = GraphicsPresets.Then(Of("quality"),g,pc);
-        Need(then.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "ultra" && then.DisplayNumber("width") == 2560
+        Need(then.TitleChoice("reflection_quality",new[]{"low","medium","high","ultra"}) == "medium" && then.DisplayNumber("width") == 2560
             && then.DisplayNumber("height") == 1440,"Ultra's own rows are told after Ultrawide's");
         g.DlssMode = "dlaa";
         GraphicsPresets.Write(Of("balanced"),g,pc);
@@ -346,7 +373,7 @@ internal static class GraphicsPresetsChecks {
             && g.Held("title_settings.global_illumination_quality") == null && g.Resolution == null && g.DisplayNumber("width") == null
             && g.DisplayNumber("height") == null,"left for Series S: what Ultrawide alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(g.TitleChoice("gamma",new[]{"20"}) == "20","what is no preset row stays (" + g.TitleChoice("gamma",new[]{"20"}) + ")");
-        foreach (string id in new[]{"quality","ps5pro"}) {
+        foreach (string id in new[]{"quality","ps5pro","ultrawidemax"}) {
             var thenG = GraphicsSettings.Defaults(); thenG.ConsoleRequest = "series-s";
             GraphicsPresets.Write(Of("balanced"),thenG,pc);
             GraphicsPresets.Write(Of(id),thenG,pc);
@@ -395,11 +422,11 @@ internal static class GraphicsPresetsChecks {
         GraphicsPresets.Keep(mine,g);
         var state = GraphicsPresets.State(g,list,pc);
         Need(!state.Custom && state.Preset.Name == "Evening" && state.Recorded,"saved: in use (" + Rows(state) + ")");
-        var other = With("ps5pro",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("water_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
+        var other = With("ps5pro",pc); other.SetTitleChoice("gamma","12"); other.SetTitleChoice("water_simulation_quality","low"); other.SetAudio("volume",80); other.VramLimit = 6144;
         GraphicsPresets.Write(mine,other,pc);
         state = GraphicsPresets.State(other,list,pc);
         Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "1280x720" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
-        Need(other.Held("title_settings.water_quality") == null,"a row it does not name goes back to its default");
+        Need(other.Held("title_settings.water_simulation_quality") == null,"a row it does not name goes back to its default");
         Need(other.VramLimit == 6144,"the memory limit stays");
         Need(other.Held("title_settings.gamma") as string == "12","the brightness of this screen stays (" + other.Held("title_settings.gamma") + ")");
         other.SetTitleChoice("gamma","16"); other.SetField("display",new Dictionary<string,object> { {"hdr","on"} });
@@ -426,10 +453,10 @@ internal static class GraphicsPresetsChecks {
         string file = GraphicsSettings.PathIn(dir), text = File.ReadAllText(file);
         var settings = Files.Json.Deserialize<Dictionary<string,object>>(text);
         var words = (Dictionary<string,object>)settings["title_settings"];
-        words["gamma"] = "default"; words["water_quality"] = null; words["motion_blur"] = " Default ";
+        words["gamma"] = "default"; words["mirror_quality"] = null; words["motion_blur"] = " Default ";
         File.WriteAllText(file,Files.Json.Serialize(settings));
         var g = GraphicsSettings.Load(dir);
-        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("motion_blur") && g.Refused.Count == 0,
+        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("mirror_quality") && !g.TitleSettings.ContainsKey("motion_blur") && g.Refused.Count == 0,
             "\"default\" or nothing written by the game's menu: the setting is not set (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(Is(g,pc,"quality"),"and it is no change of the preset (" + Rows(State(g,pc)) + ")");
         g.SetTitleChoice("gamma","20"); g.Save(dir,"launcher");
@@ -440,15 +467,17 @@ internal static class GraphicsPresetsChecks {
 
     static void TopCard(string dir) {
         var pc = At(Pc("NVIDIA GeForce RTX 5090",0x10de,32,64),3840,2160);
-        Need(GraphicsPresets.List(null,pc).Select(p => p.Id).SequenceEqual(Ids),"only the four presets on an RTX 5090 too (" + String.Join(",",GraphicsPresets.List(null,pc).Select(p => p.Id)) + ")");
+        Need(GraphicsPresets.List(null,pc).Select(p => p.Id).SequenceEqual(Ids),"only the five presets on an RTX 5090 too (" + String.Join(",",GraphicsPresets.List(null,pc).Select(p => p.Id)) + ")");
         foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,gone + " is no longer offered, even on an RTX 5090");
-        foreach (string id in new[]{"COROQ_PRESET_5090","COROQ_PRESET_PS5PRO"}) {
+        foreach (string id in new[]{"COROQ_PRESET_5090","COROQ_PRESET_PS5PRO","COROQ_PRESET_ULTRAWIDEMAX"}) {
             string was = Environment.GetEnvironmentVariable(id);
             try {
                 Environment.SetEnvironmentVariable(id,"0");
                 var left = GraphicsPresets.List(null,pc);
                 if (id == "COROQ_PRESET_PS5PRO")
-                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pro"),id + "=0: Ultrawide not offered");
+                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pro") && left.Any(p => p.Id == "ultrawidemax"),id + "=0: Ultrawide alone not offered");
+                else if (id == "COROQ_PRESET_ULTRAWIDEMAX")
+                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ultrawidemax") && left.Any(p => p.Id == "ps5pro"),id + "=0: Ultrawide Max alone not offered");
                 else
                     Need(left.Count == Ids.Length && left.Select(p => p.Id).SequenceEqual(Ids),id + "=0: no 5090 preset to hide");
             } finally { Environment.SetEnvironmentVariable(id,was); }
@@ -591,6 +620,13 @@ internal sealed partial class Shell {
         Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(home,code);
+            shell.displays = new List<Display> { new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
+            need(shell.PresetDisplayWarning(GraphicsPresets.Find("ultrawidemax"),GraphicsSettings.Defaults()) == shell.M("preset.wideWarning"),code + ": Ultrawide Max warns on a non-32:9 display");
+            need(shell.PresetDisplayWarning(GraphicsPresets.Find("ps5pro"),GraphicsSettings.Defaults()) == null,code + ": existing Ultrawide has no new display warning");
+            need(shell.PresetDisplayWarning(GraphicsPresets.Find("quality"),GraphicsSettings.Defaults()) == null,code + ": Ultra has no display warning");
+            shell.displays = new List<Display> { new Display { Device = "display", Name = "32:9", Width = 5120, Height = 1440, NativeWidth = 5120, NativeHeight = 1440, Primary = true } };
+            need(shell.PresetDisplayWarning(GraphicsPresets.Find("ultrawidemax"),GraphicsSettings.Defaults()) == null,code + ": no warning on a 32:9 display");
+            shell.displays = new List<Display> { new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
             Func<StackPanel> list = () => {
                 shell.settingPage = MenuMap.Quick; shell.RenderPage(false);
                 click(Logical(shell.pane.Rows[MenuMap.Preset].View.Host).OfType<Button>().First());
@@ -598,7 +634,8 @@ internal sealed partial class Shell {
             };
             var names = LogicalTexts(list());
             shell.CloseTop();
-            foreach (string id in new[]{"balanced","console","quality","ps5pro"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
+            need(names.Contains(shell.M("preset.wideWarning")),code + ": the picker warns of a non-32:9 display for the 32:9 presets");
+            foreach (string id in new[]{"balanced","console","quality","ps5pro","ultrawidemax"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
             need(!names.Contains(shell.M("choice.performance")) && !names.Contains("PS5 Pro"),code + ": Performance and PS5 Pro are gone (" + String.Join(" | ",names) + ")");
             need(shell.PresetFiles().All(p => names.Contains(p.Name)) && names.All(n => !n.Contains("{") && !n.StartsWith("preset.",StringComparison.Ordinal)),code + ": the player's own after them, every line whole");
             need(names.Contains(shell.T("presetSaveAs")) && names.Last() == shell.T("presetImport"),code + ": save and import at the foot");
@@ -608,10 +645,10 @@ internal sealed partial class Shell {
                     code + ": " + id + " in use, with its line (" + shell.PresetName(shell.current) + ", " + shell.PresetLine(shell.current) + ")");
             }
             shell.RowPick("crowd_density",shell.RowNow("crowd_density").Labels[0]);
-            need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed.one"),shell.M("preset.ultrawide")),
-                code + ": one change, from Performance (" + shell.PresetLine(shell.current) + ")");
+            need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed.one"),shell.M("preset.ultrawidemax")),
+                code + ": one change, from Ultrawide Max (" + shell.PresetLine(shell.current) + ")");
             shell.RowPick("texture_detail",shell.RowNow("texture_detail").Labels[shell.RowNow("texture_detail").At == 0 ? 1 : 0]);
-            need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("preset.ultrawide"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
+            need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("preset.ultrawidemax"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
             string was = shell.PresetLine(shell.current), said = shell.M("preset.custom") + ", " + shell.M("preset.custom.note") + ", ";
             Func<Button> kept = () => Logical(list()).OfType<Button>().FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(said,StringComparison.Ordinal));
             shell.PickPreset(shell.current,GraphicsPresets.Find("quality"));
@@ -619,6 +656,38 @@ internal sealed partial class Shell {
             need(back != null && !System.Windows.Automation.AutomationProperties.GetName(back).Contains("{"),code + ": the settings from before Quality in the list, with their line");
             click(back);
             need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == was,code + ": picked, they are back (" + shell.PresetLine(shell.current) + ")");
+
+            string setupHome = Path.Combine(home,"setup-warn-" + code);
+            Directory.CreateDirectory(setupHome);
+            var setupShell = new Shell(setupHome,new Preferences { language = code },false);
+            try {
+                setupShell.hardware = Hardware.Sample();
+                setupShell.Draw();
+                setupShell.OpenSetup();
+                string warning = setupShell.M("preset.wideWarning");
+                foreach (bool wide in new[]{ false, true }) {
+                    setupShell.displays = new List<Display> { wide
+                        ? new Display { Device = "display", Name = "32:9", Width = 5120, Height = 1440, NativeWidth = 5120, NativeHeight = 1440, Primary = true }
+                        : new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
+                    setupShell.Step(SetupIndex("look"));
+                    var choices = LogicalAll<RadioButton>(setupShell.stage).ToList();
+                    need(choices.Count == 5,code + (wide ? " 32:9" : " 16:9") + ": five setup look choices (" + choices.Count + ")");
+                    var seen = new List<string>();
+                    foreach (var radio in choices) {
+                        var texts = LogicalTexts(radio).ToList();
+                        string label = texts.Count > 0 ? texts[0] : "";
+                        string whole = System.Windows.Automation.AutomationProperties.GetName(radio);
+                        bool warned = texts.Contains(warning) || whole.Contains(warning);
+                        seen.Add(label);
+                        if (wide) need(!warned,code + " 32:9: no setup look warning (" + String.Join(" | ",texts) + ")");
+                        else if (label == setupShell.M("preset.ultrawidemax"))
+                            need(warned && texts.Contains(warning) && whole.Contains(warning),code + ": Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
+                        else need(!warned,code + ": only Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
+                    }
+                    need(new[]{"balanced","console","quality","ps5pro","ultrawidemax"}.All(id => seen.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id)))),
+                        code + ": five presets in setup look (" + String.Join(" | ",seen) + ")");
+                }
+            } finally { setupShell.Close(); }
         }
         var from = new Dictionary<string,object> { {"upscaler","fsr"}, {GraphicsPresets.Record,new Dictionary<string,object> { {"name","Evening"}, {"settings",new Dictionary<string,object>()} }} };
         var renamed = PresetRenamed(from,"evening","Night"); var gone = PresetRenamed(from,"Evening",null);

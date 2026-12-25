@@ -99,11 +99,7 @@ internal sealed partial class Shell {
         return GameMenu.Format(M("upscaler.dlaa_held"),most[0] + " × " + most[1]);
     }
 
-    int[] OutputOf(GraphicsSettings g) {
-        if (OutputShapes.ChosenSize) return OutputNow(g);
-        var screen = GameMonitor(g);
-        return OutputShapes.Parse(g.Resolution) ?? OutputShapes.ScreenFit(NextConsole(g),screen != null ? screen.Width : 0,screen != null ? screen.Height : 0);
-    }
+    int[] OutputOf(GraphicsSettings g) { return LaunchDefaults.OutputOf(g,prefs,Monitors(),current != null ? current.console : null); }
 
     internal static readonly string[] DlcAddons = {"specialedition","preorderpack"};
     internal static List<string> DlcDisabled(string said) {

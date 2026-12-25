@@ -20,7 +20,7 @@ internal sealed partial class Shell {
         g.SetDisplay("monitor",chosen.Primary ? null : chosen.Device);
         g.SetDisplay("monitor_id",chosen.Primary || Displays.Model(chosen.Id) == null ? null : chosen.Id);
     }
-    static bool KnowMonitor(GraphicsSettings g,Func<IList<Display>> read) {
+    internal static bool KnowMonitor(GraphicsSettings g,Func<IList<Display>> read) {
         string number = g.DisplayValue("monitor") as string;
         if (number == null || g.DisplayValue("monitor_id") != null || g.ReadOnly || !Displays.Identity) return false;
         var chosen = Displays.Chosen(read(),number,null);

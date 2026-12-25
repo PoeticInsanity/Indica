@@ -347,7 +347,7 @@ internal sealed partial class Shell {
         return given;
     }
 
-    RadioButton SetupChoice(Panel list,string group,string name,string line,string mark,TextBlock end,bool on,Action act) {
+    RadioButton SetupChoice(Panel list,string group,string name,string line,string mark,TextBlock end,bool on,Action act,string warning = null) {
         var row = new DockPanel { Margin = new Thickness(0,9,0,10) };
         if (end != null) { end.Margin = new Thickness(14,0,0,0); end.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(end,Dock.Right); row.Children.Add(end); }
         var words = new StackPanel();
@@ -358,9 +358,10 @@ internal sealed partial class Shell {
         }
         words.Children.Add(head);
         if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,13,18,P("Muted"),400,true));
+        if (!String.IsNullOrEmpty(warning)) words.Children.Add(Words(warning,12,16,P("Amber"),400,true));
         row.Children.Add(words);
         var item = new RadioButton { Style = S("Nav"), GroupName = group, Content = row, IsChecked = on, Margin = new Thickness(-12,0,-12,4) };
-        AutomationProperties.SetName(item,name + (String.IsNullOrEmpty(mark) ? "" : ", " + mark) + (String.IsNullOrEmpty(line) ? "" : ", " + line));
+        AutomationProperties.SetName(item,name + (String.IsNullOrEmpty(mark) ? "" : ", " + mark) + (String.IsNullOrEmpty(line) ? "" : ", " + line) + (String.IsNullOrEmpty(warning) ? "" : ", " + warning));
         item.Checked += delegate { if (item.IsLoaded) Guard(act); };
         list.Children.Add(item);
         return item;
@@ -372,7 +373,7 @@ internal sealed partial class Shell {
         string group = "look" + Guid.NewGuid().ToString("N");
         foreach (var preset in FirstPresets()) {
             var p = preset;
-            SetupChoice(list,group,p.Name,p.Line,p.Note,null,p.Id == FirstPreset,delegate { ChooseFirstPreset(p.Id); });
+            SetupChoice(list,group,p.Name,p.Line,p.Note,null,p.Id == FirstPreset,delegate { ChooseFirstPreset(p.Id); },p.Warning);
         }
         body.Children.Add(list);
         SetupFoot(foot,true,SetupNext());
