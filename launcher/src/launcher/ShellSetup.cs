@@ -291,7 +291,7 @@ internal sealed partial class Shell {
         if (prefs.console == "series-s") yield return T("setupSeriesS");
         var small = prefs.firstPreset != null ? null : Tuned;
         if (small == null || !small.SixGb) yield break;
-        string preset = M("choice.performance");
+        string preset = PresetTitle(GraphicsPresets.Find(FirstPreset));
         yield return hardware.Preferred.uma == true ? T("setupIntegrated",preset) : T("setupSixGb",small.VideoGiB + " " + T("gib"),preset);
     }
     string SetupFact(HardwareCheck row) {

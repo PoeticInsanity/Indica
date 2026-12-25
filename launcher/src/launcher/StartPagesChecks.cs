@@ -50,7 +50,9 @@ internal sealed partial class Shell {
         const long M = 1L << 20;
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            string preset = GameMenu.Choice("performance",code), series = l.T("setupSeriesS"), six = l.T("setupSixGb","6 " + l.T("gib"),preset), shared = l.T("setupIntegrated",preset);
+            string preset = GameMenu.Tr(code,GraphicsPresets.Find(GraphicsPresets.Quality).Label), series = l.T("setupSeriesS"), six = l.T("setupSixGb","6 " + l.T("gib"),preset), shared = l.T("setupIntegrated",preset);
+            need(preset == GameMenu.Tr(code,"preset.ultra") && !preset.Equals(GameMenu.Choice("performance",code),StringComparison.Ordinal) && !six.Contains(GameMenu.Choice("performance",code)) && !shared.Contains(GameMenu.Choice("performance",code)),
+                code + ": setup guidance names Ultra, not the removed Performance preset (" + six + " | " + shared + ")");
             Action<string,int,long,bool,string[]> card = (name,vendor,vram,meshes,want) => {
                 var shell = new Shell(home,new Preferences { language = code, adviceOwed = true },true) { view = PageSizes[0], displays = new List<Display>(), demoGraphics = GraphicsSettings.Defaults() };
                 shell.hardware = new Hardware { physical = 8, logical = 16, ram = 32L << 30, Cpu = "AMD Ryzen 7 5800X3D 8-Core Processor", Build = "26100", Release = "24H2", gpus = new[]{ new Gpu { name = name, vendor = vendor, vram = vram * M, uma = vram < 1024,

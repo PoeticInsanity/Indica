@@ -513,8 +513,11 @@ internal static class GraphicsPresetsChecks {
             foreach (var at in larger)
                 Need(GraphicsPresets.StartsWith(at) == "quality" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"quality"}),
                     (at.Card == null ? "no card known" : at.Card.name) + ": Ultra");
-            foreach (string code in Locale.Codes)
-                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("quality"),larger[0]))) && new Locale(code,code).T("setupSixGb","6 GB","x").Contains("6 GB"),code + ": the words of it");
+            foreach (string code in Locale.Codes) {
+                string words = new Locale(code,code).T("setupSixGb","6 GB",GameMenu.Tr(code,GraphicsPresets.Find(GraphicsPresets.StartsWith(larger[0])).Label));
+                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("quality"),larger[0]))) && words.Contains("6 GB")
+                    && words.Contains(GameMenu.Tr(code,"preset.ultra")) && !words.Contains(GameMenu.Choice("performance",code)),code + ": the 6 GB words name Ultra, not Performance (" + words + ")");
+            }
             Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,"0");
             foreach (var at in six) {
                 var old = pc(at.Card.name,at.Card.vendor,6);
