@@ -5563,6 +5563,9 @@ internal static class Checks {
             case "programIcons":
                 ProgramIconsChecks.Run(root);
                 break;
+            case "launcherIdentity":
+                Shell.LauncherIdentityChecks(root,home);
+                break;
             case "duringGame":
                 Shell.DuringGameChecks(root);
                 break;

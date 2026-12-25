@@ -371,6 +371,7 @@ internal static class Session {
 }
 internal static class App {
     [STAThread] internal static int Main(string[] args) {
+        LauncherIdentity.Start(args);
         string oldWindows = CompatLayer.Drop(), lostTemp = TempFolder.Settle();
         bool plainStart = args.Length == 0;
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
