@@ -252,16 +252,16 @@ fn presets_write_values_the_settings_take() {
         }
         assert_eq!(preset["settings"].get("frame_rate_cap"), Some(&json!(30)), "{id} caps the frame rate at 30");
     }
-    assert_eq!(seen, ["balanced", "console", "quality", "ps5pro"]);
+    assert_eq!(seen, ["balanced", "console", "quality", "ps5pro", "ultrawidemax"]);
 }
 
 #[test]
-fn the_final_lineup_has_four_visible_labels() {
+fn the_final_lineup_has_five_visible_labels() {
     let contract = contract();
     let list = contract["presets"]["list"].as_array().unwrap();
     let ids: Vec<&str> = list.iter().map(|p| p["preset"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["balanced", "console", "quality", "ps5pro"]);
-    let expected = [("balanced", "preset.seriess", "Series S"), ("console", "preset.seriesx", "Series X"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide")];
+    assert_eq!(ids, ["balanced", "console", "quality", "ps5pro", "ultrawidemax"]);
+    let expected = [("balanced", "preset.seriess", "Series S"), ("console", "preset.seriesx", "Series X"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide"), ("ultrawidemax", "preset.ultrawidemax", "Ultrawide Max")];
     for preset in list {
         let id = preset["preset"].as_str().unwrap();
         let (_, key, words) = expected.iter().find(|(one, _, _)| *one == id).copied().unwrap();
@@ -324,14 +324,20 @@ fn ultra_equals_the_approved_1440p_profile_field_by_field() {
             "draw_distance": 100, "crowd_density": 100, "traffic_density": 100,
             "display": {"mode": "borderless", "width": 2560, "height": 1440},
             "title_settings": {
-                "bvh_quality": "high", "directional_shadow_quality": "high", "frame_rate": "60",
-                "global_illumination_quality": "ultra", "lighting_quality": "ultra", "local_shadow_quality": "high",
-                "reflection_quality": "ultra", "resolution": "2560x1440",
-                "rt_directional_shadows": "high", "rt_dynamic_shadows": "on", "rt_local_shadows": "high", "rt_lod_light_shadows": "on",
-                "ssro_sample_count": "8", "subsurface_scatter_quality": "high", "texture_streaming_quality": "high",
-                "timecycle_quality": "high", "volumetrics_lighting_quality": "ultra", "volumetrics_quality": "ultra",
-                "volumetrics_raymarch_resolution_unclamped": "on", "ped_max_texture_quality": "high",
-                "ped_prop_max_texture_quality": "high", "vehicle_max_texture_quality": "high"
+                "async_compute_enabled": "on", "bvh_quality": "high", "desired_fps": "60",
+                "directional_shadow_quality": "high", "frame_rate": "60", "global_illumination_quality": "ultra",
+                "graphics_quality_preset": "3", "grass_lod": "4", "hair_gpu_memory_budget": "ultra",
+                "lighting_quality": "medium", "local_shadow_quality": "medium", "map_msaa": "on",
+                "ped_max_texture_quality": "ultra", "ped_prop_max_texture_quality": "ultra", "pom_quality": "ultra",
+                "reflection_quality": "medium", "resolution": "2560x1440",
+                "rt_directional_shadows": "medium", "rt_dynamic_shadows": "on", "rt_local_shadows": "medium",
+                "rt_lod_light_shadows": "on", "shadow_alpha_shadow_quality": "high", "shadow_long_shadows": "on",
+                "shadow_soft_shadows": "medium", "sharpen_intensity": "2", "ssro_sample_count": "8",
+                "subsurface_scatter_quality": "high", "texture_quality": "ultra", "texture_streaming_quality": "medium",
+                "timecycle_quality": "high", "transfer_queues_enabled": "on", "vehicle_max_texture_quality": "high",
+                "volumetrics_lighting_quality": "ultra", "volumetrics_quality": "ultra",
+                "volumetrics_raymarch_resolution_unclamped": "on", "water_lighting_quality": "medium",
+                "water_quality": "ultra", "water_reflection_ssr": "on"
             }
         }"#,
     )
@@ -365,6 +371,43 @@ fn ultrawide_uses_the_ps5_pro_base_with_dlss_quality_fixed_x2_and_raw_rays() {
         assert_eq!(title.get(key), Some(&value), "{key}");
     }
     assert_eq!(preset["rest"], "default");
+}
+
+#[test]
+fn ultrawidemax_mirrors_the_corrected_ultra_on_a_32_9_display() {
+    let contract = contract();
+    let list = contract["presets"]["list"].as_array().unwrap();
+    let quality = list.iter().find(|p| p["preset"] == "quality").unwrap();
+    let max = list.iter().find(|p| p["preset"] == "ultrawidemax").unwrap();
+    assert_eq!(max["label"], "preset.ultrawidemax");
+    assert_eq!(max["line"], "preset.ultrawidemax.line");
+    assert_eq!(max["help"], "preset.ultrawidemax.help");
+    assert_eq!(max["switch"], "COROQ_PRESET_ULTRAWIDEMAX");
+    assert_eq!(max["console"], "series-x");
+    assert_eq!(max["rest"], "default");
+    assert!(max.get("cases").is_none() && max.get("raises").is_none() && max.get("from").is_none());
+    let mut expected = quality["settings"].clone();
+    expected["display"] = json!({"mode": "borderless", "shape": "32:9", "wide_ui": "edges", "width": 5120, "height": 1440});
+    assert_eq!(max["settings"], expected);
+    let title = max["settings"]["title_settings"].as_object().unwrap();
+    assert_eq!(title.len(), 38, "Ultra Max carries the corrected Ultra title rows");
+    for (key, value) in [
+        ("shadow_alpha_shadow_quality", json!("high")), ("desired_fps", json!("60")),
+        ("graphics_quality_preset", json!("3")), ("texture_quality", json!("ultra")),
+        ("water_quality", json!("ultra")), ("async_compute_enabled", json!("on")),
+        ("transfer_queues_enabled", json!("on")), ("grass_lod", json!("4")),
+        ("shadow_long_shadows", json!("on")), ("hair_gpu_memory_budget", json!("ultra")),
+        ("pom_quality", json!("ultra")), ("sharpen_intensity", json!("2")),
+        ("water_reflection_ssr", json!("on")), ("map_msaa", json!("on")),
+        ("reflection_quality", json!("medium")), ("lighting_quality", json!("medium")),
+        ("texture_streaming_quality", json!("medium")), ("local_shadow_quality", json!("medium")),
+        ("rt_directional_shadows", json!("medium")), ("rt_local_shadows", json!("medium")),
+        ("shadow_soft_shadows", json!("medium")), ("water_lighting_quality", json!("medium")),
+        ("directional_shadow_quality", json!("high")), ("global_illumination_quality", json!("ultra")),
+        ("volumetrics_raymarch_resolution_unclamped", json!("on")), ("resolution", json!("2560x1440")),
+    ] {
+        assert_eq!(title.get(key), Some(&value), "{key}");
+    }
 }
 
 #[test]

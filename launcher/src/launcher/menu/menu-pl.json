@@ -1279,7 +1279,7 @@
   "preset.seriesx.help": "Obraz taki jak na Xbox Series X: profil konsoli Series X i jego własne wartości konsolowe, bez skalowania i generowania klatek, z pełnymi teksturami i 30 FPS gry.",
   "preset.ultra": "Ultra",
   "preset.ultra.line": "{0}, generowanie klatek ×2",
-  "preset.ultra.help": "Najwyższe ustawienia przetestowane pod kątem stabilnych 30 FPS na RTX 5080 i RTX 4090 w 1440p: DLSS Quality, stałe generowanie klatek ×2, Ray Reconstruction z surowymi odbiciami i cieniami, pełne odbicia, anizotropia 16×, pełne tekstury i limit 30 FPS gry.",
+  "preset.ultra.help": "Ustawienie Ultra w Indica dla wydajnych kart graficznych: DLSS Quality, stałe generowanie klatek ×2, Ray Reconstruction z surowymi odbiciami i cieniami, pełne odbicia, anizotropia 16×, pełne tekstury i limit 30 FPS gry. Opcje graficzne gry są ustawione na rzeczywistych efektywnych poziomach, a opcje bez efektu na maksimum.",
   "preset.ultra.note": "dla tego PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.line": "{0}, ultrawide 32:9, generowanie klatek ×2",
@@ -1288,5 +1288,9 @@
   "menu.keys.preset.classic": "Indica Classic",
   "menu.keys.preset.modern": "Indica Modern",
   "menu.keys.preset.custom": "Własny",
-  "menu.keys.preset.help": "Indica Classic: wspólne klawisze inspirowane RDR2 — bieg z przytrzymaniem (holda), A na Shift/Enter, Y na F, celowanie na Mouse2 i strzał na Mouse1 oraz Chód na lewym Alt (przytrzymaj, aby powoli iść klawiszami ruchu); referencyjne nurkowanie na Z. Indica Modern: poprzedni układ — bieg przez stuknięcie, Chód na lewym Alt i referencyjne nurkowanie na Ctrl. Prędkość chodu wynosi 40% (on_foot.walk_scale = 0.4). Wybór zapisuje tylko wspólne ustawienia klawiszy, myszy, podpowiedzi i trybu pieszego (tryb biegu i prędkość chodu) po jego wybraniu; reszta zostaje. Stare działanie RightStickMouse, używane tylko w VODKA, jest nieobecne i nieobsługiwane w 1.5.0; odziedziczone działania właściwe Indice (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) pozostają w układzie referencyjnym i nie są stosowane przez silnik."
+  "menu.keys.preset.help": "Indica Classic: wspólne klawisze inspirowane RDR2 — bieg z przytrzymaniem (holda), A na Shift/Enter, Y na F, celowanie na Mouse2 i strzał na Mouse1 oraz Chód na lewym Alt (przytrzymaj, aby powoli iść klawiszami ruchu); referencyjne nurkowanie na Z. Indica Modern: poprzedni układ — bieg przez stuknięcie, Chód na lewym Alt i referencyjne nurkowanie na Ctrl. Prędkość chodu wynosi 40% (on_foot.walk_scale = 0.4). Wybór zapisuje tylko wspólne ustawienia klawiszy, myszy, podpowiedzi i trybu pieszego (tryb biegu i prędkość chodu) po jego wybraniu; reszta zostaje. Stare działanie RightStickMouse, używane tylko w VODKA, jest nieobecne i nieobsługiwane w 1.5.0; odziedziczone działania właściwe Indice (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) pozostają w układzie referencyjnym i nie są stosowane przez silnik.",
+  "preset.ultrawidemax.help": "Poprawione ustawienia Ultra z DLSS Quality, stałym generowaniem klatek ×2, Ray Reconstruction z surowymi odbiciami i cieniami, pełnymi odbiciami, anizotropią 16× i pełnymi teksturami, skonfigurowane dla ekranu ultrawide 32:9 bez ramek (5120×1440; rozdzielczość gry 2560×1440) z limitem 30 FPS gry. Do zamierzonego obrazu wymagany jest ekran 32:9; inne ekrany pokazują go dopasowanego z pasami. Walidacja sprzętowa w toku.",
+  "preset.ultrawidemax.line": "{0}, ultrawide 32:9, ustawienia Ultra, generowanie klatek ×2",
+  "preset.ultrawidemax": "Ultrawide Max",
+  "preset.wideWarning": "To ustawienie jest przeznaczone dla ekranu 32:9. Na innych ekranach obraz jest dopasowywany z pasami i nadal renderowany w 5120×1440."
 }

@@ -5068,6 +5068,18 @@ internal static class Checks {
             case "playPreloadInside":
                 Shell.PlayPreloadChecks(root,home);
                 break;
+            case "headlessPlay":
+                PlayPackage(root,suite + "Inside");
+                break;
+            case "headlessPlayInside":
+                HeadlessPlayChecks.Run(root,home);
+                break;
+            case "qolCompose":
+                QolChecks.Run(root,home);
+                break;
+            case "safeModes":
+                SafetyChecks.Run(root);
+                break;
             case "readyChecks":
                 PcGameChecks.Table();
                 break;

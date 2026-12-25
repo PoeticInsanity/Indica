@@ -149,28 +149,7 @@ internal sealed partial class Shell {
         internal string NoteKey { get { return Frozen && BenchTeleport ? "crashBenchTeleport" : null; } }
         internal bool Unsupported { get { return ReasonKey == "reasonUnsupported"; } }
     }
-    void FindCrashReport(Crash crash,DateTime started,JournalSession journal) {
-        try {
-            string path = null;
-            if (journal != null)
-                foreach (var line in journal.Lines.AsEnumerable().Reverse().Take(400)) {
-                    int at = line.Text.IndexOf("crash report: ",StringComparison.OrdinalIgnoreCase);
-                    if (at >= 0) { path = line.Text.Substring(at + 14).Trim().Trim('"'); break; }
-                }
-            if (path == null || !File.Exists(path)) {
-                path = null;
-                if (Directory.Exists(home)) {
-                    var newest = new DirectoryInfo(home).GetFiles("crash-*.txt").Where(f => f.LastWriteTimeUtc >= started.AddSeconds(-5))
-                        .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
-                    if (newest != null) path = newest.FullName;
-                }
-            }
-            if (path == null) return;
-            crash.ReportPath = path;
-            using (var reader = new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete),Encoding.UTF8))
-                ReadReport(crash,reader);
-        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-    }
+    void FindCrashReport(Crash crash,DateTime started,JournalSession journal) { SessionFollowUp.FindCrashReport(crash,home,started,journal); }
     internal static void ReadReport(Crash crash,TextReader reader) {
         ReadHead(crash,reader);
         string exception;
@@ -206,32 +185,10 @@ internal sealed partial class Shell {
         }
     }
     void MfgFallBack(Crash crash,string titleHome,bool on,bool forced,JournalSession journal,DateTime started) {
-        var gpu = hardware == null ? null : hardware.Preferred;
-        if (gpu != null && DlssFgRtx2030.Card(null,gpu.RtxSeries)) return;
-        string cause = MfgUnlocker.FallbackCause(true,on,forced,journal.MfgAsked,journal.SceneAt,started + crash.Duration);
-        if (cause == null) return;
-        try {
-            if (!MfgUnlocker.TurnOff(titleHome,crash.Game,crash.EngineCode ?? crash.Code,crash.Status,cause,crash.ReportPath,home,DateTime.UtcNow)) return;
-        } catch (Exception e) {
-            if (!Diagnostics.Unavailable(e)) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker could not be turned off after the stop: " + e.Message);
-            return;
-        } finally { SharedWritten(); }
-        crash.MfgFallback = cause;
-        Persist();
+        if (SessionFollowUp.MfgFallBack(crash,titleHome,on,forced,journal,started,home,hardware,SharedWritten)) Persist();
     }
     void RouteFallBack(Crash crash,string titleHome,bool on,bool forced,JournalSession journal,DateTime started) {
-        string cause = DlssFgRtx2030.FallbackCause(true,on,forced,journal.RouteTaken,journal.SceneAt,started + crash.Duration);
-        if (cause == null) return;
-        try {
-            if (!DlssFgRtx2030.TurnOff(titleHome,crash.Game,crash.EngineCode ?? crash.Code,crash.Status,cause,crash.ReportPath,home,DateTime.UtcNow)) return;
-        } catch (Exception e) {
-            if (!Diagnostics.Unavailable(e)) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 could not be turned off after the stop: " + e.Message);
-            return;
-        } finally { SharedWritten(); }
-        crash.RouteFallback = cause;
-        Persist();
+        if (SessionFollowUp.RouteFallBack(crash,titleHome,on,forced,journal,started,home,SharedWritten)) Persist();
     }
     string CrashText(Crash crash) {
         var text = new StringBuilder();

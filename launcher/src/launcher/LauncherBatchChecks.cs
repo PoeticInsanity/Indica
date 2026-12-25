@@ -255,15 +255,36 @@ internal static class LauncherBatchChecks {
         byte[] embedded = File.ReadAllBytes(fallback);
         need(embedded.Length > 10000 && embedded[0] == 0 && embedded[2] == 1 && BitConverter.ToInt16(embedded,4) == 9,
             "the embedded game icon is the nine-size ICO");
+        string gameIcon = GameShortcut.EmbeddedIcon(folder,"icon-check");
+        byte[] resource;
+        using (var embeddedStream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("game.ico")) {
+            resource = new byte[embeddedStream.Length]; embeddedStream.Read(resource,0,resource.Length);
+        }
+        need(gameIcon == Path.Combine(folder,"icon-check.ico") && File.Exists(gameIcon) && File.ReadAllBytes(gameIcon).SequenceEqual(resource) && resource.Length == 76630,
+            "the published game icon is the embedded 76,630-byte VI icon (" + resource.Length + ")");
         string link = Path.Combine(folder,GameShortcut.FileName("Title"));
         need(GameShortcut.WriteAt(link,"Title",program,game,null) && File.Exists(link) && GameShortcut.Ours(link,program,game),"a shortcut written and read back");
+        need(GameShortcut.IconOf(link) == program,"without a published icon the shortcut uses the program's icon");
+        need(GameShortcut.WriteAt(link,"Title",program,game,gameIcon) && GameShortcut.IconOf(link) == gameIcon,"a game shortcut points at the published VI icon");
         need(!GameShortcut.Ours(link,program,@"D:\Other\o.exe"),"another game's shortcut is not ours");
         string other = Path.Combine(folder,GameShortcut.FileName("Other"));
         File.WriteAllText(other,"not a link");
         need(!GameShortcut.WriteAt(other,"Other",program,game,null) && File.ReadAllText(other) == "not a link","a foreign file is kept");
         need(!GameShortcut.RemoveAt(other,program,game) && File.Exists(other),"a foreign file is never removed");
         need(GameShortcut.RemoveAt(link,program,game) && !File.Exists(link),"our shortcut removed");
-        Console.WriteLine("shortcuts: desktop and Start menu links to --play written, recognized by target and arguments, foreign files kept");
+        string steam = Path.Combine(root,"steam");
+        Directory.CreateDirectory(Path.Combine(steam,"userdata","123","config"));
+        need(Steam.Add(steam,program,game,"Grand Theft Auto VI",null,gameIcon) == 1,"a Steam shortcut written");
+        var shortcuts = Steam.Load(Path.Combine(steam,"userdata","123","config","shortcuts.vdf"));
+        var entry = shortcuts != null && shortcuts.Children.Count == 1 ? shortcuts.Children[0] : null;
+        need(entry != null && entry.Text("icon") == gameIcon && entry.Text("Exe") == "\"" + program + "\"" && entry.Text("LaunchOptions") == Steam.Options(game) && entry.Text("AppName") == "Grand Theft Auto VI",
+            "the Steam entry keeps coroq-desktop.exe --play with the VI icon (" + (entry == null ? "no entry" : entry.Text("icon")) + ")");
+        need(Steam.Count(steam,program,game) == 1 && Steam.Remove(steam,program,game,"Grand Theft Auto VI") == 1 && Steam.Count(steam,program,game) == 0,"Steam entry recognized and removed");
+        string noIcon = Path.Combine(root,"steam-fallback");
+        Directory.CreateDirectory(Path.Combine(noIcon,"userdata","5","config"));
+        need(Steam.Add(noIcon,program,game,"Title",null,null) == 1 && Steam.Load(Path.Combine(noIcon,"userdata","5","config","shortcuts.vdf")).Children[0].Text("icon") == program,
+            "without a published icon Steam uses the program's");
+        Console.WriteLine("shortcuts: desktop, Start menu and Steam links to --play written, recognized by target and arguments, foreign files kept, VI game icon published for links and Steam");
     }
     internal static void Photos(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("photos: " + what); };

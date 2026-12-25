@@ -280,6 +280,7 @@ internal static class Product {
         if (mods == null) start.EnvironmentVariables.Remove(Mods.Variable); else start.EnvironmentVariables[Mods.Variable] = mods;
         if (p.scriptHooks != null && p.scriptHooks.Count > 0) start.EnvironmentVariables["COROQ_LOAD_DLLS"] = String.Join(";",p.scriptHooks);
         else start.EnvironmentVariables.Remove("COROQ_LOAD_DLLS");
+        start.EnvironmentVariables.Remove(Qol.NativeVariable);
         foreach (var budget in new[]{new KeyValuePair<string,int>("COROQ_STREAM_BUDGET_MB",Tuning.Floored(p.streamBudget,console)),new KeyValuePair<string,int>("COROQ_CARD_BUDGET_MB",p.cardBudget)}) {
             if (budget.Value > 0) start.EnvironmentVariables[budget.Key] = budget.Value.ToString(CultureInfo.InvariantCulture);
             else start.EnvironmentVariables.Remove(budget.Key);
@@ -542,6 +543,7 @@ internal static class App {
                 var apart = demo ? null : SettingsApart.TakeBack(home,prefs.ActiveData);
                 if (!demo) LogFiles.Prune(home);
                 Shell.CliRun = cliRun;
+                if (steamPlay != null && !demo) return HeadlessPlay.Run(home,prefs,steamPlay);
                 var window = new Shell(home,prefs,demo);
                 if (cliRun != null) window.Loaded += delegate { window.RunCli(); };
                 if (setAside != null) window.Loaded += delegate { window.SettingsSetAside(setAside); };
@@ -551,7 +553,6 @@ internal static class App {
                 if (FolderPath.Enabled && !demo && cliRun == null && prefs.ProfileIssue != null)
                     window.Loaded += delegate { window.FolderWarnings(); };
                 if (demo && args.Length == 3 && args[1] == "--capture") { window.Capture(args[2]); return 0; }
-                if (steamPlay != null && !demo) { window.Loaded += delegate { window.PlayFromSteam(steamPlay); }; args = new string[0]; }
                 var selections = args.Where(a => a != "--ui-demo").ToArray();
                 if (selections.Length > 1) throw new Problem("selectExe");
                 if (selections.Length == 1 && !demo) window.Loaded += delegate { window.OpenArgument(selections[0]); };

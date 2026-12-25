@@ -41,17 +41,7 @@ internal static class Fsr4Fallback {
 internal sealed partial class Shell {
     static string Fsr4FallbackKey(string cause) { return cause == "entering_world" ? "fsr4FallbackEntering" : "fsr4FallbackBefore"; }
     void Fsr4FallBack(Crash crash,string titleHome,bool on,JournalSession journal,DateTime started) {
-        string cause = MfgUnlocker.FallbackCause(true,on,Fsr4Fallback.Forced,journal.Fsr4Early,journal.SceneAt,started + crash.Duration);
-        if (cause == null) return;
-        try {
-            if (!Fsr4Fallback.TurnOff(titleHome,crash.Game,crash.EngineCode ?? crash.Code,crash.Status,cause,crash.ReportPath,home,DateTime.UtcNow)) return;
-        } catch (Exception e) {
-            if (!Diagnostics.Unavailable(e)) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"FSR 4 could not be set back to Auto after the stop: " + e.Message);
-            return;
-        } finally { SharedWritten(); }
-        crash.Fsr4Fallback = cause;
-        Persist();
+        if (SessionFollowUp.Fsr4FallBack(crash,titleHome,on,journal,started,home,SharedWritten)) Persist();
     }
     void Fsr4Reactivate(GameEntry game) {
         if (demo) { if (demoGraphics != null) demoGraphics.SetSwitch(Fsr4Fallback.Field,Fsr4Fallback.Chosen(game)); if (game != null) game.fsr4Fallback = null; return; }

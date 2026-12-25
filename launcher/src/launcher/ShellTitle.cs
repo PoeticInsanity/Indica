@@ -16,34 +16,9 @@ internal sealed partial class Shell {
         using (var sha = SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(name))).Replace("-","").Substring(0,16).ToLowerInvariant();
     }
-    string TitleFolder(GameEntry g) { return Path.Combine(home,"games",TitleKey(g)); }
-    string TitleHome(GameEntry g) {
-        string dir = TitleFolder(g);
-        if (demo) return dir;
-        bool fresh = false;
-        try {
-            Directory.CreateDirectory(dir);
-            foreach (string name in new[]{ GraphicsSettings.FileName, OverlayKey.FileName }) {
-                string own = Path.Combine(dir,name), shared = Path.Combine(home,name);
-                if (File.Exists(own)) continue;
-                if (name == GraphicsSettings.FileName) fresh = true;
-                if (File.Exists(shared)) File.Copy(shared,own);
-            }
-            if (fresh) RecommendFresh(dir,g);
-        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        return dir;
-    }
-    void RecommendFresh(string dir,GameEntry game) {
-        var tuned = Tuned;
-        if (tuned == null) return;
-        var g = GraphicsSettings.Ensure(dir,prefs.language,tuned);
-        if (g.ReadOnly) return;
-        g.RecommendPicture(tuned);
-        GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),g,PcFor(g));
-        if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && g.RayTracingMode == "dxr") g.RayTracingMode = "off";
-        try { g.Save(dir,"launcher"); } finally { SharedWritten(); }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"New game settings in " + Path.GetFileName(dir) + ": the preset " + FirstPreset + ", made for this PC");
-    }
+    string TitleFolder(GameEntry g) { return LaunchDefaults.TitleFolder(home,g); }
+    string TitleHome(GameEntry g) { return LaunchDefaults.TitleHome(home,prefs,hardware,Monitors(),g,PcForLaunch,SharedWritten,demo); }
+    void RecommendFresh(string dir,GameEntry game) { LaunchDefaults.RecommendFresh(home,prefs,hardware,Monitors(),dir,PcForLaunch,SharedWritten,demo); }
     string SettingsHome { get { return current != null && !demo ? TitleHome(current) : home; } }
     string LatestHome {
         get {

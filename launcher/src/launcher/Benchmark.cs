@@ -418,7 +418,7 @@ internal static class Benchmark {
     internal static int[] HookOnly(System.Collections.Specialized.StringDictionary env,string hook) {
         string hooks = env["COROQ_LOAD_DLLS"], mods = env[Mods.Variable];
         Func<string,int> count = list => String.IsNullOrEmpty(list) ? 0 : list.Split(';').Count(s => s.Trim().Length > 0);
-        env.Remove(Mods.Variable);
+        env.Remove(Mods.Variable); env.Remove(Qol.NativeVariable);
         env["COROQ_LOAD_DLLS"] = hook;
         return new[]{ count(hooks), count(mods) };
     }

@@ -360,6 +360,7 @@ internal sealed class Preferences {
     public bool updateDownload { get; set; }
     public string sort { get; set; }
     public bool sessionLog { get; set; }
+    public bool safeLaunch { get; set; }
     public bool journal { get; set; }
     public bool benchPure { get; set; }
     public string benchStandard { get; set; }

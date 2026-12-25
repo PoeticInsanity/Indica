@@ -1487,10 +1487,13 @@
   "preset.seriesx.help": "Das gleiche Bild wie auf der Xbox Series X: Series-X-Konsolenprofil mit seinen eigenen Konsolenwerten, ohne Hochskalierung und Bildgenerierung, mit vollen Texturen und den 30 FPS des Spiels.",
   "preset.seriesx.line": "Ohne Hochskalierung, Bild wie auf der Konsole",
   "preset.ultra": "Ultra",
-  "preset.ultra.help": "Die höchsten getesteten Einstellungen für stabile 30 FPS auf RTX 5080 und RTX 4090 bei 1440p: DLSS Quality, feste Bildgenerierung ×2, Ray Reconstruction mit rohen Reflexionen und Schatten, volle Reflexionen, 16× Anisotropie, volle Texturen und das 30-FPS-Limit des Spiels.",
+  "preset.ultra.help": "Indicas Ultra-Abstimmung für leistungsfähige Grafikkarten: DLSS Quality, feste Bildgenerierung ×2, Ray Reconstruction mit rohen Reflexionen und Schatten, volle Reflexionen, 16× Anisotropie, volle Texturen und das 30-FPS-Bildratenlimit des Spiels. Die Grafikoptionen des Spiels nutzen ihre tatsächlichen effektiven Stufen; wirkungslose Optionen stehen auf dem Maximum.",
   "preset.ultra.line": "{0}, Bildgenerierung ×2",
   "preset.ultra.note": "für diesen PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.help": "Detail auf PS5-Pro-Niveau mit DLSS Quality, fester Bildgenerierung ×2 und Ultras rohen Ray-Reconstruction-Einstellungen, eingerichtet für einen randlosen 32:9-Ultrawide-Bildschirm (5120×1440; Hardwareprüfung auf RTX 4090 ausstehend).",
-  "preset.ultrawide.line": "{0}, 32:9-Ultrawide, Bildgenerierung ×2"
+  "preset.ultrawide.line": "{0}, 32:9-Ultrawide, Bildgenerierung ×2",
+  "preset.ultrawidemax.help": "Ultras korrigierte Spieleinstellungen mit DLSS Quality, fester Bildgenerierung ×2, Ray Reconstruction mit rohen Reflexionen und Schatten, vollen Reflexionen, 16× Anisotropie und vollen Texturen, eingerichtet für einen randlosen 32:9-Ultrawide-Bildschirm (5120×1440; Spielauflösung 2560×1440) mit dem 30-FPS-Bildratenlimit des Spiels. Für das vorgesehene Bild ist ein 32:9-Bildschirm erforderlich; andere Bildschirme zeigen es angepasst mit Balken. Hardwareprüfung ausstehend.",
+  "preset.ultrawidemax.line": "{0}, 32:9-Ultrawide, Ultra-Einstellungen, Bildgenerierung ×2",
+  "preset.ultrawidemax": "Ultrawide Max"
 }

@@ -974,20 +974,21 @@ mod tests {
     fn a_preset_made_for_the_other_console_stays_in_the_list_and_says_why() {
         let ids = |list: &mut dyn Iterator<Item = Built>| list.map(Built::id).collect::<Vec<_>>();
         for pc in machines() {
-            let there = Built::all().any(|one| one.id() == "ps5pro" && one.offered(&pc));
             assert_eq!(ids(&mut Built::elsewhere(&pc)), Vec::<&str>::new());
             let small = Machine { console: "series-s", ..pc };
-            assert_eq!(ids(&mut Built::elsewhere(&small)), if there { vec!["ps5pro"] } else { vec![] });
-            assert!(Built::all().filter(|one| one.offered(&small)).all(|one| one.id() != "ps5pro"));
+            assert_eq!(ids(&mut Built::elsewhere(&small)), vec!["ps5pro", "ultrawidemax"]);
+            assert!(Built::all().filter(|one| one.offered(&small)).all(|one| one.id() != "ps5pro" && one.id() != "ultrawidemax"));
         }
         let small = Machine { console: "series-s", ..pc(Tier::Rtx40, 16., 1440) };
-        let why = shown(built("ps5pro"), &Fields::new(), &small).barred.unwrap();
-        assert!(why.contains(&tr("panel.consoles.0")) && why.contains(&tr("panel.console")), "{why}");
+        for id in ["ps5pro", "ultrawidemax"] {
+            let why = shown(built(id), &Fields::new(), &small).barred.unwrap();
+            assert!(why.contains(&tr("panel.consoles.0")) && why.contains(&tr("panel.console")), "{why}");
+        }
         assert_eq!(shown(built("quality"), &Fields::new(), &small).barred, None);
     }
 
     #[test]
-    fn the_four_built_in_slots_and_labels_are_the_final_lineup() {
+    fn the_five_built_in_slots_and_labels_are_the_final_lineup() {
         use crate::settings::lang::Lang;
         use crate::settings::locale;
         let got: Vec<(&str, &str)> = Built::all().map(|b| (b.id(), b.text("label").unwrap())).collect();
@@ -998,6 +999,7 @@ mod tests {
                 ("console", "preset.seriesx"),
                 ("quality", "preset.ultra"),
                 ("ps5pro", "preset.ultrawide"),
+                ("ultrawidemax", "preset.ultrawidemax"),
             ]
         );
         for (id, words) in [
@@ -1005,6 +1007,7 @@ mod tests {
             ("console", "Series X"),
             ("quality", "Ultra"),
             ("ps5pro", "Ultrawide"),
+            ("ultrawidemax", "Ultrawide Max"),
         ] {
             let key = Built::all().find(|b| b.id() == id).unwrap().text("label").unwrap();
             for lang in Lang::ALL {
@@ -1067,18 +1070,26 @@ mod tests {
             ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")), ("anisotropic_filtering", json!("16")),
             ("texture_detail", json!(0)), ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
             ("display.mode", json!("borderless")), ("display.width", json!(2560)), ("display.height", json!(1440)),
-            ("title_settings.bvh_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.async_compute_enabled", json!("on")), ("title_settings.bvh_quality", json!("high")),
+            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("high")),
             ("title_settings.frame_rate", json!("60")), ("title_settings.global_illumination_quality", json!("ultra")),
-            ("title_settings.lighting_quality", json!("ultra")), ("title_settings.local_shadow_quality", json!("high")),
-            ("title_settings.reflection_quality", json!("ultra")), ("title_settings.resolution", json!("2560x1440")),
-            ("title_settings.rt_directional_shadows", json!("high")), ("title_settings.rt_dynamic_shadows", json!("on")),
-            ("title_settings.rt_local_shadows", json!("high")), ("title_settings.rt_lod_light_shadows", json!("on")),
-            ("title_settings.ssro_sample_count", json!("8")), ("title_settings.subsurface_scatter_quality", json!("high")),
-            ("title_settings.texture_streaming_quality", json!("high")), ("title_settings.timecycle_quality", json!("high")),
+            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_lod", json!("4")),
+            ("title_settings.hair_gpu_memory_budget", json!("ultra")), ("title_settings.lighting_quality", json!("medium")),
+            ("title_settings.local_shadow_quality", json!("medium")), ("title_settings.map_msaa", json!("on")),
+            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.pom_quality", json!("ultra")), ("title_settings.reflection_quality", json!("medium")),
+            ("title_settings.resolution", json!("2560x1440")), ("title_settings.rt_directional_shadows", json!("medium")),
+            ("title_settings.rt_dynamic_shadows", json!("on")), ("title_settings.rt_local_shadows", json!("medium")),
+            ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.shadow_alpha_shadow_quality", json!("high")),
+            ("title_settings.shadow_long_shadows", json!("on")), ("title_settings.shadow_soft_shadows", json!("medium")),
+            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.ssro_sample_count", json!("8")),
+            ("title_settings.subsurface_scatter_quality", json!("high")), ("title_settings.texture_quality", json!("ultra")),
+            ("title_settings.texture_streaming_quality", json!("medium")), ("title_settings.timecycle_quality", json!("high")),
+            ("title_settings.transfer_queues_enabled", json!("on")), ("title_settings.vehicle_max_texture_quality", json!("high")),
             ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_quality", json!("ultra")),
             ("title_settings.volumetrics_raymarch_resolution_unclamped", json!("on")),
-            ("title_settings.ped_max_texture_quality", json!("high")), ("title_settings.ped_prop_max_texture_quality", json!("high")),
-            ("title_settings.vehicle_max_texture_quality", json!("high")),
+            ("title_settings.water_lighting_quality", json!("medium")), ("title_settings.water_quality", json!("ultra")),
+            ("title_settings.water_reflection_ssr", json!("on")),
         ] {
             let got = after.get(key).unwrap_or_else(|| panic!("Ultra leaves out {key}"));
             if let Some(number) = value.as_f64() {
@@ -1133,9 +1144,64 @@ mod tests {
     }
 
     #[test]
-    fn all_four_presets_cap_at_30_and_the_title_rate_follows_the_slot() {
+    fn ultrawidemax_writes_the_corrected_ultra_profile_on_the_32_9_ultrawide_display() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let now = fields(json!({
+            "upscaler": "fsr", "dlss_mode": "dlaa", "render_scale": 80, "frame_generation": "off", "reflex": "off",
+            "ray_tracing_mode": "off", "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
+            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low", "water_quality": "low" },
+        }));
+        let after = picked("ultrawidemax", &now, &pc);
+        let ultra = picked("quality", &now, &pc);
+        for (key, value) in [
+            ("upscaler", json!("dlss")), ("dlss_mode", json!("quality")), ("dlss_rr", json!(true)),
+            ("frame_generation", json!("2x")), ("frame_generation_multiplier", json!(2)), ("frame_rate_cap", json!(30)),
+            ("reflex", json!("boost")), ("ray_tracing_mode", json!("dxr")), ("rr_reflections", json!("raw")),
+            ("rt_tuning", json!("raw")), ("rr_raw_shadows", json!("both")), ("full_reflections", json!("on")),
+            ("anisotropic_filtering", json!("16")), ("texture_detail", json!(0)), ("draw_distance", json!(100)),
+            ("crowd_density", json!(100)), ("traffic_density", json!(100)),
+            ("display.mode", json!("borderless")), ("display.shape", json!("32:9")), ("display.wide_ui", json!("edges")),
+            ("display.width", json!(5120)), ("display.height", json!(1440)),
+            ("title_settings.async_compute_enabled", json!("on")), ("title_settings.bvh_quality", json!("high")),
+            ("title_settings.desired_fps", json!("60")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.frame_rate", json!("60")), ("title_settings.global_illumination_quality", json!("ultra")),
+            ("title_settings.graphics_quality_preset", json!("3")), ("title_settings.grass_lod", json!("4")),
+            ("title_settings.hair_gpu_memory_budget", json!("ultra")), ("title_settings.lighting_quality", json!("medium")),
+            ("title_settings.local_shadow_quality", json!("medium")), ("title_settings.map_msaa", json!("on")),
+            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.pom_quality", json!("ultra")), ("title_settings.reflection_quality", json!("medium")),
+            ("title_settings.resolution", json!("2560x1440")), ("title_settings.rt_directional_shadows", json!("medium")),
+            ("title_settings.rt_dynamic_shadows", json!("on")), ("title_settings.rt_local_shadows", json!("medium")),
+            ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.shadow_alpha_shadow_quality", json!("high")),
+            ("title_settings.shadow_long_shadows", json!("on")), ("title_settings.shadow_soft_shadows", json!("medium")),
+            ("title_settings.sharpen_intensity", json!("2")), ("title_settings.ssro_sample_count", json!("8")),
+            ("title_settings.subsurface_scatter_quality", json!("high")), ("title_settings.texture_quality", json!("ultra")),
+            ("title_settings.texture_streaming_quality", json!("medium")), ("title_settings.timecycle_quality", json!("high")),
+            ("title_settings.transfer_queues_enabled", json!("on")), ("title_settings.vehicle_max_texture_quality", json!("high")),
+            ("title_settings.volumetrics_lighting_quality", json!("ultra")), ("title_settings.volumetrics_quality", json!("ultra")),
+            ("title_settings.volumetrics_raymarch_resolution_unclamped", json!("on")),
+            ("title_settings.water_lighting_quality", json!("medium")), ("title_settings.water_quality", json!("ultra")),
+            ("title_settings.water_reflection_ssr", json!("on")),
+        ] {
+            let got = after.get(key).unwrap_or_else(|| panic!("Ultrawide Max leaves out {key}"));
+            if let Some(number) = value.as_f64() {
+                assert_eq!(got.as_f64(), Some(number), "Ultrawide Max: {key}");
+            } else {
+                assert_eq!(got, &value, "Ultrawide Max: {key}");
+            }
+        }
+        for (key, value) in &ultra {
+            if key.starts_with("title_settings.") || (!key.starts_with("display.") && key != "preset" && key != "custom") {
+                assert_eq!(after.get(key), Some(value), "Ultrawide Max mirrors Ultra: {key}");
+            }
+        }
+        assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built("ultrawidemax"), changed: 0 });
+    }
+
+    #[test]
+    fn all_five_presets_cap_at_30_and_the_title_rate_follows_the_slot() {
         for pc in machines() {
-            for id in ["console", "balanced", "quality", "ps5pro"] {
+            for id in ["console", "balanced", "quality", "ps5pro", "ultrawidemax"] {
                 let written = written(built(id), &fields(json!({ "frame_rate_cap": 60, "title_settings": { "frame_rate": "40" } })), &pc);
                 assert_eq!(written.get("frame_rate_cap"), Some(&json!(30)), "{id}");
                 match id {
@@ -1166,6 +1232,10 @@ mod tests {
             assert_eq!(wide.get("dlss_mode"), Some(&json!("quality")));
             assert_eq!(wide.get("dlss_rr"), Some(&json!(true)));
             assert!(wide.values().all(|value| value != &json!("card")));
+            let max = picked("ultrawidemax", &Fields::new(), &pc);
+            assert_eq!(max.get("dlss_mode"), Some(&json!("quality")));
+            assert_eq!(max.get("display.shape"), Some(&json!("32:9")));
+            assert!(max.values().all(|value| value != &json!("card")));
         }
     }
 
@@ -1262,19 +1332,22 @@ mod tests {
     }
 
     #[test]
-    fn the_four_preset_lines_name_their_console_or_upscaling_distinctly() {
+    fn the_five_preset_lines_name_their_console_or_upscaling_distinctly() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let now = Fields::new();
         let series_x = line(built("console"), &now, &pc);
         let series_s = line(built("balanced"), &now, &pc);
         let ultra = line(built("quality"), &now, &pc);
         let ultrawide = line(built("ps5pro"), &now, &pc);
+        let ultrawidemax = line(built("ultrawidemax"), &now, &pc);
         assert_eq!(series_x, tr("preset.seriesx.line"));
         assert_eq!(series_s, tr("preset.seriess.line"));
         assert_ne!(series_x, series_s);
         assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
         assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
+        assert!(ultrawidemax.contains("DLSS Quality") && ultrawidemax.contains("32:9") && ultrawidemax.contains("×2"), "{ultrawidemax}");
         assert_ne!(ultra, ultrawide);
+        assert_ne!(ultrawide, ultrawidemax);
         assert_ne!(series_x, ultra);
     }
 
@@ -1415,7 +1488,7 @@ mod tests {
         let start = picked("quality", &Fields::new(), &pc);
         let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc, &[]).changed;
         assert_eq!(changed(json!({ "upscaler": "fsr" })), 1);
-        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "ultra" } })), 2);
+        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "high" } })), 2);
         assert_eq!(changed(json!({ "frame_generation": "4x", "frame_generation_multiplier": 4 })), 1);
         assert_eq!(changed(json!({ "dlss_mode": "quality" })), 0);
         assert_eq!(changed(json!({ "frame_rate_cap": 60 })), 1);
