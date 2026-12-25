@@ -3,26 +3,25 @@
 Stable hotfix - 25 December 2026 - based on Coroq 1.5.1
 
 Indica 0.3.2 is a hotfix on the complete Coroq 1.5.1 base that supersedes Indica 0.3.1, which was live briefly. It
-keeps the complete 0.3.1 feature set and fixes the Keybind editor so presets and edits reach the selected game and
-match the intended Classic and Modern layouts. Release title is **Indica 0.3.2** only. The installer, uninstall entry,
-About page, launcher rail, CLI and MCP server report `0.3.2` (Windows file version `0.3.2.0`). The full 0.3.1 notes
-and upstream Coroq 1.5.1 reference remain below.
+keeps the complete 0.3.1 feature set and fixes the Keybind editor so presets and edits reach the selected game; the
+Control preset is simplified to Indica Classic only. Release title is **Indica 0.3.2** only. The installer, uninstall
+entry, About page, launcher rail, CLI and MCP server report `0.3.2` (Windows file version `0.3.2.0`), and the engine's
+user-visible display and version resource are `0.3.2`; engine workspace and crate package metadata stay `0.3.1` solely
+for PGO profile symbol compatibility. The full 0.3.1 notes and upstream Coroq 1.5.1 reference remain below.
 
 ## Fixed in 0.3.2
 
 - **Keybind editor overlay path:** the editor now reads and writes the selected game's controls overlay at
   `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
   `overlay.toml` is used only when no game is selected.
-- **Corrected Indica Classic and Indica Modern preset maps:** both presets map A (jump/confirm) to **Space** and
-  **Enter**, **X** to **X**, **Sprint** to **LShift**, and **Walk** to **Left Alt** at 40% walk speed
-  (`on_foot.walk_scale = 0.4`). Space and Enter jump, Space is no longer mapped to X and Shift no longer jumps.
-  Indica Classic uses `hold` sprint mode on Left Shift (holding Left Shift holds the left stick); Indica Modern uses
-  `click` sprint mode on Left Shift (tapping Left Shift clicks the left stick once); neither sends A or jumps.
-- **Control preset selector:** the **Control preset** row is the original Coroq-style segmented pill slider with
-  **Indica Classic** and **Indica Modern** stops. Choosing a stop applies it immediately and shows **Custom** when the
-  overlay matches neither; the **Current layout** hint stays. **My Keybinds** apply and save remain separate action
-  rows, not a third slider stop, and the old separate Apply Indica Classic and Apply Indica Modern plain buttons are
-  gone.
+- **Control preset simplified to Indica Classic only:** it uses Coroq's stock **Action game** bindings verbatim (Space
+  and Enter jump and confirm, R is X, LShift is the stock LS binding) and adds only **Walk** on **Left Alt** at 40%
+  walk speed (`on_foot.walk_scale = 0.4`). It writes no custom A, X, LS or B overrides, no `[keys] Sprint` binding and
+  no `on_foot.sprint_mode` change.
+- **Control preset selector:** the **Control preset** row is the original Coroq-style segmented pill slider with the
+  single stop **Indica Classic**. Choosing the stop applies it immediately, the row shows **Custom** when the overlay
+  does not match, and the **Current layout** hint remains. **My Keybinds** apply and save remain separate action rows,
+  not another slider stop; the old separate Apply buttons are gone.
 
 ## Retained from 0.3.1
 
@@ -48,15 +47,17 @@ and upstream Coroq 1.5.1 reference remain below.
   headless `--play` and GTA VI shortcut icon; Shader Prep; Quick Play; settings backups and rollback;
   performance-at-a-glance and ultrawide quick controls/preview; all nine approved QoL items are included.
 - **Horn and headlights while driving:** G is the game's native horn key and H is the headlights key; on a
-  controller, left-stick click is the horn and B is the lights. The reference Indica Classic and Indica Modern
-  layouts map LS to Left Ctrl in all contexts, so Left Ctrl also sounds the horn while driving (G stays the native
-  driving key); no extra binding is added beyond the game's native wheel controls.
+  controller, left-stick click is the horn and B is the lights. **Indica Classic** keeps the stock **Action game**
+  binding with **LS** on **LShift**, so **Left Shift** also sounds the horn while driving; no extra binding is added
+  beyond the game's native wheel controls.
 - **PGO:** 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
   `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
-  no recapture). The rebuild uses the existing-profile gate `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and
-  the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB.
-  Final 0.3.2 engine/watch sizes and SHA-256 values and `PGO-REPORT.txt` hash are added from the final rebuild handoff
-  before release; the complete 0.3.1 PGO record remains below.
+  no recapture). Under the Option A rebuild, engine workspace and crate package metadata stay `0.3.1` solely for PGO
+  profile symbol compatibility while the engine's user-visible display and version resource are `0.3.2`; the launcher,
+  CLI and installer are `0.3.2`. The rebuild uses the existing-profile gate `COROQ_PGO_MAX_MISSING=0`,
+  `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original
+  default-1024 KiB refusal at 1066.2 KiB. Final 0.3.2 engine/watch sizes and SHA-256 values and `PGO-REPORT.txt` hash
+  are added from the final rebuild handoff before release; the complete 0.3.1 PGO record remains below.
 
 ## Known issues and limits
 
