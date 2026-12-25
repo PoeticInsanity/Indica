@@ -42,7 +42,7 @@ internal static class Files {
     }
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     internal static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }; } }
-    internal static string Unique(string parent) { return Path.Combine(parent, ".coroq-" + Guid.NewGuid().ToString("N")); }
+    internal static string Unique(string parent) { return Path.Combine(parent, ".indica-" + Guid.NewGuid().ToString("N")); }
     static readonly int[] PublishWaits = {25,50,100,200,400};
     internal static Action<string,string> ReplaceStep = Swap;
     internal static int Fallbacks;
@@ -427,15 +427,15 @@ internal sealed class Preferences {
             !path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) return false;
         try { return Path.IsPathRooted(path) && Path.GetFullPath(path) == path; } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
-    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","beta","testers"};
+    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","rc"};
     internal static bool PreviewChannel(string channel) { return channel == "preview"; }
     internal void TakeChannel(string name) { updateChannel = name; channel = name == "stable" ? "stable" : "preview"; }
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
         theme = "system"; textSize = "small"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
-        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
+        sessionLog = true; discordHidden = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
         profiles = new List<PlayerProfile>();
-        var root = Path.Combine(Product.Local,"Coroq");
+        var root = Path.Combine(Product.Local,"Indica");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");
         data = Environment.GetEnvironmentVariable("COROQ_DATA_DIR") ?? Path.Combine(root,"data");
     }
@@ -520,9 +520,6 @@ internal sealed class Preferences {
         var props = Files.Json.Deserialize<Dictionary<string,object>>(raw);
         if (props == null || !props.ContainsKey("schema_version")) throw new Problem("badSettings");
         var prefs = Files.Json.Deserialize<Preferences>(raw);
-        prefs.cache = KelvaroqImport.Repoint(prefs.cache,Product.Local,Product.Roaming);
-        prefs.data = KelvaroqImport.Repoint(prefs.data,Product.Local,Product.Roaming);
-        foreach (var profile in prefs.profiles ?? new List<PlayerProfile>()) if (profile != null) profile.folder = KelvaroqImport.Repoint(profile.folder,Product.Local,Product.Roaming);
         object single;
         if (props.TryGetValue("executable",out single)) Library.Adopt(prefs,single as string);
         if (!props.ContainsKey("sessionLog")) prefs.sessionLog = true;
@@ -679,7 +676,7 @@ internal static class FormerFolders {
     internal static readonly string[] Kinds = {"data","cache"};
     internal const string BackupPrefix = "saves-before-move-";
     internal const long Margin = 512L * 1024 * 1024;
-    internal static string Today(string local,string kind) { return Path.Combine(local,"Coroq",kind); }
+    internal static string Today(string local,string kind) { return Path.Combine(local,"Indica",kind); }
     internal sealed class Outcome {
         internal string Kind, From, To;
         internal string Result;
@@ -745,33 +742,8 @@ internal static class FormerFolders {
         catch (Exception e) { if (e is ArgumentException || e is IOException || e is UnauthorizedAccessException || e is Problem) return -1; throw; }
     }
     internal static List<Outcome> Run(Preferences prefs,string home,string local,Func<bool> busy,Func<string,string,bool> sameDisk,Func<string,long> free,DateTime now) {
-        var outcomes = new List<Outcome>();
-        var found = new List<string>();
-        foreach (string kind in Kinds) {
-            string saved = Get(prefs,kind);
-            if (!Candidate(saved,local,kind)) continue;
-            if (Signed(saved,kind)) found.Add(kind);
-            else if (Directory.Exists(saved)) Log(home,"Storage: the " + kind + " folder " + Product.Shown(saved) + " stays where it is: nothing in it is Coroq's");
-        }
-        if (found.Count == 0) return outcomes;
-        if (busy()) {
-            foreach (string kind in found) outcomes.Add(new Outcome { Kind = kind, From = Get(prefs,kind), To = Today(local,kind), Result = "held" });
-            Log(home,"Storage: the " + String.Join(" and ",found) + " folder" + (found.Count > 1 ? "s" : "") + " of an earlier launcher not moved yet, an engine is running"
-                + Product.LiveEngines() + ": the next start tries again");
-            return outcomes;
-        }
-        foreach (string kind in found) {
-            var o = MoveOne(prefs,home,local,kind,sameDisk,free,now);
-            outcomes.Add(o);
-            Log(home,Line(o));
-        }
-        foreach (var o in outcomes.Where(x => x.Result == "moved" || x.Result == "merged")) {
-            try {
-                string parent = Path.GetDirectoryName(o.From);
-                if (Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent);
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
-        }
-        return outcomes;
+        // Option A: Indica never moves, merges or backs up another product's cache or data folder automatically.
+        return new List<Outcome>();
     }
     static void Log(string home,string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
     internal static string Line(Outcome o) {
@@ -881,7 +853,7 @@ internal static class FormerFolders {
         Files.Date(target,File.GetLastWriteTimeUtc(source));
     }
     static string Backup(string local,List<string> titles,DateTime now) {
-        string stamp = Path.Combine(local,"Coroq",BackupPrefix + now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)), folder = stamp;
+        string stamp = Path.Combine(local,"Indica",BackupPrefix + now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)), folder = stamp;
         for (int n = 2; Directory.Exists(folder) || File.Exists(folder); n++) folder = stamp + "-" + n;
         try {
             var made = new List<string>();

@@ -22,7 +22,7 @@ internal sealed partial class Shell {
             foreach (string scope in new[]{"common","own"}) {
                 string folder = Directory.CreateDirectory(Path.Combine(root,scope)).FullName;
                 Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",folder);
-                NeedMods(Product.ProfileDir == folder && Mods.Folders().Single() == Path.Combine(folder,"Local","Coroq","mods"),"a profile of its own");
+                NeedMods(Product.ProfileDir == folder && Mods.Folders().Single() == Path.Combine(folder,"Local","Indica","mods"),"a profile of its own");
                 var p = new Preferences { onboarded = true, lastVersion = Product.Version, language = "fr", data = Path.Combine(folder,"data"), cache = Path.Combine(folder,"cache") };
                 var shell = ShellIn(Directory.CreateDirectory(Path.Combine(folder,"settings")).FullName,p);
                 try { shell.CheckModsOnDisk(scope,Directory.CreateDirectory(Path.Combine(folder,"downloads")).FullName); }

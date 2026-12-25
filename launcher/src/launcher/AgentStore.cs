@@ -171,7 +171,7 @@ internal static class AgentStore {
         string identity = Confined.RootIdentity(home);
         if (identity == null) throw new IOException("outside_root");
         string folder = Sub(home,Jobs);
-        using (var admission = new System.Threading.Mutex(false,@"Global\Coroq-CliJobs-" + CliGate.OwnerMark(identity.ToUpperInvariant()))) {
+        using (var admission = new System.Threading.Mutex(false,@"Global\Indica-CliJobs-" + CliGate.OwnerMark(identity.ToUpperInvariant()))) {
             bool acquired;
             try { acquired = admission.WaitOne(0); } catch (System.Threading.AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("job admission is busy");

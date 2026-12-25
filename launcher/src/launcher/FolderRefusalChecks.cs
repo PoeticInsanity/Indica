@@ -102,7 +102,7 @@ internal sealed partial class Shell {
             string sub = Path.Combine(junction,"cache");
             FolderCheck(FolderPath.Resolve(sub,junction) == Path.Combine(target,"cache"),"profile alias");
             RefusesFolder(() => FolderPath.Root(sub),"folderLink");
-            RefusesFolder(() => StorageChoice.Select(loaded,home,junction,true),"folderLink",Path.Combine(junction,"Coroq-cache"));
+            RefusesFolder(() => StorageChoice.Select(loaded,home,junction,true),"folderLink",Path.Combine(junction,"Indica-cache"));
             FolderCheck(!Directory.EnumerateFileSystemEntries(target).Any(),"refusal wrote through link");
             p.cache = sub;
             string previousProfile = Environment.GetEnvironmentVariable("COROQ_PROFILE_DIR");

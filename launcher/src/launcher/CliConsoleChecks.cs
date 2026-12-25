@@ -26,7 +26,7 @@ internal static class CliConsoleChecks {
             Environment.SetEnvironmentVariable("COROQ_TEST_HEADLESS","1");
             Environment.SetEnvironmentVariable("NO_COLOR","1");
             Environment.SetEnvironmentVariable("COROQ_LANGUAGE",null);
-            string version = "Coroq " + Product.Version + " \u00b7 ";
+            string version = ProductNames.Product + " " + Product.Version + " \u00b7 ";
             InConsole(cli,"version",s => s.Exit == Cli.Ok && s.Screen.Contains(version),"version");
             InConsole(cli,"version --json",s => s.Exit == Cli.Ok && s.Screen.Contains("\"command\":\"version\"") && s.Screen.Contains("\"version\":\"" + Product.Version + "\""),"version --json");
             InConsole(cli,"config",s => s.Exit == Cli.Ok && s.Screen.Contains("processor: ") && s.Screen.Contains("memory: "),"config");
@@ -75,7 +75,7 @@ internal static class CliConsoleChecks {
             var input = Redirected(cli,"profile save pipe-input --from -","x");
             Need(input.Exit == Cli.Refused && input.Err.IndexOf("not a JSON object",StringComparison.OrdinalIgnoreCase) >= 0,"--from - redirected: " + input);
             Console.WriteLine("cliConsole: forwarded commands print, exit and read the input in a console, piped and redirected; Ctrl+C ends both programs");
-            Consents(cli,Path.Combine(Product.Roaming,"Coroq"));
+            Consents(cli,Path.Combine(Product.Roaming,"Indica"));
         } finally { foreach (var pair in saved) Environment.SetEnvironmentVariable(pair.Key,pair.Value); }
     }
 

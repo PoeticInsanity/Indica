@@ -40,8 +40,8 @@ internal sealed class PresetState {
 }
 
 internal static class GraphicsPresets {
-    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Performance = "performance", Fps = "fps";
-    internal static readonly string[] First = {Console,Balanced,Quality,Performance};
+    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Ps5Pro = "ps5pro", Performance = "performance", Fps = "fps";
+    internal static readonly string[] First = {Balanced,Console,Quality,Ps5Pro};
     internal const string Card = "card";
     static readonly Dictionary<string,object> said = (Dictionary<string,object>)MenuMap.Contract["presets"];
     internal static readonly string Record = (string)said["record"];
@@ -241,7 +241,7 @@ internal static class GraphicsPresets {
         var settings = !Product.Enabled(CustomSwitch) ? null : (g.Field(Custom) as Dictionary<string,object>).Get("settings") as Dictionary<string,object>;
         if (settings == null) return null;
         var was = GraphicsSettings.Of(settings);
-        var written = GraphicsSettings.Flat(settings).Where(x => !Presets.Left.Contains(x.Key)).ToDictionary(x => x.Key,x => x.Value == null ? null : was.Held(x.Key));
+        var written = GraphicsSettings.Flat(settings).Where(x => !Presets.Left.Contains(x.Key) || x.Key == "console_request").ToDictionary(x => x.Key,x => x.Value == null ? null : was.Held(x.Key));
         return Differing(written,g,pc).Count == 0 ? null : new GraphicsPreset { Id = Custom, Label = (string)custom["label"], Help = (string)custom["help"], Settings = written };
     }
     internal static List<GraphicsPreset> WithCustom(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {

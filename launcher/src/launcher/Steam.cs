@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace Coroq {
 internal static class Steam {
-    internal const string Tag = "Coroq";
+    internal const string Tag = "Indica";
 
     internal static string Root() {
         foreach (var path in new[]{
@@ -213,10 +213,10 @@ internal static class Steam {
         var top = new Node { Type = 0, Key = "", Children = new List<Node> { shortcuts } };
         byte[] bytes = Write(top);
         if (File.Exists(file)) {
-            string backup = file + ".coroq-" + DateTime.Now.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture) + ".bak";
+            string backup = file + ".indica-" + DateTime.Now.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture) + ".bak";
             if (!File.Exists(backup)) File.Copy(file,backup);
         }
-        string temp = file + ".coroq-new";
+        string temp = file + ".indica-new";
         File.WriteAllBytes(temp,bytes);
         if (File.Exists(file)) File.Replace(temp,file,null); else File.Move(temp,file);
     }

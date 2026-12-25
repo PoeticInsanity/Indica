@@ -75,7 +75,7 @@ internal sealed partial class Shell {
         banner.Margin = new Thickness(0,0,0,28);
         host.Children.Add(banner);
         face.Say = view => {
-            title.Text = "Coroq " + view.Version;
+            title.Text = ProductNames.Product + " " + view.Version;
             FeedSay(line,view.Line ?? T("updateAvailableBody"));
             notes.Visibility = ReleaseOf(view.Version) == null ? Visibility.Collapsed : Visibility.Visible;
         };
@@ -134,7 +134,7 @@ internal sealed partial class Shell {
         ((FrameworkElement)holder.Children[0]).Margin = new Thickness(0);
         var high = Changelog.In(r.highlights,locale.Code);
         var words = new StackPanel();
-        words.Children.Add(Headline("Coroq " + r.version,CardTitleSize,22,P("Ink"),true));
+        words.Children.Add(Headline(ProductNames.Product + " " + r.version,CardTitleSize,22,P("Ink"),true));
         string said = NewsWhen(r,high);
         if (said != null) { var line = Words(Tied(said),13,20,P("Muted"),400,true); line.Margin = new Thickness(0,2,0,0); words.Children.Add(line); }
         var head = new DockPanel { Margin = new Thickness(0,0,0,6) };
@@ -145,7 +145,7 @@ internal sealed partial class Shell {
         }
         head.Children.Add(words);
         body.Children.Add(head);
-        AutomationProperties.SetName(holder,"Coroq " + r.version);
+        AutomationProperties.SetName(holder,ProductNames.Product + " " + r.version);
         var items = high == null ? null : high.items;
         if (items == null || items.Count == 0) { NewsGroups(body,r,beside); return holder; }
         var list = new StackPanel(); body.Children.Add(list);
@@ -153,7 +153,7 @@ internal sealed partial class Shell {
         var groups = new StackPanel();
         bool open = newsOpen.Contains(r.version);
         if (open) NewsGroups(groups,r,beside);
-        var all = Unfolder(groups,"whatsNewAll","Coroq " + r.version,"LinkStyle",open,on => {
+        var all = Unfolder(groups,"whatsNewAll",ProductNames.Product + " " + r.version,"LinkStyle",open,on => {
             if (on) newsOpen.Add(r.version); else newsOpen.Remove(r.version);
             if (on && groups.Children.Count == 0) NewsGroups(groups,r,beside);
         });
@@ -194,7 +194,7 @@ internal sealed partial class Shell {
     }
     Grid NewsRow(Panel list,ChangelogRelease r,Action open) {
         var high = Changelog.In(r.highlights,locale.Code);
-        string name = "Coroq " + r.version, day = NewsDay(r), title = high == null ? null : high.title;
+        string name = ProductNames.Product + " " + r.version, day = NewsDay(r), title = high == null ? null : high.title;
         var row = new DockPanel { MinHeight = 56, Margin = new Thickness(12,0,8,0) };
         var icon = Icons.Draw("scroll-text",18,P("Muted")); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
         var tile = new Border { Width = 36, Height = 36, CornerRadius = Theme.Round("control"), Background = P("Hollow"), Margin = new Thickness(0,0,14,0), VerticalAlignment = VerticalAlignment.Center, Child = icon };

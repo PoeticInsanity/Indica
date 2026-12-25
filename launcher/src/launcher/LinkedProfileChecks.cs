@@ -32,7 +32,7 @@ internal static class LinkedProfileChecks {
             updates = Path.Combine(Product.Local,"Coroq","updates");
             var store = new UpdateStore(updates,install);
             var record = new UpdateRecord { tag = "v9.9.9", from = "9.9.8", install = install, staged = Path.Combine(store.Folder("v9.9.9"),"staged"),
-                backup = Path.Combine(install,".coroq-backup-9.9.8"), state = "staged" };
+                backup = UpdateStore.Backup(install,"9.9.8"), state = "staged" };
             string said = Refused(() => store.Begin(record.tag));
             Need(said == null,"an update cannot begin: " + said);
             Directory.CreateDirectory(record.staged);
@@ -75,7 +75,7 @@ internal static class LinkedProfileChecks {
             FolderPath.Install = install;
             var store = new UpdateStore(Updater.Root,install);
             var record = new UpdateRecord { tag = "v9.9.9", from = "9.9.8", install = install, staged = Path.Combine(store.Folder("v9.9.9"),"staged"),
-                backup = Path.Combine(install,".coroq-backup-9.9.8"), state = "staged" };
+                backup = UpdateStore.Backup(install,"9.9.8"), state = "staged" };
             Directory.CreateDirectory(record.staged);
             string said = Refused(() => { store.Begin(record.tag); store.Publish(record); });
             Need(said == null,"an update cannot be made ready for a program behind a link: " + said);

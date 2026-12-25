@@ -202,9 +202,9 @@ pub(crate) struct PlainLook {
 
 const PLAIN_DARK: PlainLook = PlainLook {
     blur: 9.0,
-    tint: Tone { rgb: 0x18120E, alpha: 0.74 },
-    rim: packed(Tone { rgb: 0xFFF6EB, alpha: 0.10 }),
-    top: packed(Tone { rgb: 0xFFF6EB, alpha: 0.26 }),
+    tint: Tone { rgb: 0x1A0E26, alpha: 0.74 },
+    rim: packed(Tone { rgb: 0xF4ECFF, alpha: 0.10 }),
+    top: packed(Tone { rgb: 0xF4ECFF, alpha: 0.26 }),
     near: [1.0, 2.0, 0.0],
     near_tone: Tone { rgb: 0x000000, alpha: 0.35 },
     far: [16.0, 40.0, -12.0],
@@ -212,8 +212,8 @@ const PLAIN_DARK: PlainLook = PlainLook {
 };
 
 const PLAIN_LIGHT: PlainLook = PlainLook {
-    tint: Tone { rgb: 0xFBF8F3, alpha: 0.80 },
-    rim: packed(Tone { rgb: 0x1D1712, alpha: 0.08 }),
+    tint: Tone { rgb: 0xFBF9FF, alpha: 0.80 },
+    rim: packed(Tone { rgb: 0x120B1D, alpha: 0.08 }),
     top: packed(Tone { rgb: 0xFFFFFF, alpha: 0.80 }),
     ..PLAIN_DARK
 };

@@ -1,4 +1,4 @@
-# Coroq settings files
+# Indica settings files
 
 `Docs / Launcher / Settings files`
 
@@ -12,18 +12,18 @@ For players. French version: `settings.fr.md`.
 
 - Each game keeps its settings in its own folder. The launcher's **Game settings** and the in-game menu (F10) are one menu, with the same pages, names and values: they read and write the same files, so a change made in one shows in the other.
 - To compare two setups, or to move one to another PC, export a preset and import it there.
-- Coroq never changes the game's own files.
+- Indica never changes the game's own files.
 
 ## Where the files are
 
 | What | Where |
 | --- | --- |
-| A game's graphics, sound and language | `%APPDATA%\Coroq\games\<key>\graphics.json` |
-| A game's performance panel and key bindings | `%APPDATA%\Coroq\games\<key>\overlay.toml` |
-| Saved presets | `%APPDATA%\Coroq\presets\<name>.json` |
-| The launcher's own files, used as the starting point of a new game | `%APPDATA%\Coroq\graphics.json`, `%APPDATA%\Coroq\overlay.toml` |
+| A game's graphics, sound and language | `%APPDATA%\Indica\games\<key>\graphics.json` |
+| A game's performance panel and key bindings | `%APPDATA%\Indica\games\<key>\overlay.toml` |
+| Saved presets | `%APPDATA%\Indica\presets\<name>.json` |
+| The launcher's own files, used as the starting point of a new game | `%APPDATA%\Indica\graphics.json`, `%APPDATA%\Indica\overlay.toml` |
 
-`<key>` is a short code derived from the game's executable name; look for the folder changed last in `%APPDATA%\Coroq\games`.
+`<key>` is a short code derived from the game's executable name; look for the folder changed last in `%APPDATA%\Indica\games`.
 
 > [!IMPORTANT]
 > Both files are plain text: you can open them in any editor, but close the game and the launcher's settings first, or your edit may be overwritten.
@@ -31,6 +31,8 @@ For players. French version: `settings.fr.md`.
 ## One file for the launcher and F10
 
 The launcher and the in-game menu write the same `graphics.json`. Each one rereads the file before it writes and changes only the keys you changed, so the two never undo each other. A setting marked **Next launch** below is saved at once and used the next time the game starts; during a game, the launcher names what waits for it and offers **Restart the game**.
+
+The launcher's **Control preset** row offers **Indica Classic** (the default selection shown for a new installation) and **Indica Modern**. Both presets bind **Walk** to **Left Alt** (`[keys] Walk = "LAlt"` in `overlay.toml`) and set **Walk speed** to **40%** (`[on_foot] walk_scale = 0.4`, adjustable from 20% to 80% in F10). F10 can also rebind any key. Choosing a preset writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed); the other settings stay as they are. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0 and has been removed from this reference.
 
 ## Share or compare settings
 
@@ -42,7 +44,7 @@ A preset holds the resolution, the frame rate limit and the graphics settings of
 
 The preset in use is ticked in the list. Change a setting it holds and the row says **Custom**, with the preset it comes from and how many settings changed: **Revert** goes back to that preset, **Save** keeps your mix under a name. Right after a pick, **Undo** puts back what was there before. If you pick a preset while the row says **Custom**, those settings stay in the list as **Custom**, *as before*: pick it and they all come back. The icons beside your own presets rename, export and delete them. Each game has its own preset in use, written under the key `preset` of its `graphics.json`; the settings from before it are under `custom`.
 
-An imported file must be a Coroq preset of at most 64 KB in plain JSON. A setting given twice, an unknown setting, this PC's monitor, audio device, language or console, or a value the game's settings refuse stops the import before anything is written; replacing a preset of the same name asks first.
+An imported file must be an Indica preset of at most 64 KB in plain JSON. A setting given twice, an unknown setting, this PC's monitor, audio device, language or console, or a value the game's settings refuse stops the import before anything is written; replacing a preset of the same name asks first.
 
 ## Keys of `graphics.json`
 

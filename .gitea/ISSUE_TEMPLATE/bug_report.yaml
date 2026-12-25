@@ -1,8 +1,8 @@
-# Copyright (C) 2026 the Coroq contributors.
+# Copyright (C) 2026 the Coroq contributors and Indica contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 name: Bug report
-about: Something in Coroq does not work as it should.
+about: Something in Indica does not work as it should.
 title: "[Bug] "
 labels:
   - "Kind/Bug"
@@ -13,8 +13,8 @@ body:
         Thank you for reporting a bug. English or French, as you prefer.
 
         - **One problem per report.** Keep `[Bug]` in the title, then say in a few words what goes wrong: `[Bug] The launcher forgets a game when its drive is unplugged`.
-        - **Look first** at the [Troubleshooting page](https://git.gtahub.st/InternalEXE/coroq/src/branch/main/launcher/docs/troubleshooting.md) and at the [existing issues](https://git.gtahub.st/InternalEXE/coroq/issues?state=all). **Settings › Updates** says whether a newer version is out: it may hold the fix.
-        - **Security problem?** Do not write it here. The [security policy](https://git.gtahub.st/InternalEXE/coroq/src/branch/main/SECURITY.md) says how to report it in private.
+        - **Look first** at the [Troubleshooting page](https://github.com/PoeticInsanity/Indica/blob/main/launcher/docs/troubleshooting.md) and at the [existing issues](https://github.com/PoeticInsanity/Indica/issues?q=is%3Aissue). **Settings › Updates** says whether a newer version is out: it may hold the fix.
+        - **Security problem?** Do not write it here. The [security policy](https://github.com/PoeticInsanity/Indica/blob/main/SECURITY.md) says how to report it in private.
         - **Never attach game files**, the game's executable or anything extracted from them.
   - type: dropdown
     id: component
@@ -28,7 +28,7 @@ body:
         - Benchmark
         - Command line (coroq-cli) or MCP server
         - Mods or script hooks
-        - Installer, Coroq Setup or updates
+        - Installer, Indica Setup or updates
         - Documentation
         - Other
     validations:
@@ -60,9 +60,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Coroq version
+      label: Indica version
       description: Shown at the bottom left of the launcher and in **Settings › About**, or printed by `coroq-cli version`.
-      placeholder: "1.5.1"
+      placeholder: "0.3.1"
     validations:
       required: true
   - type: dropdown
@@ -94,7 +94,7 @@ body:
     attributes:
       label: Logs and diagnostics report
       description: |
-        If the game stopped by itself, open **Details** in the window that says so, press **Copy a summary** and paste it here. For more, **Help › Report a problem › Save report…** makes a ZIP that you can attach: open it first, sharing it is your choice. The [Logs and crash reports page](https://git.gtahub.st/InternalEXE/coroq/src/branch/main/launcher/docs/crash-reports.md) says what it holds.
+        If the game stopped by itself, open **Details** in the window that says so, press **Copy a summary** and paste it here. For more, **Help › Report a problem › Save report…** makes a ZIP that you can attach: open it first, sharing it is your choice. The [Logs and crash reports page](https://github.com/PoeticInsanity/Indica/blob/main/launcher/docs/crash-reports.md) says what it holds.
   - type: checkboxes
     id: confirm
     attributes:

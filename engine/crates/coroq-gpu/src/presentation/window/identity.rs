@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PCWSTR};
 
-pub const ENGINE: &str = "Coroq";
+pub const ENGINE: &str = "Indica";
 
 const LOGOS: [&str; 4] = ["Square44x44Logo", "Square150x150Logo", "Square480x480Logo", "StoreLogo"];
 

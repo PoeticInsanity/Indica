@@ -618,7 +618,7 @@ fn last_state(r: &room::Room, threshold: u64, pressed: bool) {
     let (held_back, dropped) = crate::pipeline::emergency_holds();
     let (driver_held, holds) = super::driver_work::state();
     let text = format!(
-        "coroq: the engine's state at {at} s of its watch\n\
+        "Indica: the engine's state at {at} s of its watch\n\
          commit: margin {} MB, {} of {} MB committed (the tightest of the PC's and the job's), the process {} MB \
          private; the threshold {threshold} MB, under it {}\n\
          the title's stream pool: {pool}; refused for the budget since the start {}\n\

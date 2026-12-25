@@ -286,7 +286,7 @@ fn a_size_chosen_in_the_launcher_can_be_changed_in_the_game() {
 #[test]
 fn the_settings_of_the_game_are_played_and_not_the_shared_ones() {
     let pc = Pc::new();
-    let shared = [pc.0.join("launcher/graphics.json"), pc.0.join("Coroq/graphics.json")];
+    let shared = [pc.0.join("launcher/graphics.json"), pc.0.join("Indica/graphics.json")];
     let others = LAUNCHER.replace("fsr", "xess").replace("performance", "dlaa");
     for file in &shared {
         fs::create_dir_all(file.parent().unwrap()).unwrap();

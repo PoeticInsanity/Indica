@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         Environment.SetEnvironmentVariable("USERPROFILE",gone); Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",null);
         try {
             string desktop = GameShortcut.Folder(GameShortcut.Desktop), pictures = ScreenshotsFolder(), game = Path.Combine(root,"title","title.exe");
-            need(Path.IsPathRooted(pictures) && Path.GetFileName(pictures) == "Coroq","a Pictures folder that is gone keeps its place: " + pictures);
+            need(Path.IsPathRooted(pictures) && Path.GetFileName(pictures) == "Indica","a Pictures folder that is gone keeps its place: " + pictures);
             need(Path.IsPathRooted(desktop),"a Desktop that is gone keeps its place: " + desktop);
             if (Files.Within(desktop,gone)) {
                 need(!Directory.Exists(gone) && GameShortcut.Write(GameShortcut.Desktop,"Title",SteamProgram,game,null)

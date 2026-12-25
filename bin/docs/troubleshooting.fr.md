@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange, manque de mémoire ou ne trouve pas vos sauvegardes : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-s-arrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-s-arrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#le-jeu-s-est-figé-puis-s-est-arrêté-de-lui-même) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#ce-pc-ne-peut-pas-lancer-le-jeu) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-s-arrête) · [Vos sauvegardes n'apparaissent pas](#vos-sauvegardes-n-apparaissent-pas) · [Un fichier de Coroq est absent ou endommagé](#un-fichier-de-coroq-est-absent-ou-endommagé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-s-arrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-s-arrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#le-jeu-s-est-figé-puis-s-est-arrêté-de-lui-même) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#ce-pc-ne-peut-pas-lancer-le-jeu) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-s-arrête) · [Vos sauvegardes n'apparaissent pas](#vos-sauvegardes-n-apparaissent-pas) · [Un fichier de Indica est absent ou endommagé](#un-fichier-de-indica-est-absent-ou-endommagé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -31,7 +31,7 @@ La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapp
 Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
 
 > [!NOTE]
-> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques FPS, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
+> Indica n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques FPS, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 
@@ -83,7 +83,7 @@ Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour la
 
 - **Pilote graphique**, dans la vérification du PC, donne la version et sa date. Un pilote NVIDIA s'affiche comme NVIDIA le publie (621.14, pas le 32.0.16.2114 de Windows). Un pilote de plus d'un an reçoit « Ce pilote date de … » : installez le dernier pilote du fabricant de la carte.
 - Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : les shaders préparés pour le pilote précédent ne servent plus. Il les prépare de nouveau en arrière-plan, ou dit combien de jeux sont à préparer, avec **Préparer**.
-- Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Coroq ?**
+- Sur une carte NVIDIA, le profil de Indica est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Indica ?**
 - **Réparer** (Paramètres › Ce PC › **Réparer les paramètres NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
 - **Cache du pilote NVIDIA** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) supprime le cache du pilote pour le moteur ; le pilote en recrée un au prochain lancement du jeu, qui prend plus longtemps.
 
@@ -107,30 +107,30 @@ Préparez-les de nouveau : le travail fini est conservé. Si cela recommence, v�
 
 ## Vos sauvegardes n'apparaissent pas
 
-Coroq garde vos sauvegardes dans `%LOCALAPPDATA%\Coroq\data`, ou dans le dossier choisi dans Paramètres › Shaders et stockage. Une mise à jour ne les déplace pas et ne les efface pas, et une nouvelle version lit le même dossier, où que vous l'extrayiez.
+Indica garde vos sauvegardes dans `%LOCALAPPDATA%\Indica\data`, ou dans le dossier choisi dans Paramètres › Shaders et stockage. Une mise à jour ne les déplace pas et ne les efface pas, et une nouvelle version lit le même dossier, où que vous l'extrayiez.
 
 1. Ouvrez la page du jeu, puis **Sauvegardes**. Les sauvegardes trouvées dans un autre programme, ou dans un ancien dossier, y sont proposées : **Importer…**.
 2. Si rien n'est proposé : **Importer…** › **Un dossier…**, puis choisissez le dossier du programme ou son dossier `data`. **Des fichiers ou une archive…** prend un ZIP ou des fichiers seuls.
-3. Si une de vos sauvegardes ici est plus récente, Coroq montre l'avancement et la date des deux côtés, et vous choisissez. Avant de remplacer quoi que ce soit, il copie vos sauvegardes d'ici : elles sont dans **Copies**, sur la même page.
+3. Si une de vos sauvegardes ici est plus récente, Indica montre l'avancement et la date des deux côtés, et vous choisissez. Avant de remplacer quoi que ce soit, il copie vos sauvegardes d'ici : elles sont dans **Copies**, sur la même page.
 
-- « Windows ne trouve pas le disque … » : le disque qui contient vos sauvegardes n'est pas branché. Branchez-le et rouvrez Coroq. Si vous prenez un autre dossier, vos sauvegardes restent sur ce disque, et Coroq propose de les importer dès qu'il peut le lire.
+- « Windows ne trouve pas le disque … » : le disque qui contient vos sauvegardes n'est pas branché. Branchez-le et rouvrez Indica. Si vous prenez un autre dossier, vos sauvegardes restent sur ce disque, et Indica propose de les importer dès qu'il peut le lire.
 - « Un autre programme utilise un de ces fichiers » : fermez ce programme, puis réessayez.
-- « Ces dossiers se chevauchent », à l'ouverture de Coroq : il a été installé ou extrait dans le dossier de vos sauvegardes. Mettez le programme dans un autre dossier, par exemple `D:\Jeux\Coroq`, et ouvrez-le depuis là. Ne supprimez pas le dossier de vos sauvegardes.
+- « Ces dossiers se chevauchent », à l'ouverture de Indica : il a été installé ou extrait dans le dossier de vos sauvegardes. Mettez le programme dans un autre dossier, par exemple `D:\Jeux\Indica`, et ouvrez-le depuis là. Ne supprimez pas le dossier de vos sauvegardes.
 
-## Un fichier de Coroq est absent ou endommagé
+## Un fichier de Indica est absent ou endommagé
 
-Un antivirus, un disque plein ou une copie interrompue peuvent laisser Coroq sans l'un de ses fichiers. Le lanceur le dit à son ouverture et sur la page du jeu, et propose **Réparer**.
+Un antivirus, un disque plein ou une copie interrompue peuvent laisser Indica sans l'un de ses fichiers. Le lanceur le dit à son ouverture et sur la page du jeu, et propose **Réparer**.
 
 - **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et paramètres restent. Rien n'est remplacé pendant une partie.
 - Quand l'un des fichiers du lanceur lui-même a été remplacé, il propose de redémarrer.
-- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez le dernier Coroq Setup sur la page des versions (Releases) du dépôt de Coroq, puis lancez-le. Pour une copie portable, téléchargez-y le dernier paquet et extrayez-le dans son dossier.
-- Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Coroq (Sécurité Windows › Historique de protection).
+- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez le dernier Indica Setup sur la page des versions (Releases) du dépôt de Indica, puis lancez-le. Pour une copie portable, téléchargez-y le dernier paquet et extrayez-le dans son dossier.
+- Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Indica (Sécurité Windows › Historique de protection).
 
 **Windows ou un antivirus refuse de démarrer l'un de ces fichiers.** Ils ne sont pas signés. Le message nomme le fichier et la raison :
 
-- « Le Contrôle intelligent des applications refuse les programmes non signés » : cette protection (Smart App Control), active sur certains PC sous Windows 11, n'admet pas d'exception pour un seul programme. Coroq ne fonctionne donc que si elle est désactivée (Sécurité Windows › Contrôle des applications et du navigateur › Paramètres de Contrôle intelligent des applications). Elle protège tout le PC : le choix vous revient. Les mises à jour récentes de Windows permettent en général de la réactiver ensuite.
-- « Votre antivirus a signalé … comme une menace » : autorisez le fichier dans votre antivirus, puis relancez Coroq.
-- « … est réglé pour s'exécuter en tant qu'administrateur » : clic droit sur le fichier › **Propriétés** › **Compatibilité**, puis décochez **Exécuter ce programme en tant qu'administrateur**. Coroq n'a pas besoin de ces droits.
+- « Le Contrôle intelligent des applications refuse les programmes non signés » : cette protection (Smart App Control), active sur certains PC sous Windows 11, n'admet pas d'exception pour un seul programme. Indica ne fonctionne donc que si elle est désactivée (Sécurité Windows › Contrôle des applications et du navigateur › Paramètres de Contrôle intelligent des applications). Elle protège tout le PC : le choix vous revient. Les mises à jour récentes de Windows permettent en général de la réactiver ensuite.
+- « Votre antivirus a signalé … comme une menace » : autorisez le fichier dans votre antivirus, puis relancez Indica.
+- « … est réglé pour s'exécuter en tant qu'administrateur » : clic droit sur le fichier › **Propriétés** › **Compatibilité**, puis décochez **Exécuter ce programme en tant qu'administrateur**. Indica n'a pas besoin de ces droits.
 
 ## La fenêtre du lanceur devient noire ou grise
 

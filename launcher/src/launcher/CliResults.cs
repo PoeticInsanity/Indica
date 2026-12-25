@@ -194,7 +194,7 @@ internal static class CliResults {
     }
     static int Refuse(string reason,string id) {
         if (reason == "not_found") return Cli.Fail(Cli.NoGame,"not_found","no such run: " + id + " (see \"results list\")","missing.run");
-        if (reason == "outside_root") return Cli.Fail(Cli.Refused,"outside_root",id + ": outside the Coroq folder");
+        if (reason == "outside_root") return Cli.Fail(Cli.Refused,"outside_root",id + ": outside the Indica folder");
         return Cli.Fail(Cli.Usage,"bad_id","not a run's id: " + id + " (run:<folder>, sweep:<folder>, sweep:<folder>/step-<n>)");
     }
 

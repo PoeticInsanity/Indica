@@ -1068,20 +1068,20 @@ fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
 }
 
 #[test]
-fn the_balanced_preset_names_the_low_latency_of_the_card_only_where_it_is_on() {
-    for (card, name) in [(Tier::Rtx40, "panel.reflex"), (Tier::Amd, "menu.antilag"), (Tier::Intel, "menu.xell")] {
-        let _card = Shown::on(card);
-        let mut s = menu();
-        let said = |s: &State| presets::picker(s).list.iter().any(|one| one.line.contains(&model::tr(name)));
-        assert_eq!(said(&s), card == Tier::Rtx40, "{card:?}");
-        s.menu.launch = Some(editor::Launch { vendor_latency: true, ..model::launch(&s) });
-        assert!(said(&s), "{card:?}");
-    }
-    let _own = OwnWait::offered();
-    for card in [Tier::Amd, Tier::Intel] {
-        let _card = Shown::on(card);
-        assert!(presets::picker(&menu()).list.iter().any(|one| one.line.contains(&model::tr("menu.latency"))), "{card:?}");
-    }
+fn the_preset_lines_name_their_console_profile_or_upscaling() {
+    let _card = Shown::on(Tier::Rtx40);
+    let s = menu();
+    let list = presets::picker(&s).list;
+    let line_of = |name: &str| list.iter().find(|one| one.name == model::tr(name)).map(|one| one.line.clone()).unwrap_or_default();
+    let (series_x, series_s) = (line_of("preset.seriesx"), line_of("preset.seriess"));
+    assert_eq!(series_x, model::tr("preset.seriesx.line"));
+    assert_eq!(series_s, model::tr("preset.seriess.line"));
+    assert_ne!(series_x, series_s);
+    let ultra = line_of("preset.ultra");
+    let ultrawide = line_of("preset.ultrawide");
+    assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
+    assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
+    assert!(list.iter().all(|one| one.name != "Performance" && one.name != "PS5 Pro"));
 }
 
 #[test]
@@ -1092,7 +1092,7 @@ fn the_engines_own_low_latency_is_offered_beside_the_one_of_the_cards_maker() {
         let mut s = menu();
         let row = setting(&s, "reflex");
         assert_eq!((model::label(&s, row), model::help(&s, row)), (model::tr("menu.latency"), model::tr("menu.latency.help")));
-        let names = [model::tr("off"), "Coroq".to_owned(), model::tr(maker)];
+        let names = [model::tr("off"), "Indica".to_owned(), model::tr(maker)];
         for (level, asked, now, waits) in [
             (None, false, 1, Timing::None),
             (Some("off"), false, 0, Timing::None),

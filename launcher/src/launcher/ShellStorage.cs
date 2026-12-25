@@ -67,7 +67,7 @@ internal sealed partial class Shell {
     internal static string ScreenshotsFolder() {
         string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
         if (!String.IsNullOrWhiteSpace(asked)) return asked.Trim();
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures,Environment.SpecialFolderOption.DoNotVerify),"Coroq");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures,Environment.SpecialFolderOption.DoNotVerify),"Indica");
     }
     internal static List<StoreClean.Kind> DemoDiskUse() {
         Func<string,long,long,StoreClean.Kind> kind = (k,bytes,free) => new StoreClean.Kind { Key = k, Bytes = bytes, Freeable = free, Measured = true };
@@ -87,14 +87,14 @@ internal sealed partial class Shell {
         var list = RowGroup(panel,T("storageFolders"));
         Grid.SetIsSharedSizeScope(list,true);
         string pictures = ScreenshotsFolder();
-        FolderRow(list,sizes,"shaders",prefs.cache,@"D:\Coroq\cache",folders ? (Action)delegate { MoveStorage(true); } : null,
+        FolderRow(list,sizes,"shaders",prefs.cache,@"D:\Indica\cache",folders ? (Action)delegate { MoveStorage(true); } : null,
             delegate { return GameEntry.Consoles.Where(c => demo || Engine.CacheUsed(prefs.ActiveCache,c)).Select(c => Danger(T("deleteShadersOf",ConsoleName(c)),delegate { AskClearConsole(c); },ShadersHeld)).ToArray(); });
-        FolderRow(list,sizes,"saves",prefs.ActiveData,@"D:\Coroq\data",folders && PlayerProfiles.InUse(prefs) == null ? (Action)delegate { MoveStorage(false); } : null,
+        FolderRow(list,sizes,"saves",prefs.ActiveData,@"D:\Indica\data",folders && PlayerProfiles.InUse(prefs) == null ? (Action)delegate { MoveStorage(false); } : null,
             history ? (Func<MenuEntry[]>)delegate { return new[]{ Danger(T("clearData"),AskClearData) }; } : null);
-        FolderRow(list,sizes,"screenshots",pictures,@"%USERPROFILE%\Pictures\Coroq");
-        FolderRow(list,sizes,"benches",Benchmark.Runs(home),@"%APPDATA%\Coroq\benchmarks");
-        FolderRow(list,sizes,"logs",home,@"%APPDATA%\Coroq",null,delegate { return new[]{ Danger(T("clearLogs"),AskClearLogs) }; });
-        FolderRow(list,sizes,"install",Product.Base,@"C:\Program Files\Coroq");
+        FolderRow(list,sizes,"screenshots",pictures,@"%USERPROFILE%\Pictures\Indica");
+        FolderRow(list,sizes,"benches",Benchmark.Runs(home),@"%APPDATA%\Indica\benchmarks");
+        FolderRow(list,sizes,"logs",home,@"%APPDATA%\Indica",null,delegate { return new[]{ Danger(T("clearLogs"),AskClearLogs) }; });
+        FolderRow(list,sizes,"install",Product.Base,@"C:\Program Files\Indica");
 
         var tidy = RowGroup(panel,T("diskCleanTitle"));
         var places = demo ? null : StoreClean.Places.Of(prefs,home);

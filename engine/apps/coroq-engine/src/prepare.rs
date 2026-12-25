@@ -98,8 +98,8 @@ pub(crate) fn start_log() {
         .collect();
     set.sort();
     tracing::info!(
-        "prepare: coroq {} {}, variables set: {}",
-        env!("CARGO_PKG_VERSION"),
+        "prepare: Indica {} {}, variables set: {}",
+        coroq_base::DISPLAY_VERSION,
         env!("COROQ_COMMIT"),
         if set.is_empty() { "none".to_owned() } else { set.join(" ") }
     );
@@ -306,7 +306,7 @@ fn player_graphics() -> Option<PathBuf> {
     std::env::var_os("COROQ_GRAPHICS_FILE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Coroq").join("graphics.json")))
+        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Indica").join("graphics.json")))
 }
 
 fn sweep() {

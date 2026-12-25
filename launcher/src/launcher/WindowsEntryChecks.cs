@@ -22,7 +22,7 @@ internal static class WindowsEntryChecks {
         Need(code == 0,"a registry file of the test (" + code + ")");
         return RegistryKey.FromHandle(handle,RegistryView.Registry64);
     }
-    static void Entry(RegistryKey scope,string name,string shown,string version,string folder,string setup = "CoroqSetup.exe") {
+    static void Entry(RegistryKey scope,string name,string shown,string version,string folder,string setup = "IndicaSetup.exe") {
         using (var key = scope.CreateSubKey(WindowsEntry.List + "\\" + name)) {
             key.SetValue("DisplayName",shown); key.SetValue("DisplayVersion",version); key.SetValue("InstallLocation",folder + "\\");
             key.SetValue("UninstallString","\"" + Path.Combine(folder,setup) + "\" /uninstall /scope=user /target=\"" + folder + "\"");
@@ -31,7 +31,7 @@ internal static class WindowsEntryChecks {
     static string Version(RegistryKey scope,string name) {
         using (var key = scope.OpenSubKey(WindowsEntry.List + "\\" + name)) return key == null ? null : key.GetValue("DisplayVersion") as string;
     }
-    internal static void Uninstaller(string folder,string number,string name,string program = "Coroq") {
+    internal static void Uninstaller(string folder,string number,string name,string program = "Indica") {
         var log = new byte[1000];
         Action<int,string> put = (at,text) => Encoding.ASCII.GetBytes(text).CopyTo(log,at);
         put(0,"Inno Setup Uninstall Log (b) 64-bit"); put(64,name.Substring(0,name.Length - 4)); put(192,program);
@@ -46,8 +46,9 @@ internal static class WindowsEntryChecks {
     }
 
     internal static void Run(string root) {
-        string folder = Path.Combine(root,"Joueur \u00e9t\u00e9","Coroq"), elsewhere = Path.Combine(root,"ailleurs","Coroq"), kelvaroq = Path.Combine(root,"Kelvaroq");
+        string folder = Path.Combine(root,"Joueur \u00e9t\u00e9","Indica"), elsewhere = Path.Combine(root,"ailleurs","Indica"), kelvaroq = Path.Combine(root,"Kelvaroq");
         foreach (string f in new[]{ folder,elsewhere,kelvaroq }) Directory.CreateDirectory(f);
+        foreach (string f in new[]{ folder,elsewhere }) { File.WriteAllText(Path.Combine(f,"Indica.exe"),"launcher"); File.WriteAllText(Path.Combine(f,"indica-files.json"),"{\"files\":[]}"); }
         using (var user = Hive(Path.Combine(root,"user.dat")))
         using (var machine = Hive(Path.Combine(root,"machine.dat"))) {
             var said = new List<string>();
@@ -58,17 +59,17 @@ internal static class WindowsEntryChecks {
             };
             Need(follow(folder,"1.3.0") == "" && WindowsEntry.All(user).Count == 0,"a computer without any entry");
 
-            Entry(user,Older,"Coroq","1.2.7",folder);
+            Entry(user,Older,"Indica","1.2.7",folder);
             Uninstaller(folder,"unins000",Older);
-            Need(follow(folder,"1.2.9") == "Coroq 1.2.7 is now 1.2.9" && Version(user,Older) == "1.2.9" && Holds(folder) == "unins000:older","a package put over an older installation: " + said.FirstOrDefault());
+            Need(follow(folder,"1.2.9") == "Indica 1.2.7 is now 1.2.9" && Version(user,Older) == "1.2.9" && Holds(folder) == "unins000:older","a package put over an older installation: " + said.FirstOrDefault());
             Need(WindowsEntry.Uninstaller(folder,Older) == Path.Combine(folder,"unins000.exe"),"its uninstaller");
             Need(WindowsEntry.Installed(folder) && !WindowsEntry.Installed(kelvaroq) && !WindowsEntry.Installed(Path.Combine(root,"nowhere")),"the folder of an installed copy");
 
-            Entry(user,Older,"Coroq","1.2.7",folder);
-            Entry(user,WindowsEntry.Own,"Coroq","1.2.8",folder.ToUpperInvariant());
+            Entry(user,Older,"Indica","1.2.7",folder);
+            Entry(user,WindowsEntry.Own,"Indica","1.2.8",folder.ToUpperInvariant());
             Uninstaller(folder,"unins001",WindowsEntry.Own);
             File.WriteAllText(Path.Combine(folder,"unins002.dat"),"cut");
-            Entry(user,"{0F1D}_is1","Coroq","1.2.7",elsewhere);
+            Entry(user,"{0F1D}_is1","Indica","1.2.7",elsewhere);
             Uninstaller(elsewhere,"unins000",Older);
             Entry(user,Tool,"Tool","4.0",folder,"unins003.exe");
             Uninstaller(folder,"unins003",Tool,"Tool");
@@ -82,16 +83,17 @@ internal static class WindowsEntryChecks {
                 "the entries of another folder and of other programs");
             Need(follow(folder,"1.3.0") == "" && follow(root,"9.9.9") == "","nothing left to do, nor for a folder without an entry");
 
-            Entry(user,Older,"Coroq","1.2.7",folder);
-            Entry(machine,Older,"Coroq","1.2.7",folder);
+            Entry(user,Older,"Indica","1.2.7",folder);
+            Entry(machine,Older,"Indica","1.2.7",folder);
             Uninstaller(folder,"unins001",Older);
-            Need(follow(folder,"1.3.0").Contains("the second entry of this folder, Coroq 1.2.7, is removed") && Version(user,Older) == null && Version(machine,Older) == "1.2.7" &&
+            Need(follow(folder,"1.3.0").Contains("the second entry of this folder, Indica 1.2.7, is removed") && Version(user,Older) == null && Version(machine,Older) == "1.2.7" &&
                 Holds(folder) == "unins000:ours unins001:older unins003:tool","an uninstaller the other scope still names: " + Holds(folder));
 
             foreach (string f in Directory.GetFiles(folder,"unins000.*")) File.Delete(f);
             machine.DeleteSubKeyTree(WindowsEntry.List + "\\" + Older);
             WindowsEntry.Forget(user,machine,folder);
             Need(Version(user,WindowsEntry.Own) == null && Version(user,Tool) == "4.0" && Holds(folder) == "unins003:tool","after the uninstall: " + Holds(folder));
+            foreach (string marker in new[]{ ProductNames.Launcher,ProductNames.FileList }) if (File.Exists(Path.Combine(elsewhere,marker))) File.Delete(Path.Combine(elsewhere,marker));
             WindowsEntry.Forget(user,machine,elsewhere);
             Need(!Directory.Exists(elsewhere) && Version(user,"{0F1D}_is1") == null,"an emptied folder goes away");
         }

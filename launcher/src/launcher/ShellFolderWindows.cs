@@ -33,7 +33,7 @@ internal sealed partial class Shell {
         return dialog.ShowDialog() == true;
     }
     static GlassWindow FolderWindow(bool night) {
-        var window = new GlassWindow(night,"Coroq") { WindowStartupLocation = WindowStartupLocation.CenterScreen, SizeToContent = SizeToContent.WidthAndHeight };
+        var window = new GlassWindow(night,ProductNames.Product) { WindowStartupLocation = WindowStartupLocation.CenterScreen, SizeToContent = SizeToContent.WidthAndHeight };
         TextSize.Fit(window,null);
         return window;
     }

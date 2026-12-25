@@ -1,27 +1,27 @@
-# Documentation de Coroq
+# Documentation de Indica
 
 `Docs / Vue d'ensemble`
 
-Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aide quand quelque chose ne va pas.
+Installer Indica, préparer un jeu, le régler pour votre PC, et trouver de l'aide quand quelque chose ne va pas.
 
 **Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-l-aide)
 
 > [!NOTE]
-> Coroq ne contient aucun jeu. Il lance seulement un jeu que vous possédez, installé depuis votre propre copie légale. Coroq ne fournit, ne télécharge ni ne modifie aucun fichier de jeu.
+> Indica ne contient aucun jeu. Il lance seulement un jeu que vous possédez, installé depuis votre propre copie légale. Indica ne fournit, ne télécharge ni ne modifie aucun fichier de jeu.
 
 ## Le lanceur
 
 - [Paramètres conseillés](recommendations.fr.md) : Voir ce que le lanceur conseille pour votre PC, comment il le choisit, et l'appliquer à un jeu.
 - [Profil NVIDIA et Réparer](nvidia-profile.fr.md) : Savoir ce que le profil du pilote NVIDIA règle pour le moteur, comment il reste en place, et ce que fait Réparer.
 
-Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre réduite) ou `--tray` (il attend dans la zone de notification) après `Coroq.exe` dans le raccourci. Rouvrir Coroq ramène la fenêtre.
+Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre réduite) ou `--tray` (il attend dans la zone de notification) après `Indica.exe` dans le raccourci. Rouvrir Indica ramène la fenêtre.
 
 ## Mises à jour et confidentialité
 
 - **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. En général, seuls les fichiers qui ont changé sont téléchargés, et chacun est d'abord comparé à son SHA-256 publié.
 - **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore en test, **Versions d'essai** a tout en premier, bugs compris.
 - **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la rétablit, sans rien télécharger. Vos sauvegardes, vos paramètres et vos shaders préparés restent.
-- **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers. Il demande au site de Coroq, `git.gtahub.st`, quelle est la dernière version et quel SHA-256 ses fichiers doivent avoir. Il télécharge les fichiers depuis ce site et ses serveurs de téléchargement.
+- **Ce qui est envoyé.** Rien, sauf votre activité Discord lorsqu'un ID d'application Discord est configuré sur ce PC (`INDICA_DISCORD_APP_ID`) et que son interrupteur est activé dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers.
 
 ## En jeu
 
@@ -30,14 +30,14 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 ## Mods, benchmark et agents IA
 
 - [Mods](mods.fr.md) : Ajouter des mods et des script hooks à un jeu, choisir leur ordre, et comprendre pourquoi l'un d'eux ne se charge pas.
-- [Écrire un script hook](script-hooks.fr.md) : Le point d'entrée qu'appelle Coroq dans un script hook, ses règles, et comment tester un hook.
+- [Écrire un script hook](script-hooks.fr.md) : Le point d'entrée qu'appelle Indica dans un script hook, ses règles, et comment tester un hook.
 - [Benchmark et résultats](benchmark.fr.md) : Mesurer un jeu sur ce PC avec l'outil de benchmark intégré, puis lire et comparer les résultats.
 
 ## Aide
 
 - [Dépannage](troubleshooting.fr.md) : Le jeu s'arrête, se fige, montre des points orange, manque de mémoire ou ne trouve pas vos sauvegardes : ce que cela veut dire et quoi faire.
 - [Journaux et rapports de plantage](crash-reports.fr.md) : Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistrer un rapport à partager si vous le souhaitez.
-- [Notes de version](../RELEASE_NOTES.md) : Les changements de la version actuelle de Coroq.
+- [Notes de version](../RELEASE_NOTES.md) : Les changements de la version actuelle de Indica.
 
 ## Avant de commencer
 
@@ -50,4 +50,4 @@ Le lanceur vérifie tout cela à son premier démarrage, puis dans Paramètres �
 
 ## Demander de l'aide
 
-Cherchez avec Ctrl K, ou demandez sur le serveur Fluxer de Coroq (lien dans Paramètres › À propos). **Aide**, en bas de la barre latérale, réunit les vérifications de ce PC, les derniers problèmes, ces guides et les journaux. **Signaler un problème**, en haut, prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.
+Cherchez avec Ctrl K, ou consultez la page des versions d'Indica pour les actualités et mises à jour (lien dans Paramètres › À propos). **Aide**, en bas de la barre latérale, réunit les vérifications de ce PC, les derniers problèmes, ces guides et les journaux. **Signaler un problème**, en haut, prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.

@@ -7,6 +7,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -598,6 +600,38 @@ internal sealed partial class Shell {
                 need(LogicalTexts(shell.toastHost).Contains(shell.T(taken ? "pathNotCopied" : "agentsCopied")),"a configuration to copy, the clipboard " + (taken ? "busy" : "free") + ": " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             }
             need(copied == "{}" && asked != window,"coroq-cli.exe asked on the window's thread");
+            string cli = Path.Combine(Product.Base,"coroq-cli.exe");
+            string code = Shell.McpConfig("claude-code",cli), desktop = Shell.McpConfig("claude-desktop",cli), generic = Shell.McpConfig("generic",cli), opencode = Shell.McpConfig("opencode",cli);
+            need(code == "claude mcp add indica -- \"" + cli + "\" mcp","claude-code MCP snippet uses the indica server name: " + code);
+            var desktopJson = Files.Json.Deserialize<Dictionary<string,object>>(desktop)["mcpServers"] as Dictionary<string,object>;
+            need(desktopJson != null && desktopJson.ContainsKey("indica") && !desktopJson.ContainsKey("coroq"),"claude-desktop MCP snippet uses mcpServers.indica: " + desktop);
+            var genericJson = Files.Json.Deserialize<Dictionary<string,object>>(generic);
+            need((string)genericJson["name"] == "indica" && (string)genericJson["command"] == cli && (string)genericJson["transport"] == "stdio","generic MCP snippet names indica: " + generic);
+            var openJson = Files.Json.Deserialize<Dictionary<string,object>>(opencode);
+            var openMcp = openJson["mcp"] as Dictionary<string,object>;
+            var openServers = openMcp == null ? null : openMcp["servers"] as Dictionary<string,object>;
+            var openEntry = openServers != null && openServers.ContainsKey("indica") ? openServers["indica"] as Dictionary<string,object> : null;
+            string[] openCommand = null;
+            if (openEntry != null && openEntry.ContainsKey("command")) {
+                var list = openEntry["command"] as System.Collections.IEnumerable;
+                if (list != null) openCommand = list.Cast<object>().Select(v => Convert.ToString(v)).ToArray();
+            }
+            need(openServers != null && !openServers.ContainsKey("coroq") && openEntry != null && (string)openEntry["type"] == "local" && openCommand != null && openCommand.SequenceEqual(new[]{ cli,"mcp" }),
+                "opencode MCP snippet uses nested mcp.servers.indica local command array: " + opencode);
+            need(McpClients.Ids.Contains("opencode") && McpClients.Sample().Any(c => c.Id == "opencode" && c.Name == "OpenCode" && c.Mode == "install" && c.Found && c.File != null && c.File.EndsWith("opencode.json",StringComparison.Ordinal)),
+                "opencode client metadata and sample row");
+            foreach (var sample in new[]{
+                new McpClients.Client { Id = "opencode", Name = "OpenCode", Mode = "install", Found = true, Installed = false, File = @"%USERPROFILE%\.config\opencode\opencode.json" },
+                new McpClients.Client { Id = "opencode", Name = "OpenCode", Mode = "install", Found = true, Installed = true, File = @"%USERPROFILE%\.config\opencode\opencode.json" },
+                new McpClients.Client { Id = "opencode", Name = "OpenCode", Mode = "install", Found = false, Installed = false, File = @"%USERPROFILE%\.config\opencode\opencode.json" } }) {
+                var row = new StackPanel(); shell.ClientRow(row,sample);
+                var texts = LogicalTexts(row).ToList(); var buttons = LogicalAll<Button>(row).Select(NameOf).ToList();
+                if (sample.Installed) need(buttons.Contains(shell.T("agentsRemove")) && texts.Contains(shell.T("agentsClientInstalled")),"opencode installed row shows Disconnect: " + String.Join("|",buttons));
+                else if (sample.Found) need(buttons.Contains(shell.T("agentsInstall")) && !buttons.Contains(shell.T("agentsCopyConfig")),"opencode found row shows Connect, not Copy: " + String.Join("|",buttons));
+                else need(buttons.Count == 0 && texts.Contains(shell.T("agentsClientMissing")),"opencode missing row shows Not found: " + String.Join("|",texts));
+            }
+            foreach (string text in new[]{ code,desktop,generic,opencode })
+                need(text.Replace("coroq-cli.exe","").IndexOf("coroq",StringComparison.OrdinalIgnoreCase) < 0,"MCP snippet keeps only the coroq-cli.exe binary path, not a Coroq server name: " + text);
         } finally { CopyProbe = probe; McpClients.CoroqProbe = null; shell.Close(); }
     }
 }

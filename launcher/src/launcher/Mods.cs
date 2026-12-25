@@ -14,7 +14,7 @@ internal static class Mods {
     internal const int HookLimit = 16;
     const string HookEntry = "_on_title_mapped";
     internal static string[] Folders(string local) {
-        return new[]{ Path.Combine(local,"Coroq","mods") };
+        return new[]{ Path.Combine(local,"Indica","mods") };
     }
     internal static string[] Folders() { return Folders(Product.Local); }
     internal static bool ValidName(string name) {

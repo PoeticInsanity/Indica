@@ -91,6 +91,49 @@ impl Language {
         }
     }
 
+    fn grouped(n: u64) -> String {
+        let digits = n.to_string();
+        let mut out = String::new();
+        for (i, c) in digits.chars().enumerate() {
+            if i > 0 && (digits.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(c);
+        }
+        out
+    }
+
+    pub fn pipelines(self, ready: u64, total: u64) -> String {
+        let (r, t) = (Self::grouped(ready), Self::grouped(total));
+        use Language::*;
+        match self {
+            En => format!("{r} of {t} pipelines ready"),
+            Fr => format!("{r} sur {t} pipelines prêts"),
+            Es => format!("{r} de {t} pipelines listos"),
+            De => format!("{r} von {t} Pipelines bereit"),
+            It => format!("{r} di {t} pipeline pronti"),
+            Pt => format!("{r} de {t} pipelines prontos"),
+            Ru => format!("готово {r} из {t} конвейеров"),
+            Pl => format!("{r} z {t} potoków gotowych"),
+            ZhCn => format!("{r}/{t} 个管线已就绪"),
+        }
+    }
+
+    pub fn pressure(self, slots: usize, ceiling: usize) -> String {
+        use Language::*;
+        match self {
+            En => format!("Low on memory, {slots} of {ceiling} workers"),
+            Fr => format!("Mémoire faible, {slots} workers sur {ceiling}"),
+            Es => format!("Memoria baja, {slots} de {ceiling} workers"),
+            De => format!("Wenig Speicher, {slots} von {ceiling} Workern"),
+            It => format!("Memoria bassa, {slots} worker su {ceiling}"),
+            Pt => format!("Memória baixa, {slots} de {ceiling} workers"),
+            Ru => format!("Мало памяти, {slots} из {ceiling} обработчиков"),
+            Pl => format!("Mało pamięci, {slots} z {ceiling} procesów roboczych"),
+            ZhCn => format!("内存不足，{slots}/{ceiling} 个工作线程"),
+        }
+    }
+
     pub fn left(self, d: Duration) -> String {
         let s = d.as_secs();
         let under_minute = s < 60;

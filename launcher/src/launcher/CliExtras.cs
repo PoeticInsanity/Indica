@@ -113,7 +113,7 @@ internal static class CliExtras {
     }
     static int Live(Cli.Request r,string home,Preferences prefs) {
         var first = LiveNow(home);
-        if (first == null) return Cli.Fail(Cli.NoGame,"game_not_running","no game runs now: live figures come from a game under way (start it in Coroq)");
+        if (first == null) return Cli.Fail(Cli.NoGame,"game_not_running","no game runs now: live figures come from a game under way (start it in Indica)");
         if (!r.Watch) {
             Cli.Say("live",first,LiveText(first));
             Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","live"}, {"running",true}, {"samples",1} },null);
@@ -202,7 +202,7 @@ internal static class CliExtras {
         return d["key"] + ": " + Shown(d["from"]) + " -> " + Shown(d["to"]) + (d["why"] != null ? " (" + d["why"] + ")" : "") + ((bool)d["proposal"] ? " [proposal]" : "");
     }
     internal static int AdviceRefused() {
-        return Cli.Fail(Cli.Refused,null,"no advice yet: Coroq has not read this PC's graphics card and memory (open Coroq once)");
+        return Cli.Fail(Cli.Refused,null,"no advice yet: Indica has not read this PC's graphics card and memory (open Indica once)");
     }
     static int Recommend(Cli.Request r,string home,Preferences prefs) {
         var g = CliInfo.Game(prefs,r.Game);
@@ -233,7 +233,7 @@ internal static class CliExtras {
         if (g == null) return NoGame(r.Game);
         var hw = HardwareOf(home);
         var gpu = hw != null ? hw.Preferred : null;
-        if (gpu == null) return Cli.Fail(Cli.Refused,null,"Coroq has not read this PC's graphics card yet (open Coroq once)");
+        if (gpu == null) return Cli.Fail(Cli.Refused,null,"Indica has not read this PC's graphics card yet (open Indica once)");
         if (gpu.uma == true) return Cli.Fail(Cli.Refused,null,"an integrated card shares the PC's memory: there is no separate video memory to fit");
         GraphicsSettings gs;
         try { gs = GraphicsOf(home,g); } catch (InvalidDataException) { return Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); }
@@ -307,7 +307,7 @@ internal static class CliExtras {
         }
         return new HardwareCheck { Key = "commonControls", Glyph = Shell.GlyphOf(0xE90F), Label = "Common Controls 6", Value = found ? "present" : "missing",
             State = found ? CheckState.Ok : CheckState.Warn,
-            Advice = found ? null : "Windows lacks the Common Controls 6 library that Coroq's own windows use: run Windows Update, then sfc /scannow in an administrator terminal." };
+            Advice = found ? null : "Windows lacks the Common Controls 6 library that Indica's own windows use: run Windows Update, then sfc /scannow in an administrator terminal." };
     }
 
     static readonly Regex CrashName = new Regex(@"^crash-([A-Za-z0-9][A-Za-z0-9_.-]{0,79})\.txt$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -402,7 +402,7 @@ internal static class CliExtras {
         string source = r.LogSource ?? "launcher", file = LogFile(home,source);
         string text;
         try { text = Confined.ReadRootFile(home,Path.GetFileName(file),64L << 20); }
-        catch (IOException) { return Cli.Fail(Cli.Refused,"outside_root","the log is not a plain file of the Coroq folder"); }
+        catch (IOException) { return Cli.Fail(Cli.Refused,"outside_root","the log is not a plain file of the Indica folder"); }
         var all = text == null ? new List<string>() : text.Replace("\r\n","\n").TrimEnd('\n').Split('\n').ToList();
         if (text != null && text.Length == 0) all.Clear();
         int skip = Math.Max(0,all.Count - r.Tail);
@@ -556,7 +556,7 @@ internal static class CliExtras {
     static int Version(string home,Preferences prefs) {
         var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","version"}, {"version",Product.Version}, {"channel",Channel(prefs)},
             {"engine_version",EngineWords()}, {"cli_schema",Cli.Schema} };
-        Cli.Say("result",said,"Coroq " + Product.Version + " · " + Channel(prefs) + (said["engine_version"] != null ? " · engine " + said["engine_version"] : ""));
+        Cli.Say("result",said,ProductNames.Product + " " + Product.Version + " · " + Channel(prefs) + (said["engine_version"] != null ? " · engine " + said["engine_version"] : ""));
         return Cli.Ok;
     }
 

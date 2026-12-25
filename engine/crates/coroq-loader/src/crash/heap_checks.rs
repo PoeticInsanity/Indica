@@ -338,7 +338,7 @@ mod tests {
         let told = told_with_checked_heaps(&variables(&[]));
         assert!(told.log.contains("Windows' heap checks: on in this run"), "{}", told.log);
         let ours = format!(" {}+0x", our_name());
-        went_on(told, "Coroq: Windows' heap checks: ", 2, &[what, "\n  rax 0x", "\n  #0  ntdll.dll+0x", &ours]);
+        went_on(told, "Indica: Windows' heap checks: ", 2, &[what, "\n  rax 0x", "\n  #0  ntdll.dll+0x", &ours]);
     }
 
     #[test]
@@ -372,7 +372,7 @@ mod tests {
         let Told { child, crashes, log, .. } =
             told_with_checked_heaps(&variables(&[(WALK_EVERY, "1".as_ref())]));
         assert_eq!(child.code, Some(WENT_ON as i32), "{}", child.stderr);
-        let found: Vec<&str> = crashes.split("Coroq: Windows' heap checks: ").skip(1).collect();
+        let found: Vec<&str> = crashes.split("Indica: Windows' heap checks: ").skip(1).collect();
         assert_eq!(found.len(), 1, "{crashes}");
         assert!(found[0].contains(" past requested size of 64\n"), "{crashes}");
         assert!(found[0].contains(" \"coroq-heap-checks\"\n"), "{crashes}");

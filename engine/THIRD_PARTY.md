@@ -1,3 +1,5 @@
+Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.5.0 (commit 1310262253fb54141a884a5586e1d89a81fd2211; canonical Radicle project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U); the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.
+
 Coroq — © the Coroq contributors. Portions are derived from other open-source projects: see NOTICE.
 
 # Third-party components

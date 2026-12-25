@@ -175,8 +175,7 @@ VIRAGE_LICENCES = {
 VIRAGE_NATIVES = ("ScriptHookVI-Natives-CC-BY-4.0.txt", "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411")
 VIRAGE_BUNDLE = ROOT.parent / "bin/native/benchmark/virage"
 
-THIRD_PARTY_HEAD = ("Coroq — © the Coroq contributors. Portions are derived from other open-source projects: "
-                    "see NOTICE.")
+THIRD_PARTY_HEAD = ('Indica — Copyright (C) 2026 the Indica contributors. Indica is an Indica-branded fork derived from Coroq 1.5.0 (commit 1310262253fb54141a884a5586e1d89a81fd2211; canonical Radicle project https://oak.radicle.garden/z4UZCHMaBaq3yLXwHoG1q5DXVQL5U); the upstream Coroq copyright, trademark terms and third-party licence notices below are preserved.')
 GPL_OFFER = (
     "\n----------------------------------------------------------------------------\n\n"
     "La source correspondante est fournie aux destinataires de ce logiciel sur demande ou via leur espace de "
@@ -191,6 +190,7 @@ STREAMLINE_LICENCES = {
 }
 MODS_DOCS = ("docs/mods.md", "docs/mods.fr.md")
 SETTINGS_DOCS = ("docs/settings.md", "docs/settings.fr.md")
+MIGRATION_DOCS = ("docs/manual-migration.md",)
 
 
 def guide_docs(root=ROOT):
@@ -508,7 +508,7 @@ def fetch_inputs():
                 if hashlib.file_digest(stream, "sha256").hexdigest() == expected:
                     continue
         request = urllib.request.Request(
-            url, headers={"User-Agent": "Coroq packager"}
+            url, headers={"User-Agent": "Indica packager"}
         )
         with urllib.request.urlopen(request, timeout=90) as response:
             content = response.read()
@@ -602,10 +602,10 @@ def changelog(version):
     if (
         doc.get("format") != "coroq-changelog"
         or doc.get("version") != 1
-        or doc.get("product") != "coroq"
+        or doc.get("product") != "indica"
         or doc.get("channel") not in ("stable", "beta")
     ):
-        raise ValueError(f"{CHANGELOG} is not a coroq-changelog version 1 file of a stable or beta channel")
+        raise ValueError(f"{CHANGELOG} is not a coroq-changelog version 1 file of Indica (product indica) on a stable or beta channel")
     releases = doc.get("releases")
     if not isinstance(releases, list) or not releases or releases[0].get("version") != version:
         raise ValueError(f"{CHANGELOG} does not start with the notes of {version}")
@@ -682,7 +682,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
     if found:
         raise ValueError("shipped texts name the benchmark tool: " + "; ".join(found[:5]))
     mapping = {
-        "coroq-launcher.exe": "Coroq.exe",
+        "coroq-launcher.exe": "Indica.exe",
         "coroq-desktop.exe": "coroq-desktop.exe",
         "coroq-nvprofile.exe": "coroq-nvprofile.exe",
         "coroq-cli.exe": "coroq-cli.exe",
@@ -741,7 +741,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         put(archive, "native/streamline/" + name, data)
         if name in STREAMLINE_LICENCES:
             licence(STREAMLINE_LICENCES[name], data)
-    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_docs())}.items():
+    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_docs()), **mods_docs(names=MIGRATION_DOCS)}.items():
         put(archive, name, data)
     put(archive, "LICENSE.txt", (ROOT / "LICENSE").read_bytes())
     put(archive, "NOTICE", (ROOT / "NOTICE").read_bytes())
@@ -817,6 +817,9 @@ def verify(path):
         subprocess.run([*worker, "-c", check], check=True, cwd=tmp, env=env)
         if not (copied / CLI_DOC).is_file():
             raise ValueError(f"the package has no {CLI_DOC}")
+        for name in MIGRATION_DOCS:
+            if not (copied / name).is_file():
+                raise ValueError(f"the package has no {name}")
         subprocess.run(
             [str(copied / "coroq-cli.exe"), "--version"],
             check=True,
@@ -827,7 +830,7 @@ def verify(path):
             print("ui capture: skipped (COROQ_SKIP_UI_CAPTURE=1)", flush=True)
         else:
             subprocess.run(
-                [str(copied / "Coroq.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
+                [str(copied / "Indica.exe"), "--ui-demo", "--capture", str(Path(tmp) / "screens")],
                 check=True, cwd=tmp, env=env,
             )
         for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():

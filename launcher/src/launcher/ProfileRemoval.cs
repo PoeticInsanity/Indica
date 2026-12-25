@@ -113,7 +113,7 @@ internal sealed class ProfileRemoval {
         foreach (var entry in here.GetFileSystemInfos()) {
             var inner = entry as DirectoryInfo;
             long bytes = 0;
-            string other = Link(entry) ? "a link" : inner != null && !Known(entry.Name,names) ? "not a folder of Coroq" : foreign.Any(path => Within(path,entry.FullName) || Within(entry.FullName,path)) ? "chosen by the player" :
+            string other = Link(entry) ? "a link" : inner != null && !Known(entry.Name,names) ? "not a folder of Indica" : foreign.Any(path => Within(path,entry.FullName) || Within(entry.FullName,path)) ? "chosen by the player" :
                 inner != null && !Weigh(inner,ref bytes) ? "holds a link" : null;
             if (other != null) { Leave(entry.FullName,Why.Chosen,other); root.Whole = false; continue; }
             if (inner == null) bytes = ((FileInfo)entry).Length;

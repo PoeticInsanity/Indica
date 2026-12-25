@@ -68,11 +68,20 @@ internal sealed class Locale {
 internal enum EngineState { None, Ending, Live }
 internal static class Product {
     internal const string SteamRequest = "steam-play.request";
+    internal static string VersionForTests;
     internal static string Version {
         get {
+            if (VersionForTests != null) return VersionForTests;
             var info = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(Assembly.GetExecutingAssembly(),typeof(AssemblyInformationalVersionAttribute));
             return info != null && Release.Number("v" + info.InformationalVersion) != null ? info.InformationalVersion : Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         }
+    }
+    internal static string DisplayVersion { get { return ForDisplay(Version); } }
+    internal static string ForDisplay(string version) {
+        if (String.IsNullOrEmpty(version)) return version;
+        int dash = version.IndexOf('-');
+        if (dash > 0 && version.Substring(dash + 1).StartsWith("rc.",StringComparison.OrdinalIgnoreCase)) return version.Substring(0,dash) + " RC." + version.Substring(dash + 4);
+        return version;
     }
     internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
     internal static bool Enabled(string key) { return Environment.GetEnvironmentVariable(key) != "0"; }
@@ -380,12 +389,8 @@ internal static class App {
             if (cliRun == null) { Cli.Fail(Cli.Usage,null,usage,usage.StartsWith("unknown command",StringComparison.Ordinal) ? "usage.unknown-command" : "usage.bad-argument"); if (!Cli.AsJson) Cli.Out(Cli.HelpLine()); return Cli.Usage; }
             if (cliRun.Command == "help" || cliRun.Help) { Cli.Out(Cli.Help(cliRun.Lang ?? CliLanguage(),cliRun.Command == "help" ? cliRun.Words.FirstOrDefault() : cliRun.Command)); return Cli.Ok; }
             string cliHome;
-            KelvaroqImport.Run(Product.Roaming,Product.Local);
-            foreach (string line in KelvaroqImport.Said) Console.Error.WriteLine(line);
-            if (KelvaroqImport.Elsewhere) { Cli.Error("busy: Coroq is copying the library, saves and settings of Kelvaroq; run the command again in a minute","window_busy"); return Cli.Busy; }
             try { string unwritable; cliHome = Home(RoamingHome,out unwritable); }
             catch (Problem p) { return CliFailure(cliRun,p); }
-            LogImport(cliHome);
             int gate;
             try { gate = CliGate.Pass(cliRun,cliHome,args.Skip(1).ToArray()); }
             catch (Exception ex) { if (!(ex is Problem || Diagnostics.Unavailable(ex))) throw; return CliFailure(cliRun,ex,false); }
@@ -410,7 +415,7 @@ internal static class App {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
             try { return Updater.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
-                try { locale = Locale.At(Path.Combine(Product.Roaming,"Coroq")); } catch (Exception) {}
+                try { locale = Locale.At(Path.Combine(Product.Roaming,"Indica")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("updateHelperFailed") + "\n" + ex.Message,locale.T("ok")));
                 return 1;
             }
@@ -419,7 +424,7 @@ internal static class App {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
             try { return VersionSwitch.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
-                try { locale = Locale.At(Path.Combine(Product.Roaming,"Coroq")); } catch (Exception) {}
+                try { locale = Locale.At(Path.Combine(Product.Roaming,"Indica")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("rollbackHelperFailed") + "\n" + ex.Message,locale.T("ok")));
                 return 1;
             }
@@ -441,14 +446,7 @@ internal static class App {
         string wanted = home, refused = null;
         try {
             if (!demo && !test) try { locale = Locale.At(home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (!demo && !test && !dump && cliRun == null && !Updater.Awaited(UpdateStore.Current,Product.Version)) {
-                Action<Action<long,long>> import = progress => KelvaroqImport.Run(Product.Roaming,Product.Local,progress,-1);
-                if (Product.TestHeadless) import(null);
-                else ImportWindow.Run(() => Locale.At(RoamingHome),Shell.SystemDark(),import,() => KelvaroqImport.Stopped = true);
-                if (KelvaroqImport.Stopped) return 0;
-            }
             if (!demo && !test && !dump) home = Home(home,out refused);
-            if (!demo && !test) LogImport(home);
             if (dump) {
                 var settings = Preferences.LoadForReport(home);
                 locale = new Locale(settings.language);
@@ -526,7 +524,7 @@ internal static class App {
                 }
                 if (!demo && FolderPath.Enabled) PlayerProfiles.Recover(prefs,home);
                 if (setAside != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Unreadable settings set aside as " + Path.GetFileName(setAside));
-                if (oldWindows != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Windows runs Coroq in compatibility mode (" + oldWindows + "): not passed on to the game");
+                if (oldWindows != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Windows runs Indica in compatibility mode (" + oldWindows + "): not passed on to the game");
                 if (lostTemp != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Temporary folder " + Product.Shown(lostTemp) + " refused: " + Product.Shown(Path.GetTempPath()) + " taken instead");
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));
@@ -618,7 +616,7 @@ internal static class App {
         return code;
     }
     static string CliLanguage() {
-        try { return Locale.At(Path.Combine(Product.Roaming,"Coroq")).Code == "fr" ? "fr" : "en"; }
+        try { return Locale.At(Path.Combine(Product.Roaming,"Indica")).Code == "fr" ? "fr" : "en"; }
         catch (Exception e) { if (Diagnostics.Unavailable(e)) return "en"; throw; }
     }
     internal const int RenderThreadFailure = unchecked((int)0x88980406), OutOfVideoMemory = unchecked((int)0x8876017C),
@@ -680,10 +678,6 @@ internal static class App {
             w.InvalidateVisual();
         }
     }
-    static void LogImport(string home) {
-        foreach (string line in KelvaroqImport.Said) Diagnostics.LauncherLog(home,line);
-        KelvaroqImport.Said.Clear();
-    }
     static void OfferCrash(Exception ex,string where,Locale locale) {
         string path = LogFiles.LauncherCrash(ex,where);
         try {
@@ -694,12 +688,12 @@ internal static class App {
         } catch (Exception) {}
     }
     internal static readonly string ConsentHome = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Coroq");
-    internal static string RoamingHome { get { return Product.ProfileDir == null ? ConsentHome : Path.Combine(Product.Roaming,"Coroq"); } }
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Indica");
+    internal static string RoamingHome { get { return Product.ProfileDir == null ? ConsentHome : Path.Combine(Product.Roaming,"Indica"); } }
     static string ProbeHome(string folder) {
         if (FolderPath.Enabled) {
             try {
-                string profile = Files.Names.Equals(Path.GetFileName(folder),"Coroq") ? Path.GetDirectoryName(folder) : null;
+                string profile = Files.Names.Equals(Path.GetFileName(folder),"Indica") ? Path.GetDirectoryName(folder) : null;
                 folder = FolderPath.Root(folder,profile);
                 Files.NoLinks(Path.Combine(folder,"session.lock"));
             } catch (Exception e) {
@@ -718,7 +712,7 @@ internal static class App {
             catch (Problem p) { refused = (string)p.Args[1]; }
         } else refused = "%APPDATA%";
         string local = Product.Local;
-        foreach (var other in new[]{ String.IsNullOrEmpty(local) ? null : Path.Combine(local,"Coroq","settings"), Path.Combine(Path.GetTempPath(),"Coroq") }) {
+        foreach (var other in new[]{ String.IsNullOrEmpty(local) ? null : Path.Combine(local,"Indica","settings"), Path.Combine(Path.GetTempPath(),"Indica") }) {
             if (other == null) continue;
             try { return ProbeHome(other); } catch (Problem) {}
         }
@@ -733,8 +727,8 @@ internal static class App {
     internal static string[] LockFolders {
         get {
             return new[]{ ConsentHome,
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Coroq","settings"),
-                Path.Combine(Path.GetTempPath(),"Coroq") };
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Indica","settings"),
+                Path.Combine(Path.GetTempPath(),"Indica") };
         }
     }
     internal static string LockHome(string[] folders) {

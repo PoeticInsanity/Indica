@@ -1603,7 +1603,7 @@ fn create_engine_window(width: u32, height: u32) -> windows::core::Result<HWND> 
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             WINDOW_CLASS,
-            w!("Coroq"),
+            w!("Indica"),
             WS_OVERLAPPEDWINDOW,
             x, y, w, h,
             None,

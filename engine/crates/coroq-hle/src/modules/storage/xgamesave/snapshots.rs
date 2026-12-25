@@ -237,8 +237,8 @@ mod snapshot_tests {
 
     #[test]
     fn copies_go_beside_the_data_folder_and_the_launcher_keeps_the_exit_one() {
-        let saves = Path::new(r"C:\Users\p\AppData\Local\Coroq\data\7952987A\saves");
-        assert_eq!(folder(saves).unwrap(), Path::new(r"C:\Users\p\AppData\Local\Coroq\data-save-copies\7952987A"));
+        let saves = Path::new(r"C:\Users\p\AppData\Local\Indica\data\7952987A\saves");
+        assert_eq!(folder(saves).unwrap(), Path::new(r"C:\Users\p\AppData\Local\Indica\data-save-copies\7952987A"));
         assert_eq!(folder(Path::new(r"C:\saves")), None);
         assert!(launcher_keeps_a_copy(Some("1"), None));
         assert!(!launcher_keeps_a_copy(Some("1"), Some("0")));

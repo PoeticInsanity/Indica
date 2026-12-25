@@ -1,27 +1,27 @@
-# Coroq documentation
+# Indica documentation
 
 `Docs / Overview`
 
-Install Coroq, prepare a game, set it up for your PC, and find help when something goes wrong.
+Install Indica, prepare a game, set it up for your PC, and find help when something goes wrong.
 
 **On this page:** [The launcher](#the-launcher) · [Updates and privacy](#updates-and-privacy) · [In the game](#in-the-game) · [Mods, benchmark and AI agents](#mods-benchmark-and-ai-agents) · [Help](#help) · [Before you start](#before-you-start) · [Ask for help](#ask-for-help)
 
 > [!NOTE]
-> Coroq contains no game. It runs only a game you own, installed from your own lawful copy. Coroq never supplies, downloads or changes game files.
+> Indica contains no game. It runs only a game you own, installed from your own lawful copy. Indica never supplies, downloads or changes game files.
 
 ## The launcher
 
 - [Recommended settings](recommendations.md): See what the launcher recommends for your PC, how it picks it, and apply it to a game.
 - [NVIDIA profile and Repair](nvidia-profile.md): Know what the NVIDIA driver profile sets for the engine, how it is kept in place, and what Repair fixes.
 
-To start the launcher with Windows, add `--minimized` (the window starts minimized) or `--tray` (it waits in the notification area) after `Coroq.exe` in the shortcut. Opening Coroq again brings the window back.
+To start the launcher with Windows, add `--minimized` (the window starts minimized) or `--tray` (it waits in the notification area) after `Indica.exe` in the shortcut. Opening Indica again brings the window back.
 
 ## Updates and privacy
 
 - **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Usually only the files that changed are downloaded, and each one is first checked against its published SHA-256.
 - **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tested, **Test builds** has everything first, bugs included.
 - **Go back.** The version before an update stays on this PC: **Go back to …** restores it, with nothing to download. Your saves, settings and prepared shaders stay.
-- **What is sent.** Nothing, except your activity on Discord while its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files. It asks Coroq's own site, `git.gtahub.st`, which version is the latest and which SHA-256 its files must have. It downloads the files from that site and its download servers.
+- **What is sent.** Nothing, except your activity on Discord when a Discord application ID is configured on this PC (`INDICA_DISCORD_APP_ID`) and its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files.
 
 ## In the game
 
@@ -30,14 +30,14 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 ## Mods, benchmark and AI agents
 
 - [Mods](mods.md): Add mods and script hooks to a game, choose their order, and find out why one does not load.
-- [Writing a script hook](script-hooks.md): The entry point Coroq calls in a script hook, its rules, and how to test a hook.
+- [Writing a script hook](script-hooks.md): The entry point Indica calls in a script hook, its rules, and how to test a hook.
 - [Benchmark and results](benchmark.md): Measure a game on this PC with the built-in benchmarking tool, then read and compare the results.
 
 ## Help
 
 - [Troubleshooting](troubleshooting.md): The game stops, freezes, shows orange dots, runs short of memory or does not find your saves: what it means and what to do.
 - [Logs and crash reports](crash-reports.md): Find the logs, read what the launcher says after a stop, and save a report you can share if you wish.
-- [Release notes](../RELEASE_NOTES.md): Changes in the current Coroq release.
+- [Release notes](../RELEASE_NOTES.md): Changes in the current Indica release.
 
 ## Before you start
 
@@ -50,4 +50,4 @@ The launcher checks all of this on its first start, then in Settings › This PC
 
 ## Ask for help
 
-Search with Ctrl K, or ask on the Coroq Fluxer server (link in Settings › About). **Help**, at the foot of the side bar, has the checks of this PC, the last problems, these guides and the logs. **Report a problem**, at its top, makes a report of your logs, saved as a ZIP on this PC, that you can share if you wish.
+Search with Ctrl K, or check the Indica releases page for news and updates (link in Settings › About). **Help**, at the foot of the side bar, has the checks of this PC, the last problems, these guides and the logs. **Report a problem**, at its top, makes a report of your logs, saved as a ZIP on this PC, that you can share if you wish.

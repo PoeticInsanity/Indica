@@ -61,7 +61,7 @@ internal sealed class UpdateManifest {
     public string version { get; set; }
     public List<UpdateFile> files { get; set; }
 
-    internal const string FileList = "coroq-files.json";
+    internal const string FileList = ProductNames.FileList, Product = IndicaUpdate.ProductId;
     internal const int MaxText = 4 * 1024 * 1024, MostFiles = 20000;
     internal const long MostFile = 8L << 30, MostTotal = 32L << 30;
     internal string Tag { get { return "v" + version; } }
@@ -78,9 +78,9 @@ internal sealed class UpdateManifest {
     static Problem Unreadable() { return new Problem("updateUntrusted"); }
 
     internal bool Valid() {
-        if (format != 1 || !ProductNames.IsProduct(product) || (channel != "stable" && channel != "beta" && channel != "testers")) return false;
-        var number = Release.Number("v" + version);
-        if (number == null || (number.Pre != null && channel != "testers")) return false;
+        if (format != 1 || product != Product) return false;
+        string own; ReleaseNumber number;
+        if (!IndicaUpdate.ChannelOf(version,out own,out number) || channel != own) return false;
         if (files == null || files.Count == 0 || files.Count > MostFiles) return false;
         var seen = new HashSet<string>(Files.Names);
         long total = 0;

@@ -48,9 +48,14 @@ internal sealed partial class SetupWindow {
     }
     void SelectTarget(bool shared,string path) {
         var next = SetupTarget.Select(shared,path,Installed.Find(false),Installed.Find(true));
+        if (next.Existing != null && next.Existing.Uncertain && !ConfirmUncertain(this,text.Code,next,Version)) {
+            Show("welcome",false);
+            return;
+        }
         if (!Selection().SameOperation(next)) {
-            string act = next.Existing == null ? "install" : next.Existing.Version == Version ? "reinstall" : "update";
-            string prompt = T(act + "Ask",Version,next.Existing == null ? null : next.Existing.Version) + "\n" + SetupPlaces.Shown(next.Folder) + "\n" + T(next.AllUsers ? "allUsersHint" : "perUserHint");
+            string act = SetupTarget.Action(next.Existing, Version);
+            string current = next.Existing == null ? null : SetupVersion.Shown(next.Existing.Version,"?");
+            string prompt = T(act + "Ask",Version,current) + "\n" + SetupPlaces.Shown(next.Folder) + "\n" + T(next.AllUsers ? "allUsersHint" : "perUserHint");
             var ask = GlassDialog.Words.Of(prompt,T(act),T("cancel"));
             ask.SafeDefault = true;
             if (!GlassDialog.Show(this,dark,GlassDialog.Tone.Question,ask)) {
@@ -64,10 +69,11 @@ internal sealed partial class SetupWindow {
         Show("welcome",false);
     }
     void Welcome(StackPanel content,StackPanel buttons) {
-        content.Children.Add(Heading(T(installed == null ? "welcomeTitle" : installed.Version == Version ? "reinstallTitle" : "updateTitle")));
-        bool newer = installed != null && installed.Version != Version;
+        string op = SetupTarget.Action(installed,Version);
+        content.Children.Add(Heading(T(op == "install" ? "welcomeTitle" : op == "reinstall" ? "reinstallTitle" : "updateTitle")));
+        bool newer = installed != null && op != "reinstall";
         if (!newer) SayVersion(Version);
-        string line = newer ? T("updateLine",installed.Version,Version) : installed != null ? T("reinstallLine") : T("noGame");
+        string line = newer ? T("updateLine",SetupVersion.Shown(installed.Version,"?"),Version) : installed != null ? T("reinstallLine") : T("noGame");
         var l = Hints.Mark(Text(line,Pt("body"),P("Muted"))); l.Margin = new Thickness(0,8,0,0); content.Children.Add(l);
         var licence = Card(content);
         var toggle = Btn(licenseOpen ? T("licenseHide") : T("licenseFull"),delegate { licenseOpen = !licenseOpen; Show("welcome",false); },"ButtonSmall",licenseOpen ? "chevron-up" : "scroll-text");
@@ -93,7 +99,7 @@ internal sealed partial class SetupWindow {
             space.Margin = new Thickness(0,4,0,0);
         }
         Row(where,T("folderTitle"),Readout(SetupPlaces.Shown(folder)),change,space);
-        var check = new CheckBox { Style = S("Switch"), IsChecked = allUsers, IsEnabled = CanRetarget };
+        var check = new CheckBox { Style = S("Switch"), IsChecked = allUsers, IsEnabled = CanRetarget && installed == null };
         AutomationProperties.SetName(check,T("allUsers"));
         check.Checked += delegate { Guard(delegate { SelectTarget(true,null); }); };
         check.Unchecked += delegate { Guard(delegate { SelectTarget(false,null); }); };
@@ -103,8 +109,7 @@ internal sealed partial class SetupWindow {
         bool tooOld = build > 0 && build < SetupPlaces.MinimumBuild;
         if (tooOld) { var old = Text(T("windowsTooOld",build),Pt("detail"),P("Danger"),600); old.Margin = new Thickness(0,16,0,0); content.Children.Add(old); }
         AddButton(buttons,Btn(T("cancel"),delegate { Close(); }));
-        var go = Main(T(installed != null ? (installed.Version == Version ? "reinstall" : "update") : "install"),
-            "Coroq " + Version + (need > 0 ? ", " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
+        var go = Main(T(op), ProductNames.Product + " " + Version + (need > 0 ? ", " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
         go.IsEnabled = payload != null && !tooOld;
         AddButton(buttons,go);
         if (!Capturing) Dispatcher.BeginInvoke(new Action(delegate { go.Focus(); }),DispatcherPriority.Input);

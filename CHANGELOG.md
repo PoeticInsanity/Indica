@@ -1,10 +1,75 @@
 # Changelog
 
-All notable changes to Coroq are documented in this file.
+All notable changes to Indica are documented in this file.
 
-The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Coroq follows
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and Indica follows
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
+
+## [0.3.0] - 2026-12-24
+
+First stable release, based on the complete Coroq 1.5.0 engine and launcher. It carries forward the RC.2 1.5.0 features,
+fixes, presets, controls and isolated data folders, and adds the stable-release brand, overlay, icon, MCP and PGO work.
+
+### Added
+
+- OpenCode as a first-class MCP client: connect it from Settings › AI agents, or add Indica under `mcp.servers` in the
+  global `opencode.json`; the configuration reloads live.
+- Game window, taskbar, Alt-Tab and splash-window icons use the GTA VI logo supplied for the game; the launcher, setup and
+  uninstall entry keep the Indica leaf.
+- Stable builds default to the stable update channel and accept only the signed Indica stable feed; an explicit RC choice
+  is preserved.
+
+### Changed
+
+- Restored the Purple Haze overlay inks in `figures.rs` for the F9/F10 performance overlay, shader preparation signs,
+  benchmark graphs and the F10 inline FPS mini-graph; aligned the approved glass panel tint and edge polish.
+- Product, launcher, engine, setup, changelog, release notes and documentation versions moved to stable `0.3.0`
+  (`0.3.0.0` Windows file version), preserving RC1/RC2 history.
+
+### Fixed
+
+- Replaced the stock Coroq orange C + flame engine and watcher icon with the approved game icon.
+- Restored the Purple Haze overlay palette regression introduced by the Coroq 1.5.0 rebase.
+
+### Release engineering
+
+- Packaging amendment: corrected the 0.3.0 packages to include the complete pinned external NVIDIA DLSS 5 Neural
+  Rendering runtime (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+  `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`); release-tree, packaging, payload and parity
+  checks now fail closed when any pinned Streamline runtime file is missing or altered. Engine binaries and the PGO
+  profile are unchanged.
+- The PGO profile was recorded again on the frozen final stable engine (`03c13ba9`) after the brand and overlay changes
+  using the automated six-zone `virage-reference` and five-zone `varied-weather-1` benchmark routes. Equal-weight merge:
+  17,195,824 bytes, SHA-256 `1136818A3E3454DD99CC7C28AEB41A86741CE430C052195668D5654873B9C47D`, 45,626 functions,
+  7,234 covered in training (lower than RC2's 8,227, recorded as measured). Upstream `build.sh` gates: 0 missing (limit
+  499), 0 mismatched (limit 5), freshness and size guard passed; final non-instrumented engine 45,677,056 bytes, SHA-256
+  `3fe5e62e902d9b87c8c8e94b390f9163f97abd805ff28f8be7797ec4e7dfa40a`; watch 233,984 bytes, SHA-256
+  `6051ebaddd1ba74895d91e4c9c17c76fa460d025e7451d3e37b7a458ad66bf7a`.
+- Stable updater verification covers default stable channel, exact signed stable feed and payload URL, production-key
+  stable fixture (update detection, download/size/SHA-256/verify/stage/apply, current-version no-op, tampered and
+  wrong-channel refusals), and RC1/RC2 in-place/updater simulations. Live publication remains a separate approval gate.
+- OpenCode MCP configuration install/update/uninstall/refusal paths and Rust/C# tests passed; a live OpenCode handshake
+  or window launch was not executed for this release.
+- Game icon verification: 9-size RGBA ICO (16/20/24/32/40/48/64/128/256). Lanczos downscale leaves corner alpha 1,2,0,4
+  in 20x20 and 3,4,0,1 in 24x24; the other 7 entries have zero corner alpha. Accepted non-blocking; engine and ICO were
+  not edited after freeze.
+- The pre-existing RC2 user-testing staging tree (`indica-coroq-rc2-20261224T1719`) was left untouched; all capture,
+  build and test work used separate test-only working packages.
+
+## [0.3.0 RC.2] - 2026-12-24
+
+Second RC candidate, based on Coroq 1.5.0. This replaces the earlier RC.1 candidate (based on Coroq 1.4.2) and brings
+Indica onto the complete Coroq 1.5.0 engine and launcher: four built-in presets (Series S, Series X, Ultra, Ultrawide),
+Indica Classic and Indica Modern control presets (both bind Walk to Left Alt and set Walk speed to 40%; presets are
+opt-in, fresh installs keep the stock controls until one is picked, and existing layout files without Walk show Custom
+until Classic or Modern is re-selected; Coroq 1.5.0's Accelerate key, key ramps and per-context controller buttons are
+preserved and editable; the legacy VODKA-only RightStickMouse bind is absent and unsupported), fresh Indica data
+folders with no automatic import from legacy folders (manual migration optional), and the Coroq 1.5.0 engine and
+launcher changes listed below. The shipped Coroq 1.5.0 profile cannot be applied reproducibly here (37,795 functions
+without profile data even on a clean 1.5.0 baseline), so the RC.2 engine is built with a newly recorded profile on the
+frozen Indica engine, verified with the unchanged upstream build gates (0 functions without profile data, 0 mismatched,
+size guard passed). Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved.
 
 ## [Unreleased]
 

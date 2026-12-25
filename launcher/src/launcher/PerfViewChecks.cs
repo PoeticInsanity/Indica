@@ -73,15 +73,15 @@ internal sealed partial class Shell {
             if (card.Maker != null) run.Settings["latency"] = card.Maker;
             need(shell.LatencyName(run) == card.Said && shell.SetupWords(run,new[]{"reflex"}) == "TAA ×2, " + card.Said + " on","named: " + shell.SetupWords(run,new[]{"reflex"}));
             var own = FlownRun("latency-own",null,50); own.Settings["gpu"] = card.Name; own.Settings["reflex"] = "on"; own.Settings["latency"] = LowLatency.Own;
-            need(shell.SetupWords(own,new[]{"reflex"}) == "TAA ×2, " + shell.M("menu.latency") + " Coroq" && Varied(new[]{run,own}).Contains("reflex") && !Varied(new[]{own,own}).Contains("reflex"),
+            need(shell.SetupWords(own,new[]{"reflex"}) == "TAA ×2, " + shell.M("menu.latency") + " " + LowLatency.OwnName && Varied(new[]{run,own}).Contains("reflex") && !Varied(new[]{own,own}).Contains("reflex"),
                 "a run with each told apart: " + shell.SetupWords(own,new[]{"reflex"}));
             foreach (var pair in new[]{ new[]{ run, own }, new[]{ own, run } }) {
                 var said = LogicalAll<TextBlock>(shell.ComparedTable(pair[0],pair[1],new BenchPacing[2])).Select(PerfTextOf).ToList();
-                need(said.Contains(card.Said) && said.Contains("Coroq") && said.Contains(shell.T("on")) && !said.Contains(shell.T("perfNothingDiffers")),"compared: " + String.Join(" | ",said));
+                need(said.Contains(card.Said) && said.Contains(LowLatency.OwnName) && said.Contains(shell.T("on")) && !said.Contains(shell.T("perfNothingDiffers")),"compared: " + String.Join(" | ",said));
             }
             need(shell.DifferingSettings(own,own).Count == 0 && shell.DifferingSettings(run,run).Count == 0,"the same low latency differs from itself");
             own.Settings["reflex"] = "boost";
-            need(shell.SettingWords(own,"reflex") == "Coroq " + GameMenu.Choice("boost","en"),"the engine's own with Boost: " + shell.SettingWords(own,"reflex"));
+            need(shell.SettingWords(own,"reflex") == ProductNames.Product + " " + GameMenu.Choice("boost","en"),"the engine's own with Boost: " + shell.SettingWords(own,"reflex"));
             own.Settings["reflex"] = "off";
             need(shell.SettingWords(own,"reflex") == shell.T("off"),"the engine's own, off: " + shell.SettingWords(own,"reflex"));
             if (card.Maker == null) continue;

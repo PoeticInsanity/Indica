@@ -35,7 +35,7 @@ internal static class CliChangelogChecks {
     }
 
     static string Plain(string channel,params ChangelogRelease[] releases) {
-        return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "coroq", channel = channel, releases = releases });
+        return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "indica", channel = channel, releases = releases });
     }
 
     internal static Dictionary<string,object> Read(string home,int expected,string reason,params string[] words) {
@@ -152,7 +152,7 @@ internal static class CliChangelogChecks {
 
     internal static void Run(string profile) {
         Surface();
-        string home = Path.Combine(profile,"Roaming","Coroq"), path = Path.Combine(home,Changelog.CacheName);
+        string home = Path.Combine(profile,"Roaming","Indica"), path = Path.Combine(home,Changelog.CacheName);
         var prefs = new Preferences { language = "fr", channel = "preview", agentOn = false };
         prefs.Write(home);
         var available = AgentPolicy.AvailableProbe; string owner = AgentGate.Owner, packaged = Changelog.PackagedForTests;

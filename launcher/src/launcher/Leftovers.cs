@@ -48,7 +48,10 @@ internal static class Leftovers {
         }
         return false;
     }
-    internal static bool Spared(string name) { return Files.Names.Equals(name,ProductNames.Product) || Files.Names.Equals(name,KelvaroqImport.Tool); }
+    internal static bool Spared(string name) {
+        return Files.Names.Equals(name,ProductNames.Product) || Files.Names.Equals(name,KelvaroqImport.Tool)
+            || Files.Names.Equals(name,"Coroq") || Files.Names.Equals(name,"VODKA");
+    }
     internal static bool Still(Found f) { return f.Kind == "build" ? Build(f.Path) : FormerFolders.Signed(f.Path,f.Kind); }
     static bool Touches(string path,List<string> kept) { return kept.Any(k => Files.Within(path,k) || Files.Within(k,path)); }
     internal static List<Found> Find(IEnumerable<string> places,IEnumerable<string> protect,Action<string> log) {

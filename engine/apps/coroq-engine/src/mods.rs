@@ -22,11 +22,19 @@ fn dll_name(name: &str) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
 }
 
+fn mods_folder(local: &Path) -> PathBuf {
+    local.join("Indica").join("mods")
+}
+
 fn installed() -> Result<BTreeMap<String, PathBuf>> {
     let local = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is unset")?;
     let local = Path::new(&local);
     anyhow::ensure!(local.is_absolute(), "LOCALAPPDATA must be an absolute path");
-    let folder = local.join("Coroq").join("mods");
+    installed_in(local)
+}
+
+fn installed_in(local: &Path) -> Result<BTreeMap<String, PathBuf>> {
+    let folder = mods_folder(local);
     let entries = std::fs::read_dir(&folder).with_context(|| format!("reading {folder:?}"))?;
     let mut files = BTreeMap::new();
     for entry in entries {
@@ -140,5 +148,33 @@ pub(super) fn load() {
             },
             Err(error) => println!("mod            {name:?} refused: {error:#}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mods_load_only_from_the_indica_folder_and_leave_legacy_folders_alone() {
+        let local = std::env::temp_dir().join(format!("indica-mods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&local);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = local.join(legacy).join("mods");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("bait.dll"), b"legacy bait").unwrap();
+        }
+        let folder = mods_folder(&local);
+        assert_eq!(folder, local.join("Indica").join("mods"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Good.dll"), b"indica mod").unwrap();
+        let files = installed_in(&local).unwrap();
+        assert_eq!(files.keys().cloned().collect::<Vec<_>>(), vec!["good.dll".to_string()]);
+        assert_eq!(files["good.dll"], folder.join("Good.dll"));
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            assert!(!files.values().any(|p| p.starts_with(local.join(legacy))), "{legacy}");
+            assert_eq!(std::fs::read(local.join(legacy).join("mods").join("bait.dll")).unwrap(), b"legacy bait", "{legacy} bait changed");
+        }
+        std::fs::remove_dir_all(&local).unwrap();
     }
 }

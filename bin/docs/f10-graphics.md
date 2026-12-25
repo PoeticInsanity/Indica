@@ -28,10 +28,10 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | --- | --- | --- | --- | --- |
 | **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | Set by the game, 20, 30, 40, 60, 75, 90, 120, 144 FPS, Unlocked | Unlocked | at once |
 | **Limit applies to** | What the limit counts while frames are generated. Displayed FPS: generated frames stay under it. Rendered FPS: it sets the base rate and generation adds frames on top. | Displayed FPS, Rendered FPS | Displayed FPS | at once |
-| **Frame generation** | Adds frames between those the game renders. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
+| **Frame generation** | Adds frames between those the game renders. Keeps low latency on: Reflex on a GeForce card, Indica's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Reduces input lag. The row is the one your card has. While XeSS generates frames, Intel XeLL does the work on every card; while FSR does, or DLSS on RTX 40 and 50, Coroq's own low latency works, even when the row is off, unless Anti-Lag 2 or XeLL is at work. It was measured on a GeForce card alone so far: there is no figure for AMD or Intel. On a GeForce card, Coroq's own low latency also replaces Reflex's wait when no frames are generated, and costs fewer FPS; Reflex takes over when a frame rate limit or the display caps the FPS. Boost keeps GPU clocks high in both cases. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Reduces input lag. The row is the one your card has. While XeSS generates frames, Intel XeLL does the work on every card; while FSR does, or DLSS on RTX 40 and 50, Indica's own low latency works, even when the row is off, unless Anti-Lag 2 or XeLL is at work. It was measured on a GeForce card alone so far: there is no figure for AMD or Intel. On a GeForce card, Indica's own low latency also replaces Reflex's wait when no frames are generated, and costs fewer FPS; Reflex takes over when a frame rate limit or the display caps the FPS. Boost keeps GPU clocks high in both cases. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
 
@@ -78,7 +78,7 @@ The defaults of the first two rows suit nearly every card. DLSS 5 is yours to tr
 | --- | --- | --- | --- | --- |
 | **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
 | **Render size on a 16-pixel grid** | Rounds scaled render sizes to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
-| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering on the final image, before frame generation. Auto lowers its resolution when the GPU cannot keep up, never below 50%. Its file comes with Coroq: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
+| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering on the final image, before frame generation. Auto lowers its resolution when the GPU cannot keep up, never below 50%. Its file comes with Indica: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
 
 While **DLSS 5** is on Auto or On, its own rows follow:
 
@@ -104,7 +104,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | **Maximum rotation** | Shown with **Frame Warp**. Higher keeps up with faster turns, but the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the gap a rotation leaves at the edges of the screen. | Mirror, Stretched | Mirror | at once |
 | **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS from ×3 to ×6, without Dynamic. | Off, On | On | next launch |
-| **DLSS frame generation** | Unofficial, RTX 20 and 30. DLSS up to ×4; the files come with Coroq. While it is on, FSR does not generate frames. Turns itself off if a game does not start with it. | Off, On | On | next launch |
+| **DLSS frame generation** | Unofficial, RTX 20 and 30. DLSS up to ×4; the files come with Indica. While it is on, FSR does not generate frames. Turns itself off if a game does not start with it. | Off, On | On | next launch |
 
 > [!NOTE]
 > An unofficial row may stop working after a graphics driver update.
@@ -118,7 +118,7 @@ The six rows **Ray tracing quality** sets together, each at the game's value by 
 | **Reflection quality**, **Ray-tracing structure quality**, **Ray-traced sun shadows**, **Ray-traced local shadows** | Low, Medium, High, Ultra | next launch |
 | **Ray-traced distant lights**, **Ray-traced moving shadows** | Off, On | next launch |
 
-Two of them have a ceiling, whatever you choose: Coroq keeps **Ray-traced sun shadows** on Low, and **Ray-traced local shadows** no higher than the game's own value.
+Two of them have a ceiling, whatever you choose: Indica keeps **Ray-traced sun shadows** on Low, and **Ray-traced local shadows** no higher than the game's own value.
 
 Then, while **Ray tracing** is on:
 
@@ -213,7 +213,7 @@ Inside this fold, **Texture distance by category** sets the same distance for on
 | Setting | Choices | Applies |
 | --- | --- | --- |
 | **Tree quality** | Low to Ultra | at once |
-| **Tree distance** | 100, 150, 200, 300, 400%. Coroq's own and experimental: how far trees and bushes keep their full detail. 100% is the game's own distance; higher costs more | next launch |
+| **Tree distance** | 100, 150, 200, 300, 400%. Indica's own and experimental: how far trees and bushes keep their full detail. 100% is the game's own distance; higher costs more | next launch |
 | **Tree tessellation** | Off, On | at once |
 | **Fur display quality**, **Hair memory budget**, **Hair simulation quality** | Low to Ultra | at once |
 

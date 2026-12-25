@@ -111,9 +111,9 @@ internal static class ProfileRemovalChecks {
         pc.Refuses = RecycleBin.NoBin;
         var found = pc.Look();
         found.Run(() => false,pc.Take);
-        Need(found.Outcome == "uninstalledLeft" && pc.Kept(found) == @"Bin:L\Coroq Bin:R\Coroq","said: " + pc.Kept(found));
+        Need(found.Outcome == "uninstalledLeft" && pc.Kept(found) == @"Bin:L\Indica Bin:R\Indica","said: " + pc.Kept(found));
         pc.Refuses = "0x80270028"; found = pc.Look(); found.Run(() => false,pc.Take);
-        Need(pc.Kept(found) == @"Use:L\Coroq Use:R\Coroq","another reason is another word: " + pc.Kept(found));
+        Need(pc.Kept(found) == @"Use:L\Indica Use:R\Indica","another reason is another word: " + pc.Kept(found));
         Need(Same(State(pc.Home),home) && Same(State(pc.Near),near) && SaveFiles.List(pc.Data).Count == 3,"settings and saves whole, where they were");
     }
     static void Links(string root) {
@@ -123,7 +123,7 @@ internal static class ProfileRemovalChecks {
         if (!Junction(Path.Combine(pc.Near,"mods","skins"),skins) || !Junction(cache,store)) { Console.WriteLine("profileRemoval: no junction made here (mklink /J): those cases not run"); return; }
         var outside = State(skins); var stored = State(store); var mods = State(Path.Combine(pc.Near,"mods"));
         var found = pc.Look();
-        string kept = @"Chosen:L\Coroq\cache-2 Chosen:L\Coroq\mods";
+        string kept = @"Chosen:L\Indica\cache-2 Chosen:L\Indica\mods";
         Need(pc.Kept(found) == kept && found.Saves == 5,"a folder with a link stays: " + pc.Kept(found));
         found.Run(() => false,pc.Take);
         Need(pc.Kept(found) == kept && String.Join(" ",Directory.GetFileSystemEntries(pc.Near).Select(Path.GetFileName).OrderBy(n => n,StringComparer.Ordinal)) == "cache-2 mods","and nothing else: " + pc.Kept(found));
@@ -138,12 +138,12 @@ internal static class ProfileRemovalChecks {
             var real = State(away);
             found = pc.Look();
             found.Run(() => false,pc.Take);
-            Need(pc.Kept(found) == @"Chosen:L\Coroq" && Same(State(away),real) && pc.Sent.Single() == pc.Home,"stays whole: " + pc.Kept(found));
+            Need(pc.Kept(found) == @"Chosen:L\Indica" && Same(State(away),real) && pc.Sent.Single() == pc.Home,"stays whole: " + pc.Kept(found));
         }
     }
     static void Chosen(string root) {
         var pc = new Pc(root,"folders of the player").Fill();
-        string data = Pc.Saves(Path.Combine(pc.Games,"Coroq-data"),"SARC0006","SARC0007"), cache = Path.Combine(pc.Root,"Coroq-cache"), own = Path.Combine(pc.Games,"Coroq-profiles",Player), game = Path.Combine(pc.Near,"mods","Un autre","game.exe"),
+        string data = Pc.Saves(Path.Combine(pc.Games,"Indica-data"),"SARC0006","SARC0007"), cache = Path.Combine(pc.Root,"Indica-cache"), own = Path.Combine(pc.Games,"Indica-profiles",Player), game = Path.Combine(pc.Near,"mods","Un autre","game.exe"),
             videos = Path.Combine(pc.Near,"Mes vid\u00e9os");
         Put(Path.Combine(cache,"1.bin"),900); Pc.Saves(Path.Combine(own,"data"),"SARC0008"); Put(game,900); Put(Path.Combine(videos,"1.mp4"),900);
         var settings = pc.Usual();
@@ -152,7 +152,7 @@ internal static class ProfileRemovalChecks {
         pc.Settings(settings);
         var outside = State(pc.Games); var stored = State(cache); var mods = State(Path.Combine(pc.Near,"mods")); var filmed = State(videos); var presets = State(Path.Combine(pc.Home,"presets"));
         var found = pc.Look();
-        string kept = @"Chosen:Coroq-cache Chosen:Jeux\Coroq-data Chosen:Jeux\Coroq-profiles\" + Player + @" Chosen:L\Coroq\Mes vid" + "\u00e9" + @"os Chosen:L\Coroq\mods Chosen:R\Coroq\presets";
+        string kept = @"Chosen:Indica-cache Chosen:Jeux\Indica-data Chosen:Jeux\Indica-profiles\" + Player + @" Chosen:L\Indica\Mes vid" + "\u00e9" + @"os Chosen:L\Indica\mods Chosen:R\Indica\presets";
         Need(pc.Kept(found) == kept && found.Saves == 5,"they are named: " + pc.Kept(found) + ", " + found.Saves + " saves");
         found.Run(() => false,pc.Take);
         Need(found.Outcome == "uninstalledPartly" && pc.Kept(found) == kept && Same(State(pc.Games),outside) && Same(State(cache),stored) && Same(State(Path.Combine(pc.Near,"mods")),mods) && Same(State(videos),filmed) &&
@@ -170,7 +170,7 @@ internal static class ProfileRemovalChecks {
             var found = pc.Look();
             Need(found.Saves == (said ? 5 : 7) && found.CacheBytes == 0,"never counted as a cache: " + found.Saves + " saves, " + found.CacheBytes + " bytes");
             found.Run(() => false,pc.Take);
-            if (said) Need(pc.Kept(found) == @"Chosen:L\Coroq\cache" && Same(State(pc.Cache),cache),"it stays: " + pc.Kept(found));
+            if (said) Need(pc.Kept(found) == @"Chosen:L\Indica\cache" && Same(State(pc.Cache),cache),"it stays: " + pc.Kept(found));
             else Need(found.Left.Count == 0 && Same(State(Path.Combine(pc.Bin,"2","cache")),cache),"it goes to the bin with the rest: " + pc.Kept(found));
         }
     }
@@ -201,7 +201,7 @@ internal static class ProfileRemovalChecks {
             found = pc.Look();
             found.Run(() => false,pc.Take);
         }
-        Need(pc.Kept(found) == @"Use:L\Coroq\cache" && Same(State(pc.Cache),cache) && Directory.GetFileSystemEntries(pc.Near).Length == 1,"it stays whole, alone: " + pc.Kept(found));
+        Need(pc.Kept(found) == @"Use:L\Indica\cache" && Same(State(pc.Cache),cache) && Directory.GetFileSystemEntries(pc.Near).Length == 1,"it stays whole, alone: " + pc.Kept(found));
         found = pc.Look();
         found.Run(() => false,pc.Take);
         Need(found.Left.Count == 0 && !Directory.Exists(pc.Near),"it goes the next time");

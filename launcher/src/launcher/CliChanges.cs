@@ -150,14 +150,14 @@ internal static class CliChanges {
     internal static string Backup(string home,GameEntry g,out int code) {
         code = Cli.Ok;
         string backups = BackupsOf(home,g), reason;
-        if (Confined.Check(home,backups,out reason) == null) { code = Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Coroq folder"); return null; }
+        if (Confined.Check(home,backups,out reason) == null) { code = Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Indica folder"); return null; }
         var now = DateTime.UtcNow;
         string id = now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture);
         for (int n = 2; Confined.FileExists(home,Path.Combine(backups,id + ".json")); n++) id = now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + "-" + n.ToString(CultureInfo.InvariantCulture);
         string file = GraphicsSettings.PathIn(CliInfo.TitleHome(home,g)), to = Path.Combine(backups,id + ".json");
         using (var s = Confined.OpenRead(home,file,out reason)) {
             if (s == null && reason != "not_found") {
-                code = reason == Confined.InUse ? InUse() : Cli.Fail(Cli.Refused,"outside_root","the game's settings are not a plain file of the Coroq folder");
+                code = reason == Confined.InUse ? InUse() : Cli.Fail(Cli.Refused,"outside_root","the game's settings are not a plain file of the Indica folder");
                 return null;
             }
             try {
@@ -185,7 +185,7 @@ internal static class CliChanges {
         string text = FileText(home,path,out code);
         if (code != Cli.Ok) return null;
         var gs = text != null ? GraphicsSettings.FromText(text) : CliExtras.GraphicsOf(home,g);
-        if (gs.ReadOnly) { code = Cli.Fail(Cli.Refused,null,"the game's settings were written by a newer Coroq: not changed"); return null; }
+        if (gs.ReadOnly) { code = Cli.Fail(Cli.Refused,null,"the game's settings were written by a newer Indica: not changed"); return null; }
         var changed = CliSettings.Read(r.Sets,"",out code);
         if (changed == null) return null;
         CliSettings.Apply(gs,changed);
@@ -200,7 +200,7 @@ internal static class CliChanges {
     }
     static int Set(Cli.Request r,string home,Preferences prefs,Plan plan) {
         var g = plan.Entry;
-        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Coroq folder");
+        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Indica folder");
         int code;
         string id = Backup(home,g,out code);
         if (id == null) return code;
@@ -268,7 +268,7 @@ internal static class CliChanges {
     }
     static int ApplyAdvice(Cli.Request r,string home,Preferences prefs,Plan plan) {
         var g = plan.Entry;
-        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Coroq folder");
+        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Indica folder");
         int code;
         string id = Backup(home,g,out code);
         if (id == null) return code;
@@ -331,7 +331,7 @@ internal static class CliChanges {
     }
     static int Reset(Cli.Request r,string home,Preferences prefs,Plan plan) {
         var g = plan.Entry;
-        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Coroq folder");
+        if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Indica folder");
         int code;
         string id = Backup(home,g,out code);
         if (id == null) return code;
@@ -520,7 +520,7 @@ internal static class CliChanges {
         if (file == null) return code;
         string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture);
         string folder = Path.Combine(AgentStore.Sub(home,AgentStore.Backups),"controls",stamp), reason;
-        if (Confined.Check(home,folder,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Coroq folder");
+        if (Confined.Check(home,folder,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Indica folder");
         int n = 0;
         foreach (string keysHome in KeyHomes(home,prefs)) {
             string path = OverlayKey.PathIn(keysHome);

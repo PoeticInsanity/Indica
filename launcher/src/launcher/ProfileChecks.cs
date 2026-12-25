@@ -247,7 +247,7 @@ internal static class ProfileChecks {
             {"name",new Dictionary<string,object> { {"en","Harbor at night"}, {"fr","Le port la nuit"} }}, {"situation",new Dictionary<string,object> { {"en","Docks, 22:00"} }},
             {"archive",new Dictionary<string,object> { {"path",path ?? "start-points/" + sha(zip) + ".zip"}, {"size",zip.Length}, {"sha256",sha(zip)} }} };
         Func<string,byte[]> payload = channel => Encoding.UTF8.GetBytes(Files.Json.Serialize(new Dictionary<string,object> {
-            {"format",StartPointChannel.Format}, {"version",1}, {"product","coroq"}, {"channel",channel}, {"generated","2026-12-10T12:00:00Z"},
+            {"format",StartPointChannel.Format}, {"version",1}, {"product","indica"}, {"channel",channel}, {"generated","2026-12-10T12:00:00Z"},
             {"points",new object[]{ entry("harbor-night",goodZip,null), entry("outside",goodZip,"../outside.zip"), entry("with-storage",extraZip,null) }} }));
         byte[] ours = payload("testers");
         string catalogText = Encoding.UTF8.GetString(ours), nameBefore = Changelog.ChannelForTests;

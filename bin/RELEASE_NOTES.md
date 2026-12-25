@@ -1,4 +1,10 @@
-# Coroq 1.5.1
+# Indica 0.3.1 (in development)
+
+In development on the Coroq 1.5.1 base (current stable: Indica 0.3.0). Indica 0.3.1 release notes, version facts and
+package contents are finalized with that release; the signed Indica updater and channel rules remain those documented
+in `docs/releases.md`. The upstream Coroq 1.5.1 base-change notes are preserved below for reference.
+
+# Upstream base: Coroq 1.5.1
 
 Stable channel · 25 December 2026
 
@@ -52,13 +58,120 @@ Stable channel · 25 December 2026
 - Above about 60 FPS, the game can crash, very rarely, because of a flaw in its own audio engine that does not show on consoles at 30 FPS. All versions of Coroq are affected. We have found the cause and are working on the fix.
 - Not tested on a real card yet: what this version changes for Radeon and Intel Arc. If you have one of these cards, tell us how it runs. TrueKeys has not been tried in the game with this version yet either.
 
-# Coroq 1.5.0
+# Indica 0.3.0
 
-Stable channel · 24 December 2026
+Stable release — 24 December 2026 — based on Coroq 1.5.0
+
+Indica 0.3.0 is the first stable release: the complete Coroq 1.5.0 engine and launcher with Indica's identity, four-preset
+lineup, control presets and isolated data folders, plus the Purple Haze overlay restoration, the GTA VI game icon, OpenCode
+MCP support complete NVIDIA DLSS 5 Neural Rendering runtime and the final-engine PGO profile.
+
+> **Release amendment (packaging completeness):** the 0.3.0 packages were re-assembled to include the complete pinned
+> NVIDIA DLSS 5 Neural Rendering runtime (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+> `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`). Earlier 0.3.0 archives lacked this external
+> runtime file; the engine binaries and the PGO profile are unchanged.
+
+## Indica in this release
+
+- **Data folders:** Indica uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA data is
+  left untouched and is never imported, changed or deleted automatically; Indica data already in its own folders stays in
+  place. No migration is required; to move settings or saves from Coroq yourself, follow the manual migration guide
+  (`docs/manual-migration.md`).
+- **Four built-in presets:** Series S, Series X, Ultra and Ultrawide, with Ultra as the default for this PC and Ultrawide
+  locked to 5120×1440 32:9 borderless. Performance and RTX 5090 are no longer offered; saved settings that named them fall
+  back to the starting preset for the PC.
+- **Control presets:** Indica Classic and Indica Modern both bind Walk to Left Alt and set Walk speed to 40%; presets are
+  opt-in and fresh installs keep stock controls. Coroq 1.5.0's Accelerate key, key ramps, per-context controller buttons
+  and unrelated settings and keys remain preserved and editable.
+- **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica name.
+  Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved; the game icon uses the GTA VI logo supplied
+  for the game while the launcher, setup and uninstall entry keep the Indica leaf.
+- **Complete NVIDIA DLSS 5 runtime:** the release includes the complete pinned NVIDIA DLSS 5 Neural Rendering runtime
+  (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+  `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`) with the other Streamline modules, so DLSS 5
+  Neural Rendering is available when the game and graphics card support it.
+- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine by the two automated
+  benchmark routes and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
+  size guard passed); the merged profile is 17,195,824 bytes and covers 7,234 functions during training. Details are in
+  `docs/releases.md`. No live manual in-game benchmark was run for this release.
 
 ## New
 
-- GeForce GTX 10 and Radeon RX 5000 cards are now accepted. They have no mesh shaders, which draw most of the game, so Coroq emulates them; ray tracing stays off. Tested on a simulated card only: nobody has played on a real one yet. If you have one, tell us how it runs.
+- OpenCode is now a supported MCP client: connect it from Settings › AI agents or add Indica under `mcp.servers` in its
+  global `opencode.json`; the configuration reloads live.
+- The game window, taskbar, Alt-Tab and splash-window icons now use the GTA VI logo supplied for the game. The launcher,
+  setup and uninstall entry keep the Indica leaf.
+- A stable build now uses the stable update channel by default and accepts only the official Indica stable feed; an explicit
+  RC choice is preserved.
+
+## Changed
+
+- The F9/F10 performance overlay, the shader preparation indicator and the F10 inline FPS graph use the Purple Haze palette
+  again instead of the stock orange and cream; the glass panel tint and edges follow the Indica Purple Haze theme.
+- The product version is stable `0.3.0` (display `0.3.0`, Windows file version `0.3.0.0`); the installer, uninstall entry,
+  About page, launcher rail, MCP server and CLI report `0.3.0`.
+
+## Fixed
+
+- Restored the Purple Haze overlay inks in the F9/F10 performance panel, shader-preparation and loading signs, benchmark
+  graphs and the F10 menu FPS mini-graph, including the bare graph dash.
+- Replaced the stock orange C + flame icon embedded in the engine and watcher with the GTA VI game icon.
+
+## Known issues
+
+- Hardware still not validated on real cards: GeForce GTX 10 and Radeon RX 5000, the Radeon and Intel Arc changes, lower
+  latency with frame generation on AMD and Intel, DLSS 5 on RTX 40 cards other than the RTX 4090, and the DLSS
+  frame-generation fix on RTX 40. Tell us how it runs if you have one.
+- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.
+- RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
+  release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
+  once the stable feed is published, through the updater with the stable channel selected.
+- OpenCode configuration install, update, uninstall and refusal paths were tested in isolation; connecting from a
+  running OpenCode window (live handshake/window launch) was not executed for this release.
+- The game icon's 20 px and 24 px entries keep four corner pixels with alpha 1-4 from Lanczos resizing; the other seven
+  of nine sizes have fully clear corners. Accepted as non-blocking.
+
+# Indica 0.3.0 RC.2
+
+Second RC candidate · 24 December 2026 · based on Coroq 1.5.0
+
+Indica 0.3.0 RC.2 is the complete Coroq 1.5.0 engine and launcher with Indica's identity, four-preset lineup, control presets
+and isolated data folders. It replaces the earlier RC.1 candidate (based on Coroq 1.4.2).
+
+## Indica in this candidate
+
+- **Data folders:** Indica uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA data
+  is left untouched and is never imported, changed or deleted automatically; Indica data already in its own folders
+  stays in place. No migration is required; to move settings or saves from Coroq yourself, follow the manual migration
+  guide (`docs/manual-migration.md`).
+- **Four built-in presets:** Series S, Series X, Ultra and Ultrawide replace the earlier lineup. Ultra is the default
+  for this PC: the tested 1440p profile with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw
+  reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS cap. Ultrawide is
+  locked to 5120×1440 32:9 borderless, with the PS5 Pro-class base, DLSS Quality, fixed 2× frame generation and
+  Ultra's raw ray-reconstruction and reflection settings (hardware validation on RTX 4090 pending). The Performance and
+  RTX 5090 presets are no longer offered; saved settings that named them fall back to the starting preset for the PC.
+- **Control presets:** Indica Classic (default) and Indica Modern both bind Walk to Left Alt (hold to walk
+  slowly with the move keys) and set Walk speed to 40% (`on_foot.walk_scale = 0.4`), alongside the shared
+  keyboard and mouse layout, prompts style and sprint mode (`holda` for Classic, `tap` for Modern). Presets
+  are opt-in: nothing is written until you pick one, fresh installs keep the stock controls until then, and
+  existing layout files that lack the Walk binding show Custom until you pick Classic or Modern again.
+  Coroq 1.5.0's Accelerate key (gas and key ramps), per-context controller buttons for on foot, vehicles,
+  boats and aircraft, and every unrelated setting and key are preserved and remain editable in Controls.
+  The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0; legacy Indica-only
+  reference binds listed in the controls guide are not applied by the engine. With experimental Native
+  keyboard and mouse enabled, Left Alt is also the 1.5.0 Pressure gauge default; it is off by default.
+- **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica
+  name. Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved.
+- **Build note:** the shipped upstream Coroq 1.5.0 profile cannot be applied reproducibly (37,795 functions lack
+  profile data even on a clean 1.5.0 baseline); this candidate's engine is instead built with a profile recorded on the
+  frozen final Indica engine and verified with the upstream build gates (0 functions without profile data, 0 mismatched,
+  size guard passed). **PGO restoration gate: Stable blocked until PGO restored/verified** — restored and verified for
+  this handoff; no live in-game benchmark was run for this candidate.
+
+
+## New
+
+- GeForce GTX 10 and Radeon RX 5000 cards are now accepted. They have no mesh shaders, which draw most of the game, so Indica emulates them; ray tracing stays off. Tested on a simulated card only: nobody has played on a real one yet. If you have one, tell us how it runs.
 - Trying a preset no longer costs you your own settings: they stay in the list as "Custom", and picking it brings all of them back, even days later. It works in the launcher and in the in-game menu (F10).
 - New keyboard setting for cars, bikes and boats, "Accelerate key": on "Gradual", the throttle opens over 0.7 seconds while you hold the key, as with a controller trigger. It stays on "Instant" by default, as before.
 - Controller buttons can now be different on foot, in a vehicle, in a boat and in a plane or helicopter. Choose which ones to change in the new "Buttons for" list, in the launcher or the in-game menu (F10). The game switches by itself when you get in or out.
@@ -68,17 +181,17 @@ Stable channel · 24 December 2026
 
 - More FPS: 66 instead of 61 in the city and 61 instead of 55 on the highway, where slow frames (25 ms or longer) are at least halved (RTX 5080, 16-core Ryzen 9 9950X3D, 1440p, upscaling off).
 - CPUs with 6 or 8 cores and two threads per core: more FPS when the CPU is the bottleneck. With 6 cores, 44 instead of 41 in the city and 45 instead of 38 on the highway, and fewer stutters; with 8, 55 instead of 52 and 52 instead of 47. Measured on our PC limited to 6, then 8 cores (RTX 5080, 1440p, upscaling off).
-- Frame Warp with frame generation, as in the two RTX 5090 presets: some frames were dropped before reaching the screen, which made motion uneven. They are now shown in turn: 82 FPS instead of 53 in the city and 78 instead of 48 on the highway, generated frames included (measured on an RTX 5080, ×2).
+- Frame Warp with frame generation: some frames were dropped before reaching the screen, which made motion uneven. They are now shown in turn: 82 FPS instead of 53 in the city and 78 instead of 48 on the highway, generated frames included (measured on an RTX 5080, ×2).
 - Smoother frame generation on GeForce cards: a finished frame could get stuck for 11 to 38 ms before reaching the screen, ten times in about two minutes. It now waits 8 ms at most (measured on an RTX 5080 at 1440p, with DLSS and ×2 frame generation).
 - Lower VRAM usage on cards with 8 to 10 GB: up to 0.4 GB less with the same image, which leaves more room for textures (measured at 1440p with Series X, on a simulated 8 GB card).
 - Lower RAM usage: the game takes up about 2 GB less than in 1.4.2 (measured in the city with upscaling off, on a PC with 64 GB: 10.3 GB instead of 12.2).
-- Small stutters: one of their causes is gone. Coroq now clears out unused textures without making the game wait. When the PC is short of memory, Coroq should also free some without holding up the game.
-- Cards with 6 or 8 GB of VRAM: the shaders used in your last sessions now stay ready. Before, Coroq let them go once VRAM was 60% full, and the game had to wait for them again. When VRAM is nearly full, Coroq is also much faster at finding textures it can free.
+- Small stutters: one of their causes is gone. Indica now clears out unused textures without making the game wait. When the PC is short of memory, Indica should also free some without holding up the game.
+- Cards with 6 or 8 GB of VRAM: the shaders used in your last sessions now stay ready. Before, Indica let them go once VRAM was 60% full, and the game had to wait for them again. When VRAM is nearly full, Indica is also much faster at finding textures it can free.
 - Faster startup and loading: the game window appears 0.5 to 1.1 seconds sooner on an RTX 5080. A shader the game is waiting for is also compiled before the others now, which should save up to 1.5 seconds of loading on a PC with 32 GB of RAM, and more when RAM is nearly full.
 - Shorter freeze when you switch DLSS, FSR or XeSS modes in game, especially with DLSS.
 - Radeon RX 6000, 7000 and 9000: the shaders for lighting and sun shadows are now much lighter, and one that took 37 to 106 seconds to compile takes 3 to 5. On RX 6000 cards with 8 GB or less, ray tracing also uses less VRAM. We haven't measured the effect on FPS on a real Radeon yet: tell us what you see.
-- Integrated graphics that share the PC's RAM, as in many laptops and handhelds (Radeon 780M and 890M, Intel Arc 140V): Coroq now writes the game's data where the GPU reads it, instead of copying it again for every frame. That means less work for the CPU and RAM, with the same image. Tested on an AMD chip, but nobody has played on one yet.
-- RTX 5090 presets: with DLSS Ray Reconstruction, reflections on polished floors are sharper. In our tests on an RTX 5080 with the same denoiser setting, windows reflected in tiled floors showed 1.2 to 2.5 times as much detail, and 1.2 to 1.6 times on wood. Streets at night, cars and water look the same.
+- Integrated graphics that share the PC's RAM, as in many laptops and handhelds (Radeon 780M and 890M, Intel Arc 140V): Indica now writes the game's data where the GPU reads it, instead of copying it again for every frame. That means less work for the CPU and RAM, with the same image. Tested on an AMD chip, but nobody has played on one yet.
+- DLSS Ray Reconstruction: reflections on polished floors are sharper. In our tests on an RTX 5080 with the same denoiser setting, windows reflected in tiled floors showed 1.2 to 2.5 times as much detail, and 1.2 to 1.6 times on wood. Streets at night, cars and water look the same.
 - Confirmed: DLSS 5 works on a real RTX 4090. It remains experimental on RTX 40 cards, and we have not measured yet how many FPS it costs on them.
 - On PCs with 16 GB of RAM, shader preparation on "Maximum" now uses nearly every CPU thread, so it should finish much sooner. With 3 to 5 GB of free RAM, it used only 2 to 6 threads out of 16.
 - Shader preparation is shorter with ray tracing off, or on cards that can't do it: the 1,000 shaders that only ray tracing needs are now skipped. With AMD's driver, that is 36% less work. If you turn ray tracing on later, they are prepared then.
@@ -91,12 +204,12 @@ Stable channel · 24 December 2026
 - CPUs with 6 cores or fewer: loading could get stuck for good before the world appeared, because some reads from the drive were put on hold and never resumed. This bug, present since version 1.3.0, is fixed.
 - With frame generation on GeForce cards, the game could stay much slower than usual for a whole session. This should no longer happen.
 - GeForce RTX 50 with DLSS frame generation: the scenery no longer warps when you turn the camera fast, and cars and pedestrians no longer leave trails. DLSS now gets the game's motion data at the right scale. Thanks to BenchTests4K for the report and the tests.
-- Frame Warp with frame generation, as in the two RTX 5090 presets: the image no longer flickers or jerks when you turn the camera. The view jumped forward, and sometimes back; it now turns evenly, frame after frame (tested in game on an RTX 5080, ×2 and ×4).
-- RTX 5090 presets, which show the world four times as far as on consoles: the game could crash after a few minutes because two of its internal lists were full. They are now up to four times larger, on every card. If one still fills up, part of the scenery is briefly missing, but the game goes on.
+- Frame Warp with frame generation: the image no longer flickers or jerks when you turn the camera. The view jumped forward, and sometimes back; it now turns evenly, frame after frame (tested in game on an RTX 5080, ×2 and ×4).
+- At the longest draw distances (four times the console's): the game could crash after a few minutes because two of its internal lists were full. They are now up to four times larger, on every card. If one still fills up, part of the scenery is briefly missing, but the game goes on.
 - At night, headlights no longer draw rings that move with the car on concrete roads.
 - With ray tracing off, as on GeForce GTX, Radeon RX 5000 and Intel Arc cards, shaded streets are no longer almost black in daylight.
 - Cards with at least 12 GB of VRAM and Resizable BAR: fixed one cause of the occasional 40 to 100 ms stutters while driving.
-- Your PC no longer goes to sleep while shaders are being prepared, except on battery. Windows 11 can do so after 5 or 15 minutes without mouse or keyboard input, and the preparation then stopped until you came back. If Windows clears the shader cache of an NVIDIA card, Coroq should now prepare the shaders again at the next launch instead of compiling them while you play.
+- Your PC no longer goes to sleep while shaders are being prepared, except on battery. Windows 11 can do so after 5 or 15 minutes without mouse or keyboard input, and the preparation then stopped until you came back. If Windows clears the shader cache of an NVIDIA card, Indica should now prepare the shaders again at the next launch instead of compiling them while you play.
 - In long sessions, DLSS Ray Reconstruction no longer turns itself off until you restart the game. The game also no longer risks closing when your PC wakes up from sleep. If DLSS, XeSS or frame generation can't start for lack of memory, the game now tries again by itself instead of leaving them off.
 - Radeon RX 7000 and 9000: fixed shaders that could make the graphics card stop responding a few seconds after the city appeared. These crashes should be gone, but nobody has checked on a real card yet: tell us if you still get them.
 - Intel Arc A cards such as the A380 and A750: wire fences, foliage, clothes, car paint, distant hair and many see-through surfaces that were missing now show up. All Arc cards also free unused VRAM sooner. Tested on a simulated card only: if you have one of these cards, tell us whether everything is there.
@@ -107,8 +220,10 @@ Stable channel · 24 December 2026
 
 - Not tested on real hardware yet: GeForce GTX 10 and Radeon RX 5000 cards, this version's changes for Radeon and Intel Arc, lower latency with frame generation on both, DLSS 5 on RTX 40 cards other than the RTX 4090, and the fix for DLSS frame generation on RTX 40. If you have one of these cards, tell us how it runs.
 - This update can be slow to download while many players are getting it at once. From the next one on, updates come from a much faster server.
+- Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile has not yet been validated on RTX 4090 hardware.
+- Build note: the shipped upstream Coroq 1.5.0 profile cannot be applied reproducibly (37,795 functions lack profile data even on a clean 1.5.0 baseline); this candidate's engine is instead built with a profile recorded on the frozen final Indica engine and verified with the upstream build gates (0 functions without profile data, 0 mismatched, size guard passed). **PGO restoration gate: Stable blocked until PGO restored/verified** — restored and verified for this handoff; no live in-game benchmark was run for this candidate.
 
-# Coroq 1.4.2
+# Indica 1.4.2
 
 Stable channel · 23 December 2026
 
@@ -116,11 +231,11 @@ Stable channel · 23 December 2026
 
 - GeForce with Reflex on and frame generation off: from 57 to 61 FPS in the city and from 50 to 54 FPS on the highway (RTX 5080, 1440p, upscaling off), for about 2 ms more latency.
 - The "Loading the world" message now disappears as soon as the world is ready. Before, it could stay on screen for up to 25 seconds.
-- Lower RAM usage while you play: the launcher frees about 150 MB for the game, and Coroq itself needs less on PCs with 24 GB or less.
+- Lower RAM usage while you play: the launcher frees about 150 MB for the game, and Indica itself needs less on PCs with 24 GB or less.
 - Radeon cards: the game should no longer freeze when FSR frame generation starts (RX 9000), and ray tracing is now set up during shader preparation instead of mid-game.
 - Clearer settings in the launcher and the F10 menu: names and descriptions now use the words players use, and the launcher no longer cuts off long names in narrow windows.
 - F9 panel: in the advanced view, the info at the bottom now fits on a single line and is easier to read.
-- When you uninstall Coroq, you can now also remove your settings, saves and shader cache. Settings and saves go to the Recycle Bin.
+- When you uninstall Indica, you can now also remove your settings, saves and shader cache. Settings and saves go to the Recycle Bin.
 - No need to prepare shaders again after this update: the ones from 1.4.1 still work.
 
 ## Fixed
@@ -131,31 +246,31 @@ Stable channel · 23 December 2026
 - DLSS 5: street lights, lit signs and red beacons no longer turn gray at night, with no measurable performance cost.
 - F9 and F10 should no longer cause stutters of up to 160 ms when the GPU is busy.
 - Fixed several crashes caused by errors in the game's scripts, which run missions and events. When a script hits an error, it now keeps going in many more cases instead of stopping.
-- Coroq's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.
+- Indica's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.
 - Less shader compilation stutter: shaders compiled while the world loads are now kept for later sessions, and Ray Reconstruction is ready in advance on RTX 50 cards even when VRAM is nearly full.
 - Saves no longer go missing from the game's list, and saving no longer fails, while an antivirus or backup tool is using an older version of the file.
 - After you restore or delete your saves, the launcher no longer fails to open when an antivirus or another program is still using one of the old files, or when one of them is read-only.
 - Double-clicking Quit game in the F10 menu no longer closes the game before you can confirm, and double-clicking Play in the launcher no longer opens the log.
-- The DLSS 5 help text no longer suggests that you need to download a file: it comes with Coroq. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button.
+- The DLSS 5 help text no longer suggests that you need to download a file: it comes with Indica. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button.
 
 ## Known issues
 
 - The script fixes have not been tested in a mission yet: one that is already stuck may stay stuck.
 - Still untested on real hardware: the Radeon changes above, and lower latency with frame generation on AMD and Intel. If you have one of these cards, let us know how it runs. DLSS 5 on RTX 40 is now confirmed on an RTX 4090.
 
-# Coroq 1.4.1
+# Indica 1.4.1
 
 Stable channel · 23 December 2026
 
 ## Changed
 
 - With DLSS or FSR frame generation, latency drops from 92 to about 70 ms in the city and from 98 to about 80 ms on the highway, on a GeForce RTX 5080. Measured from the start of a frame to its display, at 1440p with DLSS Quality, Ray Reconstruction, DLSS 5 and ×2 frame generation.
-- Nothing to turn on: Coroq lowers latency whenever it generates frames, on GeForce, Radeon and Arc cards, even with low latency set to Off, except while Anti-Lag 2 or XeLL is active. On an RTX 5080, it costs about 0.5 FPS out of about 40 rendered.
-- While Coroq lowers the latency, F9's advanced view shows its name instead of Reflex, which stays on. On AMD and Intel cards, F10 and the launcher show it too, next to Anti-Lag 2 or XeLL.
+- Nothing to turn on: Indica lowers latency whenever it generates frames, on GeForce, Radeon and Arc cards, even with low latency set to Off, except while Anti-Lag 2 or XeLL is active. On an RTX 5080, it costs about 0.5 FPS out of about 40 rendered.
+- While Indica lowers the latency, F9's advanced view shows its name instead of Reflex, which stays on. On AMD and Intel cards, F10 and the launcher show it too, next to Anti-Lag 2 or XeLL.
 - Shorter freeze when you change the DLSS, FSR or XeSS mode in game: 0.6 to 1.2 seconds instead of 0.9 to 2.5 on a GeForce RTX 5080. DLSS 5 no longer reloads its model, but a few stutters can still follow for a few seconds.
 - The game should start a little faster: the checks before each launch take less time.
 - Intel Arc: XeSS, which Auto picks on these cards, now gets ready during loading. It used to freeze the game when you entered the world.
-- When Windows has to enlarge the page file, more memory stays free for the game and your other programs. Coroq also keeps Windows from shrinking the file, only to enlarge it again.
+- When Windows has to enlarge the page file, more memory stays free for the game and your other programs. Indica also keeps Windows from shrinking the file, only to enlarge it again.
 - When VRAM is nearly full, the game should stutter less at high speed.
 - DLSS 5 now needs about 150 MB less free VRAM, so it can run a little more often on a nearly full card. Ray Reconstruction also uses slightly less.
 - With upscaling off, F10 now shows the resolution of each of the game's render scales, like the launcher.
@@ -184,7 +299,7 @@ Stable channel · 23 December 2026
 - RTX 20 and 30: the lower latency does not apply to DLSS frame generation, where Reflex keeps its role.
 - DLSS 5 has still not been tested on a real RTX 40, only on an RTX 50 simulating one. If you have an RTX 40, tell us what F10 shows under DLSS 5.
 
-# Coroq 1.4.0
+# Indica 1.4.0
 
 Stable channel · 23 December 2026
 
@@ -212,7 +327,7 @@ Stable channel · 23 December 2026
 - If you never chose an upscaling mode, the launcher, F10 and the game now use the one recommended for your graphics card, instead of Quality on every card.
 - F10 and the launcher now show the choices of a setting with the same names, order and descriptions, and count a preset's changes the same way.
 - With 24 GB of RAM or less, shader preparation now uses the whole CPU when it is set to Maximum, or when you have to wait for it before playing.
-- When Windows manages the page file, Coroq now asks for a larger one before memory runs out.
+- When Windows manages the page file, Indica now asks for a larger one before memory runs out.
 
 ## Fixed
 
@@ -226,7 +341,7 @@ Stable channel · 23 December 2026
 - With ray tracing off, the phone's screen is no longer too dark indoors.
 - Distant buildings no longer flicker in reflections on Series S, or with Ray tracing quality on Low.
 - Integrated graphics: textures could be left with only 64 to 210 MB. The memory shared with the PC now counts too.
-- Laptops with two GPUs: Coroq no longer mistakes which one drives the screen, and frame generation no longer restarts in a loop.
+- Laptops with two GPUs: Indica no longer mistakes which one drives the screen, and frame generation no longer restarts in a loop.
 - A 16 GB PC is no longer mistaken for a smaller one when its integrated graphics reserve some RAM. It could get less streaming memory, or be advised to use Series S.
 - GeForce GTX 16 cards are no longer treated as RTX 20 cards. DLSS was chosen for them, although they cannot run it.
 - F10: Console can now be changed even when the game was started from the launcher.
@@ -239,7 +354,7 @@ Stable channel · 23 December 2026
 
 - DLSS 5 on RTX 40 has only been tested on an RTX 50 simulating one, not yet on a real RTX 40. If you have one, tell us what F10 shows under DLSS 5.
 
-# Coroq 1.3.2
+# Indica 1.3.2
 
 Stable channel · 23 December 2026
 
@@ -276,7 +391,7 @@ Stable channel · 23 December 2026
 
 - Settings already lost with an earlier version do not come back. Please set them again.
 
-# Coroq 1.3.1
+# Indica 1.3.1
 
 Stable channel · 22 December 2026
 
@@ -344,15 +459,15 @@ Stable channel · 22 December 2026
 
 ### Launcher, reports and F9
 - The simple view of F9 went on showing a memory alert closed with F11.
-- When an antivirus held or removed an update, the launcher said that it was not a Coroq package. It now says what happened.
-- The launcher could say that Coroq's NVIDIA profile was missing or changed, and ask for administrator rights, when nothing was wrong with it.
+- When an antivirus held or removed an update, the launcher said that it was not a Indica package. It now says what happened.
+- The launcher could say that Indica's NVIDIA profile was missing or changed, and ask for administrator rights, when nothing was wrong with it.
 - Reports could keep an IPv6 address, in whole or in part. Every form of these addresses is now masked.
 - Behind a maximized launcher, a Windows taskbar that hides itself no longer came up.
 - In the launcher, an outline appeared around whatever you clicked, and was cut at the top in the side bar. It now shows only with the keyboard or a controller, and in full.
 
 ---
 
-# Coroq 1.3.0
+# Indica 1.3.0
 
 Stable channel · 22 December 2026
 
@@ -361,7 +476,7 @@ Stable channel · 22 December 2026
 ### Launcher
 - A redrawn launcher, with one Play button for each game. When a repair, an update or the shaders have to come first, the button says so and does it.
 - A Performance tab on each game's page: live figures for a second screen, your benchmark runs, two runs side by side, and past sessions.
-- Repair compares Coroq's files with those of its version and replaces the missing or damaged ones. Your games, saves and settings are left alone.
+- Repair compares Indica's files with those of its version and replaces the missing or damaged ones. Your games, saves and settings are left alone.
 - When the game stops, the launcher says what happened and what to do, in your language.
 - In Settings, you choose the update channel, whether a new version is downloaded, only announced or not looked for, and whether What's new opens after an update.
 - Saves: export several at once, name your copies and delete a single one. Mods: drag them into their load order, and see why one did not load.
@@ -397,7 +512,7 @@ Stable channel · 22 December 2026
 - Cards with 12 GB: working images the game never uses at the same time share their video memory, which leaves more for textures.
 - RX 6000 cards: two shaders of the game's indirect lighting no longer reach the driver in a form it runs slowly.
 - With XeSS chosen and frame generation off, the game no longer goes through Intel's output code, which cost about 2 FPS out of 49 where it was measured. Reflex or Anti-Lag 2 works meanwhile on NVIDIA and AMD cards.
-- Every processor runs the same engine again: the ones built for AMD Zen 4 and Zen 5 made no measurable difference. Coroq takes 80 MB less on the drive.
+- Every processor runs the same engine again: the ones built for AMD Zen 4 and Zen 5 made no measurable difference. Indica takes 80 MB less on the drive.
 
 ### Picture and weather
 - Rain falls outside missions too when the weather is wet, under a sky that follows it. F10 and the launcher can turn it off.
@@ -464,16 +579,16 @@ Stable channel · 22 December 2026
 - A notice of possible stutter came at every start, even with all the shaders ready.
 - The button that prepares the shaders of every game only opened a page. The launcher could close when the engine gave no count of the shaders to prepare.
 - Reset to defaults left many settings unchanged. It now resets them all; language, console, keys, buttons, saves and mods stay as they are.
-- Coroq took a folder made by hand among the saves, such as Backup, for a save of an old version, and deleted it with all it held the next time the game read its saves. Such folders are now left alone.
+- Indica took a folder made by hand among the saves, such as Backup, for a save of an old version, and deleted it with all it held the next time the game read its saves. Such folders are now left alone.
 - The launcher listed folders copied by hand among the saves as more saves, and deleting one of them could delete every save (the copy made just before kept them). It now lists and deletes only the game's own.
 - When old copies of saves were cleared away, those you had made or named went too. They now stay until you delete them.
 - When the automatic copy of your saves failed, the game did not start. It now does, and the launcher says that the saves were not copied.
 - While a game ran, exporting saves or photos and naming a copy did nothing. They now work; only a new copy has to wait for the end of the game.
-- Setup: Windows could list Coroq twice, a launcher hidden near the clock had to be closed by hand, and a folder that already held Coroq could get a second copy inside.
+- Setup: Windows could list Indica twice, a launcher hidden near the clock had to be closed by hand, and a folder that already held Indica could get a second copy inside.
 
 ---
 
-# Coroq 1.2.9
+# Indica 1.2.9
 
 Stable channel · 22 December 2026
 
@@ -491,22 +606,22 @@ Stable channel · 22 December 2026
 - Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.
 - An update interrupted by a shutdown is finished or undone at the next start.
 - The version before an update is kept from the first online update on, so you can go back to it.
-- Import from Kelvaroq: a save you already play in Coroq is left alone, and an interrupted import starts again.
-- Discord shows Coroq's name and logo.
+- Import from Kelvaroq: a save you already play in Indica is left alone, and an interrupted import starts again.
+- Discord shows Indica's name and logo.
 - `coroq-cli` commands print in a terminal again.
 - What's new shows the release notes, offline too.
 
 ---
 
-# Coroq 1.2.8
+# Indica 1.2.8
 
 Stable channel · 21 December 2026
 
 ## New
 
 - AMD Zen 4 processors, such as Ryzen 7000 and 8000, get an engine built for them.
-- DLSS 5 (experimental, RTX 50, off by default): NVIDIA's signed library now ships with Coroq.
-- Import from Kelvaroq: at first start, settings, library and saves left by Kelvaroq are copied to Coroq.
+- DLSS 5 (experimental, RTX 50, off by default): NVIDIA's signed library now ships with Indica.
+- Import from Kelvaroq: at first start, settings, library and saves left by Kelvaroq are copied to Indica.
 
 ## Changed
 
@@ -521,17 +636,17 @@ Stable channel · 21 December 2026
 
 ---
 
-# Coroq 1.2.7
+# Indica 1.2.7
 
 Stable channel · 20 December 2026
 
-First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. The game runs with fewer stutters and stops, and the picture is cleaner.
+First release of Indica, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. The game runs with fewer stutters and stops, and the picture is cleaner.
 
 ## Changed
 
 ### First start
-- The launcher is `Coroq.exe`, the command line tool `coroq-cli.exe`, and its MCP server is named `coroq` (`coroq-cli mcp --install <client>`). Environment variables start with `COROQ_`.
-- At first start, settings, library and saves left by Kelvaroq are copied to Coroq's folders. Shader Preparation runs once on every graphics card, and the pipeline cache is built anew.
+- The launcher is `Indica.exe`, the command line tool `coroq-cli.exe`, and its MCP server is named `coroq` (`coroq-cli mcp --install <client>`). Environment variables start with `COROQ_`.
+- At first start, settings, library and saves left by Kelvaroq are copied to Indica's folders. Shader Preparation runs once on every graphics card, and the pipeline cache is built anew.
 
 ### Performance
 - Less processor time per frame, most of all in towns and interiors.

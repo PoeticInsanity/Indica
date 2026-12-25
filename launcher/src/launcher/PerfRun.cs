@@ -229,7 +229,7 @@ internal sealed partial class Shell {
     }
     string SummaryHead(BenchRecord r) {
         string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = DriverOf(r);
-        return "Coroq" + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? Comma + setup : "")
+        return ProductNames.Product + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? Comma + setup : "")
             + (driver == null ? "" : Comma + T("benchSet_gpu_driver") + " " + driver) + (r.Warm ? Comma + T("benchWarm") : "");
     }
     string BenchSummary(RunDetail d,BenchRecord r) {

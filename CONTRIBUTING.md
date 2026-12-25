@@ -1,11 +1,11 @@
-# Contributing to Coroq
+# Contributing to Indica
 
 Thank you for helping. This page takes you from an idea to a pull request in six steps, then says what is checked, what
 is refused, and what happens to your change. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md);
 [GOVERNANCE.md](GOVERNANCE.md) says who decides what.
 
 You can help without writing code, too: [open a bug report or a feature
-request](https://git.gtahub.st/InternalEXE/coroq/issues/new/choose).
+request](https://github.com/PoeticInsanity/Indica/issues/new/choose).
 
 **On this page:** [Six steps](#six-steps) · [What is checked](#what-is-checked) · [What is refused](#what-is-refused) ·
 [What happens next](#what-happens-next) · [Commits](#commits) · [Code style](#code-style) · [Checks](#checks) ·
@@ -13,19 +13,19 @@ request](https://git.gtahub.st/InternalEXE/coroq/issues/new/choose).
 
 ## Six steps
 
-You need [Git](https://git-scm.com/) and an account on the [forge](https://git.gtahub.st).
+You need [Git](https://git-scm.com/) and an account on [GitHub](https://github.com).
 
 1. **Talk first when it is more than a fix.** For a new feature, a new dependency or a change of structure, open a
    feature request and agree on the approach there before you write the code. A bug fix or a correction in the
    documentation can go straight to a pull request.
-2. **Fork.** Press **Fork** on the [repository's page](https://git.gtahub.st/InternalEXE/coroq). Under **Branch to be
-   cloned to the fork**, choose `main`: with all branches, your fork also copies the release files.
+2. **Fork.** Press **Fork** on the [repository's page](https://github.com/PoeticInsanity/Indica). Keep **Copy the `main`
+   branch only** ticked.
 3. **Clone your fork and make a branch**, one per change. These commands leave out `bin/`, a prebuilt package that
    weighs more than everything else and that the build does not need:
 
    ```bash
-   git clone --single-branch --branch main --filter=blob:none --sparse https://git.gtahub.st/<you>/coroq.git
-   cd coroq
+   git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/<you>/Indica.git
+   cd Indica
    git sparse-checkout set .gitea benchmarks docs engine launcher
    git switch -c fix/library-offline-drive
    ```
@@ -43,7 +43,7 @@ You need [Git](https://git-scm.com/) and an account on the [forge](https://git.g
 
 ## What is checked
 
-The forge runs no automatic check: run them on your PC, and say in the pull request which ones you ran and which ones
+GitHub runs no automatic check here: run them on your PC, and say in the pull request which ones you ran and which ones
 you could not. A maintainer then reads the change, builds it and looks at five points:
 
 - **One change.** The pull request does what its title says and leaves the rest of the code as it was.
@@ -75,8 +75,8 @@ you could not. A maintainer then reads the change, builds it and looks at five p
    it on the way, to fit what else is in that version.
 3. The pull request is closed when that version is out, with its number.
 
-Every commit on `main` carries the project's identity, `Coroq <dev@coroq.app>`, so your name does not appear in the
-history. To be credited in `NOTICE`, which ships with Coroq, give the handle you want there in the pull request. Your
+Every commit on `main` carries the project's identity, so your name does not appear in the history. To be credited
+in `NOTICE`, which ships with Indica, give the handle you want there in the pull request. Your
 change is published under the license of the files it touches: GPL-3.0-or-later, or GPL-2.0-or-later in
 [`launcher/research/`](launcher/research).
 
@@ -209,7 +209,7 @@ $run.ExitCode
 ```
 
 `0` is a pass. Run the suites that cover what you changed and every suite you add, one at a time and while you are not
-using the PC: some open launcher windows, and some write test files under `%APPDATA%\Coroq`.
+using the PC: some open launcher windows, and some write test files under `%APPDATA%\Indica`.
 
 ### Packaging and installer
 
@@ -219,7 +219,7 @@ building the package and the installer. Part of what they need is not in the rep
 
 ## Third-party code
 
-- **Compatible licenses only.** Code that enters a Coroq build must be compatible with GPL-3.0-or-later: for example
+- **Compatible licenses only.** Code that enters an Indica build must be compatible with GPL-3.0-or-later: for example
   MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0, GPL-3.0-or-later. Code
   under GPL-3.0-only makes the builds that contain it GPL-3.0; it needs a maintainer's approval. GPL-2.0-only code,
   code with no license, and non-commercial or source-available licenses are refused.

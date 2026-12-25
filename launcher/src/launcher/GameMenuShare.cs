@@ -7,8 +7,8 @@ using System.Text;
 
 namespace Coroq {
 internal static partial class GameMenu {
-    internal const string ShareTag = "# Coroq keys";
-    internal const string ShareMade = "# made with Coroq ";
+    internal const string ShareTag = "# Indica keys";
+    internal const string ShareMade = "# made with Indica ";
     internal const int ShareMostBytes = 256 * 1024;
     static readonly string[] ShareSections = {"keys","pad","mouse","sticks","on_foot","steering","dualsense","prompts"};
 

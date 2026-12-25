@@ -1,8 +1,8 @@
-# Serveur MCP de Coroq
+# Serveur MCP de Indica
 
 `Docs / Ligne de commande / coroq-cli mcp`
 
-Connecter un client d’IA à Coroq avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
+Connecter un client d’IA à Indica avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
 
 **Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-c-est) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
 
@@ -18,12 +18,12 @@ coroq-cli mcp --print-config cursor
 | Option | Ce qu’elle fait |
 | --- | --- |
 | sans option | Démarre le serveur sur l’entrée et la sortie standard. Le client d’IA le démarre d’après sa configuration. |
-| `--print-config <client>` | Affiche l’entrée de Coroq pour le client : son JSON, TOML ou YAML, ou, pour Claude Code, la commande qui l’ajoute. |
-| `--install <client> [--yes] [--json]` | Écrit Coroq dans le fichier de configuration MCP propre au client, après une sauvegarde de ce fichier à côté de lui. Demande d’abord `Write it? [y/N]` ; `--yes` répond pour vous. |
-| `--uninstall <client> [--yes] [--json]` | Retire Coroq de ce fichier, après une sauvegarde ; rien d’autre n’y change. |
-| `--clients [--json]` | Chaque client : s’il peut être installé ou seulement affiché, son fichier, s’il est sur ce PC et si Coroq s’y trouve. |
+| `--print-config <client>` | Affiche l’entrée de Indica pour le client : son JSON, TOML ou YAML, ou, pour Claude Code, la commande qui l’ajoute. |
+| `--install <client> [--yes] [--json]` | Écrit Indica dans le fichier de configuration MCP propre au client, après une sauvegarde de ce fichier à côté de lui. Demande d’abord `Write it? [y/N]` ; `--yes` répond pour vous. |
+| `--uninstall <client> [--yes] [--json]` | Retire Indica de ce fichier, après une sauvegarde ; rien d’autre n’y change. |
+| `--clients [--json]` | Chaque client : s’il peut être installé ou seulement affiché, son fichier, s’il est sur ce PC et si Indica s’y trouve. |
 
-Clients : `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `zed`,
+Clients : `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `opencode`, `zed`,
 `continue`, `generic` (voir [Installer](#installer)).
 
 Le serveur répond en JSON-RPC sur la sortie standard (voir [Ce que c’est](#ce-que-c-est)). Un outil en échec rend le
@@ -38,11 +38,11 @@ code de sortie du lanceur (voir [Erreurs](#erreurs)).
 - Aucun réseau : le serveur n’ouvre ni écoute ni socket. Un test du code source l’interdit.
 - Versions du protocole, de la plus récente à la plus ancienne : `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`.
   Un client qui en demande une autre reçoit la plus récente.
-- Aucun état propre. Chaque outil exécute une commande du lanceur : `Coroq.exe --cli <commande> --json --origin
-  agent`. Le lanceur est le `Coroq.exe` à côté de `coroq-cli.exe`, jamais un autre.
+- Aucun état propre. Chaque outil exécute une commande du lanceur : `Indica.exe --cli <commande> --json --origin
+  agent`. Le lanceur est le `Indica.exe` à côté de `coroq-cli.exe`, jamais un autre.
 - Le lanceur démarre avec un environnement nettoyé : `COROQ_*`, `BENCHMARK_*`, `COR_*`, `CORECLR_*`, `DOTNET_*` et
   `__COMPAT_LAYER` sont retirés.
-- Le serveur n’ouvre aucun fichier. Le lanceur ne lit que le dossier de Coroq (`%APPDATA%\Coroq`). Les identifiants sont vérifiés avant tout chemin,
+- Le serveur n’ouvre aucun fichier. Le lanceur ne lit que le dossier de Indica (`%APPDATA%\Indica`). Les identifiants sont vérifiés avant tout chemin,
   les liens sont refusés, et les dossiers du joueur sont masqués dans ce que reçoit l’IA (`%COROQ%`,
   `%LOCALAPPDATA%`, `%APPDATA%`, `%USERPROFILE%`).
 
@@ -53,10 +53,10 @@ La ligne de commande derrière chaque outil est décrite dans [cli.fr.md](cli.fr
 1. Les agents IA sont activés par défaut : Paramètres › Agents IA › Autoriser les agents IA. Un joueur qui les a coupés
    les garde coupés ; la variable `COROQ_MCP=0` ferme la page, le serveur et toute commande d’agent
    (`agent_unavailable`), même avec un choix déjà enregistré.
-2. Dans Paramètres › Agents IA, sous **Outils IA**, chaque client a sa ligne : **Connecter** écrit Coroq dans le
+2. Dans Paramètres › Agents IA, sous **Outils IA**, chaque client a sa ligne : **Connecter** écrit Indica dans le
    fichier de configuration propre au client une fois que vous confirmez (une sauvegarde du fichier reste à côté de lui,
-   `<fichier>.coroq-<date>.bak`, les trois plus récentes), **Déconnecter** l’en enlève, **Copier** copie l’entrée d’un client
-   que Coroq n’écrit pas. Redémarrez ensuite le client. La même chose depuis un terminal :
+   `<fichier>.indica-<date>.bak`, les trois plus récentes), **Déconnecter** l’en enlève, **Copier** copie l’entrée d’un client
+   que Indica n’écrit pas. Redémarrez ensuite le client. La même chose depuis un terminal :
 
    ```powershell
    coroq-cli mcp --clients
@@ -67,42 +67,52 @@ La ligne de commande derrière chaque outil est décrite dans [cli.fr.md](cli.fr
 
 | Client | `<client>` | Fichier écrit par `--install` | Entrée |
 | --- | --- | --- | --- |
-| Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.coroq` : `command`, `args` |
-| Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (portée utilisateur) | `mcpServers.coroq` : `type: "stdio"`, `command`, `args`, `env` |
-| Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.coroq` |
-| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.coroq` : `type: "stdio"`, `command`, `args` |
-| Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.coroq` |
-| Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, sinon `%USERPROFILE%\.codex\config.toml` | la table `[mcp_servers.coroq]` |
-| Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.coroq` |
-| LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.coroq` |
-| Zed | `zed` | aucun : affiché seulement | `context_servers.coroq` (`source: "custom"`), à fusionner dans le `settings.json` de Zed |
+| Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.indica` : `command`, `args` |
+| Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (portée utilisateur) | `mcpServers.indica` : `type: "stdio"`, `command`, `args`, `env` |
+| Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.indica` |
+| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.indica` : `type: "stdio"`, `command`, `args` |
+| Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.indica` |
+| Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, sinon `%USERPROFILE%\.codex\config.toml` | la table `[mcp_servers.indica]` |
+| Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.indica` |
+| LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.indica` |
+| OpenCode | `opencode` | `%USERPROFILE%\.config\opencode\opencode.json` | `mcp.servers.indica` : `type: "local"`, tableau `command` `[coroq-cli.exe, "mcp"]` |
+| Zed | `zed` | aucun : affiché seulement | `context_servers.indica` (`source: "custom"`), à fusionner dans le `settings.json` de Zed |
 | Continue | `continue` | aucun : affiché seulement | un bloc YAML `mcpServers:` pour `config.yaml` |
 | Autre client | `generic` | aucun : affiché seulement | `name`, `transport: "stdio"`, `command`, `args` |
 
-- Coroq n’écrit le fichier d’un client que si le dossier propre à ce client existe (sinon code 3, `missing.client`).
-  Il ne change que sa propre entrée `coroq`, rien d’autre ; un fichier qui n’est pas du JSON simple (commentaires,
+- Indica n’écrit le fichier d’un client que si le dossier propre à ce client existe (sinon code 3, `missing.client`).
+  Il ne change que sa propre entrée `indica`, rien d’autre ; un fichier qui n’est pas du JSON simple (commentaires,
   virgules finales) est laissé tel quel et refusé (code 6, `refused.client-config`) : ajoutez l’entrée à la main à
   partir de `--print-config`.
+- OpenCode est compté comme présent quand `%USERPROFILE%\.config\opencode` existe. Indica écrit `opencode.json` dans ce
+  dossier avec l'entrée imbriquée `mcp.servers.indica` (`type: "local"`, tableau `command`), en conservant dans l'ordre
+  toutes les autres clés et tous les autres serveurs ; une sauvegarde d'un fichier JSON simple existant reste à côté
+  (`.indica-<date>.bak`, les trois plus récentes). Un `opencode.json` avec des commentaires ou des virgules finales est
+  refusé comme tout fichier JSONC : modifiez-le à la main ou lancez
+  `opencode mcp add indica --global -- "<coroq-cli.exe>" mcp`. Si `opencode.jsonc` se trouve à côté d'`opencode.json`,
+  Indica refuse plutôt que de créer un fichier concurrent : modifiez `opencode.jsonc` à la main ou utilisez la ligne de
+  commande OpenCode. OpenCode recharge sa configuration quand le fichier change ; redémarrez-le si Indica n'apparaît pas
+  dans sa liste d'outils.
 - Le `settings.json` de Zed contient des commentaires et son format pour les serveurs de contexte a changé en 2025, et la
-  configuration de Continue est en YAML : Coroq les affiche et ne les écrit jamais (`refused.print-only`).
+  configuration de Continue est en YAML : Indica les affiche et ne les écrit jamais (`refused.print-only`).
 - Sans `--yes`, `--install` et `--uninstall` demandent dans le terminal ; sans terminal, ils refusent (code 7,
   `consent.not-confirmed`). Rien à changer (déjà là, ou déjà retiré) ne demande rien et n’écrit rien.
 - Claude Code compte comme présent quand `%USERPROFILE%\.claude\` ou `.claude.json` existe. Un fichier de configuration
   qui est un lien est refusé au lieu d’être remplacé. Chaque fichier garde ses clés dans leur ordre.
 - Un client peut abandonner un outil avant la réponse du joueur : Codex CLI attend un outil 60 s par défaut. Ajoutez
-  `tool_timeout_sec = 330` sous `[mcp_servers.coroq]` si le joueur met plus de temps à répondre.
-- Le chemin écrit est celui du `coroq-cli.exe` qui a tourné. Avec `C:\Program Files\Coroq\coroq-cli.exe` :
+  `tool_timeout_sec = 330` sous `[mcp_servers.indica]` si le joueur met plus de temps à répondre.
+- Le chemin écrit est celui du `coroq-cli.exe` qui a tourné. Avec `C:\Program Files\Indica\coroq-cli.exe` :
 
 `claude-desktop` :
 
 ```json
 {
   "mcpServers": {
-    "coroq": {
+    "indica": {
       "args": [
         "mcp"
       ],
-      "command": "C:\\Program Files\\Coroq\\coroq-cli.exe"
+      "command": "C:\\Program Files\\Indica\\coroq-cli.exe"
     }
   }
 }
@@ -111,14 +121,14 @@ La ligne de commande derrière chaque outil est décrite dans [cli.fr.md](cli.fr
 `claude-code` :
 
 ```powershell
-claude mcp add coroq -- "C:\Program Files\Coroq\coroq-cli.exe" mcp
+claude mcp add indica -- "C:\Program Files\Indica\coroq-cli.exe" mcp
 ```
 
 `codex` :
 
 ```toml
-[mcp_servers.coroq]
-command = "C:\\Program Files\\Coroq\\coroq-cli.exe"
+[mcp_servers.indica]
+command = "C:\\Program Files\\Indica\\coroq-cli.exe"
 args = ["mcp"]
 ```
 
@@ -129,10 +139,34 @@ args = ["mcp"]
   "args": [
     "mcp"
   ],
-  "command": "C:\\Program Files\\Coroq\\coroq-cli.exe",
-  "name": "coroq",
+  "command": "C:\\Program Files\\Indica\\coroq-cli.exe",
+  "name": "indica",
   "transport": "stdio"
 }
+```
+
+`opencode` :
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "indica": {
+        "type": "local",
+        "command": [
+          "C:\\Program Files\\Indica\\coroq-cli.exe",
+          "mcp"
+        ]
+      }
+    }
+  }
+}
+```
+
+Ou avec la ligne de commande OpenCode :
+
+```powershell
+opencode mcp add indica --global -- "C:\Program Files\Indica\coroq-cli.exe" mcp
 ```
 
 ## Ce que le joueur garde
@@ -147,7 +181,7 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
   refusée avant toute question (`permission_off`, code 6) : le dire au joueur et s’arrêter.
 - **Lire sans demander à chaque fois** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
 - **Temps pour répondre** : 60, 120 (le défaut), 180 ou 300 s.
-- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un benchmark, des
+- Avant chaque tâche et chaque changement, Indica demande au joueur dans son propre dialogue : un benchmark, des
   shaders à préparer, le lancement du jeu, son arrêt, un changement ou une remise à zéro des paramètres, le conseil appliqué, une
   restauration des paramètres, un profil enregistré, remplacé ou supprimé, une copie des sauvegardes ou une
   restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
@@ -168,7 +202,7 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
   baisser les deux dans la page (jusqu’à 1 partie et 10 minutes). Dans le fichier de paramètres, `agentGames` et
   `agentMinutes` à 0 (jamais choisis) valent ce défaut, 24 parties et 90 minutes ; une valeur sous 10 minutes compte pour 10. Une partie dont la fin dépasserait les bornes ne
   démarre pas ; la tâche s’arrête à la borne même, la partie en cours terminée comme avec Échap.
-- Pendant la tâche, un bandeau montre l’étape et les minutes restantes, et propose Arrêter. Ouvrir Coroq demande s’il
+- Pendant la tâche, un bandeau montre l’étape et les minutes restantes, et propose Arrêter. Ouvrir Indica demande s’il
   faut arrêter la tâche (Arrêter et ouvrir, Laisser finir). Un jeu lancé depuis Steam arrête la tâche
   (`player_wants_to_play`).
 - Chaque commande d’agent est écrite dans `agent\audit.jsonl` : la commande, ses arguments en bref (noms d’options,
@@ -190,7 +224,7 @@ déclaration avant tout appel : clés connues, identifiants conformes à leur mo
 leur liste. Une entrée invalide renvoie un résultat d’erreur de code 2 et n’exécute rien.
 
 Nature : lecture, écriture (change les fichiers propres de l’agent ou les paramètres du jeu), tâche (lance une tâche
-longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
+longue, voir plus bas). Consentement : le joueur est interrogé dans Indica.
 
 | Outil | Ce qu’il fait | Nature | Consentement |
 | --- | --- | --- | --- |
@@ -388,7 +422,7 @@ introuvable), -32003 (capture refusée).
 2. `bench_plan` avec `game: 1`, `factors: {"upscaler_mode": ["quality", "performance"]}`, `set: {"upscaler": "dlss"}`.
    Lire les parties, les combinaisons ignorées et les minutes.
 3. `bench_start` avec les mêmes arguments. Il rend `{job_id, state: "asking", plan, eta_s}`. Le joueur répond dans
-   Coroq.
+   Indica.
 4. `job_wait` avec le `job_id` et `cursor: 0`. Répéter avec le `cursor` rendu jusqu’à ce que `state` soit `done`.
 5. `list_results`, puis `get_result` pour l’identifiant de la matrice, et `compare_results` pour deux passages
    comparables. Ne croire une différence qu’au-delà du bruit.

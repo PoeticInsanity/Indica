@@ -1,4 +1,4 @@
-Lucide 1.94.0 (https://lucide.dev): the icons of the launcher and of Coroq Setup, turned into WPF path data
+Lucide 1.94.0 (https://lucide.dev): the icons of the launcher and of Indica Setup, turned into WPF path data
 (src/launcher/IconPaths.cs, scripts/make_launcher_icons.py), and of the engine's overlay, kept as SVG path data
 (crates/coroq-gpu/src/overlay/menu/lucide.rs). Their drawing is unchanged.
 

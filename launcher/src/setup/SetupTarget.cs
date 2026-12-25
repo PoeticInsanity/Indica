@@ -32,6 +32,11 @@ internal sealed class SetupTarget {
             right.StartsWith(left,StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string Action(Installed existing,string version) {
+        if (existing == null) return "install";
+        return SetupVersion.Same(existing.Version,version) ? "reinstall" : "update";
+    }
+
     internal static SetupTarget Resolve(List<string> words,Installed user,Installed machine,Func<bool?> choose) {
         bool shared = words.Contains("/allusers",StringComparer.OrdinalIgnoreCase);
         bool personal = words.Contains("/currentuser",StringComparer.OrdinalIgnoreCase);
@@ -56,17 +61,26 @@ internal sealed class SetupTarget {
         bool all = scope ?? (machine != null && path == null);
         var existing = all ? machine : user;
         var other = all ? user : machine;
+        if (existing == null && other != null) throw new SetupProblem("failTarget"); // one installation only: update it in place
         string folder = path ?? (existing == null ? SetupPlaces.DefaultFolder(all) : existing.Location);
         if ((existing != null && !Same(folder,existing.Location)) || (other != null && Overlap(folder,other.Location)))
             throw new SetupProblem("failTarget");
+        if (existing == null) {
+            var probe = Installed.Probe(folder,all);
+            if (probe != null) {
+                if (probe.Unknown) throw new SetupProblem("failUnknownFolder",SetupPlaces.Shown(folder));
+                probe.AllUsers = all;
+                existing = probe;
+            }
+        }
         return new SetupTarget { AllUsers = all, Folder = folder, Existing = existing };
     }
 
     internal static string Picked(string chosen,bool all) {
-        bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),"Coroq",StringComparison.OrdinalIgnoreCase) ||
+        bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),ProductNames.Product,StringComparison.OrdinalIgnoreCase) ||
             ProductNames.Required.Any(name => File.Exists(Path.Combine(chosen,name))));
-        string folder = taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Coroq");
-        return new[]{ SetupPlaces.Local,SetupPlaces.Roaming }.Any(place => Same(folder,Path.Combine(place,"Coroq"))) ? SetupPlaces.DefaultFolder(all) : folder;
+        string folder = taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,ProductNames.Product);
+        return new[]{ SetupPlaces.Local,SetupPlaces.Roaming }.Any(place => Same(folder,Path.Combine(place,ProductNames.Product))) ? SetupPlaces.DefaultFolder(all) : folder;
     }
 
     internal static SetupTarget Select(bool all,string folder,Installed user,Installed machine) {
@@ -77,7 +91,7 @@ internal sealed class SetupTarget {
 
     internal bool SameOperation(SetupTarget other) {
         return (Existing == null) == (other.Existing == null) &&
-            (Existing == null || Existing.Version == other.Existing.Version);
+            (Existing == null || (SetupVersion.SameExisting(Existing.Version,other.Existing.Version) && Existing.Uncertain == other.Existing.Uncertain));
     }
 
     internal void CheckSelection(SetupTarget actual) {

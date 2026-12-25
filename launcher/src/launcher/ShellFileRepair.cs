@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         if (repairs.Restart && !repairs.Broken) { if (replace) RepairDone(); return; }
         if (replace) EndRepairToast(null);
         repairStop = false;
-        var work = new FileRepair { Install = RepairInstall, Version = Product.Version, Store = new UpdateStore(Updater.Root,RepairInstall),
+        var work = new FileRepair { Install = RepairInstall, Version = Product.Version, Channel = UpdateFeed.ChannelFor(Product.Version,prefs), Store = new UpdateStore(Updater.Root,RepairInstall),
             Source = UpdateFeed.Enabled ? UpdateSource.Current : null, Stop = () => repairStop || Dispatcher.HasShutdownStarted,
             Begin = () => (bool)Dispatcher.Invoke(new Func<bool>(RepairMayBegin)),
             Said = s => Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { RepairSaid(s); }); })),

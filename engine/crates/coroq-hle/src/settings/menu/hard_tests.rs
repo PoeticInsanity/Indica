@@ -255,7 +255,7 @@ fn the_choice_already_shown() {
     assert!(pick::choose(&mut bench.s, Item::Setting(rate), thirty), "{:?}", bench.s.menu.note);
     assert_eq!(fields()["title_settings"]["frame_rate"], "30", "the rate of the game, asked by name");
 
-    assert!(presets::choose(&mut bench.s, 1) && bench.s.menu.undo.is_some(), "{:?}", bench.s.menu.note);
+    assert!(presets::choose(&mut bench.s, 2) && bench.s.menu.undo.is_some(), "{:?}", bench.s.menu.note);
     let written = texts();
     let rows = ["upscaler", "reflex", "frame_rate"].map(|key| Item::Setting(model::option(&bench.s, key).unwrap()));
     for item in rows.into_iter().chain([Item::Tearing, Item::Corner]) {

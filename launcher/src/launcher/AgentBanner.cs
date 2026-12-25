@@ -105,7 +105,7 @@ internal static class AgentBanner {
         internal ConsentDialog(AgentPolicy.Ask ask,int seconds) {
             Answer = "refused";
             words = Words(ask.Language);
-            var window = new GlassWindow(Pal.Dark,"Coroq") { Width = 520, SizeToContent = SizeToContent.Height,
+            var window = new GlassWindow(Pal.Dark,ProductNames.Product) { Width = 520, SizeToContent = SizeToContent.Height,
                 Topmost = true, ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             TextSize.Fit(window,null);
             View = window;
@@ -173,7 +173,7 @@ internal static class AgentBanner {
             }
             window.Loaded += delegate { window.Left = (SystemParameters.PrimaryScreenWidth - window.ActualWidth) / 2; window.Top = 8; };
             try {
-                icon = new System.Windows.Forms.NotifyIcon { Text = "Coroq", Visible = true };
+                icon = new System.Windows.Forms.NotifyIcon { Text = ProductNames.Product, Visible = true };
                 icon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
                 icon.Click += delegate { stop(); };
             } catch (Exception e) { if (!(e is ArgumentException || e is System.ComponentModel.Win32Exception || e is System.IO.IOException)) throw; icon = null; }
@@ -202,7 +202,7 @@ internal static class AgentBanner {
         if (Product.TestHeadless) return false;
         var l = Words(language);
         bool stop = true;
-        var window = new GlassWindow(Pal.Dark,"Coroq") { Width = 460, SizeToContent = SizeToContent.Height,
+        var window = new GlassWindow(Pal.Dark,ProductNames.Product) { Width = 460, SizeToContent = SizeToContent.Height,
             Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
         TextSize.Fit(window,null);
         var body = new StackPanel { Margin = new Thickness(28,8,28,24) };

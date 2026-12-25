@@ -28,30 +28,30 @@ const fn tone(rgb: u32, alpha: f32) -> Tone {
 }
 
 const DARK: Inks = Inks {
-    ink: tone(0xF1E9DF, 1.0),
-    muted: tone(0xCDBFB0, 1.0),
-    faint: tone(0xA89A8B, 1.0),
-    flame: tone(0xFF8A3D, 1.0),
-    copper: tone(0xD07A3E, 1.0),
-    amber: tone(0xF2C94C, 1.0),
-    danger: tone(0xFF7387, 1.0),
-    track: tone(0xF1E9DF, 0.14),
-    dash: tone(0xF1E9DF, 0.20),
+    ink: tone(0xF4ECFF, 1.0),
+    muted: tone(0xB9A8D6, 1.0),
+    faint: tone(0x8A75AD, 1.0),
+    flame: tone(0xB45CFF, 1.0),
+    copper: tone(0x9D6BFF, 1.0),
+    amber: tone(0xFBBF24, 1.0),
+    danger: tone(0xFB7185, 1.0),
+    track: tone(0xF4ECFF, 0.14),
+    dash: tone(0xF4ECFF, 0.20),
 };
 
 const LIGHT: Inks = Inks {
-    ink: tone(0x1D1712, 1.0),
-    muted: tone(0x55483C, 1.0),
-    faint: tone(0x75675A, 1.0),
-    flame: tone(0xC2540A, 1.0),
-    copper: tone(0xB8622B, 1.0),
-    amber: tone(0x8A6500, 1.0),
-    danger: tone(0xB3203B, 1.0),
-    track: tone(0x1D1712, 0.13),
-    dash: tone(0x1D1712, 0.22),
+    ink: tone(0x120B1D, 1.0),
+    muted: tone(0x55466E, 1.0),
+    faint: tone(0x6F5F8C, 1.0),
+    flame: tone(0x6D28D9, 1.0),
+    copper: tone(0x6D28D9, 1.0),
+    amber: tone(0x8A5A00, 1.0),
+    danger: tone(0xBE123C, 1.0),
+    track: tone(0x120B1D, 0.13),
+    dash: tone(0x120B1D, 0.22),
 };
 
-const BARE: Inks = Inks { muted: DARK.ink, faint: DARK.ink, dash: tone(0xF1E9DF, 0.6), ..DARK };
+const BARE: Inks = Inks { muted: DARK.ink, faint: DARK.ink, dash: tone(0xF4ECFF, 0.6), ..DARK };
 
 pub(super) fn inks() -> &'static Inks {
     if design::light() { &LIGHT } else { &DARK }

@@ -222,7 +222,7 @@ internal sealed partial class Shell {
             need(!rebuilds("now"),"nothing downloaded");
             store.Begin(tag);
             string staged = Directory.CreateDirectory(Path.Combine(store.Folder(tag),"staged")).FullName, receipt = Path.Combine(staged,"native","build.json");
-            store.Publish(new UpdateRecord { tag = tag, from = Product.Version, install = store.Install, staged = staged, backup = Path.Combine(store.Install,".coroq-backup-" + Product.Version), state = "staged" });
+            store.Publish(new UpdateRecord { tag = tag, from = Product.Version, install = store.Install, staged = staged, backup = UpdateStore.Backup(store.Install,Product.Version), state = "staged" });
             need(store.Ready(tag) != null && !rebuilds("now"),"an update that leaves the engine alone");
             Directory.CreateDirectory(Path.GetDirectoryName(receipt));
             File.WriteAllText(receipt,"{\"cache_digest\":\"now\"}"); need(!rebuilds("now"),"the same key");

@@ -55,7 +55,7 @@ internal sealed partial class Shell {
         if (changed && page == "details" && (detailsTab == "saves" || detailsTab == "overview") && !working && !Locked) RenderPage(false);
     }
     void ForeignStale() {
-        if (foreign != null && (DateTime.UtcNow - foreignAt).TotalMinutes >= 3) LookForForeign(true);
+        // Option A: no automatic scan of other folders or products.
     }
     static bool SameForeign(List<ForeignSource> before,List<ForeignSource> after) {
         if (before == null || after == null || before.Count != after.Count) return false;

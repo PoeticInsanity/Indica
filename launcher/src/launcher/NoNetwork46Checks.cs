@@ -97,10 +97,10 @@ internal sealed partial class Shell {
     internal static void NoNetwork46Checks(string root) {
         UiContext();
         Motion.Still = true;
-        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Coroq")).FullName;
+        string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Indica")).FullName;
         string updates = Directory.CreateDirectory(Path.Combine(root,"nonetwork","updates")).FullName;
         string[] variables = { "COROQ_UPDATE_URL","COROQ_UPDATE_STREAM","COROQ_IMMEDIATE_UPDATE","COROQ_TEST_UPDATE_SECONDS",
-            "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateSource.AttachedVariable };
+            "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable };
         var before = variables.ToDictionary(v => v,v => Environment.GetEnvironmentVariable(v));
         string oldRoot = Updater.RootForTests;
         var opened = new List<string>();
@@ -129,8 +129,8 @@ internal sealed partial class Shell {
 
                 var store = UpdateStore.Current;
                 string staged = Directory.CreateDirectory(Path.Combine(store.Root,"v" + Product.Version,"staged")).FullName;
-                var record = new UpdateRecord { tag = "v" + Product.Version, from = "0.3.1-test.45", install = store.Install, staged = staged,
-                    backup = Path.Combine(store.Install,".coroq-backup-0.3.1-test.45"), state = "applied",
+                var record = new UpdateRecord { tag = "v" + Product.Version, from = "0.3.1-rc.45", install = store.Install, staged = staged,
+                    backup = UpdateStore.Backup(store.Install,"0.3.1-rc.45"), state = "applied",
                     helper = System.Diagnostics.Process.GetCurrentProcess().Id };
                 store.Publish(record);
                 var waiting = store.Load();
@@ -172,8 +172,8 @@ internal sealed partial class Shell {
                 Pump(() => false,20000);
                 NeedNet(NetworkWatch46.Created == 0 && watch.Seen.Count == 0,
                     "updates off: a connection or a request at start or from a page (" + String.Join(" | ",watch.Seen.Concat(NetworkWatch46.CreatedFor)) + ")");
-                NeedNet(opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer)
-                    && opened.All(u => u == Brand.Site || u == Brand.Fluxer || u == ProductNames.BenchToolPage || GuidesChecks.LocalFile(u)),
+                NeedNet(opened.Contains(Brand.Site)
+                    && opened.All(u => u == Brand.Site || u == ProductNames.BenchToolPage || GuidesChecks.LocalFile(u)),
                     "the links opened, coroq.app's, Fluxer's and the benchmark's only: " + String.Join(", ",opened));
                 foreach (var pair in fortyFive)
                     NeedNet(Path.GetFileName(pair.Key) == "settings" || File.Exists(pair.Key) && File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value),
@@ -187,24 +187,23 @@ internal sealed partial class Shell {
             }
         }
         Console.WriteLine("noNetwork46: updates off (COROQ_LAUNCHER_UPDATES=0): a 45's profile started; " + pages + " pages, " + sections + " Settings sections, " + clicks +
-            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links coroq.app's, Fluxer's and the benchmark's only;"
+            " buttons, 20 s past the 45's first check: 0 connection, 0 request created; the links the Indica releases page and local guides only;"
             + " the 45's update confirmed at start (applied, then confirmed), nothing rolled back; updates on: " + onRequests + " request(s) and " + onSeen
-            + " connection(s), all to the update host, but for the archive of a new version, taken from the copy of the releases; a 404 at start taken quietly with one log line");
+            + " connection(s), all to the update host, but for the archive of a new version, taken from the signed Indica feed; a 404 at start taken quietly with one log line");
     }
 
     static void UpdatesOn(string root,NetworkWatch46 watch,out int requests,out int connections) {
         UpdateFeedChecks.Published release = null;
         UpdateFeedChecks.Server server = null;
+        string channel = IndicaUpdate.DefaultChannel(Product.Version);
         using (new UpdateFeedChecks.Saved())
-        using (var copy = new UpdateFeedChecks.Server(asked => release != null && asked.Path == "/copy/coroq/releases/download/" + release.Tag + "/" + release.PackageName ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null))
-        using (server = new UpdateFeedChecks.Server(asked => release == null ? null : asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ?
-            UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : UpdateFeedChecks.Serve(asked,new[]{ release }))) {
+        using (server = new UpdateFeedChecks.Server(asked => release == null ? null : asked.Path == "/feed/" + channel + "/latest.json" ?
+            UpdateFeedChecks.Answer.Json(UpdateFeedChecks.FeedJson(server,release,channel)) : asked.Path == release.PayloadPath ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null)) {
             NetworkWatch46.Forget(); watch.Clear();
             Environment.SetEnvironmentVariable("COROQ_LAUNCHER_UPDATES",null);
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
-            Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,copy.Prefix + "copy/coroq");
-            NetworkWatch46.Allowed = url => server.Holds(url) || copy.Holds(url);
-            string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Coroq")).FullName;
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/" + channel + "/latest.json");
+            NetworkWatch46.Allowed = url => server.Holds(url);
+            string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Indica")).FullName;
             Updater.RootForTests = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","updates")).FullName;
             var shell = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
@@ -215,7 +214,7 @@ internal sealed partial class Shell {
             var lines = File.Exists(log) ? File.ReadAllLines(log).Where(l => l.Contains("Update check:")).ToList() : new List<string>();
             NeedNet(!Diagnostics.Enabled || lines.Count == 1,"updates on: one log line for the 404 (" + String.Join(" | ",lines) + ")");
             var said = LogicalTexts(shell.toastHost).ToList();
-            NeedNet(!said.Contains(shell.T("updateRefused")) && !said.Any(t => t.StartsWith("Coroq ",StringComparison.Ordinal) && t.EndsWith(" is ready",StringComparison.Ordinal)),
+            NeedNet(!said.Contains(shell.T("updateRefused")) && !said.Any(t => t.StartsWith("Indica ",StringComparison.Ordinal) && t.EndsWith(" is ready",StringComparison.Ordinal)),
                 "updates on: the 404 shows nothing (" + String.Join(" | ",said) + ")");
             int atStart = NetworkWatch46.Created;
             NeedNet(atStart >= 1,"updates on: the start's check made no request");
@@ -235,17 +234,16 @@ internal sealed partial class Shell {
 
             string newer = UpdateFeedChecks.Newer(Product.Version);
             UpdateFeed.HelperProbe = (s,tag) => true;
-            release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Files = UpdateFeedChecks.Listed(UpdateFeedChecks.Launchers(newer),true) });
+            release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Channel = channel, Files = UpdateFeedChecks.Tree(newer,true) });
             int before = shell.feedChecks;
             shell.FeedCheck(true,true);
             Pump(() => shell.feedChecks > before && !shell.feedRunning,60000);
             NeedNet(shell.feedResult.Outcome == UpdateFeed.Staged && shell.feedReady == newer,"updates on: a new version taken (" + shell.feedResult.Outcome + ": " + shell.feedResult.Line + ")");
             var asked = NetworkWatch46.CreatedFor;
-            var others = asked.Where(u => !server.Holds(new Uri(u))).ToList();
-            NeedNet(others.Count == 1 && copy.Seen.Count == 1 && copy.Holds(new Uri(others[0])) && others[0].EndsWith("/" + release.PackageName,StringComparison.Ordinal) && !asked.Any(u => server.Holds(new Uri(u)) && u.EndsWith(".zip",StringComparison.Ordinal)),
-                "updates on: the archive alone from the copy of the releases, the rest from the update host (" + String.Join(" | ",asked) + ")");
+            NeedNet(asked.All(u => server.Holds(new Uri(u))) && server.Seen.Any(s => s.Path == release.PayloadPath),
+                "updates on: only the signed Indica feed and payload requested (" + String.Join(" | ",asked) + ")");
             var seen = watch.Seen;
-            var ports = new[]{ server.Port,copy.Port }.Select(p => " remote :" + p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            var ports = new[]{ server.Port }.Select(p => " remote :" + p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
             NeedNet(seen.All(w => ports.Any(p => w.EndsWith(p,StringComparison.Ordinal))),"updates on: a connection to another host (" + String.Join(" | ",seen) + ")");
             requests = asked.Count; connections = seen.Count;
             shell.Close();

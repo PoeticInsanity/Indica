@@ -65,7 +65,7 @@ fn shared_language(variable: Variables) -> Option<&'static str> {
     let path = variable("COROQ_GRAPHICS_FILE")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
-        .or_else(|| Some(PathBuf::from(variable("APPDATA")?).join("Coroq").join("graphics.json")))?;
+        .or_else(|| Some(PathBuf::from(variable("APPDATA")?).join("Indica").join("graphics.json")))?;
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     if value.get("format")?.as_str()? != "coroq-graphics" {
         return None;
@@ -101,7 +101,7 @@ fn resolve(variable: Variables) -> &'static str {
         return code;
     }
     let stored = || -> Option<&'static str> {
-        let path = PathBuf::from(variable("APPDATA")?).join("Coroq").join("settings");
+        let path = PathBuf::from(variable("APPDATA")?).join("Indica").join("settings");
         let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
         let code = value.get("language")?.as_str()?;
         codes().iter().find(|c| **c == code).copied()
@@ -245,15 +245,37 @@ mod tests {
 
     #[test]
     fn a_window_without_the_launcher_speaks_the_language_of_the_player() {
-        let root = std::env::temp_dir().join(format!("coroq-language-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("Coroq")).unwrap();
+        let root = std::env::temp_dir().join(format!("indica-language-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Indica")).unwrap();
         let alone = |name: &str| (name == "APPDATA").then(|| root.clone().into_os_string());
         assert_eq!(resolve(&alone), windows_language());
-        std::fs::write(root.join("Coroq").join("settings"), r#"{"language":"de"}"#).unwrap();
+        let decoys = [
+            ("Coroq", r#"{"language":"fr"}"#, r#"{"format":"coroq-graphics","language":"fr"}"#),
+            ("Kelvaroq", r#"{"language":"es"}"#, r#"{"format":"coroq-graphics","language":"es"}"#),
+            ("VODKA", r#"{"language":"it"}"#, r#"{"format":"coroq-graphics","language":"it"}"#),
+        ];
+        for (folder, settings, graphics) in decoys {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+            std::fs::write(root.join(folder).join("settings"), settings).unwrap();
+            std::fs::write(root.join(folder).join("graphics.json"), graphics).unwrap();
+        }
+        let snapshot = |folder: &str| -> (Vec<(String, Vec<u8>)>, std::time::SystemTime) {
+            let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(root.join(folder)).unwrap()
+                .map(|e| { let e = e.unwrap(); (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap()) })
+                .collect();
+            files.sort();
+            (files, std::fs::metadata(root.join(folder)).unwrap().modified().unwrap())
+        };
+        let before: Vec<_> = decoys.iter().map(|(folder, _, _)| (*folder, snapshot(folder))).collect();
+        std::fs::write(root.join("Indica").join("settings"), r#"{"language":"de"}"#).unwrap();
         assert_eq!(resolve(&alone), "de");
-        std::fs::write(root.join("Coroq").join("graphics.json"), r#"{"format":"coroq-graphics","language":"pl"}"#).unwrap();
+        std::fs::write(root.join("Indica").join("graphics.json"), r#"{"format":"coroq-graphics","language":"pl"}"#).unwrap();
         assert_eq!(resolve(&alone), "pl");
         assert_eq!(resolve(&|name| if name == "COROQ_LANGUAGE" { Some("es".into()) } else { alone(name) }), "es");
+        for (folder, expected) in before {
+            assert_eq!(snapshot(folder), expected, "{folder} decoy was touched");
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 

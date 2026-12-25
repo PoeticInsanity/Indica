@@ -303,13 +303,16 @@ pub(crate) fn path(s: &Sample) -> Vec<Step> {
     .collect()
 }
 
-pub(crate) fn release(given: Option<&str>) -> &str {
+pub(crate) fn release(given: Option<&str>) -> String {
     let number = |v: &&str| {
         v.len() <= 32
             && v.starts_with(|c: char| c.is_ascii_digit())
             && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
     };
-    given.map(str::trim).filter(number).unwrap_or(env!("CARGO_PKG_VERSION"))
+    match given.map(str::trim).filter(number) {
+        Some(version) => coroq_base::display_version(version),
+        None => coroq_base::DISPLAY_VERSION.to_owned(),
+    }
 }
 
 fn model(card: &str) -> &str {
@@ -344,7 +347,7 @@ impl Foot {
 
 pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String> {
     let w = &s.words;
-    let mut parts = vec![format!("Coroq {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
+    let mut parts = vec![format!("Indica {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
     if let Some(info) = info {
         parts.extend([info.cpu.clone(), info.gpu.clone()]);
         if !info.driver.is_empty() {
@@ -608,10 +611,10 @@ mod tests {
     fn the_foot_drops_what_it_does_not_know() {
         let mut s = sample(State::Generation);
         let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14", "low latency"]);
+        assert_eq!(full, ["Indica 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14", "low latency"]);
         s.ray_tracing = false;
         s.low_latency = Some(REFLEX);
-        assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
+        assert_eq!(foot(&s, None, "1.3.0"), ["Indica 1.3.0", "Series X", "Reflex", "ray tracing off"]);
         assert_eq!(played(&s), "0:42 played");
     }
 
@@ -646,7 +649,7 @@ mod tests {
 
     #[test]
     fn no_word_comes_twice_on_the_last_line() {
-        assert_eq!(said_twice(&["Coroq 1.4.2", "Series X", "Coroq"].map(str::to_owned)).as_deref(), Some("coroq"));
+        assert_eq!(said_twice(&["Indica 1.4.2", "Series X", "Indica"].map(str::to_owned)).as_deref(), Some("indica"));
         let maker = |row, boost| Some(InUse { by: By::Maker(row), boost });
         let waits = [
             None,
@@ -663,7 +666,7 @@ mod tests {
                     for (console, ray_tracing) in [(Console::SeriesX, true), (Console::SeriesS, true), (Console::SeriesX, false)] {
                         let s = Sample { low_latency, console, ray_tracing, ..given.clone() };
                         let line = Foot::of(&s, Some(&info), "1.4.2");
-                        let drawn = [vec![format!("Coroq {}", line.release)], line.about, line.machine].concat();
+                        let drawn = [vec![format!("Indica {}", line.release)], line.about, line.machine].concat();
                         for mut parts in [drawn, foot(&s, Some(&info), "1.4.2")] {
                             parts.push(played(&s));
                             assert_eq!(said_twice(&parts), None, "{code}: {parts:?}");
@@ -676,9 +679,9 @@ mod tests {
 
     #[test]
     fn a_release_name_is_taken_only_when_it_is_one() {
-        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0-rc.1");
+        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0 RC.1");
         for wrong in [None, Some(""), Some("next"), Some("1.3.0 beta"), Some("1.3.0\u{b7}x")] {
-            assert_eq!(release(wrong), env!("CARGO_PKG_VERSION"), "{wrong:?}");
+            assert_eq!(release(wrong), coroq_base::DISPLAY_VERSION, "{wrong:?}");
         }
     }
 

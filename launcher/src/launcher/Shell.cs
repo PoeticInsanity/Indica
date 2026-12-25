@@ -76,12 +76,10 @@ internal sealed partial class Shell : Window {
         string previous = prefs.lastVersion;
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
-            updated = previous != null && !KelvaroqImport.Imported;
+            updated = previous != null;
             if (previous != null) Guard(delegate { ProgramIcons.DrawAgain(Product.Base); });
         }
-        if (!demo && CliRun == null) Loaded += delegate { Guard(ImportSaid); };
         if (!demo) {
-            Guard(MoveFormerFolders);
             Guard(CacheTidy);
             Guard(delegate { DriverCacheNewKey(DriverCache.Folder); });
             Guard(StoreTidy);
@@ -109,7 +107,7 @@ internal sealed partial class Shell : Window {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         if (!demo) ShareLanguage();
-        Title = "Coroq";
+        Title = ProductNames.Product;
         Width = Math.Min(1280,SystemParameters.WorkArea.Width); Height = Math.Min(800,SystemParameters.WorkArea.Height);
         MinWidth = Math.Min(960,Width); MinHeight = Math.Min(620,Height);
         TextSize.Choose(prefs.textSize);
@@ -166,7 +164,7 @@ internal sealed partial class Shell : Window {
         Activated += delegate { SettleFocus(); SayPlay(); };
         if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); LookForEmptied(); LookForTrueKeys(); };
         if (!demo && CliRun == null) Loaded += delegate { Guard(ShowRequested); };
-        if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } LookForForeign(false); }; }
+        if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } }; }
         Draw();
     }
 
@@ -769,10 +767,9 @@ internal sealed partial class Shell : Window {
         var games = RailList();
         railSelected = RailKey(games);
         var rail = new DockPanel { Background = Brushes.Transparent, LastChildFill = true };
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24,20,12,26), Height = 24, HorizontalAlignment = HorizontalAlignment.Left };
-        brand.Children.Add(Theme.Logo(24,P("Copper")));
-        var word = Theme.Logotype(17.5,P("Ink"),Cyrillic ? Theme.DisplayPlain : null); word.Margin = new Thickness(6,0,0,0); brand.Children.Add(word);
-        AutomationProperties.SetName(brand,"Coroq");
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24,20,12,26), HorizontalAlignment = HorizontalAlignment.Left };
+        brand.Children.Add(Theme.BrandLockup(104,dark));
+        AutomationProperties.SetName(brand,"Indica");
         DockPanel.SetDock(brand,Dock.Top); rail.Children.Add(brand);
         var foot = new StackPanel { Margin = new Thickness(12,8,12,18) };
         var steps = new StackPanel { Margin = new Thickness(12,0,12,12) };
@@ -877,9 +874,7 @@ internal sealed partial class Shell : Window {
         AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
     void UpdateStatus() { foreach (var line in railLines) RailSay(line); }
-    internal static string ChannelOf(string version) {
-        return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
-    }
+    internal static string ChannelOf(string version) { return IndicaUpdate.DefaultChannel(version); }
     void Go(string next,GameEntry game = null) {
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
@@ -1462,21 +1457,6 @@ internal sealed partial class Shell : Window {
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Engine folder check: " + problem.Replace('\n',' '));
         EndRepairToast(Toast(T("engineDamagedTitle"),problem,"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true));
     }
-    void ImportSaid() {
-        var trouble = KelvaroqImport.Trouble;
-        if (trouble != null && page == "setup") return;
-        bool open = trouble != null && trouble.Message == "kelvaroqImportOpen";
-        if (trouble != null && (!open || prefs.library.Count == 0)) Toast(T("kelvaroqImportTitle"),locale.Error(trouble),open ? "info" : "error",null,true);
-        else if (trouble == null) {
-            string said = KelvaroqImport.Library ? T("kelvaroqImport") : null;
-            int kept = KelvaroqImport.SavesKept;
-            if (kept == 0) { if (said != null) Toast(T("kelvaroqImportTitle"),said,"success"); return; }
-            Border holder = null;
-            var g = page == "setup" ? null : current ?? prefs.library.FirstOrDefault();
-            var see = g == null ? null : Btn(T("gameTabSaves"),delegate { Dismiss(holder); OpenTab(g,"saves"); });
-            holder = Toast(T("kelvaroqImportTitle"),locale.Follow(said,kept == 1 ? T("kelvaroqImportKeptOne") : T("kelvaroqImportKeptMany",kept)),"info",see,true);
-        }
-    }
     void UpdateOnStart() {
         if (demo) return;
         UpdateRecord r = null;
@@ -1484,8 +1464,9 @@ internal sealed partial class Shell : Window {
         if (r == null) return;
         bool undone = r.state == "rolledback";
         if (!undone && (r.state != "staged" || r.reason == null)) return;
-        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),UpdateNext(T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),r.reason),"error",null,true);
-        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
+        string shown = IndicaUpdate.Display(r.tag.Substring(1)), current = IndicaUpdate.Display(Product.Version);
+        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),UpdateNext(T("updateNotInstalled",shown,UpdateReason(r.reason),current),r.reason),"error",null,true);
+        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",shown,UpdateReason(r.reason),current),"error",null,true);
         if (undone) r.state = "reported"; else r.reason = null;
         try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }

@@ -134,6 +134,6 @@ fn an_arc_lost_once_is_traced_again_until_the_next_version() {
     assert_eq!(folder.mark(), mark);
     std::fs::write(folder.0.join(MARK), format!("coroq 0.0.1: {LOST}\n")).expect("an earlier version's mark");
     let said = play("b580", &[]);
-    assert!(said.contains("coroq 0.0.1"), "{said}");
+    assert!(said.contains("Indica 0.0.1"), "{said}");
     assert_eq!(folder.mark(), None);
 }

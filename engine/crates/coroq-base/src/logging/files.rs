@@ -5,7 +5,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-const APPDATA_FOLDER: &str = "Coroq";
+const APPDATA_FOLDER: &str = "Indica";
 
 const EARLIER_RUNS: u32 = 4;
 
@@ -61,6 +61,18 @@ fn run_file(folder: &Path, age: u32) -> PathBuf {
     match age {
         0 => folder.join(RunLog::Session.file_name()),
         _ => folder.join(format!("engine.{age}.log")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_folder_is_indica() {
+        assert_eq!(APPDATA_FOLDER, "Indica");
+        assert_eq!(run_file(Path::new("x"), 0), Path::new("x").join("engine.log"));
+        assert_eq!(run_file(Path::new("x"), 1), Path::new("x").join("engine.1.log"));
     }
 }
 

@@ -116,7 +116,7 @@ internal sealed partial class Shell {
         code = Cli.Ok;
         var saved = CliProfiles.Find(home,said);
         if (saved != null) return saved;
-        Cli.Error("no such profile: " + said + " (see \"profile list\", or a preset's name in Coroq)" + CliProfiles.Unusable(home,said),"not_found",Cli.Usage,"usage.unknown-profile");
+        Cli.Error("no such profile: " + said + " (see \"profile list\", or a preset's name in Indica)" + CliProfiles.Unusable(home,said),"not_found",Cli.Usage,"usage.unknown-profile");
         code = Cli.Usage; return null;
     }
 
@@ -248,7 +248,7 @@ internal sealed partial class Shell {
                         cliGraphics = Presets.WriteCopy(playerFile,launch.Path,p,DateTime.UtcNow);
                     }
                 } catch (IOException e) {
-                    return Cli.Fail(Cli.Refused,e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Coroq folder");
+                    return Cli.Fail(Cli.Refused,e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Indica folder");
                 } catch (Problem e) {
                     return Cli.Fail(Cli.Refused,null,locale.Error(e));
                 }
@@ -313,7 +313,7 @@ internal sealed partial class Shell {
         string playerFile;
         try {
             source = new Confined.Scratch(home);
-        } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","cli\\work is not a plain folder of the Coroq folder: " + e.Message); }
+        } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","cli\\work is not a plain folder of the Indica folder: " + e.Message); }
         using (source) {
             try {
                 playerFile = Confined.Snapshot(home,GraphicsSettings.PathIn(titleHome),source.Path) ?? GraphicsSettings.PathIn(source.Path);
@@ -321,7 +321,7 @@ internal sealed partial class Shell {
                 if (!copy.Exists) copy = GraphicsSettings.Defaults();
                 if (!copy.HasLanguage && !copy.ReadOnly) { copy.Language = Locale.Clean(prefs.language); copy.Save(source.Path,"launcher"); }
             } catch (IOException e) {
-                return Cli.Fail(Cli.Refused,e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Coroq folder");
+                return Cli.Fail(Cli.Refused,e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Indica folder");
             }
             return await CliBenchFrom(r,g,console,route,preset,playerFile);
         }
@@ -338,7 +338,7 @@ internal sealed partial class Shell {
                 folder = destination.Path;
                 if (preset != null) graphics = Presets.WriteCopy(playerFile,folder,preset,DateTime.UtcNow);
                 if (!CliMark(folder)) return Cli.Failed;
-            } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Coroq folder: " + e.Message); }
+            } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Indica folder: " + e.Message); }
             var plan = CliBench.Plan(r.Zones,r.Warm,route.Zones.Length);
             var zones = plan.Where(p => !p.Warmup).Select(p => p.Zone).Distinct().ToList();
             Cli.Say("start",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","bench"}, {"mode","run"}, {"game",g.Title}, {"console",console},
@@ -448,7 +448,7 @@ internal sealed partial class Shell {
                 destination = Confined.Reserve(home,Benchmark.Runs(home),stem);
                 session = destination.Path;
                 if (!CliMark(session)) { destination.Dispose(); Guard(delegate { Confined.DeleteTree(home,session); }); return Cli.Failed; }
-            } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Coroq folder: " + e.Message); }
+            } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Indica folder: " + e.Message); }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var plan = CliBench.Plan(r.Zones ?? BenchConfigs.ShortZones,false,route.Zones.Length);
             var zones = plan.Select(p => p.Zone).Distinct().ToList();

@@ -314,7 +314,7 @@ pub(crate) fn main() -> ExitCode {
     }
     let home = std::env::temp_dir().join(format!("coroq-overlay-shot-{}", std::process::id()));
     let (roaming, local) = (home.join("roaming"), home.join("local"));
-    let profile = roaming.join("Coroq");
+    let profile = roaming.join("Indica");
     let given = |from: &PathBuf| std::fs::copy(from, profile.join("graphics.json")).map(|_| ());
     let made = std::fs::create_dir_all(&profile)
         .and_then(|()| std::fs::create_dir_all(&local))

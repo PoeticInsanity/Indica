@@ -162,7 +162,7 @@ impl Writer {
         self.text.clear();
         let _ = writeln!(
             self.text,
-            "coroq {} GPU markers, process {}",
+            "Indica {} GPU markers, process {}",
             env!("CARGO_PKG_VERSION"),
             std::process::id()
         );

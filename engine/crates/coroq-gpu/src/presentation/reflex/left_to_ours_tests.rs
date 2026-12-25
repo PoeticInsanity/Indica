@@ -94,7 +94,7 @@ fn the_driver_sleeps_where_a_limit_holds_the_images_and_leaves_the_rest_to_the_e
     assert!(API.set(Ok(Api { device: 0, calls })).is_ok());
     let free = Load { frame_us: 20_000, capped: true, slept_us: 5_000, present_us: 300, ..Load::default() };
     let at_the_limit = Load { frame_us: LIMIT_US, limit_us: LIMIT_US, paced_us: 5_000, ..free };
-    let engine_s = |modes: &[(bool, bool)]| Played { modes: modes.to_vec(), slept_last: false, ours: true, named: Some("Coroq") };
+    let engine_s = |modes: &[(bool, bool)]| Played { modes: modes.to_vec(), slept_last: false, ours: true, named: Some("Indica") };
     let driver_s = |modes: &[(bool, bool)], named| Played { modes: modes.to_vec(), slept_last: true, ours: false, named: Some(named) };
 
     low_latency::set_level(Mode::On);
@@ -112,7 +112,7 @@ fn the_driver_sleeps_where_a_limit_holds_the_images_and_leaves_the_rest_to_the_e
     let the_driver_kept_it = Load { frame_us: 30_480, slept_us: 18_400, gpu_wait_us: 9_000, present_us: 0, ..free };
     assert_eq!(play(4_800, the_driver_kept_it), engine_s(&[]), "and nothing gives the driver's sleep back");
     let both = play(400, at_the_limit);
-    assert_eq!((both.slept_last, both.ours, both.named), (true, true, Some("Coroq")), "a limit holds them");
+    assert_eq!((both.slept_last, both.ours, both.named), (true, true, Some("Indica")), "a limit holds them");
     generate(0);
 
     low_latency::set_level(Mode::Off);
@@ -121,7 +121,7 @@ fn the_driver_sleeps_where_a_limit_holds_the_images_and_leaves_the_rest_to_the_e
     generate(1);
     let held_on = play(400, free);
     assert_eq!((held_on.slept_last, held_on.ours), (false, true), "generated frames hold it on");
-    assert_eq!(held_on.named, Some("Coroq"));
+    assert_eq!(held_on.named, Some("Indica"));
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn with_the_former_rule_the_driver_sleeps_as_long_as_frames_are_generated() {
     generate(1);
     let with_frames = play(400, Load { frame_us: 30_480, capped: true, slept_us: 18_400, ..Load::default() });
     assert!(with_frames.slept_last && with_frames.ours, "{with_frames:?}");
-    assert_eq!(with_frames.named, Some("Coroq"));
+    assert_eq!(with_frames.named, Some("Indica"));
     generate(0);
     let without = play(400, Load { frame_us: 20_000, capped: true, ..Load::default() });
     assert!(!without.slept_last, "none is generated any more");

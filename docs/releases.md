@@ -1,229 +1,358 @@
 # Releases and updates
 
-How a version of Coroq is numbered, made and published, and what the launcher checks before it installs one. A player
-needs none of this: updates are in the launcher, under **Settings › Updates**.
+How an Indica 0.3.x release is numbered, built and published, and what the launcher verifies before it installs an
+update. Current stable is Indica 0.3.0 (Coroq 1.5.0 base); Indica 0.3.1 is in development on the Coroq 1.5.1 base,
+with release-specific details finalized with that release. Players need none of this: updates are in the launcher
+under **Settings > Updates**.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[The files of a release](#the-files-of-a-release) · [The downloads branch](#the-downloads-branch) ·
-[Withdrawing a release](#withdrawing-a-release) · [How the launcher updates](#how-the-launcher-updates) ·
-[Where the zips come from](#where-the-zips-come-from) · [Copies of the releases](#copies-of-the-releases) ·
-[Small updates](#small-updates) · [Repair](#repair)
+[PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
+[The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
+[Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
+[Published RC1 audit and RC2 migration](#published-rc1-audit-and-rc2-migration)
 
 ## Versions and channels
 
-Coroq follows [Semantic Versioning](https://semver.org/). The version lives in `[workspace.package]` of
-[`engine/Cargo.toml`](../engine/Cargo.toml) and in [`launcher/Cargo.toml`](../launcher/Cargo.toml); both always carry the
-same number. Releases without a suffix go to the stable channel. Pre-releases use `-beta.N` (the beta channel) and
-`-test.N` (the testers' channel).
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.0`). The version lives
+in `engine/Cargo.toml`, `launcher/Cargo.toml` and their lock files; user-visible surfaces show the display form
+`0.3.0`, while the semantic version is `0.3.0` and the Windows numeric/file version is `0.3.0.0`. 0.3.0 shares the numeric
+version `0.3.0.0` with RC1 and RC2: ordering is always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`,
+`0.3.0` stable > `0.3.0-rc.N`), never by numeric assembly version. Indica 0.3.1 is in development on the Coroq 1.5.1
+base; its exact version/notes/package contents and any refreshed PGO record are finalized with that release, while the
+signed-updater and channel rules below stay unchanged.
 
-Each published version is a `vX.Y.Z` tag on `main`, with its notes on the
-[Releases page](https://git.gtahub.st/InternalEXE/coroq/releases).
+The updater has two channels, each on its own signed feed branch:
+
+| Channel | Versions accepted | Feed branch | Default build |
+| --- | --- | --- | --- |
+| `stable` | `0.Y.Z` with no prerelease | `indica-update-stable` | stable builds |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.0-rc.2`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
+
+A prerelease build defaults to `rc`; a stable build defaults to `stable`. An explicit choice in **Settings > Updates** is
+preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq launcher normalize to the build default and
+never select another product or feed. Channels are strict: a stable feed may not offer a prerelease, an rc feed accepts
+only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from the upstream Coroq 1.x line (including
+1.5.0 and 1.5.1) is refused even if signed.
 
 ## Making a release
 
-1. **Freeze.** Take in what the release holds; from then on, only fixes for it.
-2. **Version.** Bump both `Cargo.toml` files and their `Cargo.lock`, move the **Unreleased** entries of
-   [CHANGELOG.md](../CHANGELOG.md) under the new version, and write
-   [`launcher/RELEASE_NOTES.md`](../launcher/RELEASE_NOTES.md).
-3. **Profile.** Record the PGO profile again on the final code and version (crate versions are part of every symbol),
-   then commit `engine/pgo/coroq.profdata`: see [`engine/pgo/README.md`](../engine/pgo/README.md).
-4. **Build and check.** `bash pgo/build.sh` in `engine\` (its freshness and size gates must pass), the launcher release
-   build, every [check](../CONTRIBUTING.md#checks) and every self-test suite.
-5. **Package.** Build the portable package with
-   [`launcher/scripts/package_windows.py`](../launcher/scripts/package_windows.py), then Coroq Setup and the installer
-   with [`launcher/scripts/build_setup.py`](../launcher/scripts/build_setup.py) and
-   [`launcher/installer/build_installer.py`](../launcher/installer/build_installer.py). Once a tree is complete,
-   `python launcher/scripts/release_tree.py list --tree DIR` writes its `coroq-files.json`: every file, and the SHA-256
-   of each but the list itself.
-6. **Update files.** Make the [update files](#the-files-of-a-release) from the tree Coroq Setup was built from, the one
-   that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller of an installed Coroq.
-7. **Tag and branch.** Tag the release commit on `main` as `vX.Y.Z`: only the owner's account can create `v*` tags. Then
-   put the few files launchers read there on the [`downloads` branch](#the-downloads-branch), beside those of the version
-   before. They come before the release, because launchers ask for them as soon as they see it. One that does not find
-   them waits quietly and takes them later.
-8. **Publish.** Make the forge release as a draft with its notes, attach every large file to it, then publish it: nobody
-   sees a page without its files. The forge takes files over 95 MiB [in parts](https://git.gtahub.st/_gt/bigupload/).
-9. **Tidy the branch.** Once the page is out and its files were read back, make the `downloads` branch again as one
-   commit, with the archives of this version alone.
+1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
+   and update the notes.
+2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
+   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it).
+3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 stable uses the Coroq 1.5.0 base;
+   the 0.3.1 line uses the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
+   SHA-256, and the manifest listing every file including itself. The tree must contain every pinned
+   NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
+   `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
+   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`); `scripts/release_tree.py` and
+   `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file is missing or changed.
+4. **Signed update payload.** Build the full update payload from that complete release tree, with a parity report
+   for the A1 parity audit/PGO evaluation:
 
-## The files of a release
+   ```powershell
+   python tools/indica-update/build-payload.py --tree <release-tree> `
+     --version 0.3.0 --out indica-payload.zip --parity-out parity-0.3.0.json
+   ```
 
-Large files are attached to the release, never committed: the forge serves attachments from its storage, at full speed,
-while an archive in a repository slows the whole forge down. No commit brings a file over 5 MB to `main` or
-`downloads`, except the package in `bin/`, the PGO profile and the small updates described below.
+   The payload zip contains **every** file of the release tree, including `indica-files.json`, and nothing from a
+   user's saves, settings, caches or logs. It is not a stripped or subset package and must never be built from the
+   legacy VODKA payload layout. `build-payload.py` refuses a tree that lacks any required Coroq 1.5.x base component/group
+   (launcher binaries, engine/watch, `changelog.json`, `RELEASE_NOTES.md`, `LICENSE.txt`, `NOTICE`,
+   `THIRD_PARTY.md`, docs incl. mods/script-hooks/CLI/MCP, licenses, runtime, D3D12, shader-replace, FSR, XeSS,
+   Streamline including every pinned runtime file such as `native/streamline/nvngx_dlssnr.dll`, manifest, benchmark and
+   MFG-unlocker groups), private/user-data paths, or a manifest that does not list exactly the tree files with matching
+   SHA-256 values. It fails closed if a pinned Streamline runtime file is missing or differs. The optional `--parity-out` manifest lists every
+   path/size/SHA-256 plus the payload and manifest hashes for A1's parity audit.
+5. **Release assets.** Publish the release at user-approved time with these assets:
 
-| File | On the release's page | On the `downloads` branch |
-| --- | --- | --- |
-| Installer | `CoroqSetup.exe` | |
-| Portable build | `Coroq-X.Y.Z-windows-x64.zip`, `Coroq-windows-x64.zip` | |
-| Small updates, for launchers from 1.5.0 on | `launcher-update-A.B.C-to-X.Y.Z.zip` | |
-| Small updates, for launchers from 1.3.1 to 1.4.2 | | `Coroq-X.Y.Z-from-A.B.C.zip` |
-| Checksums and notes | links to the branch | `SHA256SUMS.txt`, `changelog.json` |
-| File list | | `coroq-files.json` |
+   | Asset | Role |
+   | --- | --- |
+   | `IndicaSetup.exe` | installer and in-place update setup |
+   | `Indica-Setup-<version>.exe` | version-named installer copy when used |
+   | `Indica-<version>-portable.zip` | portable build |
+   | `RELEASE-NOTES.md` | release notes |
+   | `indica-payload.zip` | **required by the updater**: signed-feed update payload |
 
-- **The portable build** is also the whole update: it holds every file of the release at its path and nothing else,
-  exactly the list of its `coroq-files.json`. Its second name never changes.
-- **A small update** holds the files of X.Y.Z that A.B.C does not have, or has otherwise, and always `coroq-files.json`.
-  Before it is published, it is put back over A.B.C, and the result must be exactly X.Y.Z. One that saves less than a
-  tenth of the download is left out. On the page it has a name that a player does not take for a build.
-- **`SHA256SUMS.txt`** gives one `<sha256>  <file>` line for each file. It names the whole update
-  `Coroq-X.Y.Z-update.zip` and the small ones `Coroq-X.Y.Z-from-A.B.C.zip`, wherever they are.
+   The updater expects exactly `https://github.com/PoeticInsanity/Indica/releases/download/v<version>/indica-payload.zip`.
+   It never falls back to legacy VODKA files, unnamed assets, other repositories or upstream Coroq assets.
+6. **Signed feed (separate approval gate).** After the release assets are live, build `latest.json` with the offline
+   signing seed and the signer whose public key matches the launcher's embedded key:
 
-An attachment never has one of these last two names. Launchers up to 1.4.2 ask the page for them when the branch does
-not have them, and refuse a file that comes from another site, as attachments do: the player would read that the update
-was refused. Without such an attachment, they say that the version is announced and that its files are not online yet.
+   ```powershell
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.0 `
+     --build-id <build-id> --payload indica-payload.zip --notes-file <notes.md> `
+     --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
+   ```
 
-The links that always give the latest release are
-`https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
-`https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
+   Commit only `latest.json` on the matching branch (`indica-update-stable` for stable releases; `indica-update-rc` for prerelease builds). Publish the feed only
+   after explicit user approval; preparing it locally does not publish anything.
+7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.0 shows the right
+   version/display text, stages the payload and refuses tampered feeds, wrong channels, upstream 1.x versions, missing
+   assets and wrong SHA-256/size.
 
-## The `downloads` branch
+The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches belong to old 0.1.2/0.2.0 launchers. They must
+not be overwritten with 1.5.0 payloads; the current updater rejects schema-1 feeds.
 
-This branch holds what the launcher reads there to update itself, and no source code. It is never edited by hand: no
-commit, no pull request.
+## Complete-tree payload and parity (no stripped fork)
+
+### Complete NVIDIA DLSS 5 Neural Rendering runtime (0.3.0 release amendment)
+
+The complete 0.3.0 release tree includes the pinned external NVIDIA DLSS 5 Neural Rendering runtime
+`native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
+`2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), alongside all other pinned Streamline files. The
+release-tree, packaging, payload and parity checks require that file and fail closed when any pinned Streamline runtime
+file is missing or has a different hash, so an incomplete tree cannot be staged, packaged, listed in a payload or reported
+as zero functional cuts.
+
+**Release amendment:** the initial 0.3.0 packages omitted this external runtime file because it is larger than the source
+repository's regular file limit. The corrected 0.3.0 release assets, installer, payload and portable archive include the
+complete pinned runtime. Engine binaries and the PGO profile are unchanged by this amendment. Parity is evaluated against
+the complete Coroq 1.5.0 installation containing this runtime; installed-only Coroq files (Coroq executable and setup,
+Coroq manifest, Inno uninstaller data and uninstaller) are accounted for separately from Indica's renamed executables,
+setup, manifest, documentation and GPL source archive.
+
+Indica 0.3.0 is complete Coroq 1.5.0 plus additive Indica changes, never a stripped fork. The signed payload and
+manifest preserve every functional file/component/runtime/shaders/tools/locales/docs/licenses/script-hook + mod
+support/CLI/MCP/save behavior of the Indica 1.5.0 release tree. `indica-files.json`, the signed `indica-payload.zip`,
+`UpdateManifest` staging and `FileRepair` use the same complete file inventory: staging copies every changed file and
+lists unchanged files with hashes; nothing is filtered by an allowlist. Repair restores missing/changed files named by
+that same list. Add-on, script-hook and mod support code/docs remain in the tree.
+
+Intentional differences from upstream 1.5.0 are limited to: brand/names/links/assets/version (`Indica 0.3.0`),
+lockup/theme, preset order/Ultrawide/Ultra, Classic/Modern with Walk on Left Alt at 40% in both (presets are opt-in,
+fresh installs keep stock controls and pre-Walk layouts show Custom until Classic or Modern is re-selected; the legacy
+VODKA-only RightStickMouse bind is absent) and the new 1.5.0 fields preserved, fresh Indica AppData
+with Option A isolation (no Coroq/Kelvaroq/VODKA import or modification), this signed updater redirect/signing,
+Setup auto-detect/in-place update, and source.zip/GPL docs. Any other missing feature, file, license, locale, doc or
+tool is an unintended cut and must fail parity review.
+
+A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JSON from `build-payload.py` (all
+paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
+publish the payload or feed until the user approves; publication is a separate gate.
+
+The same complete-tree and parity rule applies to Indica 0.3.1 on the Coroq 1.5.1 base: the release tree, manifest,
+update payload and parity audit preserve every Coroq 1.5.1 file/component alongside additive Indica changes
+(including TrueKeys support, the FPS-first preset, 16:10 output and all engine, launcher, runtime, locale, docs,
+licence, script-hook/mod/CLI/MCP and save behaviour). The 0.3.0 details and PGO records in this page remain the
+stable-release record; 0.3.1-specific parity and PGO results are finalized with that release.
+
+## PGO evaluation (stable)
+
+**PGO restoration gate: passed for Indica 0.3.0.** The shipped `engine/pgo/coroq.profdata` was recorded on the frozen
+final Indica 0.3.0 engine (engine code and version frozen at commit
+`03c13ba9d795ca3719defb1672dde67924ad3312`; no engine edits followed). Two unattended automated benchmark captures were
+run with the instrumented build: the default six-zone reference route and the five-zone varied-weather route. Both
+completed with zero route errors. Their profiles were merged equal-weight (`--weighted-input=1` for each) into
+`engine/pgo/coroq.profdata`: 17,195,824 bytes, SHA-256
+`1136818A3E3454DD99CC7C28AEB41A86741CE430C052195668D5654873B9C47D`, 45,626 functions, with 7,234 functions covered
+during training. The lower covered-function count than the RC2 handoff's 8,227 is recorded as measured; all route proofs
+and gates passed. Recording raw profiles emitted the same non-fatal padding/bad-magic warnings seen in the accepted RC2
+capture; both per-run profiles merged cleanly and the route logs reported zero errors.
+
+The unchanged `engine/pgo/build.sh` then built the non-instrumented profile-use engine with
+`COROQ_PGO_MAX_TEXT_GROWTH_PCT=0` against the previous profile-use build as baseline. Its report records **0 functions
+without profile data** (limit 499), **0 mismatched** (limit 5), freshness gate passed, and size guard passed: engine
+45,677,056 bytes (43.6 MiB), `.text` 29.15 MiB against the 29.50 MiB baseline (-1.2%), 78,381 unwind entries, largest
+function 274.0 KiB (baseline 470.7 KiB; limit 1024 KiB). Shipped binaries:
+
+- `native/coroq-engine.exe` - 45,677,056 bytes, SHA-256
+  `3fe5e62e902d9b87c8c8e94b390f9163f97abd805ff28f8be7797ec4e7dfa40a`
+- `native/coroq-watch.exe` - 233,984 bytes, SHA-256
+  `6051ebaddd1ba74895d91e4c9c17c76fa460d025e7451d3e37b7a458ad66bf7a`
+
+No live manual in-game benchmark was run for this release; the profile was recorded by the automated benchmark routes
+above and all engine gates passed. For Indica 0.3.1 on the Coroq 1.5.1 base the PGO evaluation is repeated on the
+rebased engine; the 0.3.0 results here remain recorded for the current stable release.
+
+## PGO evaluation (RC2)
+
+The shipped upstream profile `engine/pgo/coroq.profdata` (SHA-256
+`F7946B7030299ED21B120805F9E55B49D44BE37912340D23E37260CE2EC57607`) cannot be applied to a reproducible build of this
+source tree. The profile was recorded with different Cargo unit metadata/crate hashes: a `-Cprofile-use` build reports
+37,795 functions without profile data and 0 mismatched, and `engine/pgo/build.sh`'s freshness gate refuses (limit 499).
+A clean stock Coroq 1.5.0 baseline control (commit `1310262253fb54141a884a5586e1d89a81fd2211`, separate
+`CARGO_TARGET_DIR`, unchanged `engine/pgo/build.sh` and profile) refused with the same 37,795 missing / 0 mismatched
+counts. Path remapping and crate-version pinning do not change rustc's crate hashes, and re-recording a profile needs
+live game runs outside this build environment. RC2 therefore ships a normal non-PGO release engine with no PGO label
+or artifact. Upstream `engine/pgo/README.md` warns that a non-PGO engine may run 20–25% slower on affected paths, and no
+live in-game benchmark was run for this candidate. Engine crates use `0.3.0-rc.2` (`0.3.0 RC.2` display). The refusal
+reports and logs are kept in the RC2 evidence/handoff.
+
+**PGO restoration gate for RC2: restored and verified.** For the RC2 handoff, a matching profile was recorded on the
+frozen final Indica engine and verified with the unchanged upstream `build.sh` gates after merge; the original refusal
+counts above are kept as the upstream-profile evaluation record. The stable 0.3.0 recapture supersedes this profile and
+is recorded in [PGO evaluation (stable)](#pgo-evaluation-stable).
+
+### Restored profile (RC2 handoff)
+
+For the RC2 handoff, `engine/pgo/coroq.profdata` was a profile recorded on the frozen final Indica engine (engine code
+unchanged from `83212389`) using two automated benchmark routes: the default six-zone reference route and the
+five-zone varied-weather route. The merged profile is 17,211,448 bytes, SHA-256
+`3F2E9A9B5AD55A573AA301F774B528239C7E52ABCB8F5DC2E9944FCC5BBED401`, contains 45,626 functions (748,372 blocks) and
+covers 8,227 functions during training. The unchanged `engine/pgo/build.sh` freshness gate reports **0 functions
+without profile data** (limit 499) and **0 mismatched** (limit 5); its size guard passes (43.9 MiB engine, 29.50 MiB
+`.text`, 78,773 unwind entries, largest function 470.7 KiB against the 1024 KiB limit, and 0.0% `.text` growth against
+the prior optimized build). The resulting PGO engine and watch program are non-instrumented profile-use builds.
+
+## Update assets and roles
+
+- **`IndicaSetup.exe` / `Indica-Setup-<version>.exe`** are for manual installation and the in-place update path
+  (including the RC1/RC2 migration). The launcher never silently downloads or runs an installer.
+- **`Indica-<version>-portable.zip`** and **`RELEASE-NOTES.md`** are human-facing release assets.
+- **`indica-payload.zip`** is the only file the updater downloads as an update, and only after verifying the signed
+  `latest.json`. Its role is to carry the complete Indica release tree (not just old VODKA-managed files).
+- A missing, mismatched, wrongly named or unsigned asset fails closed with an Indica error; nothing is staged.
+
+## The signed update feed
+
+`latest.json` uses schema 2 with exactly these fields:
+
+`schema` (2), `channel`, `version`, `build_id`, `published`, `notes`, `payload_url`, `payload_sha256`, `payload_size`,
+`signature`.
+
+Feed URLs:
+
+- `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json`
+- `https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json`
+
+The signer signs this complete canonical UTF-8 message (all non-signature fields, total order):
 
 ```text
-downloads branch
-  vX.Y.Z/                         the latest version
-    SHA256SUMS.txt
-    coroq-files.json
-    changelog.json
-    Coroq-X.Y.Z-from-A.B.C.zip    one for each version from 1.3.1 to 1.4.2
-  vA.B.C/                         each version before it
-    SHA256SUMS.txt
-    coroq-files.json
-    changelog.json
+indica-update-v2
+{schema}
+{channel}
+{version}
+{build_id}
+{published}
+{payload_url}
+{payload_sha256}
+{payload_size}
+{notes}
 ```
 
-Each release makes the branch again as a single commit, so its history does not grow. The three texts of a former
-version stay: a launcher that still runs it repairs itself from them. Its archives go.
+The launcher embeds only this Ed25519 public key:
 
-Launchers up to 1.4.2 take an update from this branch and nowhere else, and only a small one is there for them. A player
-who has 1.3.0 or an older version, or who changed a file of Coroq before 1.5.0, installs the new version with
-`CoroqSetup.exe`: saves and settings stay.
+`df891c2727a8a82d8253a4b4d0a961e536be6f2068b2d571a164a3cce1078edd`
 
-On a day the attachments cannot be reached, the small updates of the page can join the branch, where launchers from
-1.5.0 on look next.
+The private seed is never in the repository, build, launcher or logs. Feed bodies are limited to 64 KiB, decoded as strict
+UTF-8 (no BOM), and parsed by a strict flat reader that rejects duplicate, unknown or missing fields, wrong types,
+leading-zero/trailing data, malformed escapes and unpaired surrogates. The Ed25519 signature is verified over the
+canonical bytes before the version, channel, SHA-256, size or URL is trusted. `payload_url` must be the exact HTTPS
+GitHub Indica release download URL above, with no userinfo, query string, fragment, odd port or other host.
 
-## Withdrawing a release
+Feed reads follow no redirects. Payload downloads allow at most one redirect from that exact GitHub URL to a GitHub asset
+host (`release-assets.githubusercontent.com` or `objects.githubusercontent.com`, HTTPS, default port, no userinfo); a
+second redirect or any other host is refused. The downloaded payload must match the signed `payload_size` exactly and its
+`payload_sha256` before staging begins.
 
-A release with a serious fault is withdrawn by marking it as a pre-release on the forge:
-
-```sh
-tea releases edit --login NAME --repo InternalEXE/coroq --prerelease true vX.Y.Z
-```
-
-`releases/latest` then gives the version before it, and stable launchers no longer offer the withdrawn one.
-`--prerelease false` offers it again.
-
-This does not take the version back from anyone. A launcher that already downloaded it still installs it at its next
-restart, the preview channel still offers it, and those who run it stay on it until a higher version is out. Launchers up
-to 1.4.2 take the version before only once its small updates are back on the `downloads` branch.
+Local testing uses only `http://127.0.0.1:<port>/...` loopback feeds/payloads and an in-process test key under the
+self-test runner. The environment override `COROQ_UPDATE_SOURCE` accepts only a loopback test URL or an exact allowlisted
+Indica feed URL; any other value turns updates off instead of falling back to another forge, GitHub API, raw branch or
+mirror. `COROQ_UPDATE_MIRROR`/`COROQ_UPDATE_ATTACHED` and all upstream Forgejo/Coroq endpoints are removed.
 
 ## How the launcher updates
 
-Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
-create `v*` tags. Collaborators with write access can create and edit releases and their assets, so the launcher takes
-nothing from a release on trust but its tag: it never follows asset links or release text, and the SHA-256 of an
-update comes from the branch alone.
+The launcher checks the signed feed for its channel at start, every 10 minutes and when its window comes back (at most
+once a minute). HTTP 429/503 answers are respected via `Retry-After` (up to twelve hours). A valid signed feed is only
+offered when its semantic version is newer than the running version (for example `0.3.0-rc.2` > `0.3.0-rc.1`, or
+`0.3.0` > `0.3.0-rc.2` when the stable channel is selected); older or equal versions are reported up to date, never
+downgraded.
 
-The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
-window comes back (at most once a minute). When the forge gets too many requests (HTTP 429 or 503), the next check comes
-ten minutes later, even if the window comes back before, and the launcher gives its time. When the answer names a time
-with `Retry-After`, the launcher sends the forge nothing before it, not even from **Check now**; it waits twelve hours
-at most. What it takes depends on its channel:
+Downloaded payloads are staged by the existing transaction system (`UpdateStore`/`Updater`/`KeptVersion`, 1.5.x
+base):
 
-- **Stable** asks for `releases/latest` and takes a release tagged `vX.Y.Z` that is not marked as a pre-release.
-- **Beta**, or a stable build whose player chose the preview channel, asks for `releases?limit=20` and also takes the
-  pre-releases tagged `vX.Y.Z`.
-- **Testers** ask for `releases?limit=20` and also take the pre-releases tagged with a suffix, such as `vX.Y.Z-test.N`.
+- the full payload zip is validated (safe paths, no duplicates, exact `indica-files.json` inventory, size limits);
+- only files that differ are staged; unchanged files are not copied;
+- files removed from the managed release tree are retired except the setup/uninstaller, which is preserved;
+- the staged manifest, backup and record are written under `%LOCALAPPDATA%\Indica\updates` and the installation's own
+  Indica backup markers (`.indica-*`), then applied on restart by the helper;
+- the new launcher must open and confirm; failure rolls back to the previous version and reports the reason;
+- settings, saves, library, shader cache and user data are untouched, and no Coroq/Kelvaroq/VODKA folders are read or
+  imported (Option A).
 
-The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is ignored.
-From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the forge:
-`raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`, then the
-zip itself, from [the release's page](#where-the-zips-come-from) first, then beside that file or, when the branch does
-not hold it, at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`, where a release no longer puts anything. The zip is refused over 4 GiB. It must match that
-SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed
-programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the file
-list it built from the zip beside the staged files; the version kept for **Go back** is checked against it.
+The previous version is kept beside the installation for **Go back**, checked against the signed manifest upon return.
+The current updater intentionally downloads a full signed payload rather than the old unsigned small-update or mirror
+fallbacks.
 
-A download may take as long as it needs, and one that was cut goes on where it stopped. The launcher asks again in the
-same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come, and otherwise goes on at the next
-check. It does the same for a download the player asked for while automatic ones are off.
+## Stable updater gate (0.3.0)
 
-`SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` come from the branch alone. Launchers up to 1.2.9 read nothing
-else than the branch.
+Publication of stable 0.3.0 is gated on strict signed-update separation and verification:
 
-## Where the zips come from
+- Stable 0.3.0 builds default to the `stable` channel, read only the exact signed `indica-update-stable` feed and accept
+  only a non-prerelease stable version; an explicit RC choice is preserved. Prerelease builds keep defaulting to `rc`.
+- Signed feeds are parsed only after Ed25519 verification with the embedded Indica public key. Wrong-channel feeds,
+  upstream Coroq 1.x versions, tampered signatures, tampered payloads, wrong size/SHA-256, legacy schema-1 feeds and
+  unsigned feeds fail closed before staging; no test or release path falls back to an upstream Coroq feed, mirror or
+  GitHub API.
+- Automated updater coverage runs on loopback-only fixtures for stable 0.3.0: default channel and UI selection, exact
+  stable feed/payload allowlist, available detection, download progress/size/SHA-256, staging, apply/confirm,
+  current-version no-op, tampered payload/signature refusal and wrong-channel refusal.
+- A production-key signed stable fixture (channel `stable`, version `0.3.0`, final payload size/SHA-256, loopback payload
+  URL) is run against the final stable binary with the production public key embedded in the launcher before
+  publication. The fixture is signed outside the build tree; the private seed is never in the repository, build,
+  launcher or logs.
+- Setup/update simulations cover RC1 -> stable (release page/in-place setup; RC1's automatic updater stays off by
+  design), RC2 -> stable (in-place setup and, once published, the signed stable feed with the stable channel selected),
+  rollback and preservation of user files and decoys.
 
-Launchers after 1.4.2 take the zips, and nothing else, from **the files of the release's page**, on the forge. The whole update is there as
-`releases/download/vX.Y.Z/Coroq-windows-x64.zip`, which is the same file, and a small one as
-`releases/download/vX.Y.Z/launcher-update-A.B.C-to-X.Y.Z.zip`. The forge sends to its storage, whose address is its own
-choice: the launcher follows it to any site over HTTPS, in two steps at most, for these files alone.
+The final gate results and evidence hashes are recorded in the 0.3.0 release handoff.
 
-Which version is the latest, its SHA-256, its file list and its notes come from the forge's releases and branch alone.
-The place that gives the zip can therefore never make a launcher install anything else.
+### 0.3.0 verification notes
 
-The requests go over HTTPS and carry no account, cookie or token. The launcher turns to the branch in the same check, at
-the same byte, when the page
-
-- answers anything but the file, sends where the launcher does not go, or does not answer within 15 seconds;
-- gives nothing for 30 seconds, or less than 1 MiB in 30 seconds;
-- was cut before it gave 1 MiB. After more than that, the page is asked again.
-
-After two minutes on the branch, then four, then eight and so on, the launcher asks the page again, and goes back to it
-when it has a file of the same size. A zip that does not match its SHA-256 once the page gave all or part of it is
-thrown away and downloaded again from the start, in the same check, from the branch alone. The update is refused only
-when the branch's own file is wrong. The launcher's log says where the zip came from, and why the page was left aside.
-
-`COROQ_UPDATE_ATTACHED=0` leaves out the files of the release's page. When `COROQ_UPDATE_SOURCE` names another forge,
-they are asked only with `COROQ_UPDATE_ATTACHED=1`.
-
-## Copies of the releases
-
-The launcher asks no other site by itself. `COROQ_UPDATE_MIRROR` may name a copy of the releases elsewhere, such as
-`https://example.org/owner/repository`: it is then asked after the release's page and before the branch, for the zips
-alone and under the same rules. It has the whole update at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`, and all
-the small ones on one page, `releases/download/updates/Coroq-X.Y.Z-from-A.B.C.zip`.
-
-The launcher of 1.5.0 has the address of such a copy, `github.com/EternalEXE/coroq`, which closed on 24 December 2026.
-It asks it only when the release's page does not give the file, gets nothing from it and goes on with the branch;
-`COROQ_UPDATE_MIRROR=0` spares that request. Whatever answers at that address one day, the SHA-256 still comes from the
-forge: another file is refused.
-
-The source is also on [Radicle](https://radicle.network/nodes/iris.radicle.network/rad:z4UZCHMaBaq3yLXwHoG1q5DXVQL5U):
-`main` and the version tags, brought up to date with each publication. From 1.5.1 on, that copy goes without `bin/`, the
-prebuilt programs and libraries: they are in the zip on each release's page.
-
-## Small updates
-
-Most files of a release are already installed, and the small update spares their download. The launcher looks for one
-when `SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the version that runs, and
-`coroq-files.json`:
-
-1. It reads `coroq-files.json` from the branch, checks it against `SHA256SUMS.txt`, and has from it the SHA-256 of
-   every file of X.Y.Z.
-2. Before it downloads anything else, it reads each installed file that has the same SHA-256 in the installed list and
-   in the new one. One that is missing or changed ends the matter: the small update would not bring it.
-3. It takes the small update from the same places and under the same limits. Each entry must be a file of the list and
-   have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
-
-What is staged, the file list and the journal are then the same as from the whole update, and the rest of the update does
-not know which one was used. A small update that was cut goes on where it stopped. When the server is in trouble or
-does not answer, the check ends there and the launcher says so, as for the whole update; the next ones ask for the small
-update again. It is left aside at the sixth check in a row that brings nothing of it, about an hour later, and what is
-already here of it is kept. HTTP 429 and 503 never do that: the whole update would only ask more of a forge in high
-demand. In every other case the launcher takes the whole update, in the same check and without a word to the player; its
-log says why, and a small update that was refused is not downloaded again.
-`COROQ_SMALL_UPDATES=0` always takes the whole update, as launchers up to 1.3.0 do.
+- OpenCode MCP support was verified through isolated configuration install/uninstall/refusal tests and the Rust/C#
+  client and MCP test suites; a live OpenCode handshake or window launch was not executed for this release.
+- The approved GTA VI game artwork is embedded as a 9-size RGBA ICO (16, 20, 24, 32, 40, 48, 64, 128 and 256 px) for
+  the engine, watcher and fallback shortcut icon. Lanczos resampling leaves four corner pixels with alpha 1-4 in the
+  20 px entry (1, 2, 0, 4) and the 24 px entry (3, 4, 0, 1); the other seven entries have zero corner alpha. This was
+  reviewed and accepted as non-blocking; the engine and ICO remained frozen after that review.
+- The user's pre-existing RC2 test staging folder (`indica-coroq-rc2-20261224T1719`) was left untouched; capture, build
+  and tests used separate test-only working packages.
 
 ## Repair
 
-**Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in
-their `coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise
-it takes the whole update, never a small one, under the checks above and replaces only the files that differ, among those
-the installed list names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to
-compare the rest.
+**Repair** uses the same signed feed for the running version. It verifies the feed signature and that the feed offers the
+exact installed version, downloads the signed payload with the same size/SHA-256 checks, replaces only missing or changed
+files named by the installed manifest, and otherwise does nothing. If the feed offers only a different version, or a
+signature/hash/size fails, repair fails closed and offers the Indica release page; it never contacts the upstream Coroq
+forge, GitHub API, raw branch or an unsigned mirror.
 
-Launchers up to 1.4.2 look for the whole update on the branch, which no longer has it. Their **Repair** names the files
-that changed and asks the player to download Coroq again.
+## Published RC1 audit and RC2 migration
+
+`Indica 0.3.0 RC.1` (published `v0.3.0-rc.1`) is based on Coroq 1.4.2 with the old launcher. Its `UpdateSource.Default`
+is the empty string, so its default updater is **off**: RC1 does not check any update feed and cannot reach RC2 by itself.
+The only way RC1's updater could be exercised was the `COROQ_UPDATE_SOURCE` environment override in a test, which allowed
+an arbitrary HTTPS URL (an unacceptable release override and removed in RC2). RC1 users must therefore move to stable
+0.3.0 (or the RC2 test build) manually through the release page/README/site notice, the in-place installer, or a fresh
+portable extract; there is no automatic RC1 -> RC2 or RC1 -> stable update path. The old
+`feed-stable`/`feed-experimental` branches stay untouched for legacy 0.1.2/0.2.0 launchers.
+
+RC2 upgrades from `0.3.0-rc.1` to `0.3.0-rc.2` when its signed `indica-update-rc` feed is published, using semantic
+prerelease ordering (not numeric `0.3.0.0` equality). Tests simulate that path through the real signed-feed parser,
+staging and transaction code with loopback feeds; actual RC1 client auto-update stays impossible by design.
+
+For stable `0.3.0`, RC2 can move through the in-place setup or, once the signed stable feed is published, through the
+updater with the stable channel selected. RC2's test build defaults to `rc`, so the user selects `stable` for that
+path; tests simulate RC2 (`0.3.0-rc.2`) -> stable `0.3.0` staging, apply, rollback and user-file preservation through
+the real signed-feed parser and transaction code with loopback fixtures.
+
+## Upstream Coroq
+
+Indica is derived from Coroq 1.5.1 (upstream source tag ebbf1040; canonical Radicle project
+https://radicle.network/nodes/iris.radicle.network/rad:z4UZCHMaBaq3yLXwHoG1q5DXVQL5U; upstream forge
+https://git.gtahub.st/InternalEXE/coroq). Indica 0.3.0 stable was based on Coroq 1.5.0 (commit
+1310262253fb54141a884a5586e1d89a81fd2211). The upstream copyright, GPL-3.0 licence, section 7(e) terms, credits and
+third-party notices are preserved in `NOTICE`, `THIRD_PARTY.md`, `CHANGELOG.md` and the older sections of
+`launcher/RELEASE_NOTES.md`. Indica never takes updates or packages from upstream Coroq repositories or feeds.
+
+### Upstream Coroq 1.5.1 changes and release process (reference only)
+
+Coroq 1.5.1 brings TrueKeys keyboard/mouse support, the launcher/F10 "FPS first" preset, 16:10 output, extra frame-rate
+limit steps (75/90/144), the "Expand all sections" switch, VRAM guidance for cards under 10 GB and engine/launcher
+fixes; Indica 0.3.1 ports those changes on top of Indica's identity and QoL work while keeping the signed Indica
+updater described above. Upstream Coroq's own release process is different and is not used by Indica: Coroq publishes
+forge release assets (`CoroqSetup.exe`, `Coroq-X.Y.Z-windows-x64.zip`/`Coroq-windows-x64.zip`, small-update zips) plus
+a hand-maintained `downloads` branch holding per-version `SHA256SUMS.txt`, `coroq-files.json`, `changelog.json` and
+small updates (`Coroq-X.Y.Z-from-A.B.C.zip`), under the forge's permissions; releases can be withdrawn by marking them
+pre-release. Indica's updater accepts only its signed `latest.json` feeds and full `indica-payload.zip` assets described
+above, and never contacts Coroq's tracks, mirrors or legacy update paths.

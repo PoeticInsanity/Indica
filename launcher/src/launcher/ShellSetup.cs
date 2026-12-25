@@ -302,7 +302,7 @@ internal sealed partial class Shell {
     }
     string AdvisedConsole() {
         var t = Tuned;
-        return t != null ? t.Console : FirstPreset == GraphicsPresets.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
+        return t != null ? t.Console : FirstPreset == GraphicsPresets.Balanced || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
     }
     bool CardKnown { get { return hardware != null && hardware.Preferred != null; } }
     void AdviseConsole() {
@@ -323,6 +323,7 @@ internal sealed partial class Shell {
             var own = GraphicsSettings.Defaults();
             if (t != null) { own.RecommendPicture(t); own.SetRecommended(t); }
             if (with != null) GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),own,with);
+            if (hardware != null && ArcRt.OffByDefault(hardware.Preferred) && own.RayTracingMode == "dxr") own.RayTracingMode = "off";
             yield return GraphicsSettings.Of(own.Written());
         }
     }
@@ -520,7 +521,7 @@ internal sealed partial class Shell {
         if (data) SetupFolder(fold,false);
     }
     void SetupFolder(Panel list,bool cache) {
-        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"D:\Coroq\cache" : @"D:\Coroq\data") : Product.Shown(cache ? prefs.cache : prefs.data);
+        string label = T(cache ? "stepShaders" : "gameTabSaves"), path = demo ? (cache ? @"D:\Indica\cache" : @"D:\Indica\data") : Product.Shown(cache ? prefs.cache : prefs.data);
         var move = Small(Btn(T("move"),delegate { MoveStorage(cache); },"Button"));
         AutomationProperties.SetName(move,label + ", " + T("move"));
         Entry(list,label,move,cache ? path + "\n" + T("setupCacheHint") : path);

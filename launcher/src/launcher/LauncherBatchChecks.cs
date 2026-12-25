@@ -183,7 +183,7 @@ internal static class LauncherBatchChecks {
         var english = new Locale("en","en");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            need(l.T("crashRuleNvidiaBackground").Contains("NVIDIA") && l.T("crashStepDeveloperMode").Contains("Windows") && l.T("crashStepDeveloperMode").Contains("Coroq")
+            need(l.T("crashRuleNvidiaBackground").Contains("NVIDIA") && l.T("crashStepDeveloperMode").Contains("Windows") && l.T("crashStepDeveloperMode").Contains("Indica")
                 && l.T("crashOpenWindowsSettings").Contains("Windows") && (code == "en" || new[]{"crashRuleNvidiaBackground","crashStepDeveloperMode","crashOpenWindowsSettings"}.All(k => l.T(k) != english.T(k))),
                 "the NVIDIA driver card's words in " + code);
         }
@@ -240,7 +240,7 @@ internal static class LauncherBatchChecks {
     }
     internal static void Shortcuts(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("shortcuts: " + what); };
-        need(GameShortcut.FileName("Title: Part 2?") == "Title Part 2.lnk" && GameShortcut.FileName("  ") == "Coroq.lnk" && GameShortcut.FileName("a.") == "a.lnk","the file name");
+        need(GameShortcut.FileName("Title: Part 2?") == "Title Part 2.lnk" && GameShortcut.FileName("  ") == "Indica.lnk" && GameShortcut.FileName("a.") == "a.lnk","the file name");
         need(GameShortcut.Key(@"D:\Games\A\a.exe") == GameShortcut.Key(@"d:\games\a\A.EXE") && GameShortcut.Key("x") != GameShortcut.Key("y"),"the icon key");
         var ico = GameShortcut.IcoBytes(new List<byte[]>{ new byte[]{1,2,3}, new byte[]{4} },new[]{256,16});
         need(ico.Length == 6 + 32 + 4 && ico[2] == 1 && ico[4] == 2 && ico[6] == 0 && ico[22] == 16 && BitConverter.ToInt32(ico,18) == 38 && BitConverter.ToInt32(ico,34) == 41,"the icon directory");
@@ -249,6 +249,12 @@ internal static class LauncherBatchChecks {
         need(GameShortcut.Matches(program,Steam.Options(game),program,game) && !GameShortcut.Matches(program,Steam.Options(@"D:\Other\o.exe"),program,game),"ours by target and arguments");
         string folder = Path.Combine(root,"links");
         Directory.CreateDirectory(folder);
+        string fallback = GameShortcut.Icon(null,folder,"fallback");
+        need(fallback == Path.Combine(folder,"fallback.ico") && File.Exists(fallback) && GameShortcut.Icon(null,folder,"fallback") == fallback,
+            "a game without package art gets the embedded GTA VI icon instead of the launcher leaf");
+        byte[] embedded = File.ReadAllBytes(fallback);
+        need(embedded.Length > 10000 && embedded[0] == 0 && embedded[2] == 1 && BitConverter.ToInt16(embedded,4) == 9,
+            "the embedded game icon is the nine-size ICO");
         string link = Path.Combine(folder,GameShortcut.FileName("Title"));
         need(GameShortcut.WriteAt(link,"Title",program,game,null) && File.Exists(link) && GameShortcut.Ours(link,program,game),"a shortcut written and read back");
         need(!GameShortcut.Ours(link,program,@"D:\Other\o.exe"),"another game's shortcut is not ours");

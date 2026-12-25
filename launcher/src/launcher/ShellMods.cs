@@ -20,7 +20,7 @@ internal sealed partial class Shell {
     bool demoModsEmpty;
     FileSystemWatcher modsWatch;
     DispatcherTimer modsCalm;
-    const string DragFormat = "Coroq.ModLine";
+    const string DragFormat = "Indica.ModLine";
 
     List<string> ModList(GameEntry g) { return g != null && g.ownMods ? (g.mods ?? (g.mods = new List<string>())) : prefs.mods; }
     List<string> HookList(GameEntry g) { return g != null && g.ownMods ? (g.scriptHooks ?? (g.scriptHooks = new List<string>())) : prefs.scriptHooks; }
@@ -232,7 +232,7 @@ internal sealed partial class Shell {
     }
 
     List<ModFile> RemovedMods() {
-        if (demo) return new List<ModFile> { new ModFile { Name = "old-hud.dll", Path = @"%LOCALAPPDATA%\Coroq\mods\removed\old-hud.dll" } };
+        if (demo) return new List<ModFile> { new ModFile { Name = "old-hud.dll", Path = @"%LOCALAPPDATA%\Indica\mods\removed\old-hud.dll" } };
         return Mods.Scan(new[]{ RemovedFolder });
     }
     bool removedOpen;

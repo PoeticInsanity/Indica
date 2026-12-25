@@ -100,7 +100,7 @@ pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
         }
         ["reference", "settings.md"] => {
             let o = cli(s, vec!["settings".into()])?;
-            let mut md = String::from("# Coroq settings\n\n| Key | Values | Applies | Variable | Requires |\n| --- | --- | --- | --- | --- |\n");
+            let mut md = String::from("# Indica settings\n\n| Key | Values | Applies | Variable | Requires |\n| --- | --- | --- | --- | --- |\n");
             for v in o.all("setting") {
                 let choices: Vec<String> = v["choices"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
                 let shown = match v["range"].as_array().map(Vec::as_slice) {
@@ -114,7 +114,7 @@ pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
             Ok(text(&uri, "text/markdown", md))
         }
         ["reference", "variables.md"] => Ok(text(&uri, "text/markdown",
-            "# Coroq variables for agents\n\nNone in this version: an agent sets the game's settings (get_settings_reference), never an engine variable \
+            "# Indica variables for agents\n\nNone in this version: an agent sets the game's settings (get_settings_reference), never an engine variable \
              (`forbidden_variable`). A heavy instrumentation variable in the player's own environment refuses a job (`heavy_instrumentation`).\n".into())),
         ["config"] => {
             let o = cli(s, vec!["config".into()])?;

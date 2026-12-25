@@ -89,7 +89,7 @@ internal sealed partial class Shell {
         if (problem != null) return RepairFace(problem);
         string more, shut = Shut(g,out more);
         if (shut != null) return new PlayFace { Look = PlayLook.Off, Label = T("play"), Sub = shut, Why = shut, Status = more, Tone = "Amber" };
-        if (UpdateFirst) return new PlayFace { Icon = "download", Label = T("playUpdate"), Sub = UpdateShaderLine(g) ?? "Coroq " + feedReady, Why = "Coroq " + feedReady, Act = delegate { UpdateThenPlay(g); } };
+        if (UpdateFirst) return new PlayFace { Icon = "download", Label = T("playUpdate"), Sub = UpdateShaderLine(g) ?? ProductNames.Product + " " + feedReady, Why = ProductNames.Product + " " + feedReady, Act = delegate { UpdateThenPlay(g); } };
         if (CopyIssue(g) != null) return new PlayFace { Look = PlayLook.Repair, Icon = "folder-open", Tone = "Amber", Label = T("playPick"), Sub = T("copyUnrecognized"), Status = T("playPickNote"), Why = locale.Error(CopyIssue(g)), Act = PickGameFolder };
         var face = new PlayFace { Label = T("play"), Sub = ShaderSub(s), Status = PaneShows(s) && !s.CanWait ? null : T("readyToPlay"), Act = delegate { Launch(g); } };
         if (s.Main == ShaderAct.Resume) {

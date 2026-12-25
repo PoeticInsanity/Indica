@@ -52,3 +52,7 @@ bin/** linguist-vendored
 engine/third-party/** linguist-vendored
 benchmarks/*.json linguist-generated
 launcher/docs/** linguist-documentation
+
+# Approved lockup SVG bytes carry trailing spaces pinned by hash/size tests
+engine/assets/brand/indica-lockup-*.svg -whitespace
+launcher/assets/brand/indica-lockup-*.svg -whitespace

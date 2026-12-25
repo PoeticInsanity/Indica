@@ -57,7 +57,7 @@ internal sealed partial class Shell {
         string file = GraphicsSettings.PathIn(titleHome);
         string backups = Path.Combine(AgentStore.Sub(home,AgentStore.Backups),TitleKey(g));
         string reason;
-        if (Confined.Check(home,backups,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Coroq folder");
+        if (Confined.Check(home,backups,out reason) == null) return Cli.Fail(Cli.Refused,reason,"agent\\backups is outside the Indica folder");
         var now = DateTime.UtcNow;
         string id = now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture);
         for (int n = 2; Confined.FileExists(home,Path.Combine(backups,id + ".json")); n++) id = now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + "-" + n.ToString(CultureInfo.InvariantCulture);
@@ -116,7 +116,7 @@ internal sealed partial class Shell {
     }
     const string Absent = "{\"format\":\"coroq-settings-absent\"}";
     int SettingsUnreadable(Exception e) {
-        return Cli.Fail(Cli.Refused,e != null && e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Coroq folder");
+        return Cli.Fail(Cli.Refused,e != null && e.Message.StartsWith("too_large",StringComparison.Ordinal) ? "too_large" : "outside_root","the game's settings are not a plain file of the Indica folder");
     }
     bool KeepSettings(string file,string backups,string id) {
         string reason;

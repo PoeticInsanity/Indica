@@ -1,6 +1,6 @@
 # Copyright (C) 2026 the Coroq contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unpack the Windows package into a release tree and write its file list, coroq-files.json.
+"""Unpack the Windows package into a release tree and write its file list, indica-files.json.
 
     python scripts/release_tree.py tree --package ZIP --out DIR
     python scripts/release_tree.py list --tree DIR
@@ -10,6 +10,7 @@ needs a file of Microsoft's Visual C++ runtime that does not come with it.
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -18,8 +19,40 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
-FILE_LIST = "coroq-files.json"
+FILE_LIST = "indica-files.json"
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
+PACKAGE_WINDOWS = Path(__file__).resolve().with_name("package_windows.py")
+
+
+def pinned_streamline():
+    """Read the pinned NVIDIA Streamline runtime hashes from package_windows.py."""
+    try:
+        module = ast.parse(PACKAGE_WINDOWS.read_text(encoding="utf-8"))
+    except OSError as exc:
+        fail(f"cannot read pinned Streamline list {PACKAGE_WINDOWS}: {exc}")
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "STREAMLINE" for t in node.targets):
+            pins = ast.literal_eval(node.value)
+            if isinstance(pins, dict) and pins and all(isinstance(k, str) and isinstance(v, str) for k, v in pins.items()):
+                return pins
+            break
+    fail(f"{PACKAGE_WINDOWS} has no pinned STREAMLINE map")
+
+
+def check_pinned_streamline(tree):
+    tree = Path(tree)
+    folder = tree / "native" / "streamline"
+    missing, mismatched = [], []
+    for name, expected in sorted(pinned_streamline().items()):
+        path = folder / name
+        if not path.is_file():
+            missing.append(name)
+        elif sha256(path) != expected.lower():
+            mismatched.append(name)
+    if missing:
+        fail("pinned NVIDIA Streamline runtime missing from the release tree (native/streamline/): " + ", ".join(missing))
+    if mismatched:
+        fail("pinned NVIDIA Streamline runtime changed in the release tree (native/streamline/): " + ", ".join(mismatched))
 
 
 def fail(message):
@@ -35,7 +68,7 @@ def safe_path(name):
         and ":" not in name
         and not path.is_absolute()
         and all(part not in ("", ".", "..") for part in name.split("/"))
-        and not name.split("/")[0].lower().startswith(".coroq-")
+        and not name.split("/")[0].lower().startswith((".indica-", ".coroq-"))
         and len(name) <= 240
     )
 
@@ -64,11 +97,11 @@ def cmd_tree(args):
             target = out / info.filename
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(info))
-    for required in ("Coroq.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
         if not (out / required).is_file():
             fail(f"the package has no {required}")
     write_file_list(out)
-    match = re.search(r"Coroq-(\d+\.\d+\.\d+)-windows-x64\.zip$", Path(args.package).name)
+    match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-rc\.\d+)?)-(?:windows-x64|portable)\.zip$", Path(args.package).name)
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
 
 
@@ -113,6 +146,7 @@ def missing_runtime(tree, names):
 
 def write_file_list(tree):
     tree = Path(tree)
+    check_pinned_streamline(tree)
     names = [n for n in tree_files(tree) if n != FILE_LIST]
     missing = missing_runtime(tree, names)
     if missing:

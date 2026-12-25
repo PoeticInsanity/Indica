@@ -89,20 +89,20 @@ fn what_was_custom_changes_places_with_what_comes_back() {
     let pc = pc(Tier::Rtx40, 16., 1440);
     let first = overlaid(&standing_on("quality", &pc), &fields(json!({ "crowd_density": 50 })));
     assert_eq!((in_use_of(&first, &pc, &[]).changed, first.get(CUSTOM)), (1, None));
-    let tried = pick("performance", &first, &pc, &[]);
+    let tried = pick("console", &first, &pc, &[]);
     let second = overlaid(&tried, &fields(json!({ "draw_distance": 200, "title_settings": { "water_quality": "ultra" } })));
     let again = back(&second, &pc, &[]).unwrap();
     assert_eq!(unlike(&again, &first, &pc), Vec::<String>::new());
     assert_eq!(in_use_of(&again, &pc, &[]), InUse { from: Name::Built("quality"), changed: 1 });
     let swapped = back(&again, &pc, &[]).unwrap();
     assert_eq!(unlike(&swapped, &second, &pc), Vec::<String>::new());
-    assert_eq!(in_use_of(&swapped, &pc, &[]), InUse { from: Name::Built("performance"), changed: 2 });
+    assert_eq!(in_use_of(&swapped, &pc, &[]), InUse { from: Name::Built("console"), changed: 2 });
 }
 
 #[test]
 fn a_preset_left_as_it_was_picked_takes_the_place_of_nothing() {
     let pc = pc(Tier::Rtx40, 16., 1440);
-    let plain = pick("performance", &standing_on("quality", &pc), &pc, &[]);
+    let plain = pick("ps5pro", &standing_on("quality", &pc), &pc, &[]);
     assert_eq!(plain.get(CUSTOM), None);
     assert!(back(&plain, &pc, &[]).is_none());
     let start = overlaid(&plain, &fields(json!({ "crowd_density": 50 })));
@@ -130,9 +130,9 @@ fn the_screen_the_sound_and_the_memory_limit_of_this_pc_stay_out_of_it() {
     let now = everything_moved();
     let kept = flat(&custom_now(&now, &[])["settings"]);
     let here: Vec<&str> = kept.keys().map(String::as_str).filter(|path| ELSEWHERE.contains(path) || LEFT.contains(path)).collect();
-    assert_eq!(here, ["display.hdr", "display.refresh"], "a built-in preset changes these two");
+    assert_eq!(here, ["console_request", "display.refresh"], "a built-in preset changes these two");
     assert!(Built::all().flat_map(Built::named).all(|path| kept.contains_key(&path)));
-    assert!(kept.values().all(|value| !value.is_null()));
+    assert!(kept.iter().all(|(path, value)| !value.is_null() || path == "console_request"));
     let bare = flat(&custom_now(&Fields::new(), &[])["settings"]);
     assert!(bare.keys().eq(kept.keys()));
     let said: Vec<&str> = bare.iter().filter(|(_, value)| !value.is_null()).map(|(path, _)| path.as_str()).collect();

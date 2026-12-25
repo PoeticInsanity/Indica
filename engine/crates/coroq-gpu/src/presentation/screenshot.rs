@@ -81,7 +81,7 @@ pub fn folder() -> Option<&'static Path> {
             if let Some(asked) = std::env::var_os("COROQ_SCREENSHOTS").filter(|v| !v.to_string_lossy().trim().is_empty()) {
                 return Some(PathBuf::from(asked));
             }
-            pictures().map(|p| p.join("Coroq"))
+            pictures().map(|p| p.join("Indica"))
         })
         .as_deref()
 }
@@ -90,9 +90,24 @@ fn beside_the_logs() -> Option<PathBuf> {
     if std::env::var_os("COROQ_SCREENSHOTS_KEPT").is_some_and(|v| v == "0") {
         return None;
     }
-    let named = std::env::var_os("COROQ_LOG_DIR").filter(|named| !named.is_empty()).map(PathBuf::from);
-    let home = named.or_else(|| std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Coroq")))?;
-    Some(home.join("screenshots"))
+    let named = std::env::var_os("COROQ_LOG_DIR")
+        .filter(|named| !named.is_empty())
+        .map(PathBuf::from);
+    let appdata = std::env::var_os("APPDATA")
+        .filter(|base| !base.is_empty())
+        .map(PathBuf::from);
+    beside_logs(named.as_deref(), appdata.as_deref())
+}
+
+fn beside_logs(log_dir: Option<&Path>, appdata: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = log_dir {
+        return Some(dir.join("screenshots"));
+    }
+    appdata.map(fallback_under)
+}
+
+fn fallback_under(appdata: &Path) -> PathBuf {
+    appdata.join("Indica").join("screenshots")
 }
 
 fn pictures() -> Option<PathBuf> {
@@ -311,11 +326,11 @@ fn filtered(picture: &jpeg::Rgb) -> Vec<u8> {
 }
 
 fn free_name(folder: &Path, stamp: &str) -> String {
-    let first = format!("Coroq {stamp}.png");
+    let first = format!("Indica {stamp}.png");
     if !folder.join(&first).exists() {
         return first;
     }
-    (2..100).map(|n| format!("Coroq {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
+    (2..100).map(|n| format!("Indica {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
 }
 
 fn keep<'a>(folder: &'a Path, otherwise: Option<&'a Path>, stamp: &str, bytes: &[u8]) -> std::io::Result<(&'a Path, String)> {
@@ -360,16 +375,16 @@ mod tests {
         let (closed, other) = (home.join("Pictures"), home.join("screenshots"));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(&closed, "a file stands where the folder should be").unwrap();
-        let inside = closed.join("Coroq");
+        let inside = closed.join("Indica");
         assert!(keep(&inside, None, "2026-12-24 03.00.00", b"png").is_err());
-        for expected in ["Coroq 2026-12-24 03.00.00.png", "Coroq 2026-12-24 03.00.00 (2).png"] {
+        for expected in ["Indica 2026-12-24 03.00.00.png", "Indica 2026-12-24 03.00.00 (2).png"] {
             let (folder, name) = keep(&inside, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
             assert_eq!((folder, name.as_str()), (other.as_path(), expected));
             assert_eq!(std::fs::read(other.join(expected)).unwrap(), b"png");
         }
         let open = home.join("open");
         let (folder, name) = keep(&open, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
-        assert_eq!((folder, name.as_str()), (open.as_path(), "Coroq 2026-12-24 03.00.00.png"));
+        assert_eq!((folder, name.as_str()), (open.as_path(), "Indica 2026-12-24 03.00.00.png"));
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -377,5 +392,38 @@ mod tests {
     fn png_rows_start_with_their_filter_byte() {
         let picture = jpeg::Rgb { width: 2, height: 2, data: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] };
         assert_eq!(filtered(&picture), vec![0, 1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12]);
+    }
+
+    #[test]
+    fn screenshots_go_under_indica_and_never_touch_legacy_folders() {
+        let home = std::env::temp_dir().join(format!("indica-screenshot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = home.join(legacy).join("screenshots");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("Indica old.png"), b"legacy").unwrap();
+        }
+        let fallback = fallback_under(&home);
+        assert_eq!(fallback, home.join("Indica").join("screenshots"));
+        let (folder, name) = keep(&fallback, Some(&fallback), "2026-12-24 03.00.00", b"png").unwrap();
+        assert_eq!((folder, name.as_str()), (fallback.as_path(), "Indica 2026-12-24 03.00.00.png"));
+        assert_eq!(std::fs::read(fallback.join(&name)).unwrap(), b"png");
+        for legacy in ["Coroq", "Kelvaroq", "VODKA"] {
+            let dir = home.join(legacy).join("screenshots");
+            assert_eq!(std::fs::read(dir.join("Indica old.png")).unwrap(), b"legacy");
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "{legacy} gained a screenshot");
+        }
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn screenshots_beside_logs_use_the_log_folder_without_doubling_indica() {
+        let root = std::env::temp_dir().join(format!("indica-screenshot-logs-{}", std::process::id()));
+        let logs = root.join("Indica");
+        assert_eq!(beside_logs(Some(&logs), Some(&root)), Some(logs.join("screenshots")));
+        assert_eq!(beside_logs(Some(&logs), None), Some(logs.join("screenshots")));
+        assert_eq!(beside_logs(None, Some(&root)), Some(root.join("Indica").join("screenshots")));
+        assert_eq!(beside_logs(None, None), None);
+        assert!(!logs.join("screenshots").ends_with("Indica/Indica/screenshots"));
     }
 }

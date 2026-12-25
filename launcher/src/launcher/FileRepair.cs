@@ -78,16 +78,17 @@ internal sealed class PackageList {
 }
 
 internal sealed class FileRepair {
-    internal const string IncomingName = ".coroq-repair", AsideName = ".coroq-backup-repair", FolderName = "repair";
+    internal const string IncomingName = ".indica-repair", AsideName = ".indica-backup-repair", FolderName = "repair";
     const long Margin = 64L << 20;
 
     sealed class Shipped { internal string Name, Sha; internal long Size = -1; }
     sealed class Fresh { internal string Name, Sha; }
 
-    internal string Install, Version;
+    internal string Install, Version, Channel;
     internal UpdateStore Store;
     internal UpdateSource Source;
     internal long Most = UpdateFeed.MostPackage;
+    SignedFeed repairFeed;
     internal Action<RepairState> Said = s => {};
     internal Func<bool> Stop = () => false, Begin = () => true;
     internal Action<string> Log = line => {};
@@ -130,11 +131,9 @@ internal sealed class FileRepair {
         return state;
     }
     void Weigh() {
-        try { state.Bytes = Math.Max(0,UpdateHttp.Size(Source.Packages(Tag,Package))); }
-        catch (UpdateHttp.Failure e) {
-            state.Source = Answered(e); state.Reason = new Problem(SourceKey(state.Source));
-            Log(Package + ": " + state.Source.ToString().ToLowerInvariant());
-        }
+        if (repairFeed == null) { state.Source = RepairSource.Absent; state.Reason = new Problem("repairAbsent"); return; }
+        state.Source = RepairSource.Found; state.Reason = null; state.Bytes = repairFeed.PayloadSize;
+        Log("Indica " + IndicaUpdate.Display(repairFeed.Version) + " signed payload: " + repairFeed.PayloadSize + " bytes");
     }
 
     RepairState Stopped() {
@@ -152,7 +151,7 @@ internal sealed class FileRepair {
         catch (UpdateHttp.Failure e) {
             if (e.Kind == "stopped") return Stopped();
             Log("the download stopped (" + e.Kind + ", " + e.Message + ")");
-            if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") return Failed("repairRefused");
+            if (e.Kind == "size" || e.Kind == "hash" || e.Kind == "place" || e.Kind == "redirect") return Failed("repairRefused");
             state.Source = Answered(e);
             return Failed(SourceKey(state.Source));
         }
@@ -172,9 +171,9 @@ internal sealed class FileRepair {
         if (Stop()) return Stopped();
         if (!state.Broken && shipped.All(f => f.Sha != null || Files.Names.Equals(f.Name,UpdateManifest.FileList))) { Say(RepairPhase.Sound); return state; }
         if (!CanWrite(Install)) return Failed("repairUnwritable");
-        string sha = Ask();
-        if (state.Source != RepairSource.Found) return Failed(SourceKey(state.Source));
-        string zip = Fetch(sha);
+        var feed = Ask();
+        if (state.Source != RepairSource.Found || feed == null) return Failed(SourceKey(state.Source));
+        string zip = Fetch(feed);
         var fresh = Bring(zip);
         if (Stop()) return Stopped();
         if (fresh.Count == 0) {
@@ -240,50 +239,53 @@ internal sealed class FileRepair {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
     }
 
-    string Ask() {
+    SignedFeed Ask() {
+        repairFeed = null;
         state.Source = RepairSource.Asking;
         Said(state.Copy());
-        if (Source == null) { state.Source = RepairSource.Unreachable; state.Reason = new Problem(SourceKey(state.Source)); return null; }
-        string sha = null;
+        if (Source == null) { state.Source = RepairSource.Unreachable; state.Reason = new Problem("repairUnreachable"); return null; }
+        string channel = String.IsNullOrEmpty(Channel) ? IndicaUpdate.DefaultChannel(Version) : Channel;
         try {
-            sha = Sums.Find(UpdateHttp.Get(Source.Download(Tag,UpdateFeed.SumsName),UpdateFeed.SumsLimit,null,null,Source.SameOrigin,Source.Redirect).Body,Package);
-            state.Source = sha == null ? RepairSource.Absent : RepairSource.Found;
-        } catch (UpdateHttp.Failure e) { state.Source = Answered(e); }
-        Log(Tag + " at " + Source.Text + ": " + state.Source.ToString().ToLowerInvariant());
-        state.Reason = sha == null ? new Problem(SourceKey(state.Source)) : null;
-        return sha;
+            if (!Source.AcceptsChannel(channel)) { state.Source = RepairSource.Absent; state.Reason = new Problem("repairAbsent"); Log("the configured source is not the Indica " + channel + " feed"); return null; }
+            byte[] body = UpdateHttp.GetFeed(Source.FeedUri(channel),IndicaUpdate.MaxFeedBytes);
+            SignedFeed feed; Problem problem; string why;
+            if (!IndicaUpdate.Read(body,Source,channel,out feed,out problem,out why)) {
+                state.Source = RepairSource.Absent; state.Reason = problem ?? new Problem("updateUntrusted");
+                Log("the Indica update feed was refused: " + why);
+                return null;
+            }
+            if (feed.Version != Version) {
+                state.Source = RepairSource.Absent; state.Reason = new Problem("repairAbsent");
+                Log("the signed Indica " + channel + " feed offers Indica " + IndicaUpdate.Display(feed.Version) + ", not Indica " + IndicaUpdate.Display(Version));
+                return null;
+            }
+            repairFeed = feed; state.Source = RepairSource.Found; state.Reason = null;
+            Log("Indica " + IndicaUpdate.Display(Version) + " signed payload found on the " + channel + " feed");
+            return feed;
+        } catch (UpdateHttp.Failure e) {
+            state.Source = Answered(e);
+            state.Reason = new Problem(SourceKey(state.Source));
+            Log("the Indica " + channel + " update feed: " + state.Source.ToString().ToLowerInvariant() + " (" + e.Kind + ", " + e.Message + ")");
+            return null;
+        }
     }
     static RepairSource Answered(UpdateHttp.Failure e) {
         return e.Kind == "status" && (e.Status == 401 || e.Status == 403 || e.Status == 404) ? RepairSource.Absent : RepairSource.Unreachable;
     }
     static string SourceKey(RepairSource source) { return source == RepairSource.Absent ? "repairAbsent" : "repairUnreachable"; }
 
-    string Fetch(string sha) {
+    string Fetch(SignedFeed feed) {
         Files.NoLinks(Downloads);
         Directory.CreateDirectory(Downloads);
-        string zip = Path.Combine(Downloads,Package);
-        if (File.Exists(zip) && Updater.HashFile(zip) != sha) File.Delete(zip);
-        for (var trip = new UpdateHttp.Trip(); !File.Exists(zip); ) {
-            long left = 0;
-            Say(RepairPhase.Fetching,0);
-            try {
-                UpdateHttp.Download(Source.Packages(Tag,Package,false,UpdateHttp.Wrong(zip)),zip,Most,trip,(got,size) => {
-                    double? percent = size > 0 ? Math.Floor(100.0 * got / size) / 100 : (double?)null;
-                    state.Bytes = Math.Max(0,size);
-                    if (percent != state.Percent) Say(RepairPhase.Fetching,percent);
-                },Stop,bytes => Room(Downloads,left = bytes));
-            } catch (IOException e) {
-                if (!Files.DiskFull(e)) throw;
-                File.Delete(zip + ".part");
-                throw NoRoom(Downloads,left);
-            }
-            bool right = Updater.HashFile(zip) == sha, again = !right && trip.Again(zip);
-            Log(Package + (trip.From == null ? "" : " from " + trip.From) + (right ? " downloaded" : " is not the one of the release") + trip.Said);
-            if (right) break;
-            if (again) continue;
-            File.Delete(zip);
-            throw new Problem("repairRefused");
-        }
+        string zip = Path.Combine(Downloads,IndicaUpdate.PayloadAsset);
+        if (File.Exists(zip)) File.Delete(zip);
+        Say(RepairPhase.Fetching,0);
+        UpdateHttp.Download(Source,feed,zip,Most,(got,size) => {
+            double? percent = size > 0 ? Math.Floor(100.0 * got / size) / 100 : (double?)null;
+            state.Bytes = Math.Max(0,size);
+            if (percent != state.Percent) Say(RepairPhase.Fetching,percent);
+        },Stop);
+        Log(IndicaUpdate.PayloadAsset + " of Indica " + IndicaUpdate.Display(feed.Version) + " downloaded and checked");
         return zip;
     }
     void Room(string folder,long bytes) {

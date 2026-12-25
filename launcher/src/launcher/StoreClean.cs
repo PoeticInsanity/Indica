@@ -13,7 +13,7 @@ internal static class StoreClean {
     internal static bool Automatic = true;
     internal const int KeepDownloadDays = 7;
     internal const int SetupTempHours = 24;
-    internal const string BackupPrefix = ".coroq-backup-", SetupPrefix = "Coroq-Setup-";
+    internal const string BackupPrefix = ".indica-backup-", SetupPrefix = "Indica-Setup-";
     static readonly Regex SetupName = new Regex(@"\A" + SetupPrefix + @"[0-9a-f]{10}\z",RegexOptions.CultureInvariant);
     static readonly string[] SetupFiles = {ProductNames.Product + "-Setup.exe","install.log","progress.txt","cancel","uninstall-result.txt","valid","invalid"};
     static readonly Regex RunName = new Regex(@"\A[0-9]{8}-[0-9]{6}(-[0-9a-f]{32})?\z",RegexOptions.CultureInvariant);

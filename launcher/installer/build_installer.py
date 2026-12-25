@@ -1,10 +1,14 @@
-# Copyright (C) 2026 the Coroq contributors.
+# Copyright (C) 2026 the Coroq contributors and Indica contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Windows installer from the release tree.
 
-  python installer/build_installer.py --tree TREE --version X.Y.Z
+  python installer/build_installer.py --tree TREE --version "0.3.0"
 
 TREE is the release tree written by scripts/release_tree.py tree. The setup is unsigned.
+
+--version takes the display form ("0.3.0") or semver ("0.3.0"); prerelease forms such as 0.3.0-rc.2 are also accepted. The display form
+goes into the ARP DisplayName/DisplayVersion and marker, the semver names the output
+Indica-Setup-<semver>.exe, and the numeric form (0.3.0.0) is the Windows FileVersion.
 
 Needs Inno Setup 6.5+ (ISCC.exe).
 """
@@ -20,6 +24,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+
+
+def version_parts(version):
+    text = version.strip().replace(" RC.", "-rc.")
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(test|beta|rc)\.(\d+))?", text)
+    if not match:
+        raise ValueError(f"unsupported version: {version}")
+    core = ".".join(match.group(i) for i in (1, 2, 3))
+    kind, number = match.group(4), match.group(5)
+    display = f"{core} RC.{number}" if kind == "rc" else (f"{core}-{kind}.{number}" if kind else core)
+    numeric = core + "." + (number if kind == "test" else "0")
+    return text, display, numeric
 
 
 def checked_compiler(path):
@@ -52,26 +68,32 @@ def find_iscc():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tree", required=True, type=Path)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", required=True, help='display or semver version, e.g. "0.3.0" (prereleases may use 0.3.0-rc.2)')
     parser.add_argument("--out", type=Path, default=ROOT / "target/dist")
     args = parser.parse_args()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-test\.\d+)?", args.version):
-        parser.error("--version X.Y.Z or X.Y.Z-test.N")
+    try:
+        semver, display, numeric = version_parts(args.version)
+    except ValueError as error:
+        parser.error(str(error))
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.[0-9]+)?", semver):
+        parser.error("--version X.Y.Z, X.Y.Z-rc.N, X.Y.Z-beta.N or X.Y.Z-test.N")
     tree = args.tree.resolve()
-    for required in ("Coroq.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "coroq-files.json", "LICENSE.txt"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
         if not (tree / required).is_file():
             parser.error(f"{tree} is not a release tree: no {required} (scripts/release_tree.py tree)")
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",
-        f"/DAppVersion={args.version}",
+        f"/DAppVersion={display}",
+        f"/DAppSemver={semver}",
+        f"/DAppNumericVersion={numeric}",
         f"/DSourceDir={tree}",
         f"/DOutputDir={args.out.resolve()}",
         f"/DRepoDir={ROOT}",
+        str(HERE / "indica.iss"),
     ]
-    command.append(str(HERE / "coroq.iss"))
     subprocess.run(command, check=True)
-    setup = args.out / f"Coroq-Setup-{args.version}.exe"
+    setup = args.out / f"Indica-Setup-{semver}.exe"
     print(f"{setup} ({setup.stat().st_size / 1e6:.1f} MB), unsigned (test build)")
 
 

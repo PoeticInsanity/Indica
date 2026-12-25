@@ -826,7 +826,7 @@ internal static class Checks {
     }
     static void ModsFolder(string root,string home,Preferences p) {
         var local = Path.Combine(root,"local");
-        Check(Mods.Folders(local).SequenceEqual(new[]{Path.Combine(local,"Coroq","mods")}));
+        Check(Mods.Folders(local).SequenceEqual(new[]{Path.Combine(local,"Indica","mods")}));
         var folders = new[]{Mods.Folders(local)[0],Path.Combine(local,"second","mods")};
         Check(Mods.Scan(folders).Count == 0);
         foreach (var name in new[]{"b.dll","A.DLL","notes.txt","c.dllx","semi;colon.dll"}) {
@@ -2668,13 +2668,12 @@ internal static class Checks {
         }
     }
     static void UpdaterChecks(string root) {
-        Check(UpdateManifest.SafePath("native/streamline/sl.common.dll") && UpdateManifest.SafePath("Coroq.exe"));
-        foreach (var bad in new[]{"","../x","a/../b","C:/x","/x","a\\b","a//b",".coroq-backup-1/x","CON/x","native/nul.txt","a/./b"})
+        Check(UpdateManifest.SafePath("native/streamline/sl.common.dll") && UpdateManifest.SafePath(ProductNames.Launcher));
+        foreach (var bad in new[]{"","../x","a/../b","C:/x","/x","a\\b","a//b",ProductNames.Marker + "backup-1/x","CON/x","native/nul.txt","a/./b"})
             Check(!UpdateManifest.SafePath(bad));
-        Check(UpdateFeed.SmallName("1.4.0-test.2","1.3.1") == "Coroq-1.4.0-test.2-from-1.3.1.zip");
-        var source = UpdateSource.Parse(UpdateSource.Default,false);
-        Check(source.Packages("v1.3.2",UpdateFeed.SmallName("1.3.2","1.3.1")).Select(u => u.Url.AbsoluteUri).SequenceEqual(new[]{
-            source.Text + "/raw/branch/downloads/v1.3.2/Coroq-1.3.2-from-1.3.1.zip",source.Text + "/releases/download/v1.3.2/Coroq-1.3.2-from-1.3.1.zip"}));
+        Check(IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json" &&
+            IndicaUpdate.PayloadUrl("0.3.0-rc.2") == "https://github.com/PoeticInsanity/Indica/releases/download/v0.3.0-rc.2/indica-payload.zip" &&
+            UpdateSource.Parse(IndicaUpdate.FeedUrl("rc"),false) != null && UpdateSource.Parse("https://git.gtahub.st/InternalEXE/coroq",false) == null);
         Func<string,string,string> list = (sums,names) => "{\"format\":1,\"sha256\":{" + sums + "},\"files\":[" + names + "]}";
         string sum = "\"a.dll\":\"" + new string('a',64) + "\"", named = "\"a.dll\",\"" + UpdateManifest.FileList + "\"";
         Check(PackageList.Parse(list(sum,named)).Complete);
@@ -3199,7 +3198,7 @@ internal static class Checks {
         var graphics = GraphicsSettings.Ensure(home,"en");
         var start = Product.Command(game,p,locale,true,null,"series-s");
         graphics.Apply(start,GraphicsSettings.PathIn(home));
-        string appdata = Path.Combine(root,"appdata"); Directory.CreateDirectory(Path.Combine(appdata,"Coroq"));
+        string appdata = Path.Combine(root,"appdata"); Directory.CreateDirectory(Path.Combine(appdata,"Indica"));
         start.EnvironmentVariables["APPDATA"] = appdata;
         Console.WriteLine("engine folder: " + Engine.Folder);
         Console.WriteLine("play command: " + start.FileName + " " + start.Arguments);
@@ -3220,7 +3219,7 @@ internal static class Checks {
             Console.WriteLine("play command exit " + child.ExitCode + ": " + error.Trim());
             Console.WriteLine("journal window lines: " + journal.Result.Split('\n').Length);
         }
-        string log = Path.Combine(appdata,"Coroq","session.log");
+        string log = Path.Combine(appdata,"Indica","session.log");
         Console.WriteLine("engine output (session.log):");
         Console.WriteLine(File.Exists(log) ? File.ReadAllText(log).Trim() : "(none)");
         Check(File.Exists(log) && File.ReadAllText(log).Trim().Length > 0);
@@ -3235,7 +3234,7 @@ internal static class Checks {
         string path = OverlayKey.PathIn(home);
         OverlayKey.Save(home,0x7B);
         Check(File.ReadAllText(path) == "[overlay]\nkey = \"F12\"\n" && OverlayKey.Load(home) == 0x7B);
-        string engine = "# Coroq: the in-game panel's and the window's settings, written by the panel.\n# The graphics settings are in graphics.json, shared with the launcher.\n\n" +
+        string engine = "# Indica: the in-game panel's and the window's settings, written by the panel.\n# The graphics settings are in graphics.json, shared with the launcher.\n\n" +
             "[overlay]\nkey = \"Insert\"\ncorner = \"top-right\"\nopacity = 70\n\n[window]\nmode = \"fullscreen\"\nmaximized = false\n";
         File.WriteAllText(path,engine);
         OverlayKey.Save(home,0xBF);
@@ -3940,6 +3939,8 @@ internal static class Checks {
         Check(FormerFolders.Candidate(Path.Combine(names,FormerName,"cache").ToUpperInvariant() + "\\",names,"cache")
             && FormerFolders.Candidate(Path.Combine(names,"Other","data"),names,"data"));
         Check(!FormerFolders.Candidate(Path.Combine(names,FormerName,"data"),names,"cache") && !FormerFolders.Candidate(Path.Combine(names,"coroq","cache"),names,"cache")
+            && !FormerFolders.Candidate(Path.Combine(names,"kelvaroq","cache"),names,"cache") && !FormerFolders.Candidate(Path.Combine(names,"vodka","cache"),names,"cache")
+            && !FormerFolders.Candidate(Path.Combine(names,"Indica","cache"),names,"cache")
             && !FormerFolders.Candidate(Path.Combine(names,FormerName,"Coroq-cache"),names,"cache") && !FormerFolders.Candidate(Path.Combine(names,"a","b","cache"),names,"cache")
             && !FormerFolders.Candidate(Path.Combine(root,"elsewhere",FormerName,"cache"),names,"cache") && !FormerFolders.Candidate(Path.Combine(names,"cache"),names,"cache")
             && !FormerFolders.Candidate(null,names,"cache") && !FormerFolders.Candidate("cache",names,"cache"));
@@ -3959,168 +3960,23 @@ internal static class Checks {
         Directory.CreateDirectory(Path.Combine(signs,"f"));
         Check(!FormerFolders.Signed(Path.Combine(signs,"c"),"cache") && !FormerFolders.Signed(Path.Combine(signs,"d"),"cache") && !FormerFolders.Signed(Path.Combine(signs,"e"),"data")
             && !FormerFolders.Signed(Path.Combine(signs,"f"),"cache") && !FormerFolders.Signed(Path.Combine(signs,"f"),"data") && !FormerFolders.Signed(Path.Combine(signs,"none"),"cache"));
+        Check(Leftovers.Spared("Coroq") && Leftovers.Spared("Kelvaroq") && Leftovers.Spared("VODKA") && Leftovers.Spared("Indica") && !Leftovers.Spared(FormerName));
 
-        var c = FormerProfile(root,"other");
-        string other = Path.Combine(c.Local,"OtherApp","cache");
-        FormerPut(Path.Combine(other,"index.db"),"theirs"); FormerPut(Path.Combine(other,"series-x","pipelines","created-pipelines.bin"),"THEIRS00");
-        Directory.CreateDirectory(c.Data);
-        c.Prefs.cache = other; c.Prefs.Write(c.Home);
-        string settings = FormerSettings(c);
+        var c = FormerProfile(root,"inert");
+        FormerSignCache(c.Cache); FormerSignData(c.Data);
+        FormerSignCache(Path.Combine(c.Local,"Coroq","cache")); FormerSignData(Path.Combine(c.Local,"Coroq","data"));
+        FormerSignCache(Path.Combine(c.Local,"Kelvaroq","cache")); FormerSignData(Path.Combine(c.Local,"VODKA","data"));
+        c.Prefs.cache = Path.Combine(c.Local,FormerName,"cache"); c.Prefs.data = Path.Combine(c.Local,FormerName,"data"); c.Prefs.Write(c.Home);
+        string settings = FormerSettings(c), snap = OptionAChecks.Print(c.Local) + "\n" + OptionAChecks.Print(c.Home);
         var r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 0 && FormerSettings(c) == settings && File.ReadAllText(Path.Combine(other,"index.db")) == "theirs" && Directory.Exists(c.Data)
-            && !Directory.Exists(Path.Combine(c.Local,"Coroq")));
-        if (Diagnostics.Enabled) Check(FormerLog(c).Contains("nothing in it is Coroq's"));
-
-        c = FormerProfile(root,"full");
-        string tc = FormerFolders.Today(c.Local,"cache"), td = FormerFolders.Today(c.Local,"data");
-        FormerSignCache(c.Cache); FormerPut(Path.Combine(c.Cache,"shared","blobs","b1"),"blob");
-        FormerSignData(c.Data); FormerPut(Path.Combine(c.Data,"graphics.json"),"{}");
-        FormerPut(Path.Combine(c.Local,FormerName,"mods","a.dll"),"mod");
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 2 && r.All(o => o.Result == "moved" && !o.Copied) && !Directory.Exists(c.Cache) && !Directory.Exists(c.Data));
-        Check(File.ReadAllText(Path.Combine(tc,"shared","blobs","b1")) == "blob" && File.ReadAllText(Path.Combine(tc,"series-x","pipelines","created-pipelines.bin")) == "VICPSOS1rec"
-            && File.ReadAllText(Path.Combine(td,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1" && File.ReadAllText(Path.Combine(td,"graphics.json")) == "{}");
-        string backup = r.Single(o => o.Kind == "data").Backup;
-        Check(backup != null && Files.Names.Equals(backup,Path.Combine(c.Local,"Coroq",FormerFolders.BackupPrefix + "20261209-183000"))
-            && File.ReadAllText(Path.Combine(backup,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1" && !Directory.Exists(Path.Combine(backup,"7952987A","storage"))
-            && r.Single(o => o.Kind == "cache").Backup == null && File.ReadAllText(Path.Combine(c.Local,FormerName,"mods","a.dll")) == "mod");
-        var saved = Preferences.Load(c.Home);
-        Check(Files.Names.Equals(saved.cache,tc) && Files.Names.Equals(saved.data,td) && Files.Names.Equals(c.Prefs.cache,tc) && Files.Names.Equals(c.Prefs.data,td));
-        if (Diagnostics.Enabled) {
-            var lines = FormerLog(c).Split('\n').Where(l => l.Contains("Storage: the ")).ToList();
-            Check(lines.Count == 2 && lines.Any(l => l.Contains("cache folder moved") && l.Contains(Product.Shown(tc)))
-                && lines.Any(l => l.Contains("data folder moved") && l.Contains("saves copied first to")));
-        }
-        string log = FormerLog(c);
-        settings = FormerSettings(c);
-        FormerSignCache(c.Cache);
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 0 && FormerLog(c) == log && FormerSettings(c) == settings && Directory.Exists(c.Cache)
-            && File.ReadAllText(Path.Combine(tc,"shared","blobs","b1")) == "blob");
-
-        c = FormerProfile(root,"present");
-        tc = FormerFolders.Today(c.Local,"cache");
-        FormerSignCache(c.Cache); FormerPut(Path.Combine(c.Cache,"cache-key.txt"),new string('a',64) + "\n");
-        Directory.CreateDirectory(Path.Combine(tc,"series-x"));
-        c.Prefs.data = Path.Combine(root,"present","D","Coroq-data"); FormerSignData(c.Prefs.data); c.Prefs.Write(c.Home);
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 1 && r[0].Kind == "cache" && r[0].Result == "merged" && r[0].Count == 2 && !Directory.Exists(c.Cache) && !FormerBackups(c)
-            && File.ReadAllText(Path.Combine(tc,"series-x","pipelines","created-pipelines.bin")) == "VICPSOS1rec" && File.ReadAllText(Path.Combine(tc,"cache-key.txt")) == new string('a',64) + "\n");
-        saved = Preferences.Load(c.Home);
-        Check(Files.Names.Equals(saved.cache,tc) && Files.Names.Equals(saved.data,Path.Combine(root,"present","D","Coroq-data"))
-            && File.ReadAllText(Path.Combine(saved.data,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1");
-
-        c = FormerProfile(root,"taken");
-        tc = FormerFolders.Today(c.Local,"cache"); td = FormerFolders.Today(c.Local,"data");
-        FormerSignData(c.Data); FormerPut(Path.Combine(c.Data,"7952987A","other"),"keep");
-        FormerPut(Path.Combine(td,"7952987A","saves","SARC0000~0","v1","slot"),"new");
-        FormerPut(Path.Combine(c.Cache,"cache-key.txt"),new string('b',64)); FormerPut(Path.Combine(c.Cache,"series-x"),"a file");
-        FormerPut(Path.Combine(tc,"series-x","pipelines","created-pipelines.bin"),"VICPSOS1new");
-        settings = FormerSettings(c);
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 2 && r.All(o => o.Result == "kept" && o.Error is Problem && o.Error.Message == "formerTaken") && !FormerBackups(c));
-        Check(File.ReadAllText(Path.Combine(c.Data,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1" && File.ReadAllText(Path.Combine(c.Data,"7952987A","other")) == "keep"
-            && File.ReadAllText(Path.Combine(td,"7952987A","saves","SARC0000~0","v1","slot")) == "new" && !File.Exists(Path.Combine(td,"7952987A","other"))
-            && File.ReadAllText(Path.Combine(c.Cache,"series-x")) == "a file" && File.ReadAllText(Path.Combine(tc,"series-x","pipelines","created-pipelines.bin")) == "VICPSOS1new");
-        Check(FormerSettings(c) == settings && Files.Names.Equals(c.Prefs.data,c.Data) && Files.Names.Equals(c.Prefs.cache,c.Cache));
-        if (Diagnostics.Enabled) Check(FormerLog(c).Contains("data folder stays in") && FormerLog(c).Contains("cache folder stays in"));
-
-        c = FormerProfile(root,"disks");
-        tc = FormerFolders.Today(c.Local,"cache"); td = FormerFolders.Today(c.Local,"data");
-        FormerSignCache(c.Cache); FormerPut(Path.Combine(c.Cache,"shared","blobs","b1"),"blob");
-        FormerSignData(c.Data);
-        FormerPut(Path.Combine(td,"elsewhere","keep"),"mine");
-        settings = FormerSettings(c);
-        r = FormerRun(c,false,false,100);
-        Check(r.Count == 2 && r.All(o => o.Result == "kept" && o.Error.Message == "formerNoRoom" && o.Free == 100 && o.Need > FormerFolders.Margin));
-        Check(File.Exists(Path.Combine(c.Cache,"shared","blobs","b1")) && File.Exists(Path.Combine(c.Data,"7952987A","saves","SARC0000~0","v1","slot")) && !Directory.Exists(tc)
-            && !Directory.Exists(Path.Combine(td,"7952987A")) && !FormerBackups(c) && FormerSettings(c) == settings);
-        using (new FileStream(Path.Combine(c.Cache,"shared","blobs","b1"),FileMode.Open,FileAccess.Read,FileShare.None)) r = FormerRun(c,false,false,Plenty);
-        var cache = r.Single(o => o.Kind == "cache"); var data = r.Single(o => o.Kind == "data");
-        Check(cache.Result == "kept" && cache.Error is IOException && !Directory.Exists(tc) && File.ReadAllText(Path.Combine(c.Cache,"shared","blobs","b1")) == "blob");
-        Check(data.Result == "merged" && data.Copied && data.Count == 2 && data.Backup != null && !Directory.Exists(c.Data)
-            && File.ReadAllText(Path.Combine(td,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1" && File.ReadAllText(Path.Combine(td,"elsewhere","keep")) == "mine"
-            && File.ReadAllText(Path.Combine(data.Backup,"7952987A","saves","SARC0000~0","v1","slot")) == "save-1");
-        saved = Preferences.Load(c.Home);
-        Check(Files.Names.Equals(saved.cache,c.Cache) && Files.Names.Equals(saved.data,td) && Files.Names.Equals(c.Prefs.cache,c.Cache));
-        r = FormerRun(c,false,false,Plenty);
-        Check(r.Count == 1 && r[0].Kind == "cache" && r[0].Result == "moved" && r[0].Copied && r[0].Count == 2 && r[0].Bytes == 15 && r[0].Leftover == null
-            && !Directory.Exists(c.Cache) && !Directory.Exists(Path.Combine(c.Local,FormerName)) && File.ReadAllText(Path.Combine(tc,"shared","blobs","b1")) == "blob");
-        Check(Files.Names.Equals(Preferences.Load(c.Home).cache,tc));
-
-        c = FormerProfile(root,"engine");
-        FormerSignCache(c.Cache);
-        settings = FormerSettings(c);
-        r = FormerRun(c,true,true,Plenty);
-        Check(r.Count == 1 && r[0].Kind == "cache" && r[0].Result == "held" && File.Exists(Path.Combine(c.Cache,"series-x","pipelines","created-pipelines.bin"))
-            && !Directory.Exists(Path.Combine(c.Local,"Coroq")) && FormerSettings(c) == settings && Files.Names.Equals(c.Prefs.cache,c.Cache));
-        if (Diagnostics.Enabled) Check(FormerLog(c).Contains("the next start tries again"));
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 1 && r[0].Result == "moved" && File.ReadAllText(Path.Combine(FormerFolders.Today(c.Local,"cache"),"series-x","pipelines","created-pipelines.bin")) == "VICPSOS1rec"
-            && Files.Names.Equals(Preferences.Load(c.Home).cache,FormerFolders.Today(c.Local,"cache")));
-
-        c = FormerProfile(root,"chosen");
-        c.Prefs.cache = Path.Combine(c.Local,FormerName,"Coroq-cache"); c.Prefs.data = Path.Combine(root,"chosen","D","Coroq-data");
-        FormerSignCache(c.Prefs.cache); FormerSignData(c.Prefs.data); FormerSignCache(c.Cache);
-        c.Prefs.Write(c.Home);
-        settings = FormerSettings(c);
-        r = FormerRun(c,false,true,Plenty);
-        Check(r.Count == 0 && FormerSettings(c) == settings && File.Exists(Path.Combine(c.Prefs.cache,"series-x","pipelines","created-pipelines.bin"))
-            && File.Exists(Path.Combine(c.Prefs.data,"7952987A","saves","SARC0000~0","v1","slot")) && File.Exists(Path.Combine(c.Cache,"series-x","pipelines","created-pipelines.bin"))
-            && !Directory.Exists(Path.Combine(c.Local,"Coroq")));
-        Console.WriteLine("formerMove: the cache and data of an earlier launcher found by their content, moved once (renamed, merged, copied to another disk), the saves copied first; another program's folder, the player's and Coroq's untouched; held, kept where they must be");
+        Check(r.Count == 0 && FormerSettings(c) == settings && OptionAChecks.Print(c.Local) + "\n" + OptionAChecks.Print(c.Home) == snap
+            && !Directory.Exists(Path.Combine(c.Local,"Indica")) && !Directory.EnumerateFileSystemEntries(c.Local,"saves-before-move-*",SearchOption.TopDirectoryOnly).Any());
+        var loaded = Preferences.Load(c.Home);
+        Check(Files.Names.Equals(loaded.cache,c.Prefs.cache) && Files.Names.Equals(loaded.data,c.Prefs.data) && OptionAChecks.Print(c.Local) + "\n" + OptionAChecks.Print(c.Home) == snap);
+        Console.WriteLine("formerMove: Option A: FormerFolders.Run is inert; cache/data candidates and signatures kept, Coroq, Kelvaroq, VODKA and Indica spared, legacy paths never repointed");
     }
     static void KelvaroqImportChecks(string root) {
-        string roaming = Path.Combine(root,"import","Roaming"), local = Path.Combine(root,"import","Local");
-        string from = Path.Combine(roaming,KelvaroqImport.Tool), fromLocal = Path.Combine(local,KelvaroqImport.Tool);
-        string to = Path.Combine(roaming,"Coroq"), toLocal = Path.Combine(local,"Coroq");
-        string slot = Path.Combine("data","7952987A","saves","SARC0000~0","v1","slot"), pipelines = Path.Combine("cache","series-x","pipelines","created-pipelines.bin");
-        FormerPut(Path.Combine(from,"settings"),"theirs");
-        FormerPut(Path.Combine(from,"games","a.json"),"game");
-        FormerPut(Path.Combine(from,"games","b.json"),"{\"format\": \"kelvaroq-graphics\",\"version\":1,\"product\":\"kelvaroq\",\"name\":\"kelvaroq-run\"}");
-        FormerPut(Path.Combine(from,"engine.log"),"log");
-        FormerPut(Path.Combine(from,"crash-20261219-122848.dmp"),"dump");
-        FormerPut(Path.Combine(from,"send-consent.json"),"{}");
-        FormerPut(Path.Combine(from,"session.lock"),"");
-        FormerPut(Path.Combine(fromLocal,slot),"save-1");
-        FormerPut(Path.Combine(fromLocal,"settings","session.lock"),"");
-        FormerPut(Path.Combine(fromLocal,pipelines),"VICPSOS1rec");
-        FormerPut(Path.Combine(fromLocal,"updates","update.json"),"{}");
-        FormerPut(Path.Combine(to,"settings"),"mine");
-        KelvaroqImport.Imported = false; KelvaroqImport.Said.Clear();
-        KelvaroqImport.Playing = () => false;
-        KelvaroqImport.Run(roaming,local);
-        Check(KelvaroqImport.Imported && File.ReadAllText(Path.Combine(to,"settings")) == "mine" && File.ReadAllText(Path.Combine(to,"games","a.json")) == "game"
-            && File.ReadAllText(Path.Combine(toLocal,slot)) == "save-1");
-        Check(File.ReadAllText(Path.Combine(to,"games","b.json")) == "{\"format\": \"coroq-graphics\",\"version\":1,\"product\":\"coroq\",\"name\":\"kelvaroq-run\"}"
-            && File.ReadAllText(Path.Combine(from,"games","b.json")).Contains("kelvaroq-graphics"));
-        Check(!File.Exists(Path.Combine(to,"engine.log")) && !File.Exists(Path.Combine(to,"crash-20261219-122848.dmp")) && !File.Exists(Path.Combine(to,"send-consent.json"))
-            && !File.Exists(Path.Combine(to,"session.lock")) && !File.Exists(Path.Combine(toLocal,"settings","session.lock"))
-            && !Directory.Exists(Path.Combine(toLocal,"cache")) && !Directory.Exists(Path.Combine(toLocal,"updates")));
-        Check(File.ReadAllText(Path.Combine(from,"settings")) == "theirs" && File.Exists(Path.Combine(fromLocal,pipelines)) && File.Exists(Path.Combine(fromLocal,slot))
-            && File.Exists(Path.Combine(from,"session.lock")));
-        Check(File.Exists(Path.Combine(to,KelvaroqImport.Marker)) && File.Exists(Path.Combine(toLocal,KelvaroqImport.Marker)) && KelvaroqImport.Said.Count == 2
-            && KelvaroqImport.Said.All(l => l.StartsWith(KelvaroqImport.Title + ": settings, library and saves copied from %",StringComparison.Ordinal)));
-        FormerPut(Path.Combine(from,"later"),"later");
-        KelvaroqImport.Imported = false; KelvaroqImport.Said.Clear();
-        KelvaroqImport.Run(roaming,local);
-        Check(!KelvaroqImport.Imported && KelvaroqImport.Said.Count == 0 && !File.Exists(Path.Combine(to,"later")));
-        string held = Path.Combine(root,"import","Held");
-        FormerPut(Path.Combine(held,KelvaroqImport.Tool,"settings"),"theirs");
-        using (new FileStream(Path.Combine(held,KelvaroqImport.Tool,"session.lock"),FileMode.Create,FileAccess.ReadWrite,FileShare.None)) KelvaroqImport.Run(held,null);
-        Check(!KelvaroqImport.Imported && !Directory.Exists(Path.Combine(held,"Coroq")) && KelvaroqImport.Said.Count == 1);
-        Check(Files.Names.Equals(KelvaroqImport.Repoint(Path.Combine(fromLocal,"cache"),local,roaming),Path.Combine(toLocal,"cache"))
-            && Files.Names.Equals(KelvaroqImport.Repoint(fromLocal.ToUpperInvariant() + "\\",local,roaming),toLocal)
-            && Files.Names.Equals(KelvaroqImport.Repoint(Path.Combine(from,"profiles","p"),local,roaming),Path.Combine(to,"profiles","p"))
-            && KelvaroqImport.Repoint(Path.Combine(local,KelvaroqImport.Tool + "-data"),local,roaming) == Path.Combine(local,KelvaroqImport.Tool + "-data")
-            && KelvaroqImport.Repoint(Path.Combine(root,"elsewhere","data"),local,roaming) == Path.Combine(root,"elsewhere","data") && KelvaroqImport.Repoint(null,local,roaming) == null);
-        Check(Leftovers.Spared("Coroq") && Leftovers.Spared(KelvaroqImport.Tool.ToUpperInvariant()) && !Leftovers.Spared(FormerName)
-            && !FormerFolders.Candidate(Path.Combine(fromLocal,"cache"),local,"cache") && FormerFolders.Candidate(Path.Combine(local,FormerName,"cache"),local,"cache"));
-        foreach (string code in Locale.Codes) {
-            var words = new Locale(code);
-            Check(words.T("kelvaroqImportTitle").Contains(KelvaroqImport.Tool) && words.T("kelvaroqImport").Length > 0 && !words.T("kelvaroqImport").Contains(KelvaroqImport.Tool));
-        }
-        Console.WriteLine("kelvaroqImport: settings, library and saves copied once from both folders, nothing replaced, cache, updates, logs, dumps, consent and locks left out, the source untouched and kept from removal, held while Kelvaroq is open, paths repointed, the notice in " + Locale.Codes.Length + " languages");
+        Coroq.KelvaroqImportChecks.Run(Path.Combine(root,"kelvaroqImport"));
     }
     static void Reject(Action action) {
         try { action(); } catch (Exception ex) {
@@ -4895,12 +4751,20 @@ internal static class Checks {
             case "kelvaroqImport":
                 Coroq.KelvaroqImportChecks.Run(root);
                 break;
+            case "optionA":
+                OptionAChecks.Run(root);
+                break;
+            case "optionACliChild":
+                OptionAChecks.CliChild();
+                break;
             case "streamFloor":
                 StreamFloorChecks(root,home,p);
                 break;
             case "brandMarks":
                 BrandMarksChecks();
                 break;
+            case "brandLockup": Shell.BrandLockupChecks(); break;
+            case "brandLockupProof": Shell.BrandLockupProofChecks(home); break;
             case "benchNote":
                 BenchNoteChecks(root,home);
                 break;
@@ -5017,6 +4881,9 @@ internal static class Checks {
             case "presetProfiles":
                 PresetProfilesChecks.Run(root);
                 Shell.PresetProfilesWindowChecks(root,home);
+                break;
+            case "controlPresets":
+                ControlPresetsChecks.Run(root);
                 break;
             case "settingsContract":
                 SettingsContractChecks.Run(root);
@@ -5427,6 +5294,9 @@ internal static class Checks {
             case "aboutClean46":
                 Shell.AboutClean46Checks();
                 OutdatedNotice(root,"aboutClean46Inside");
+                break;
+            case "brandGuard":
+                BrandingGuardChecks.Run();
                 break;
             case "aboutClean46Inside":
                 Shell.AboutClean46WindowChecks(home);

@@ -56,7 +56,7 @@ use coroq_hle::platform::processors::power::{self, Phase};
 #[command(
     name = "coroq-engine",
     version,
-    about = "Coroq's engine: an Xbox Series title running natively on Windows"
+    about = "Indica's engine: an Xbox Series title running natively on Windows"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -76,7 +76,7 @@ enum Command {
         exports: bool,
     },
     #[command(about = "Gather the imports of all PE images under the paths given and tell which of them \
-        Coroq's runtime answers. Without paths: the game folder (`COROQ_GAME_DIR`)")]
+        Indica's runtime answers. Without paths: the game folder (`COROQ_GAME_DIR`)")]
     Census {
         paths: Vec<PathBuf>,
         #[arg(help = "Count imports left to Windows as not covered")]
@@ -348,10 +348,10 @@ enum Command {
 #[derive(clap::Args)]
 struct Launch {
     exe: PathBuf,
-    #[arg(help = "What happens when the title calls an import Coroq does not implement")]
+    #[arg(help = "What happens when the title calls an import Indica does not implement")]
     #[arg(long, value_enum, default_value_t = Unimplemented::Trap)]
     unimplemented: Unimplemented,
-    #[arg(help = "Leave nothing to Windows: every import must have Coroq's own implementation")]
+    #[arg(help = "Leave nothing to Windows: every import must have Indica's own implementation")]
     #[arg(long)]
     strict: bool,
     #[arg(help = "Which console the title believes it runs on (device type, memory). By default, the one picked \
@@ -363,7 +363,7 @@ struct Launch {
         budget; the title then drops levels to stay within it")]
     #[arg(long, value_name = "MB")]
     stream_budget: Option<u64>,
-    #[arg(help = "The share of the card's memory Coroq allows itself, in MB, used instead of what the system \
+    #[arg(help = "The share of the card's memory Indica allows itself, in MB, used instead of what the system \
         reports when it is lower: for a card shared with other programs, or to behave like a smaller card")]
     #[arg(long, value_name = "MB")]
     card_budget: Option<u64>,
@@ -592,7 +592,7 @@ fn start_session(prepare: bool) {
     coroq_hle::diag::start_memory::start();
     coroq_hle::memory::census::begin(None);
     coroq_hle::settings::watch_driver_cache(if prepare { prepare::player_capabilities() } else { None }, false);
-    let engine = format!("coroq {} {}", env!("CARGO_PKG_VERSION"), env!("COROQ_COMMIT"));
+    let engine = format!("Indica {} {}", coroq_base::DISPLAY_VERSION, env!("COROQ_COMMIT"));
     match &log {
         Ok(path) => tracing::info!("session: {engine}, log {}", path.display()),
         Err(e) => tracing::warn!("session: {engine}; no session log ({e}): the run logs to stderr alone and writes no crash report"),

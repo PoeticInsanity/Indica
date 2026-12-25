@@ -22,7 +22,7 @@ internal static class ForeignSaves {
     internal static bool Enabled { get { return Product.Enabled("COROQ_FOREIGN_SAVES"); } }
     const int VisitLimit = 8000, WidthLimit = 400, Levels = 3, DeepMs = 10000;
     static readonly string[] Skipped = {"Windows","Program Files","Program Files (x86)","ProgramData","$Recycle.Bin","System Volume Information",
-        "Recovery","PerfLogs","AppData","node_modules",".git","Microsoft","Packages","Temp"};
+        "Recovery","PerfLogs","AppData","node_modules",".git","Microsoft","Packages","Temp","Coroq","Kelvaroq","VODKA"};
 
     static bool Hex(string name,int length) { return name != null && name.Length == length && name.All(Uri.IsHexDigit); }
     static bool Hidden(DirectoryInfo d) {
@@ -100,7 +100,7 @@ internal static class ForeignSaves {
     internal static List<string> Named(string roaming) {
         var list = new List<string>();
         if (String.IsNullOrEmpty(roaming)) return list;
-        foreach (string tool in new[]{ KelvaroqImport.Tool,ProductNames.Product }) {
+        foreach (string tool in new[]{ ProductNames.Product }) {
             string folder = Path.Combine(roaming,tool);
             try {
                 if (!Directory.Exists(folder)) continue;
