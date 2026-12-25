@@ -1884,5 +1884,6 @@
   "qolErrorArchive": "Download interrompido: o arquivo compactado não é seguro ou está danificado.",
   "qolErrorWrite": "Não foi possível instalar o complemento. Verifique o espaço livre e as permissões da pasta.",
   "qolErrorConflict": "Não carregado: um mod do usuário ou script hook entra em conflito com {0}.",
-  "qolErrorManifest": "O manifesto QoL está ausente ou inválido; não é possível verificar a versão oficial."
+  "qolErrorManifest": "O manifesto QoL está ausente ou inválido; não é possível verificar a versão oficial.",
+  "qolStatusLiveUnrepaired": "Arquivos incluídos ausentes ou alterados não puderam ser restaurados pela cópia incluída. Reinstale o Indica para repará-los."
 }

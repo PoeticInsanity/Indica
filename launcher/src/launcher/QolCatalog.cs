@@ -51,11 +51,70 @@ internal sealed class QolCatalogItem {
     }
 }
 
+internal sealed class QolBuiltInPin {
+    internal string Id;
+    internal long AssetSize;
+    internal string AssetSha256;
+    internal string RuntimeDll;
+    internal long RuntimeDllSize;
+    internal string RuntimeDllSha256;
+    internal string RuntimeDataDir;
+    internal int RuntimeDataCount;
+    internal long RuntimeDataBytes;
+}
+
 internal sealed class QolCatalog {
     internal const string MotelsOfficialUrl = "https://github.com/sjackp/leonida-motels/releases/download/v0.8.0/Leonida-Motels-v0.8.0.zip";
     internal const string HomesteadOfficialUrl = "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip";
     internal const string MotelsProjectUrl = "https://github.com/sjackp/leonida-motels";
     internal const string HomesteadProjectUrl = "https://git.gtahub.st/seven/homestead";
+    internal const long MotelsAssetSize = 184562L;
+    internal const string MotelsAssetSha256 = "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990";
+    internal const long MotelsDllSize = 369664L;
+    internal const string MotelsDllSha256 = "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0";
+    internal const long HomesteadAssetSize = 92889524L;
+    internal const string HomesteadAssetSha256 = "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a";
+    internal const long HomesteadDllSize = 36557824L;
+    internal const string HomesteadDllSha256 = "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b";
+    internal const int HomesteadDataCount = 3428;
+    internal const long HomesteadDataBytes = 55800624L;
+
+    // Test seam: the store/download suites run against tiny local fixture archives.
+    // Null in production, where the constants above are the trust boundary.
+    internal static Dictionary<string,QolBuiltInPin> TestPins;
+
+    internal static QolBuiltInPin BuiltInPin(string id) {
+        QolBuiltInPin test;
+        if (TestPins != null && id != null && TestPins.TryGetValue(id,out test)) return test;
+        if (id == Qol.MotelsId) return new QolBuiltInPin {
+            Id = Qol.MotelsId, AssetSize = MotelsAssetSize, AssetSha256 = MotelsAssetSha256, RuntimeDll = Qol.MotelsDll,
+            RuntimeDllSize = MotelsDllSize, RuntimeDllSha256 = MotelsDllSha256
+        };
+        if (id == Qol.HomesteadId) return new QolBuiltInPin {
+            Id = Qol.HomesteadId, AssetSize = HomesteadAssetSize, AssetSha256 = HomesteadAssetSha256, RuntimeDll = Qol.HomesteadDll,
+            RuntimeDllSize = HomesteadDllSize, RuntimeDllSha256 = HomesteadDllSha256, RuntimeDataDir = Qol.HomesteadData,
+            RuntimeDataCount = HomesteadDataCount, RuntimeDataBytes = HomesteadDataBytes
+        };
+        return null;
+    }
+
+    internal static string PinMismatch(QolCatalogItem item) {
+        if (item == null || !item.DownloadOnly) return "not a download-only QoL entry";
+        var pin = BuiltInPin(item.Id);
+        if (pin == null) return "unknown download-only QoL entry: " + item.Id;
+        if (item.AssetSize != pin.AssetSize) return "manifest archive size " + item.AssetSize + " does not match the pinned release " + pin.AssetSize;
+        if (!SameSha(item.AssetSha256,pin.AssetSha256)) return "manifest archive SHA-256 does not match the pinned release";
+        if (!String.Equals(item.RuntimeDll,pin.RuntimeDll,StringComparison.OrdinalIgnoreCase)) return "manifest runtime DLL name does not match the pinned release";
+        if (item.RuntimeDllSize != pin.RuntimeDllSize) return "manifest runtime DLL size " + item.RuntimeDllSize + " does not match the pinned release " + pin.RuntimeDllSize;
+        if (!SameSha(item.RuntimeDllSha256,pin.RuntimeDllSha256)) return "manifest runtime DLL SHA-256 does not match the pinned release";
+        if (!String.Equals(item.RuntimeDataDir ?? "",pin.RuntimeDataDir ?? "",StringComparison.OrdinalIgnoreCase)) return "manifest runtime data folder does not match the pinned release";
+        if (pin.RuntimeDataCount > 0 && item.RuntimeDataCount != pin.RuntimeDataCount) return "manifest runtime data file count does not match the pinned release";
+        if (pin.RuntimeDataBytes > 0 && item.RuntimeDataBytes != pin.RuntimeDataBytes) return "manifest runtime data size does not match the pinned release";
+        return null;
+    }
+    static bool SameSha(string a,string b) {
+        return !String.IsNullOrEmpty(a) && !String.IsNullOrEmpty(b) && String.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+    }
 
     internal bool ManifestOk;
     internal string ManifestError;
@@ -251,11 +310,11 @@ internal sealed class QolCatalog {
             LicenseText = "Copyright (c) 2026 sjackp. All rights reserved for original code and content.",
             LicenseTerms = "Download only from the official release; never bundle, mirror, rehost or redistribute.",
             ProjectUrl = MotelsProjectUrl, ReleasesUrl = "https://github.com/sjackp/leonida-motels/releases", ReleaseUrl = "https://github.com/sjackp/leonida-motels/releases/tag/v0.8.0",
-            AssetName = "Leonida-Motels-v0.8.0.zip", AssetUrl = MotelsOfficialUrl, AssetSize = 184562L,
-            AssetSha256 = "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990",
-            RuntimeDll = Qol.MotelsDll, RuntimeDllSize = 369664L, RuntimeDllSha256 = "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0", RuntimePinValid = true,
+            AssetName = "Leonida-Motels-v0.8.0.zip", AssetUrl = MotelsOfficialUrl, AssetSize = MotelsAssetSize,
+            AssetSha256 = MotelsAssetSha256,
+            RuntimeDll = Qol.MotelsDll, RuntimeDllSize = MotelsDllSize, RuntimeDllSha256 = MotelsDllSha256, RuntimePinValid = true,
         };
-        motels.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.MotelsDll, Size = 369664L, Sha256 = "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0" });
+        motels.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.MotelsDll, Size = MotelsDllSize, Sha256 = MotelsDllSha256 });
         motels.GeneratedFiles.Add("Motels.ini");
         motels.NoticeFiles.AddRange(new[]{ "LICENSE","README.md","CHANGELOG.md","licenses/MinHook-LICENSE.txt","licenses/NativeDB-LICENSE.txt","licenses/ViceHook-LICENSE.txt","licenses/ViceHook-NOTICE.md" });
         c.Items.Add(motels); c.ById[motels.Id] = motels; c.ByRow[motels.RowId] = motels;
@@ -266,13 +325,13 @@ internal sealed class QolCatalog {
             LicenseTerms = "Personal play and share links only; no mirroring, passing on, bundling or redistribution.",
             LicenseUrl = "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.0/LICENSE.md",
             ProjectUrl = HomesteadProjectUrl, ReleasesUrl = "https://git.gtahub.st/seven/homestead/releases", ReleaseUrl = "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.0",
-            AssetName = "Homestead-0.4.0.zip", AssetUrl = HomesteadOfficialUrl, AssetSize = 92889524L,
-            AssetSha256 = "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a",
-            RuntimeDll = Qol.HomesteadDll, RuntimeDllSize = 36557824L, RuntimeDllSha256 = "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b", RuntimePinValid = true,
-            RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = 3428, RuntimeDataBytes = 55800624L,
+            AssetName = "Homestead-0.4.0.zip", AssetUrl = HomesteadOfficialUrl, AssetSize = HomesteadAssetSize,
+            AssetSha256 = HomesteadAssetSha256,
+            RuntimeDll = Qol.HomesteadDll, RuntimeDllSize = HomesteadDllSize, RuntimeDllSha256 = HomesteadDllSha256, RuntimePinValid = true,
+            RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = HomesteadDataCount, RuntimeDataBytes = HomesteadDataBytes,
         };
-        homestead.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.HomesteadDll, Size = 36557824L, Sha256 = "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b" });
-        homestead.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.HomesteadData, IsDir = true, FileCount = 3428, TotalBytes = 55800624L });
+        homestead.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.HomesteadDll, Size = HomesteadDllSize, Sha256 = HomesteadDllSha256 });
+        homestead.RuntimeFiles.Add(new QolRuntimeFile { Path = Qol.HomesteadData, IsDir = true, FileCount = HomesteadDataCount, TotalBytes = HomesteadDataBytes });
         homestead.GeneratedFiles.Add("Homestead/ logs, layouts, owned records and packs");
         homestead.NoticeFiles.AddRange(new[]{ "Homestead/CREDITS.md","Homestead/THIRD-PARTY.txt","Homestead/README.md" });
         c.Items.Add(homestead); c.ById[homestead.Id] = homestead; c.ByRow[homestead.RowId] = homestead;

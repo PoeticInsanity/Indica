@@ -1884,5 +1884,6 @@
   "qolErrorArchive": "Téléchargement arrêté : l’archive est dangereuse ou endommagée.",
   "qolErrorWrite": "Impossible d’installer le module. Vérifiez l’espace libre et les autorisations du dossier.",
   "qolErrorConflict": "Non chargé : un mod utilisateur ou un script hook entre en conflit avec {0}.",
-  "qolErrorManifest": "Le manifeste QoL est absent ou invalide ; la version officielle ne peut pas être vérifiée."
+  "qolErrorManifest": "Le manifeste QoL est absent ou invalide ; la version officielle ne peut pas être vérifiée.",
+  "qolStatusLiveUnrepaired": "Des fichiers fournis manquent ou ont été modifiés et n’ont pas pu être restaurés depuis la copie fournie. Réinstallez Indica pour les réparer."
 }

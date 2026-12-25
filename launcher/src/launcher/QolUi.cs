@@ -70,10 +70,12 @@ internal sealed partial class Shell {
             row.Note(T("qolSizeLine",QolSizeText(item.AssetSize),QolSizeText(item.ExtractedBytes)));
         }
         string warning = null;
+        string healthKey = status.ErrorKey;
+        if (!item.DownloadOnly && (healthKey == "qolStatusMissing" || healthKey == "qolStatusDamaged")) healthKey = "qolStatusLiveUnrepaired";
         if (job != null && !String.IsNullOrEmpty(job.ErrorKey)) warning = QolErrorText(job);
         else if (status.Enabled && !String.IsNullOrEmpty(status.Conflict)) warning = T("qolErrorConflict",status.Conflict);
-        else if (!status.Healthy && !String.IsNullOrEmpty(status.ErrorKey)) {
-            if (status.ErrorKey != "qolStatusMissing" || status.Enabled) warning = T(status.ErrorKey);
+        else if (!status.Healthy && !String.IsNullOrEmpty(healthKey)) {
+            if (!item.DownloadOnly || healthKey != "qolStatusMissing" || status.Enabled) warning = T(healthKey);
         }
         if (!busy && !String.IsNullOrEmpty(warning)) row.Warns(warning);
         if (busy) row.Note(T("qolDownloading",percent));
