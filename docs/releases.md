@@ -50,7 +50,7 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
    `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
    `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), and the verified `qol/` folder
-   (`qol/manifest.json` plus 258 files, 27,694,512 bytes before the manifest). `scripts/release_tree.py` and
+   (`qol/manifest.json` plus 258 files, 27,695,222 bytes before the manifest). `scripts/release_tree.py` and
    `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file or any pinned QoL file
    is missing or changed.
 4. **Signed update payload.** Build the full update payload from that complete release tree, with a parity report
@@ -161,10 +161,12 @@ upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/i
   ViceHook 0.33.0 zip and the 0.33.0 loader zip were re-fetched and verified against the discovery pins; Fair Races
   0.4.1 is the accepted local zip (173,138 B, SHA-256 `17dc19b2...`). `python tools/indica-qol/qol_payload.py
   verify-cache` (or `fetch`, `build-cache`, `summary`) checks every pinned byte and refuses missing/mismatched files.
-- **Layout/pins:** 258 files/27,694,512 bytes before the manifest (246 live, 12 license/notice files), plus
+- **Layout/pins:** 258 files/27,695,222 bytes before the manifest (246 live, 12 license/notice files), plus
   `qol/manifest.json`, so 259 files in the release tree. Seeds: `ViceHook.ini` (`console_key=none`, `reload_key=none`,
-  `[updates] check=0`), `Kerosene/settings.ini` (`menu_key=F4`, `update_check=0`, `workshop_consent=0`; upstream would
-  default to F7 on `coroq-engine.exe` and check updates), `vi_radio.toml` (`auto_update=false`,
+  `[updates] check=0`), `Kerosene/settings.ini` (`menu_key=F4` only; every other hotkey and pad binding is `none`, with
+  `update_check=0`, `workshop_consent=0`, `workshop_enabled=0`, `workshop_check_start=0` and `workshop_auto_themes=0`;
+  upstream would default to F7 on `coroq-engine.exe`, enable extra hotkeys and pad combos, and check updates/Workshop),
+  `vi_radio.toml` (`auto_update=false`,
   `auto_update_rc=false`, `controller_skip=false`, `album_art=true`). Excluded: Kerosene's bundled ViceHook 0.27.0,
   its XInput proxy loader, SDL3.dll, update/install scripts; old 0.27 Kelvaroq adapter. `qol_payload.py` hard-refuses
   those hashes and any script/executable in `qol/live/`.

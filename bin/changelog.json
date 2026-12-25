@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T10:45:00Z",
+ "generated": "2026-12-25T14:34:15Z",
  "releases": [
   {
    "version": "0.3.1",
@@ -120,10 +120,11 @@
       "Version 0.3.1 across engine, launcher, CLI, MCP, installer and docs; release tree, installer and update payload verify and include the pinned qol folder with 259 files; active updater expectations moved to 0.3.1."
      ],
      "fixed": [
+      "Kerosene seed now enables only the F4 menu key, turns every other hotkey and pad binding off, and disables update checks, Workshop and network access by default.",
       "QoL rows are suppressed when a user hook has the same name, and missing or invalid native QoL mods are logged without failing startup.",
       "QoL downloads fail closed on offline errors, unsafe archives or mismatched pins, keep the previous install intact and clean temporary staging.",
       "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile.",
-      "Engine PGO profile re-recorded on the frozen 0.3.1 engine with the automated benchmark routes; 0 missing and 0 mismatched functions in the upstream build gate."
+      "0.3.1 PGO profile passed with 0 missing and 0 mismatched functions; the default 1024 KiB per-function size gate refused at 1066.2 KiB, accepted via the documented 1280 KiB COROQ_PGO_MAX_FUNCTION_KB override."
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
@@ -150,10 +151,11 @@
       "Version 0.3.1 dans le moteur, le lanceur, la CLI, MCP, l’installateur et les documents. L’arbre de version, l’installateur et la charge de mise à jour vérifient et incluent le dossier qol épinglé de 259 fichiers. Les attentes du canal stable passent à 0.3.1."
      ],
      "fixed": [
+      "Le fichier de départ de Kerosene n’active que la touche de menu F4, désactive toutes les autres touches et combinaisons de manette ainsi que les mises à jour, le Workshop et l’accès réseau par défaut.",
       "Les lignes QoL sont masquées lorsqu’un hook du joueur porte le même nom, et les mods QoL natifs absents ou invalides sont journalisés sans empêcher le démarrage.",
       "Les téléchargements QoL échouent proprement hors ligne, sur une archive dangereuse ou un écart d’empreinte, conservent l’installation précédente et nettoient la zone temporaire.",
       "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente.",
-      "Profil PGO du moteur réenregistré sur le moteur 0.3.1 figé avec les parcours de benchmark automatisés ; 0 fonction manquante et 0 fonction désynchronisée à la porte de compilation d’origine."
+      "Profil PGO 0.3.1 validé avec 0 fonction manquante et 0 fonction désynchronisée ; la limite par défaut de 1024 KiB par fonction a échoué à 1066,2 KiB, puis a été acceptée via la dérogation documentée COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB."
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
@@ -180,10 +182,11 @@
       "Versión 0.3.1 en motor, lanzador, CLI, MCP, instalador y documentos; el árbol de versión, el instalador y la carga de actualización verifican e incluyen la carpeta qol fijada de 259 archivos; las expectativas del canal estable pasan a 0.3.1."
      ],
      "fixed": [
+      "El seed de Kerosene ahora activa solo la tecla de menú F4, desactiva todas las demás teclas y combinaciones de mando, y desactiva las comprobaciones de actualización, Workshop y el acceso a la red por defecto.",
       "Las filas QoL se ocultan cuando un hook del jugador tiene el mismo nombre, y los mods QoL nativos ausentes o inválidos se registran sin impedir el inicio.",
       "Las descargas QoL fallan de forma segura sin conexión, con archivos inseguros o huellas distintas, conservan la instalación anterior y limpian el área temporal.",
       "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente.",
-      "Perfil PGO del motor regrabado en el motor 0.3.1 congelado con las rutas automatizadas de benchmark; 0 funciones sin datos y 0 desajustadas en la compuerta de compilación."
+      "Perfil PGO 0.3.1 aprobado con 0 funciones sin datos y 0 desajustadas; la puerta predeterminada de 1024 KiB por función rechazó a 1066,2 KiB, aceptada mediante la excepción documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB."
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
@@ -210,10 +213,11 @@
       "Version 0.3.1 in Engine, Launcher, CLI, MCP, Installer und Dokumenten; Release-Baum, Installer und Update-Paket prüfen und enthalten den festgelegten qol Ordner mit 259 Dateien; die Erwartungen des stabilen Kanals wechseln auf 0.3.1."
      ],
      "fixed": [
+      "Der Kerosene-Seed aktiviert jetzt nur die Menütaste F4, schaltet alle anderen Tasten- und Controller-Kombinationen ab und deaktiviert standardmäßig Update-Prüfungen, Workshop und Netzwerkzugriff.",
       "QoL-Zeilen werden ausgeblendet, wenn ein Spieler-Hook denselben Namen hat, und fehlende oder ungültige native QoL-Mods werden protokolliert, ohne den Start zu verhindern.",
       "QoL-Downloads scheitern sicher bei Offline-Fehlern, unsicheren Archiven oder falschen Prüfwerten, behalten die vorherige Installation und bereinigen den temporären Bereich.",
       "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil.",
-      "Engine-PGO-Profil auf der eingefrorenen 0.3.1-Engine mit den automatisierten Benchmark-Routen neu aufgezeichnet; 0 fehlende und 0 nicht passende Funktionen im Build-Gate."
+      "0.3.1-PGO-Profil bestanden mit 0 fehlenden und 0 nicht passenden Funktionen; das standardmäßige 1024-KiB-Limit pro Funktion lehnte bei 1066,2 KiB ab, akzeptiert über die dokumentierte COROQ_PGO_MAX_FUNCTION_KB-Ausnahme von 1280 KiB."
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
@@ -240,10 +244,11 @@
       "Versione 0.3.1 in motore, launcher, CLI, MCP, installer e documenti; albero di rilascio, installer e payload di aggiornamento verificano e includono la cartella qol fissata di 259 file; le attese del canale stabile passano a 0.3.1."
      ],
      "fixed": [
+      "Il seed di Kerosene ora abilita solo il tasto menu F4, disattiva tutti gli altri tasti e combinazioni di gamepad e disabilita per impostazione predefinita controlli aggiornamenti, Workshop e accesso alla rete.",
       "Le righe QoL vengono soppresse quando un hook del giocatore ha lo stesso nome, e i mod QoL nativi mancanti o non validi vengono registrati senza impedire l’avvio.",
       "I download QoL falliscono in sicurezza offline, con archivi non sicuri o impronte errate, mantengono l’installazione precedente e puliscono l’area temporanea.",
       "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa.",
-      "Profilo PGO del motore registrato di nuovo sul motore 0.3.1 congelato con i percorsi automatici di benchmark; 0 funzioni mancanti e 0 non corrispondenti nel gate di compilazione."
+      "Profilo PGO 0.3.1 superato con 0 funzioni mancanti e 0 non corrispondenti; il limite predefinito di 1024 KiB per funzione ha rifiutato a 1066,2 KiB, accettato tramite l’eccezione documentata COROQ_PGO_MAX_FUNCTION_KB di 1280 KiB."
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
@@ -270,10 +275,11 @@
       "Versão 0.3.1 em motor, launcher, CLI, MCP, instalador e documentos; árvore de versão, instalador e carga de atualização verificam e incluem a pasta qol fixada de 259 arquivos; as expectativas do canal estável passam para 0.3.1."
      ],
      "fixed": [
+      "O seed do Kerosene agora ativa apenas a tecla de menu F4, desliga todas as outras teclas e combinações de controle e desativa verificações de atualização, Workshop e acesso à rede por padrão.",
       "Linhas QoL são suprimidas quando um hook do jogador tem o mesmo nome, e mods QoL nativos ausentes ou inválidos são registrados sem impedir a inicialização.",
       "Downloads QoL falham de forma segura offline, com arquivos inseguros ou hashes divergentes, mantêm a instalação anterior e limpam a área temporária.",
       "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente.",
-      "Perfil PGO do motor regravado no motor 0.3.1 congelado com as rotas automatizadas de benchmark; 0 funções sem dados e 0 incompatíveis no portão de compilação."
+      "Perfil PGO 0.3.1 aprovado com 0 funções sem dados e 0 incompatíveis; o limite padrão de 1024 KiB por função recusou em 1066,2 KiB, aceito pela exceção documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB."
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
@@ -300,10 +306,11 @@
       "Версия 0.3.1 в движке, лаунчере, CLI, MCP, установщике и документации; дерево релиза, установщик и пакет обновления проверяют и включают закреплённую папку qol из 259 файлов; ожидания стабильного канала переведены на 0.3.1."
      ],
      "fixed": [
+      "Начальный файл Kerosene теперь включает только клавишу меню F4, отключает все остальные клавиши и комбинации геймпада, а также проверку обновлений, Workshop и доступ к сети по умолчанию.",
       "Строки QoL скрываются, если хук игрока имеет то же имя, а отсутствующие или неверные нативные QoL-моды записываются в журнал без остановки запуска.",
       "Загрузки QoL безопасно завершаются ошибкой офлайн, при опасном архиве или несовпадении хэша, сохраняют прежнюю установку и очищают временную область.",
       "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль.",
-      "Профиль PGO движка переснят на замороженном движке 0.3.1 с помощью автоматических маршрутов бенчмарка; 0 отсутствующих и 0 несовпадающих функций на этапе сборки."
+      "Профиль PGO 0.3.1 прошёл с 0 отсутствующих и 0 несовпадающих функций; стандартный предел 1024 KiB на функцию отказал на 1066,2 KiB, принят через документированное переопределение COROQ_PGO_MAX_FUNCTION_KB 1280 KiB."
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
@@ -330,10 +337,11 @@
       "Wersja 0.3.1 w silniku, launcherze, CLI, MCP, instalatorze i dokumentacji; drzewo wydania, instalator i pakiet aktualizacji sprawdzają i zawierają ustalony folder qol z 259 plikami; oczekiwania kanału stabilnego zmienione na 0.3.1."
      ],
      "fixed": [
+      "Plik startowy Kerosene włącza teraz tylko klawisz menu F4, wyłącza wszystkie pozostałe klawisze i kombinacje pada oraz domyślnie wyłącza sprawdzanie aktualizacji, Workshop i dostęp do sieci.",
       "Wiersze QoL są ukrywane, gdy hook gracza ma tę samą nazwę, a brakujące lub nieprawidłowe natywne mody QoL są rejestrowane bez blokowania startu.",
       "Pobieranie QoL bezpiecznie kończy się błędem offline, przy niebezpiecznym archiwum lub niezgodnym skrócie, zachowuje poprzednią instalację i czyści obszar tymczasowy.",
       "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil.",
-      "Profil PGO silnika nagrany ponownie na zamrożonym silniku 0.3.1 za pomocą automatycznych tras benchmarku; 0 brakujących i 0 niedopasowanych funkcji w bramce kompilacji."
+      "Profil PGO 0.3.1 przeszedł z 0 brakującymi i 0 niedopasowanymi funkcjami; domyślny limit 1024 KiB na funkcję odrzucił przy 1066,2 KiB, zaakceptowany przez udokumentowane nadpisanie COROQ_PGO_MAX_FUNCTION_KB 1280 KiB."
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
@@ -360,10 +368,11 @@
       "引擎、启动器、CLI、MCP、安装程序和文档版本统一为 0.3.1；发布树、安装程序和更新负载校验并包含固定 qol 文件夹的 259 个文件；稳定通道版本预期已更新到 0.3.1。"
      ],
      "fixed": [
+      "Kerosene 初始配置现在仅启用 F4 菜单键，关闭其余所有快捷键和手柄组合键，并默认关闭更新检查、Workshop 与网络访问。",
       "当用户钩子同名时隐藏对应 QoL 行；缺失或无效的原生 QoL 模组只记录日志，不会导致启动失败。",
       "QoL 下载在离线、危险压缩包或固定哈希不匹配时安全失败，保留原安装并清理临时区域。",
       "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。",
-      "使用自动化基准测试路线在冻结的 0.3.1 引擎上重新录制了引擎 PGO 配置文件；上游构建门禁中缺失函数和不匹配函数均为 0。"
+      "0.3.1 PGO 配置通过校验，缺失和不匹配函数均为 0；默认每函数 1024 KiB 大小门禁在 1066.2 KiB 处拒绝，随后按文档使用 1280 KiB 的 COROQ_PGO_MAX_FUNCTION_KB 覆盖后通过。"
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",

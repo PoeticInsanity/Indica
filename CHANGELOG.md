@@ -18,7 +18,9 @@ backup and rollback, and the performance and ultrawide overview panels.
   not in the in-game F10 overlay), with six rows (Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida
   Motels, Homestead) in all nine languages, backed by a hidden add-on manager whose files never appear in Mods.
   Bundled offline components: ViceHook 0.33.0, ViceHook Kelvaroq adapter 0.33.0, Fair Races 0.4.1, Kerosene
-  0.14.1-alpha and opt-in Spotify Radio 0.3.3, with upstream notices under `qol/licenses/`.
+  0.14.1-alpha and opt-in Spotify Radio 0.3.3, with upstream notices under `qol/licenses/`. Kerosene's seed keeps
+  only the F4 menu key, turns every other hotkey and pad binding off, and disables updates, Workshop and network
+  access by default.
 - Optional download-on-toggle native QoL entries for Leonida Motels 0.8.0 and Homestead 0.4.0 (default OFF, never
   bundled; exact official release assets with pinned archive size, SHA-256 and runtime pins, extracted to the hidden
   native store after archive-safety checks and installed atomically). Garage Homestead Add-on 0.6 is parked and not

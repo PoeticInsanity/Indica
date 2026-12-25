@@ -4,7 +4,7 @@
   "product": "indica",
   "payload_set": "indica-0.3.1-qol",
   "min_release": "0.3.1",
-  "generated_utc": "2026-12-25T07:41:10Z",
+  "generated_utc": "2026-12-25T14:33:14Z",
   "tree_root": "qol",
   "install_root": "qol",
   "install_path": "{app}\\qol",
@@ -528,8 +528,8 @@
       "path": "live/Kerosene/settings.ini",
       "component": "kerosene",
       "policy": "seed_if_absent",
-      "content": "# Indica QoL defaults for Kerosene 0.14.1-alpha (seed only when settings.ini is absent)\nmenu_key=F4\nupdate_check=0\nworkshop_consent=0\n",
-      "description": "F4 opens Kerosene on Coroq/Indica (upstream detects larp/Vodka for F4; its fallback is F7); update check and Workshop consent are off."
+      "content": "# Indica QoL defaults for Kerosene 0.14.1-alpha (seed only when settings.ini is absent)\n# All other hotkeys and pad bindings are off; updates, Workshop and network access are off by default.\nmenu_key=F4\nupdate_check=0\nworkshop_consent=0\nclean_key=none\nghost_key=none\nnoclip_key=none\nfirst_person_key=none\nwaypoint_key=none\nundo_teleport_key=none\nauto_drive_key=none\nvehicle_jump_key=none\nrestore_character_key=none\nspooner_key=none\nsearch_key=none\nfavorites_key=none\nfavorite_row_key=none\nmenu_pad=none\nclean_pad=none\nghost_pad=none\nnoclip_pad=none\nfirst_person_pad=none\nwaypoint_pad=none\nundo_teleport_pad=none\nauto_drive_pad=none\nvehicle_jump_pad=none\nrestore_character_pad=none\nspooner_pad=none\nsearch_pad=none\nfavorites_pad=none\nfavorite_row_pad=none\nreload_plugins_pad=none\nworkshop_enabled=0\nworkshop_check_start=0\nworkshop_auto_themes=0\n",
+      "description": "F4 opens Kerosene on Coroq/Indica (upstream detects larp/Vodka for F4; its fallback is F7). menu_key=F4 is the only hotkey; every other key and pad binding is none, and update checks, Workshop and network access are off by default."
     },
     {
       "path": "live/vi_radio.toml",
@@ -1727,8 +1727,8 @@
     },
     {
       "path": "live/Kerosene/settings.ini",
-      "size": 134,
-      "sha256": "e382b8466cc3b5c8d2adf8bbd791db5472bc220c169598a59775d099cdafe1cd"
+      "size": 844,
+      "sha256": "4f2f8ea00e825fcee29ebd3dfb413f6e27745db1d17a210174d41e6aa4858e82"
     },
     {
       "path": "live/Kerosene/themes/README.txt",
@@ -1912,5 +1912,5 @@
     }
   ],
   "file_count": 258,
-  "total_bytes": 27694512
+  "total_bytes": 27695222
 }

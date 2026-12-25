@@ -49,9 +49,11 @@ Official vendor checksum files (also cached and verified by
     `kelvaroq_on_title_mapped`; targets ViceHook 0.33.0)
   - `ViceHook.ini` seed: `console_key=none`, `reload_key=none`, `[updates] check=0`
   - `Kerosene.asi` 0.14.1-alpha and `Kerosene/` data files
-  - `Kerosene/settings.ini` seed: `menu_key=F4`, `update_check=0`,
-    `workshop_consent=0` (upstream would otherwise default to F7 on a
-    `coroq-engine.exe` process and perform update checks)
+  - `Kerosene/settings.ini` seed: `menu_key=F4` only; every other hotkey and
+    pad binding is `none`, and `update_check=0`, `workshop_consent=0`,
+    `workshop_enabled=0`, `workshop_check_start=0`, `workshop_auto_themes=0`
+    (upstream would otherwise default to F7 on a `coroq-engine.exe` process,
+    enable extra hotkeys and pad combos, and perform update/workshop checks)
   - `FairRaces.asi` 0.4.1 and its unchanged `FairRaces.ini`
   - `vi_radio.asi` 0.3.3 and `vi_radio.toml` seed: `auto_update = false`,
     `auto_update_rc = false`, `controller_skip = false`, `album_art = true`
@@ -77,8 +79,10 @@ instead.
 ## Data and privacy notes from upstream
 
 - **Kerosene** defaults to checking GitHub/its mirror for updates at game
-  start (`update_check=1`). The seed sets `update_check=0` and
-  `workshop_consent=0`; the launcher's QoL store must keep those effective and
+  start (`update_check=1`). The seed sets `update_check=0`,
+  `workshop_consent=0`, `workshop_enabled=0`, `workshop_check_start=0` and
+  `workshop_auto_themes=0`, and turns every hotkey/pad binding off except
+  `menu_key=F4`; the launcher's QoL store must keep those effective and
   never rewrite user `settings.ini` (see the Phase 2 contract in
   `tools/indica-qol/README.md`).
 - **Spotify Radio** defaults to `auto_update = on`. The bundled

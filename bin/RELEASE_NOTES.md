@@ -19,7 +19,7 @@ rail, CLI and MCP server report `0.3.1` (Windows file version `0.3.1.0`).
 | **ViceHook 0.33.0** | Bundled, ON. `ViceHook.dll` with seed `ViceHook.ini` (console and reload keys none, update check off); license in `qol/licenses/`. |
 | **ViceHook Kelvaroq adapter 0.33.0** | Bundled, ON with ViceHook. Signed loader `ViceHookKelvaroq.dll`; license in `qol/licenses/`. |
 | **Fair Races 0.4.1** | Bundled, ON. `FairRaces.asi` and seed `FairRaces.ini`; Scroll Lock opens its panel; MIT notice included. |
-| **Kerosene 0.14.1-alpha** | Bundled, ON. `Kerosene.asi` and `Kerosene/` data folder; seed settings use F4, updates and workshop opt-in off; its bundled ViceHook 0.27.0, XInput proxy, SDL3 and updater scripts are excluded. |
+| **Kerosene 0.14.1-alpha** | Bundled, ON. `Kerosene.asi` and `Kerosene/` data folder; seed settings enable only the F4 menu key, turn every other hotkey and pad binding off, and keep updates, Workshop and network access off; its bundled ViceHook 0.27.0, XInput proxy, SDL3 and updater scripts are excluded. |
 | **Spotify Radio 0.3.3** | Bundled, OFF (opt-in). `vi_radio.asi` and seed `vi_radio.toml` with automatic updates off; needs the player's own Spotify setup; MIT notice included. |
 | **Leonida Motels 0.8.0** | Download-on-toggle, default OFF, not bundled. sjackp's official release only; `Motels.dll` plus a `Motels.ini` sidecar in the hidden native store; all rights reserved. |
 | **Homestead 0.4.0** | Download-on-toggle, default OFF, not bundled. svnvs's official GTAHub release only; `homestead.dll` plus `Homestead/` (3,428 files) in the hidden native store; personal play and share-links license. |
