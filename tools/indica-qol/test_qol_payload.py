@@ -403,11 +403,51 @@ class RealCacheQolTests(unittest.TestCase):
         if not (cls.cache / "qol").is_dir():
             raise unittest.SkipTest(f"pinned QoL cache not present: {cls.cache}")
 
+    def test_kerosene_seed_disables_all_other_hotkeys_and_network(self) -> None:
+        manifest = qol.load_manifest()
+        seed = next(s for s in manifest["seed_files"] if s["path"] == "live/Kerosene/settings.ini")
+        content = seed["content"]
+        values = {}
+        for line in content.splitlines():
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            self.assertEqual(sep, "=", line)
+            self.assertNotIn(key, values, key)
+            values[key] = value
+        self.assertEqual(values["menu_key"], "F4")
+        hotkeys = (
+            "clean_key", "ghost_key", "noclip_key", "first_person_key", "waypoint_key",
+            "undo_teleport_key", "auto_drive_key", "vehicle_jump_key", "restore_character_key",
+            "spooner_key", "search_key", "favorites_key", "favorite_row_key",
+            "menu_pad", "clean_pad", "ghost_pad", "noclip_pad", "first_person_pad",
+            "waypoint_pad", "undo_teleport_pad", "auto_drive_pad", "vehicle_jump_pad",
+            "restore_character_pad", "spooner_pad", "search_pad", "favorites_pad",
+            "favorite_row_pad", "reload_plugins_pad",
+        )
+        for key in hotkeys:
+            self.assertEqual(values.get(key), "none", key)
+        for key in ("update_check", "workshop_consent", "workshop_enabled", "workshop_check_start", "workshop_auto_themes"):
+            self.assertEqual(values.get(key), "0", key)
+        self.assertNotIn("=auto", content)
+        self.assertNotIn("F12", content)
+        self.assertNotIn("=F7", content)
+        self.assertNotIn("=Insert", content)
+        expected_keys = {"menu_key", *hotkeys, "update_check", "workshop_consent", "workshop_enabled",
+                         "workshop_check_start", "workshop_auto_themes"}
+        self.assertEqual(set(values), expected_keys)
+        encoded = content.encode("utf-8")
+        row = next(r for r in manifest["files"] if r["path"] == "live/Kerosene/settings.ini")
+        self.assertEqual(row["size"], len(encoded))
+        self.assertEqual(row["sha256"], qol.sha256_bytes(encoded))
+        cached = (self.cache / "qol" / "live" / "Kerosene" / "settings.ini").read_text(encoding="utf-8")
+        self.assertEqual(cached, content)
+
     def test_real_cache_pins_and_keys(self) -> None:
         info = qol.summary(self.cache)
-        self.assertEqual(info["manifest_sha256"], "59562bf77c718fd6337b6997402f804eb6c96936dd7d729ba2cd23f0710da08a")
+        self.assertEqual(info["manifest_sha256"], "315dd2df16a46434df8a7a5078a583377ba0a08f4e9b5ec858fdecae1791515b")
         self.assertEqual(info["file_count"], 258)
-        self.assertEqual(info["total_bytes"], 27694512)
+        self.assertEqual(info["total_bytes"], 27695222)
         self.assertEqual(info["live_files"], 246)
         self.assertEqual(info["license_files"], 12)
         self.assertEqual(info["release_tree_files_including_manifest"], 259)

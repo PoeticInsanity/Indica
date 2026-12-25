@@ -94,7 +94,12 @@ Fields A2 should read:
   `live/vi_radio.toml`; copy these only when the target does not exist and
   never overwrite a user-edited file. Effective defaults:
   - ViceHook: `console_key=none`, `reload_key=none`, `[updates] check=0`
-  - Kerosene: `menu_key=F4`, `update_check=0`, `workshop_consent=0`
+  - Kerosene: `menu_key=F4` only; all other hotkey and pad bindings
+    (`clean_*`, `ghost_*`, `noclip_*`, `first_person_*`, `waypoint_*`,
+    `undo_teleport_*`, `auto_drive_*`, `vehicle_jump_*`, `restore_character_*`,
+    `spooner_*`, `search_*`, `favorites_*`, `favorite_row_*`, `menu_pad`,
+    `reload_plugins_pad`) are `none`; `update_check=0`, `workshop_consent=0`,
+    `workshop_enabled=0`, `workshop_check_start=0`, `workshop_auto_themes=0`.
   - Spotify Radio: `auto_update = false`, `auto_update_rc = false`,
     `controller_skip = false`, `album_art = true`
 - `defaults`: `fair_races: true`, `kerosene: true`, `spotify_radio: false`,
