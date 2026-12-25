@@ -58,6 +58,12 @@ internal sealed partial class Shell {
         string note = GraphicsPresets.NoteOf(p,pc);
         return note == null ? null : M(note);
     }
+    string PresetDisplayWarning(GraphicsPreset p,GraphicsSettings g) {
+        if (p == null || p.Id != GraphicsPresets.UltrawideMax || !GraphicsPresets.WideShape(p)) return null;
+        var screen = GameMonitor(g);
+        if (screen == null || screen.Height <= 0) return null;
+        return Math.Abs((double)screen.Width / screen.Height - 32.0 / 9.0) <= 0.05 ? null : M("preset.wideWarning");
+    }
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
         var then = GraphicsPresets.Then(p,g,pc);
         string upscaling = UpscalingWords(then,pc), latency = LatencyWords(then), generation = GenerationWords(then);

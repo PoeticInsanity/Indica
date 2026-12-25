@@ -1487,10 +1487,13 @@
   "preset.seriesx.help": "La stessa immagine di Xbox Series X: profilo console Series X e i suoi valori di console, senza upscaling né generazione di fotogrammi, texture complete e i 30 FPS del gioco.",
   "preset.seriesx.line": "Senza upscaling, stessa immagine della console",
   "preset.ultra": "Ultra",
-  "preset.ultra.help": "Le impostazioni più alte testate per tenere 30 FPS su RTX 5080 e RTX 4090 a 1440p: DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16×, texture complete e limite di 30 FPS del gioco.",
+  "preset.ultra.help": "La messa a punto Ultra di Indica per schede grafiche con margine: DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16×, texture complete e limite di 30 FPS del gioco. Le opzioni grafiche del gioco usano i loro livelli effettivi reali, con le opzioni senza effetto al massimo.",
   "preset.ultra.line": "{0}, generazione di fotogrammi ×2",
   "preset.ultra.note": "per questo PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.help": "Dettaglio di classe PS5 Pro con DLSS Quality, generazione di fotogrammi fissa ×2 e le impostazioni grezze di ray reconstruction di Ultra, configurato per uno schermo ultrawide 32:9 senza bordi (5120×1440; validazione hardware su RTX 4090 in attesa).",
-  "preset.ultrawide.line": "{0}, ultrawide 32:9, generazione di fotogrammi ×2"
+  "preset.ultrawide.line": "{0}, ultrawide 32:9, generazione di fotogrammi ×2",
+  "preset.ultrawidemax.help": "Le impostazioni corrette di Ultra con DLSS Quality, generazione di fotogrammi fissa ×2, Ray Reconstruction con riflessi e ombre grezzi, riflessi completi, anisotropia 16× e texture complete, configurate per uno schermo ultrawide 32:9 senza bordi (5120×1440; risoluzione del gioco 2560×1440) con il limite di 30 FPS del gioco. Per l'immagine prevista serve uno schermo 32:9; gli altri schermi la mostrano adattata con bande. Validazione hardware in attesa.",
+  "preset.ultrawidemax.line": "{0}, ultrawide 32:9, impostazioni Ultra, generazione di fotogrammi ×2",
+  "preset.ultrawidemax": "Ultrawide Max"
 }

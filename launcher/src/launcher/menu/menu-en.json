@@ -1279,7 +1279,7 @@
   "preset.seriesx.help": "Same image as on the Xbox Series X: Series X console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate.",
   "preset.ultra": "Ultra",
   "preset.ultra.line": "{0}, frame generation ×2",
-  "preset.ultra.help": "The highest settings tested to hold 30 FPS on RTX 5080 and RTX 4090 at 1440p: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS cap.",
+  "preset.ultra.help": "Indica's Ultra tuning for capable graphics cards: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS frame-rate cap. Title graphics options use their accurate effective levels, with no-op options set to their maximum.",
   "preset.ultra.note": "for this PC",
   "preset.ultrawide": "Ultrawide",
   "preset.ultrawide.line": "{0}, 32:9 ultrawide, frame generation ×2",
@@ -1288,5 +1288,9 @@
   "menu.keys.preset.classic": "Indica Classic",
   "menu.keys.preset.modern": "Indica Modern",
   "menu.keys.preset.custom": "Custom",
-  "menu.keys.preset.help": "Indica Classic: RDR2-inspired shared keys with hold-to-sprint (holda), A on Shift/Enter, Y on F, aim on Mouse2 and shoot on Mouse1, and Walk on Left Alt (hold to walk slowly with the move keys); reference Dive is Z. Indica Modern: the previous layout with tap sprint, Walk on Left Alt and reference Dive on Ctrl. Walk speed is 40% (on_foot.walk_scale = 0.4). Choosing one writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed) after you pick it; other settings stay. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0; legacy Indica-only binds (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) stay in the reference layout and are not applied by the engine."
+  "menu.keys.preset.help": "Indica Classic: RDR2-inspired shared keys with hold-to-sprint (holda), A on Shift/Enter, Y on F, aim on Mouse2 and shoot on Mouse1, and Walk on Left Alt (hold to walk slowly with the move keys); reference Dive is Z. Indica Modern: the previous layout with tap sprint, Walk on Left Alt and reference Dive on Ctrl. Walk speed is 40% (on_foot.walk_scale = 0.4). Choosing one writes only the shared key, mouse, prompt and on-foot settings (sprint mode and walk speed) after you pick it; other settings stay. The legacy VODKA-only RightStickMouse bind is absent and unsupported in 1.5.0; legacy Indica-only binds (Dive, Headlights, QuickThrow, SwitchShoulder, VehicleAim, Horn, Handbrake, AircraftGear, Focus) stay in the reference layout and are not applied by the engine.",
+  "preset.ultrawidemax.help": "Ultra's corrected title settings with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy and full textures, set up for a 32:9 borderless ultrawide screen (5120×1440; title resolution 2560×1440) with the game's 30 FPS frame-rate cap. Requires a 32:9 display for the intended picture; other screens show it fitted with bars. Hardware validation pending.",
+  "preset.ultrawidemax.line": "{0}, 32:9 ultrawide, Ultra settings, frame generation ×2",
+  "preset.ultrawidemax": "Ultrawide Max",
+  "preset.wideWarning": "This preset is designed for a 32:9 display. On other screens the picture is fitted with bars and still renders at 5120×1440."
 }

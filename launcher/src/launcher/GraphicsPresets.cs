@@ -40,8 +40,8 @@ internal sealed class PresetState {
 }
 
 internal static class GraphicsPresets {
-    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Ps5Pro = "ps5pro", Performance = "performance", Fps = "fps";
-    internal static readonly string[] First = {Balanced,Console,Quality,Ps5Pro};
+    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Ps5Pro = "ps5pro", UltrawideMax = "ultrawidemax", Performance = "performance", Fps = "fps";
+    internal static readonly string[] First = {Balanced,Console,Quality,Ps5Pro,UltrawideMax};
     internal const string Card = "card";
     static readonly Dictionary<string,object> said = (Dictionary<string,object>)MenuMap.Contract["presets"];
     internal static readonly string Record = (string)said["record"];
@@ -68,6 +68,10 @@ internal static class GraphicsPresets {
         return list;
     }
     internal static GraphicsPreset Find(string id) { return BuiltIn.FirstOrDefault(p => p.Id == id); }
+    internal static bool WideShape(GraphicsPreset p) {
+        object shape;
+        return p != null && p.Settings.TryGetValue("display.shape",out shape) && Equals(shape,"32:9");
+    }
     static bool OfAnyPc(string key) { return Presets.Portable(key) && !Presets.OfThisScreen(key) && key != SwitchKeys.Intro; }
     internal static GraphicsPreset OwnOf(Presets.Preset file) {
         return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => OfAnyPc(p.Key)).ToDictionary(p => p.Key,p => p.Value) };

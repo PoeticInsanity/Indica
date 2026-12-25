@@ -29,7 +29,7 @@ internal sealed partial class Shell {
                 return g.RayTracingMode;
             });
         };
-        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,GraphicsPresets.Ps5Pro};
+        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,GraphicsPresets.Ps5Pro,GraphicsPresets.UltrawideMax};
         string[] cardPresets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Ps5Pro};
         Func<Dictionary<string,string>,string,bool> every = (modes,mode) => presets.All(modes.ContainsKey) && modes.Values.All(m => m == mode);
         Func<Dictionary<string,string>,string[],string,bool> each = (modes,ids,mode) => ids.All(modes.ContainsKey) && ids.All(key => modes[key] == mode);
@@ -45,8 +45,9 @@ internal sealed partial class Shell {
                 need(g.RayTracingMode == "off" && GraphicsSettings.RecommendedBlock(t).Get("ray_tracing_mode") as string == "off",name + ": the first start and the recommended block off");
                 var modes = picked(t,h);
                 need(each(modes,cardPresets,"off"),name + ": the card-based presets stay off (" + list(modes) + ")");
-                need(modes.ContainsKey(GraphicsPresets.Quality) && modes[GraphicsPresets.Quality] == "dxr",
-                    name + ": Ultra keeps its approved explicit DXR and the launcher's Arc reset handles it at the next start (" + list(modes) + ")");
+                need(modes.ContainsKey(GraphicsPresets.Quality) && modes[GraphicsPresets.Quality] == "dxr"
+                    && modes.ContainsKey(GraphicsPresets.UltrawideMax) && modes[GraphicsPresets.UltrawideMax] == "dxr",
+                    name + ": Ultra and Ultrawide Max keep their approved explicit DXR and the launcher's Arc reset handles it at the next start (" + list(modes) + ")");
             }
         }
         foreach (var h in new[]{ rtx, rx }) {
