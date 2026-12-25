@@ -14,10 +14,11 @@ backup and rollback, and the performance and ultrawide overview panels.
 
 ### Added
 
-- QoL Improvements fold on F10's System page above DLC and add-ons, with six rows (Fair Races, Kerosene, Spotify
-  Radio, Discord presence, Leonida Motels, Homestead) in all nine languages, backed by a hidden add-on manager whose
-  files never appear in Mods. Bundled offline components: ViceHook 0.33.0, ViceHook Kelvaroq adapter 0.33.0, Fair
-  Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, with upstream notices under `qol/licenses/`.
+- QoL Improvements fold on the launcher's per-game Settings > System page above DLC and add-ons (launcher-only;
+  not in the in-game F10 overlay), with six rows (Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida
+  Motels, Homestead) in all nine languages, backed by a hidden add-on manager whose files never appear in Mods.
+  Bundled offline components: ViceHook 0.33.0, ViceHook Kelvaroq adapter 0.33.0, Fair Races 0.4.1, Kerosene
+  0.14.1-alpha and opt-in Spotify Radio 0.3.3, with upstream notices under `qol/licenses/`.
 - Optional download-on-toggle native QoL entries for Leonida Motels 0.8.0 and Homestead 0.4.0 (default OFF, never
   bundled; exact official release assets with pinned archive size, SHA-256 and runtime pins, extracted to the hidden
   native store after archive-safety checks and installed atomically). Garage Homestead Add-on 0.6 is parked and not

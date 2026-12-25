@@ -26,10 +26,11 @@ rail, CLI and MCP server report `0.3.1` (Windows file version `0.3.1.0`).
 | **Garage Homestead Add-on 0.6** | Parked, not included and not offered. No download entry: it requires VISE 0.9.7 + vise-luau + Homestead 0.3.0, which Indica does not include. |
 | **Discord presence** | Launcher-owned, default ON. Built-in official Grand Theft Auto VI Discord app ID `1445160676522856458`; official app gets the minimal `In game` status and session timer only and the activity is cleared when a game ends. |
 
-The **QoL Improvements** fold sits on F10's System page above DLC/add-ons and has six rows: Fair Races, Kerosene,
-Spotify Radio, Discord presence, Leonida Motels and Homestead, in all nine languages. The hidden add-on manager keeps
-bundled files in `%LOCALAPPDATA%\Indica\qol\live` (seeded copy-if-absent, never overwriting user settings), state in
-`state.json`, and optional native downloads in `%LOCALAPPDATA%\Indica\qol\native`. QoL files never appear in the Mods
+The **QoL Improvements** fold sits on the launcher's per-game **Settings > System** page above DLC/add-ons and has six
+rows: Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead, in all nine languages. It is
+launcher-only and is not shown in the in-game F10 overlay. The hidden add-on manager keeps bundled files in
+`%LOCALAPPDATA%\Indica\qol\live` (seeded copy-if-absent, never overwriting user settings), state in `state.json`, and
+optional native downloads in `%LOCALAPPDATA%\Indica\qol\native`. QoL files never appear in the Mods
 tab, the launcher checks the bundled live files and native downloads against the pins in `qol/manifest.json`, and
 changes apply at the next launch. Damaged or missing files are flagged; turning an off row on reuses verified files
 or repairs a damaged install; a user mod or script hook with the same file name is reported as a conflict and blocks

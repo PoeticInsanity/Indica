@@ -104,7 +104,7 @@
    "notes": {
     "en": {
      "new": [
-      "QoL Improvements fold on F10's System page above DLC and add-ons, with rows for Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead in all nine languages.",
+      "QoL Improvements fold on the launcher's per-game Settings > System page above DLC and add-ons (launcher-only; not in the in-game F10 overlay), with rows for Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead in all nine languages.",
       "Hidden QoL manager: bundled files in the Local Indica qol live folder, optional native downloads in the qol native folder, verified against qol manifest.json, never shown in Mods and applied at the next launch.",
       "Bundled QoL: ViceHook 0.33.0 with its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, with all upstream notices under qol licenses; update scripts and older ViceHook 0.27 are excluded.",
       "Optional download-on-toggle Leonida Motels 0.8.0 and Homestead 0.4.0 are off by default and never bundled; only exact official release assets with pinned size and SHA-256 are accepted and verified before atomic install. Garage Homestead Add-on 0.6 is parked and not offered.",
@@ -134,7 +134,7 @@
     },
     "fr": {
      "new": [
-      "Groupe Améliorations QoL sur la page Système de F10 au-dessus des DLC et modules, avec Fair Races, Kerosene, Spotify Radio, présence Discord, Leonida Motels et Homestead dans les neuf langues.",
+      "Groupe Améliorations QoL sur la page Système des Paramètres du lanceur au-dessus des DLC et modules (lanceur uniquement, absent du menu F10 en jeu), avec Fair Races, Kerosene, Spotify Radio, présence Discord, Leonida Motels et Homestead dans les neuf langues.",
       "Gestionnaire QoL caché, fichiers intégrés dans le dossier local Indica qol live, téléchargements natifs facultatifs dans le dossier qol native, vérifiés avec qol manifest.json, jamais affichés dans Mods et appliqués au prochain lancement.",
       "Modules QoL intégrés, ViceHook 0.33.0 avec son adaptateur, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, avec les notices d’origine dans qol licenses. Les scripts de mise à jour et l’ancien ViceHook 0.27 sont exclus.",
       "Téléchargement sur activation facultatif pour Leonida Motels 0.8.0 et Homestead 0.4.0, désactivés par défaut et jamais intégrés. Seules les versions officielles exactes avec taille et SHA-256 épinglés sont acceptées et vérifiées avant installation atomique. Garage Homestead Add-on 0.6 est parqué et non proposé.",
@@ -164,7 +164,7 @@
     },
     "es": {
      "new": [
-      "Sección Mejoras QoL en la página Sistema de F10 sobre DLC y complementos, con filas para Fair Races, Kerosene, Spotify Radio, presencia de Discord, Leonida Motels y Homestead en los nueve idiomas.",
+      "Sección Mejoras QoL en la página Sistema de Ajustes del lanzador sobre DLC y complementos (solo lanzador; no aparece en la superposición F10 en juego), con filas para Fair Races, Kerosene, Spotify Radio, presencia de Discord, Leonida Motels y Homestead en los nueve idiomas.",
       "Gestor QoL oculto: archivos incluidos en la carpeta local Indica qol live, descargas nativas opcionales en la carpeta qol native, verificados con qol manifest.json, nunca mostrados en Mods y aplicados en el siguiente inicio.",
       "QoL incluidos: ViceHook 0.33.0 con su adaptador, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, con todos los avisos originales en qol licenses; se excluyen scripts de actualización y el antiguo ViceHook 0.27.",
       "Leonida Motels 0.8.0 y Homestead 0.4.0 con descarga al activar, desactivados por defecto y nunca incluidos; solo se aceptan y verifican los activos oficiales exactos con tamaño y SHA-256 fijados antes de la instalación atómica. Garage Homestead Add-on 0.6 queda aparcado y no se ofrece.",
@@ -194,7 +194,7 @@
     },
     "de": {
      "new": [
-      "QoL-Verbesserungen auf der Systemseite von F10 über DLC und Erweiterungen, mit Zeilen für Fair Races, Kerosene, Spotify Radio, Discord-Präsenz, Leonida Motels und Homestead in allen neun Sprachen.",
+      "QoL-Verbesserungen auf der Systemseite der Launcher-Einstellungen über DLC und Erweiterungen (nur Launcher; nicht im F10-Overlay im Spiel), mit Zeilen für Fair Races, Kerosene, Spotify Radio, Discord-Präsenz, Leonida Motels und Homestead in allen neun Sprachen.",
       "Verborgener QoL-Verwalter: enthaltene Dateien im lokalen Ordner Indica qol live, optionale native Downloads im Ordner qol native, geprüft gegen qol manifest.json, nie im Mods-Tab sichtbar und beim nächsten Start wirksam.",
       "Enthaltene QoL: ViceHook 0.33.0 mit Adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionales Spotify Radio 0.3.3, mit allen ursprünglichen Hinweisen unter qol licenses; Update-Skripte und altes ViceHook 0.27 sind ausgeschlossen.",
       "Optionale Download-beim-Aktivieren Einträge Leonida Motels 0.8.0 und Homestead 0.4.0 sind standardmäßig aus und nie enthalten; nur exakte offizielle Release-Dateien mit festgelegter Größe und SHA-256 werden vor der atomaren Installation akzeptiert und geprüft. Garage Homestead Add-on 0.6 ist geparkt und wird nicht angeboten.",
@@ -224,7 +224,7 @@
     },
     "it": {
      "new": [
-      "Sezione Miglioramenti QoL nella pagina Sistema di F10 sopra DLC e componenti, con righe per Fair Races, Kerosene, Spotify Radio, presenza Discord, Leonida Motels e Homestead in tutte le nove lingue.",
+      "Sezione Miglioramenti QoL nella pagina Sistema delle Impostazioni del launcher sopra DLC e componenti (solo launcher; non nell’overlay F10 in gioco), con righe per Fair Races, Kerosene, Spotify Radio, presenza Discord, Leonida Motels e Homestead in tutte le nove lingue.",
       "Gestore QoL nascosto: file inclusi nella cartella locale Indica qol live, download nativi opzionali nella cartella qol native, verificati con qol manifest.json, mai mostrati in Mod e applicati al lancio successivo.",
       "QoL inclusi: ViceHook 0.33.0 con adattatore, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, con tutte le note originali in qol licenses; script di aggiornamento e vecchio ViceHook 0.27 sono esclusi.",
       "Leonida Motels 0.8.0 e Homestead 0.4.0 con download all’attivazione sono disattivati per impostazione predefinita e mai inclusi; sono accettati e verificati solo gli asset ufficiali esatti con dimensione e SHA-256 fissati prima dell’installazione atomica. Garage Homestead Add-on 0.6 è parcheggiato e non offerto.",
@@ -254,7 +254,7 @@
     },
     "pt-BR": {
      "new": [
-      "Seção Melhorias QoL na página Sistema do F10 acima de DLC e complementos, com linhas para Fair Races, Kerosene, Spotify Radio, presença no Discord, Leonida Motels e Homestead nos nove idiomas.",
+      "Seção Melhorias QoL na página Sistema das Configurações do launcher acima de DLC e complementos (somente no launcher; não no overlay F10 em jogo), com linhas para Fair Races, Kerosene, Spotify Radio, presença no Discord, Leonida Motels e Homestead nos nove idiomas.",
       "Gerenciador QoL oculto: arquivos incluídos na pasta local Indica qol live, downloads nativos opcionais na pasta qol native, verificados com qol manifest.json, nunca exibidos em Mods e aplicados na próxima inicialização.",
       "QoL incluídos: ViceHook 0.33.0 com adaptador, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, com todos os avisos originais em qol licenses; scripts de atualização e ViceHook 0.27 antigo são excluídos.",
       "Leonida Motels 0.8.0 e Homestead 0.4.0 com download ao ativar ficam desligados por padrão e nunca são incluídos; apenas ativos oficiais exatos com tamanho e SHA-256 fixados são aceitos e verificados antes da instalação atômica. Garage Homestead Add-on 0.6 está estacionado e não é oferecido.",
@@ -284,7 +284,7 @@
     },
     "ru": {
      "new": [
-      "Раздел Улучшения QoL на странице Система в F10 выше DLC и дополнений, со строками Fair Races, Kerosene, Spotify Radio, статус Discord, Leonida Motels и Homestead на всех девяти языках.",
+      "Раздел Улучшения QoL на странице Система в настройках лаунчера выше DLC и дополнений (только лаунчер; не в оверлее F10 в игре), со строками Fair Races, Kerosene, Spotify Radio, статус Discord, Leonida Motels и Homestead на всех девяти языках.",
       "Скрытый менеджер QoL: встроенные файлы в локальной папке Indica qol live, необязательные нативные загрузки в папке qol native, проверяются по qol manifest.json, не показываются в Mods и применяются при следующем запуске.",
       "Встроенные QoL: ViceHook 0.33.0 с адаптером, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональный Spotify Radio 0.3.3, со всеми исходными уведомлениями в qol licenses; скрипты обновления и старый ViceHook 0.27 исключены.",
       "Leonida Motels 0.8.0 и Homestead 0.4.0 с загрузкой при включении отключены по умолчанию и никогда не встраиваются; принимаются и проверяются только точные официальные файлы с закреплённым размером и SHA-256 перед атомарной установкой. Garage Homestead Add-on 0.6 отложен и не предлагается.",
@@ -314,7 +314,7 @@
     },
     "pl": {
      "new": [
-      "Sekcja Ulepszenia QoL na stronie System w F10 nad DLC i dodatkami, z wierszami Fair Races, Kerosene, Spotify Radio, obecność Discord, Leonida Motels i Homestead we wszystkich dziewięciu językach.",
+      "Sekcja Ulepszenia QoL na stronie System w ustawieniach launchera nad DLC i dodatkami (tylko launcher; nie w nakładce F10 w grze), z wierszami Fair Races, Kerosene, Spotify Radio, obecność Discord, Leonida Motels i Homestead we wszystkich dziewięciu językach.",
       "Ukryty menedżer QoL: pliki dołączone w lokalnym folderze Indica qol live, opcjonalne pobrania natywne w folderze qol native, sprawdzane z qol manifest.json, nigdy niewidoczne w Mods i stosowane przy następnym uruchomieniu.",
       "Dołączone QoL: ViceHook 0.33.0 z adapterem, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalny Spotify Radio 0.3.3, ze wszystkimi oryginalnymi uwagami w qol licenses; skrypty aktualizacji i stary ViceHook 0.27 są wykluczone.",
       "Leonida Motels 0.8.0 i Homestead 0.4.0 z pobieraniem po włączeniu są domyślnie wyłączone i nigdy nie dołączane; tylko dokładne oficjalne pliki wydania z ustalonym rozmiarem i SHA-256 są przyjmowane i sprawdzane przed atomową instalacją. Garage Homestead Add-on 0.6 jest odłożony i nieoferowany.",
@@ -344,7 +344,7 @@
     },
     "zh-CN": {
      "new": [
-      "F10 系统页在 DLC 与扩展上方新增 QoL 改进分区，包含 Fair Races、Kerosene、Spotify Radio、Discord 状态、Leonida Motels 与 Homestead 六行，支持全部九种语言。",
+      "QoL 改进分区位于启动器的“设置 > 系统”页面、DLC 与扩展上方（仅启动器，不在游戏内 F10 叠加层中），包含 Fair Races、Kerosene、Spotify Radio、Discord 状态、Leonida Motels 与 Homestead 六行，支持全部九种语言。",
       "隐藏 QoL 管理器：内置文件位于本地 Indica qol live 文件夹，可选原生下载位于 qol native 文件夹，按 qol manifest.json 校验，从不在 Mods 中显示，并在下次启动生效。",
       "内置 QoL：ViceHook 0.33.0 及其适配器、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，全部原始声明位于 qol licenses；更新脚本和旧版 ViceHook 0.27 已排除。",
       "Leonida Motels 0.8.0 与 Homestead 0.4.0 采用开启时下载，默认关闭且永不内置；仅接受并校验来自官方的精确发布文件（固定大小与 SHA-256）后原子安装。Garage Homestead Add-on 0.6 已搁置且不提供。",

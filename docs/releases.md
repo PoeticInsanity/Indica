@@ -178,9 +178,9 @@ upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/i
   `{app}\qol`, `live_root` `qol/live`, `launcher_seed.target` `%LOCALAPPDATA%\Indica\qol\live`, seed-if-absent policy,
   `defaults` (Fair Races/Kerosene/Discord ON, Spotify OFF), component/license metadata and every file hash. The
   launcher seeds the hidden store without overwriting user settings and composes the flat live folder as the managed
-  QoL layer; the QoL files never appear in the Mods tab. The F10 System page shows the six QoL Improvements rows
-  (Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead) above DLC and add-ons, in
-  all nine languages.
+  QoL layer; the QoL files never appear in the Mods tab. The launcher's per-game Settings > System page shows the six
+  QoL Improvements rows (Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead) above
+  DLC and add-ons, in all nine languages; the fold is launcher-only and is not shown in the in-game F10 overlay.
 - **Download-on-toggle catalog (not bundled):** `qol/manifest.json` also carries text-only `download_only` entries
   for **Leonida Motels 0.8.0** and **Homestead 0.4.0** (default OFF; official asset URLs, sizes, pinned SHA-256,
   license/credit terms, and UI/offline/error requirements) and `native_store`
