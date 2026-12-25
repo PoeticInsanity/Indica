@@ -11,11 +11,11 @@ FILES = ("RELEASE_NOTES.md", "changelog.json")
 FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
 FINAL_VERSION = "0.3.1"
 CHANGELOG_LANGUAGES = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
-CURATED_PRESETS = ("Series S", "Series X", "Ultra", "Ultrawide", "Ultrawide Max")
+CURATED_PRESETS = ("Series S", "Series X", "PS5 Pro", "Ultra", "Ultrawide", "Ultrawide Max")
 PRESET_DOCS = ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md")
 STALE_PRESET_LINE = re.compile(
     r"FPS first|FPS d['’]abord|RTX 5090|"
-    r"^\|\s*\*\*(?:Performance|Balanced|Console|Quality|PS5 Pro|FPS first|FPS d['’]abord|Équilibré|Qualité)\*\*|"
+    r"^\|\s*\*\*(?:Performance|Balanced|Console|Quality|FPS first|FPS d['’]abord|Équilibré|Qualité)\*\*|"
     r"^## (?:What Balanced sets|Ce que règle Équilibré)$|"
     r"\*\*(?:From Balanced|Depuis Équilibré)|"
     r"(?:preset|préréglage) \*\*Performance\*\*"

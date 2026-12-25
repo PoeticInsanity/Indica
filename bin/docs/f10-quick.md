@@ -14,15 +14,16 @@ One preset for all the graphics, then the settings players change most.
 | --- | --- |
 | **Series S** | Same as on the Xbox Series S: Series S console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
 | **Series X** | Same image as on the Xbox Series X: Series X console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **PS5 Pro** | Upstream 1.5.1-style native 1440p preset: DLAA, fixed 2× frame generation, 30 FPS cap and Series X console profile, with no display override (native 16:9); distinct from Ultrawide. |
 | **Ultra**, for this PC | Indica's Ultra tuning for capable graphics cards: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS frame-rate cap. Title graphics options use their accurate effective levels, with no-op options set to their maximum. |
-| **Ultrawide** | PS5 Pro-class detail with DLSS Quality, fixed 2× frame generation and Ultra's raw ray-reconstruction settings, set up for a 32:9 borderless ultrawide screen (5120×1440; RTX 4090 hardware validation pending). |
+| **Ultrawide** | 32:9 borderless ultrawide preset with DLSS Quality, fixed 2× frame generation and Ultra's raw ray-reconstruction settings, set up for a 32:9 borderless screen (5120×1440; RTX 4090 hardware validation pending). |
 | **Ultrawide Max** | Ultra's corrected title settings with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy and full textures, set up for a 32:9 borderless ultrawide screen (5120×1440; title resolution 2560×1440) with the game's 30 FPS frame-rate cap. Requires a 32:9 display for the intended picture; other screens show it fitted with bars. Hardware validation pending. |
 | Your own | The presets you saved, here or in the launcher. |
 
 - **Ultra** is the default for new games and is marked **for this PC**; you can pick another built-in preset or your own at any time.
-- All five built-in presets set the **Frame rate limit** to 30 FPS. **Series S** and **Series X** leave the title's own rate to the game's console profile; **Ultra**, **Ultrawide** and **Ultrawide Max** use the approved 60 Hz title rate.
-- **Series S** and **Series X** change the **Console** setting and rows of [Graphics](f10-graphics.md). **Ultra**, **Ultrawide** and **Ultrawide Max** change rows of Graphics and [Display](f10-display.md): Ultra sets borderless 2560×1440, and the two Ultrawide presets set borderless 5120×1440 at 32:9.
-- **Ultrawide** and **Ultrawide Max** are offered when the console is Series X. On Series S they stay in the list, dimmed, and ask to choose Series X first.
+- All six built-in presets set the **Frame rate limit** to 30 FPS. **Series S** and **Series X** leave the title's own rate to the game's console profile; **PS5 Pro**, **Ultra**, **Ultrawide** and **Ultrawide Max** use the approved 60 Hz title rate.
+- **Series S**, **Series X** and **PS5 Pro** change the **Console** setting and rows of [Graphics](f10-graphics.md); PS5 Pro uses the Series X console profile and leaves display settings unchanged (native 16:9). **Ultra**, **Ultrawide** and **Ultrawide Max** change rows of Graphics and [Display](f10-display.md): Ultra sets borderless 2560×1440, and the two Ultrawide presets set borderless 5120×1440 at 32:9.
+- **PS5 Pro**, **Ultrawide** and **Ultrawide Max** are offered when the console is Series X. On Series S they stay in the list, dimmed, and ask to choose Series X first.
 - **Ultrawide** and **Ultrawide Max** are designed for a 32:9 display; on other screens the picture is fitted with bars and still renders at 5120×1440.
 - Ray tracing changes at the next launch: the bar at the bottom of the menu says when a preset waits for it.
 

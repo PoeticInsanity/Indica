@@ -142,8 +142,10 @@ The same complete-tree and parity rule applies to Indica 0.3.1 on the Coroq 1.5.
 update payload and parity audit preserve every Coroq 1.5.1 file/component alongside additive Indica changes
 (including TrueKeys support, 16:10 output, extra frame-rate limit steps 75/90/144, the Expand all sections switch and
 all engine, launcher, runtime, locale, docs, licence, script-hook/mod/CLI/MCP and save behaviour). Indica's curated
-five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max) replaces the upstream preset list; the
-upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
+six-preset lineup (Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max) replaces the upstream preset list;
+PS5 Pro is the upstream Coroq 1.5.1-style native 1440p preset (DLAA, fixed 2x frame generation, 30 FPS cap, Series X
+console profile, no display override and native 16:9), distinct from Ultrawide; the upstream "FPS first" and RTX 5090
+presets are not offered. The 0.3.0 details and PGO records in this page remain the
 0.3.0 release record; the 0.3.1 engine's fresh PGO evaluation is recorded in [PGO evaluation (0.3.1)](#pgo-evaluation-031).
 
 ### Approved QoL items (0.3.1)
@@ -154,11 +156,11 @@ changes remain deferred to separate later review.
 | # | Approved QoL item | Status in 0.3.1 |
 | --- | --- | --- |
 | 1 | Unified add-on manager and QoL Improvements group | Included: hidden add-on store and launcher-only Settings > System QoL Improvements fold with six rows. |
-| 2 | Preset library and history | Included: saved presets with hardware notes, persistent Undo across restarts, curated five-preset lineup and Ultrawide action. |
+| 2 | Preset library and history | Included: saved presets with hardware notes, persistent Undo across restarts, curated six-preset lineup (Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max) and Ultrawide action. PS5 Pro is the upstream 1.5.1-style native 1440p preset (DLAA, fixed 2x frame generation, 30 FPS cap, Series X console profile, native 16:9 with no display override), distinct from Ultrawide. |
 | 3 | Shader Prep screen | Included: dedicated page with live counts, Prepare all, Pause and per-game cards. |
 | 4 | Safe launch modes and Stock graphics repair UI | Included: Settings > Safety persisted Safe launch toggle (default off, skips user mods, hooks and QoL add-ons while keeping lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
 | 5 | Settings, keybind and plugin backups and rollback | Included: automatic and manual snapshots and atomic rollback for launcher settings, per-game graphics/overlay, saved presets and small QoL/plugin configuration; automatic keys backups. |
-| 6 | Keybind editor | Included: Settings > Controls editor for keyboard and mouse and controller with key and controller conflict detection (including D-pad and pad labels), My Keybinds, Indica Classic and Indica Modern presets, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
+| 6 | Keybind editor | Included: Settings > Controls editor for keyboard and mouse and controller with key and controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern preset mechanism with separate Apply Indica Classic and Apply Indica Modern actions and hints for Walk on Left Alt (40% walk speed) and sprint mode (holda for Classic, tap for Modern), Current layout showing Classic, Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
 | 7 | Ultrawide quick controls and preview | Included: 32:9 quick panel and Indica-drawn safe-area preview on Display. |
 | 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
 | 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |
@@ -460,8 +462,8 @@ third-party notices are preserved in `NOTICE`, `THIRD_PARTY.md`, `CHANGELOG.md` 
 
 Coroq 1.5.1 brings TrueKeys keyboard/mouse support, the launcher/F10 "FPS first" preset, 16:10 output, extra frame-rate
 limit steps (75/90/144), the "Expand all sections" switch, VRAM guidance for cards under 10 GB and engine/launcher
-fixes; Indica 0.3.1 includes those changes on top of Indica's identity and QoL work (with Indica's curated five-preset
-lineup replacing the upstream preset list) while keeping the signed Indica
+fixes; Indica 0.3.1 includes those changes on top of Indica's identity and QoL work (with Indica's curated six-preset
+lineup, including the native 1440p PS5 Pro preset distinct from Ultrawide, replacing the upstream preset list) while keeping the signed Indica
 updater described above. Upstream Coroq's own release process is different and is not used by Indica: Coroq publishes
 forge release assets (`CoroqSetup.exe`, `Coroq-X.Y.Z-windows-x64.zip`/`Coroq-windows-x64.zip`, small-update zips) plus
 a hand-maintained `downloads` branch holding per-version `SHA256SUMS.txt`, `coroq-files.json`, `changelog.json` and
