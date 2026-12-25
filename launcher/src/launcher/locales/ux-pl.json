@@ -251,7 +251,6 @@
   "kbControllerOption": "Opcja kontrolera: {0}",
   "kbStickRow": "Drążek: {0}",
   "kbDualSenseRow": "DualSense: {0}",
-  "kbLayoutRow": "Układ klawiatury",
   "kbContext": "Kontekst {0}",
   "kbContextHint": "Przypisania dla sytuacji",
   "kbEditingKeys": "Edytowanie przypisań",
@@ -274,11 +273,10 @@
   "kbDelete": "Usuń",
   "kbMySaved": "Bieżący układ zapisano jako Moje przypisania",
   "kbMyApplied": "Zastosowano Moje przypisania",
-  "kbPresetClassicRow": "Ustawienie Indica Classic",
-  "kbPresetClassicHint": "Domyślny wspólny układ; zapisywany tylko po zastosowaniu",
-  "kbPresetModernRow": "Ustawienie Indica Modern",
-  "kbPresetModernHint": "Wspólny układ z sprintem przez stuknięcie; zapisywany tylko po zastosowaniu",
-  "kbPresetApply": "Zastosuj ustawienie",
+  "kbPresetClassicRow": "Indica Classic",
+  "kbPresetClassicHint": "Zapisuje wspólne przypisania klawiatury i myszy, Walk pod lewym Alt przy 40% prędkości chodu i tryb sprintu holda, pozostawia inne ustawienia bez zmian i stosuje od razu",
+  "kbPresetModernRow": "Indica Modern",
+  "kbPresetModernHint": "Zapisuje wspólne przypisania klawiatury i myszy, Walk pod lewym Alt przy 40% prędkości chodu i tryb sprintu tap, pozostawia inne ustawienia bez zmian i stosuje od razu",
   "kbPresetApplied": "Zastosowano {0}",
   "kbProfileCurrent": "Bieżący profil ({0})",
   "kbProfileName": "Nazwa ({0})",
@@ -342,5 +340,7 @@
   "stockRestoreCount": "Przywrócone kopie grafiki: {0}",
   "stockRestorePartial": "Przywrócono {0}, niepowodzenia: {1}",
   "stockRepairFailed": "Nie udało się naprawić ustawień graficznych",
-  "stockBackupReady": "Gotowe kopie: {0}"
+  "stockBackupReady": "Gotowe kopie: {0}",
+  "kbPresetApplyClassic": "Zastosuj Indica Classic",
+  "kbPresetApplyModern": "Zastosuj Indica Modern"
 }

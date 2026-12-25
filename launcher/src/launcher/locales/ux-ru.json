@@ -251,7 +251,6 @@
   "kbControllerOption": "Параметр контроллера: {0}",
   "kbStickRow": "Стик: {0}",
   "kbDualSenseRow": "DualSense: {0}",
-  "kbLayoutRow": "Раскладка клавиатуры",
   "kbContext": "Контекст «{0}»",
   "kbContextHint": "Привязки по ситуациям",
   "kbEditingKeys": "Изменение привязок",
@@ -274,11 +273,10 @@
   "kbDelete": "Удалить",
   "kbMySaved": "Текущая раскладка сохранена как Мои привязки",
   "kbMyApplied": "Мои привязки применены",
-  "kbPresetClassicRow": "Набор Indica Classic",
-  "kbPresetClassicHint": "Общая раскладка по умолчанию; записывается только при применении",
-  "kbPresetModernRow": "Набор Indica Modern",
-  "kbPresetModernHint": "Общая раскладка с бегом по нажатию; записывается только при применении",
-  "kbPresetApply": "Применить набор",
+  "kbPresetClassicRow": "Indica Classic",
+  "kbPresetClassicHint": "Записывает общие привязки клавиатуры и мыши, Walk на левом Alt при 40% скорости ходьбы и режим спринта holda, не меняет остальные настройки и применяется сразу",
+  "kbPresetModernRow": "Indica Modern",
+  "kbPresetModernHint": "Записывает общие привязки клавиатуры и мыши, Walk на левом Alt при 40% скорости ходьбы и режим спринта tap, не меняет остальные настройки и применяется сразу",
   "kbPresetApplied": "Применено: {0}",
   "kbProfileCurrent": "Текущий профиль ({0})",
   "kbProfileName": "Имя ({0})",
@@ -342,5 +340,7 @@
   "stockRestoreCount": "Восстановлено копий графики: {0}",
   "stockRestorePartial": "Восстановлено: {0}, ошибок: {1}",
   "stockRepairFailed": "Не удалось восстановить графические настройки",
-  "stockBackupReady": "Готово копий: {0}"
+  "stockBackupReady": "Готово копий: {0}",
+  "kbPresetApplyClassic": "Применить Indica Classic",
+  "kbPresetApplyModern": "Применить Indica Modern"
 }

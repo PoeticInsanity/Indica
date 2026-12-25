@@ -251,7 +251,6 @@
   "kbControllerOption": "Opção do controle: {0}",
   "kbStickRow": "Analógico: {0}",
   "kbDualSenseRow": "DualSense: {0}",
-  "kbLayoutRow": "Layout do teclado",
   "kbContext": "Contexto {0}",
   "kbContextHint": "Comandos por situação",
   "kbEditingKeys": "Editando comandos",
@@ -274,11 +273,10 @@
   "kbDelete": "Excluir",
   "kbMySaved": "Layout atual salvo como Meus comandos",
   "kbMyApplied": "Meus comandos aplicados",
-  "kbPresetClassicRow": "Predefinição Indica Classic",
-  "kbPresetClassicHint": "Layout compartilhado padrão; só é gravado ao aplicar",
-  "kbPresetModernRow": "Predefinição Indica Modern",
-  "kbPresetModernHint": "Layout compartilhado com sprint por toque; só é gravado ao aplicar",
-  "kbPresetApply": "Aplicar predefinição",
+  "kbPresetClassicRow": "Indica Classic",
+  "kbPresetClassicHint": "Grava os comandos compartilhados de teclado e mouse, Walk em Alt esquerdo a 40% de velocidade de caminhada e o modo de sprint holda, mantém os outros ajustes e aplica na hora",
+  "kbPresetModernRow": "Indica Modern",
+  "kbPresetModernHint": "Grava os comandos compartilhados de teclado e mouse, Walk em Alt esquerdo a 40% de velocidade de caminhada e o modo de sprint tap, mantém os outros ajustes e aplica na hora",
   "kbPresetApplied": "{0} aplicado",
   "kbProfileCurrent": "Perfil atual ({0})",
   "kbProfileName": "Nome ({0})",
@@ -342,5 +340,7 @@
   "stockRestoreCount": "Cópias gráficas restauradas: {0}",
   "stockRestorePartial": "{0} restauradas, {1} falharam",
   "stockRepairFailed": "Não foi possível reparar as configurações gráficas",
-  "stockBackupReady": "Cópias prontas: {0}"
+  "stockBackupReady": "Cópias prontas: {0}",
+  "kbPresetApplyClassic": "Aplicar Indica Classic",
+  "kbPresetApplyModern": "Aplicar Indica Modern"
 }

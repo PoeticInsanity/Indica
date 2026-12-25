@@ -251,7 +251,6 @@
   "kbControllerOption": "Controller-Option: {0}",
   "kbStickRow": "Stick: {0}",
   "kbDualSenseRow": "DualSense: {0}",
-  "kbLayoutRow": "Tastaturbelegung",
   "kbContext": "Kontext {0}",
   "kbContextHint": "Belegungen je Situation",
   "kbEditingKeys": "Belegungen bearbeiten",
@@ -274,11 +273,10 @@
   "kbDelete": "Löschen",
   "kbMySaved": "Aktuelle Belegung als Meine Belegungen gespeichert",
   "kbMyApplied": "Meine Belegungen angewendet",
-  "kbPresetClassicRow": "Vorgabe Indica Classic",
-  "kbPresetClassicHint": "Gemeinsame Standardbelegung; erst beim Anwenden geschrieben",
-  "kbPresetModernRow": "Vorgabe Indica Modern",
-  "kbPresetModernHint": "Gemeinsame Belegung mit Tipp-Sprint; erst beim Anwenden geschrieben",
-  "kbPresetApply": "Vorgabe anwenden",
+  "kbPresetClassicRow": "Indica Classic",
+  "kbPresetClassicHint": "Schreibt gemeinsame Tastatur- und Mausbelegungen, Walk auf linkem Alt bei 40 % Gehgeschwindigkeit und holda-Sprintmodus, lässt andere Einstellungen unverändert und wird sofort angewendet",
+  "kbPresetModernRow": "Indica Modern",
+  "kbPresetModernHint": "Schreibt gemeinsame Tastatur- und Mausbelegungen, Walk auf linkem Alt bei 40 % Gehgeschwindigkeit und tap-Sprintmodus, lässt andere Einstellungen unverändert und wird sofort angewendet",
   "kbPresetApplied": "{0} angewendet",
   "kbProfileCurrent": "Aktuelles Profil ({0})",
   "kbProfileName": "Name ({0})",
@@ -342,5 +340,7 @@
   "stockRestoreCount": "Grafik-Sicherungen wiederhergestellt: {0}",
   "stockRestorePartial": "{0} wiederhergestellt, {1} fehlgeschlagen",
   "stockRepairFailed": "Grafikeinstellungen konnten nicht repariert werden",
-  "stockBackupReady": "Sicherungen bereit: {0}"
+  "stockBackupReady": "Sicherungen bereit: {0}",
+  "kbPresetApplyClassic": "Indica Classic anwenden",
+  "kbPresetApplyModern": "Indica Modern anwenden"
 }
