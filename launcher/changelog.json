@@ -3,8 +3,278 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T20:46:10Z",
+ "generated": "2026-12-25T20:51:02Z",
  "releases": [
+  {
+   "version": "0.3.2",
+   "date": "2026-12-25",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Hotfix 0.3.2 on the 1.5.1 base supersedes 0.3.1 and fixes Keybind editor overlay path, preset maps and Control preset selector.",
+      "1.5.1 base with TrueKeys support, 16∶10 output, frame-rate limit 75, 90 and 144 FPS, and the Expand all sections switch.",
+      "QoL Improvements fold and hidden manager: bundled ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, plus optional official downloads for Leonida Motels and Homestead.",
+      "Discord presence on by default with the built-in official Grand Theft Auto VI app and minimal session payload; custom app IDs remain optional.",
+      "Curated six presets: Series S, Series X, PS5 Pro, Ultra with corrected defaults, Ultrawide and Ultrawide Max, with persistent history and hardware notes. PS5 Pro is the upstream 1.5.1-style native 1440p DLAA preset with fixed 2× frame generation, 30 FPS cap, Series X console profile and no display override.",
+      "Headless --play, GTA VI game shortcuts, Shader Prep, Quick Play, settings backups and rollback, and performance and ultrawide overview panels.",
+      "Dedicated Keybind editor with key and controller conflict detection and per-device profiles, plus visible Safe launch and Stock graphics repair and restore controls."
+     ]
+    },
+    "fr": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Correctif 0.3.2 sur la base 1.5.1 remplace 0.3.1 et corrige le chemin de l’overlay, les mappages des préréglages et le sélecteur de préréglage des commandes de l’éditeur de raccourcis.",
+      "Base 1.5.1 avec TrueKeys, sortie 16∶10, limite de FPS 75, 90 et 144 et l’option Développer toutes les sections.",
+      "Groupe Améliorations QoL et gestionnaire caché avec ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, plus les téléchargements officiels facultatifs de Leonida Motels et Homestead.",
+      "Présence Discord activée par défaut avec l’application officielle Grand Theft Auto VI intégrée et une charge minimale de session. Les ID d’application personnalisés restent facultatifs.",
+      "Sélection de six préréglages : Series S, Series X, PS5 Pro, Ultra aux réglages corrigés, Ultrawide et Ultrawide Max, avec historique persistant et notes matérielles. PS5 Pro est le préréglage natif 1440p DLAA de style 1.5.1 avec génération d’images fixe ×2, limite de 30 FPS, profil console Series X et aucune modification de l’affichage.",
+      "Mode sans interface --play, raccourcis de jeu GTA VI, Préparation des shaders, Quick Play, sauvegardes et retour arrière des paramètres, panneaux de performance et contrôles ultralarges.",
+      "Éditeur dédié de raccourcis avec détection des conflits clavier et manette et profils par appareil, plus contrôles visibles de lancement sûr et de réparation et restauration des graphismes d’origine."
+     ]
+    },
+    "es": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Parche 0.3.2 sobre la base 1.5.1 sustituye a 0.3.1 y corrige la ruta del overlay, los mapeos de preajustes y el selector de preajuste de controles del editor de teclas.",
+      "Base 1.5.1 con soporte TrueKeys, salida 16∶10, límite de FPS 75, 90 y 144 y la opción Expandir todas las secciones.",
+      "Sección Mejoras QoL y gestor oculto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, más descargas oficiales opcionales de Leonida Motels y Homestead.",
+      "Presencia de Discord activada por defecto con la app oficial integrada de Grand Theft Auto VI y carga mínima de sesión; los ID de app personalizados siguen siendo opcionales.",
+      "Seis preajustes curados: Series S, Series X, PS5 Pro, Ultra con valores corregidos, Ultrawide y Ultrawide Max, con historial persistente y notas de hardware. PS5 Pro es el preajuste nativo 1440p DLAA de estilo 1.5.1 con generación de fotogramas fija ×2, límite de 30 FPS, perfil de consola Series X y sin anulación de pantalla.",
+      "Modo sin interfaz --play, accesos directos de juego GTA VI, Preparación de shaders, Quick Play, copias y reversión de ajustes, y paneles de rendimiento y controles ultrawide.",
+      "Editor dedicado de teclas con detección de conflictos de teclado y mando y perfiles por dispositivo, más controles visibles de inicio seguro y reparación y restauración de gráficos originales."
+     ]
+    },
+    "de": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Hotfix 0.3.2 auf der Basis 1.5.1 ersetzt 0.3.1 und korrigiert den Overlay-Pfad, die Voreinstellungszuordnungen und den Steuerungs-Voreinstellungsschalter des Tasten-Editors.",
+      "Basis 1.5.1 mit TrueKeys-Unterstützung, 16∶10-Ausgabe, FPS-Limit 75, 90 und 144 sowie der Option Alle Bereiche aufklappen.",
+      "QoL-Verbesserungen und verborgener Verwalter mit ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionalem Spotify Radio 0.3.3 sowie optionalen offiziellen Downloads für Leonida Motels und Homestead.",
+      "Discord-Präsenz standardmäßig an mit der integrierten offiziellen Grand Theft Auto VI App und minimaler Sitzungsnutzlast; eigene App-IDs bleiben optional.",
+      "Sechs kuratierte Voreinstellungen: Series S, Series X, PS5 Pro, Ultra mit korrigierten Werten, Ultrawide und Ultrawide Max, mit dauerhaftem Verlauf und Hardware-Notizen. PS5 Pro ist die native 1440p-DLAA-Voreinstellung im Stil von 1.5.1 mit fester 2×-Bildgenerierung, 30-FPS-Limit, Series-X-Konsolenprofil und ohne Anzeige-Überschreibung.",
+      "Kopfloses --play, GTA VI Spielverknüpfungen, Shader-Vorbereitung, Quick Play, Einstellungssicherungen und Rollback sowie Leistungs- und Ultrawide-Übersichten.",
+      "Eigener Tastenbelegungs-Editor mit Konflikterkennung für Tastatur und Controller sowie Profilen pro Gerät, dazu sichtbare Steuerung für sicheren Start und Reparatur und Wiederherstellung der Originalgrafiken."
+     ]
+    },
+    "it": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Hotfix 0.3.2 sulla base 1.5.1 sostituisce 0.3.1 e corregge il percorso dell’overlay, le mappature dei preset e il selettore del preset Comandi dell’editor dei tasti.",
+      "Base 1.5.1 con supporto TrueKeys, uscita 16∶10, limite FPS 75, 90 e 144 e opzione Espandi tutte le sezioni.",
+      "Sezione Miglioramenti QoL e gestore nascosto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, più download ufficiali opzionali di Leonida Motels e Homestead.",
+      "Presenza Discord attiva per impostazione predefinita con l’app ufficiale integrata di Grand Theft Auto VI e payload minimo di sessione; gli ID app personalizzati restano opzionali.",
+      "Sei preset curati: Series S, Series X, PS5 Pro, Ultra con valori corretti, Ultrawide e Ultrawide Max, con cronologia persistente e note hardware. PS5 Pro è il preset nativo 1440p DLAA in stile 1.5.1 con generazione fotogrammi fissa ×2, limite 30 FPS, profilo console Series X e nessuna sovrascrittura display.",
+      "Modalità senza interfaccia --play, collegamenti di gioco GTA VI, Preparazione shader, Quick Play, backup e ripristino delle impostazioni, pannelli prestazioni e controlli ultrawide.",
+      "Editor dedicato dei tasti con rilevamento conflitti per tastiera e controller e profili per dispositivo, più controlli visibili per avvio sicuro e riparazione e ripristino della grafica originale."
+     ]
+    },
+    "pt-BR": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Hotfix 0.3.2 na base 1.5.1 substitui a 0.3.1 e corrige o caminho do overlay, os mapeamentos de predefinições e o seletor do preset Controles do editor de teclas.",
+      "Base 1.5.1 com suporte TrueKeys, saída 16∶10, limite de FPS 75, 90 e 144 e a opção Expandir todas as seções.",
+      "Seção Melhorias QoL e gerenciador oculto com ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, além de downloads oficiais opcionais de Leonida Motels e Homestead.",
+      "Presença no Discord ativada por padrão com o aplicativo oficial integrado do Grand Theft Auto VI e carga mínima de sessão; IDs de aplicativo personalizados continuam opcionais.",
+      "Seis presets selecionados: Series S, Series X, PS5 Pro, Ultra com padrões corrigidos, Ultrawide e Ultrawide Max, com histórico persistente e notas de hardware. PS5 Pro é o preset nativo 1440p DLAA no estilo 1.5.1 com geração de quadros fixa ×2, limite de 30 FPS, perfil de console Series X e sem substituição de exibição.",
+      "Modo sem interface --play, atalhos de jogo GTA VI, Preparação de shaders, Quick Play, backups e reversão de configurações, e painéis de desempenho e controles ultrawide.",
+      "Editor dedicado de teclas com detecção de conflitos de teclado e controle e perfis por dispositivo, além de controles visíveis de início seguro e reparo e restauração dos gráficos originais."
+     ]
+    },
+    "ru": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Хотфикс 0.3.2 на базе 1.5.1 заменяет 0.3.1 и исправляет путь оверлея, назначения профилей и переключатель пресета Управление в редакторе привязок.",
+      "База 1.5.1 с поддержкой TrueKeys, выводом 16∶10, лимитом FPS 75, 90 и 144 и параметром Развернуть все разделы.",
+      "Раздел Улучшения QoL и скрытый менеджер с ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональным Spotify Radio 0.3.3, а также необязательные официальные загрузки Leonida Motels и Homestead.",
+      "Статус Discord включён по умолчанию с встроенным официальным приложением Grand Theft Auto VI и минимальным пакетом сеанса; свои ID приложений остаются опциональными.",
+      "Шесть отобранных профилей: Series S, Series X, PS5 Pro, Ultra с исправленными значениями, Ultrawide и Ultrawide Max, с постоянной историей и заметками о железе. PS5 Pro — нативный профиль 1440p DLAA в стиле 1.5.1 с фиксированной генерацией кадров ×2, лимитом 30 FPS, консольным профилем Series X и без переопределения дисплея.",
+      "Режим без окна --play, ярлыки игры GTA VI, подготовка шейдеров, Quick Play, резервные копии и откат настроек, панели производительности и быстрые настройки Ultrawide.",
+      "Отдельный редактор привязок клавиш с обнаружением конфликтов клавиатуры и геймпада и профилями для каждого устройства, а также видимые элементы безопасного запуска и восстановления исходной графики."
+     ]
+    },
+    "pl": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "Hotfix 0.3.2 na bazie 1.5.1 zastępuje 0.3.1 i naprawia ścieżkę nakładki, mapowania presetów oraz selektor presetu Sterowanie w edytorze klawiszy.",
+      "Baza 1.5.1 z obsługą TrueKeys, wyjściem 16∶10, limitem FPS 75, 90 i 144 oraz opcją Rozwiń wszystkie sekcje.",
+      "Sekcja Ulepszenia QoL i ukryty menedżer z ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalnym Spotify Radio 0.3.3 oraz opcjonalnymi oficjalnymi pobraniami Leonida Motels i Homestead.",
+      "Obecność Discord włączona domyślnie z wbudowaną oficjalną aplikacją Grand Theft Auto VI i minimalnym pakietem sesji; własne identyfikatory aplikacji pozostają opcjonalne.",
+      "Sześć wyselekcjonowanych presetów: Series S, Series X, PS5 Pro, Ultra z poprawionymi wartościami, Ultrawide i Ultrawide Max, z trwałą historią i notatkami sprzętowymi. PS5 Pro to natywny preset 1440p DLAA w stylu 1.5.1 ze stałą generacją klatek ×2, limitem 30 FPS, profilem konsoli Series X i bez nadpisywania ekranu.",
+      "Tryb bez okna --play, skróty gry GTA VI, Przygotowanie shaderów, Quick Play, kopie i wycofanie ustawień oraz panele wydajności i szybkie sterowanie ultrawide.",
+      "Dedykowany edytor klawiszy z wykrywaniem konfliktów klawiatury i pada oraz profilami dla urządzeń, a także widoczne sterowanie bezpiecznym startem i naprawą oraz przywracaniem oryginalnej grafiki."
+     ]
+    },
+    "zh-CN": {
+     "title": "Indica 0.3.2",
+     "items": [
+      "0.3.2 热修复基于 1.5.1 基础，取代 0.3.1，修复按键编辑器的叠加配置路径、预设映射和控制预设选择器。",
+      "1.5.1 基础，支持 TrueKeys、16∶10 输出、75、90 和 144 FPS 帧率限制，以及“展开所有分区”选项。",
+      "QoL 改进与隐藏管理器：内置 ViceHook 0.33.0、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，另有 Leonida Motels 与 Homestead 可选官方下载。",
+      "Discord 状态默认开启，使用内置官方 Grand Theft Auto VI 应用和最小会话负载；自定义应用 ID 仍为可选。",
+      "精选六个预设：Series S、Series X、PS5 Pro、修正默认值的 Ultra、Ultrawide 和 Ultrawide Max，并带来持久历史和硬件备注。PS5 Pro 是 1.5.1 风格的原生 1440p DLAA 预设，固定 2× 帧生成、30 FPS 限制、Series X 主机配置且不覆盖显示设置。",
+      "无界面 --play、GTA VI 游戏快捷方式、着色器准备、Quick Play、设置备份与回滚，以及性能概览和超宽快捷控制。",
+      "专用按键编辑器，检测键盘与手柄冲突并提供按设备区分的配置，另有可见的安全启动及原始图形修复与恢复控件。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [
+      "Hotfix release on the 1.5.1 base: 0.3.1 was live briefly and is superseded by 0.3.2, which keeps all 0.3.1 features and adds the Keybind editor fixes below."
+     ],
+     "improved": [
+      "Retains the 1.5.1 base, Kerosene F4-only seed, six presets with PS5 Pro between Series X and Ultra, visible Safety UI, QoL Improvements group, hidden manager, Discord presence, optional downloads off, all nine approved QoL items and the documented PGO 1280 KiB override.",
+      "Keybind editor Control preset is a segmented pill slider with Indica Classic and Indica Modern stops, applies on selection and shows Custom when neither matches; My Keybinds apply and save stay separate rows, and Current layout reflects the match."
+     ],
+     "fixed": [
+      "Keybind editor now reads and writes the selected game's controls overlay at overlay.toml in that game's own games hash folder, so presets and edits reach the game; the root overlay.toml is used only when no game is selected.",
+      "Indica Classic and Indica Modern presets now map A (jump and confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed; Space no longer maps to X and Shift no longer jumps. Classic holds Shift to sprint (holda); Modern taps Shift (tap)."
+     ],
+     "known": [
+      "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
+      "Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and Ultrawide hardware remains pending."
+     ]
+    },
+    "fr": {
+     "new": [
+      "Version correctif sur la base 1.5.1 : 0.3.1 a été en ligne brièvement et est remplacée par 0.3.2, qui conserve toutes ses fonctionnalités et ajoute les correctifs de l’éditeur de raccourcis ci-dessous."
+     ],
+     "improved": [
+      "Conserve la base 1.5.1, le seed Kerosene F4 seul, six préréglages avec PS5 Pro entre Series X et Ultra, l’interface Sécurité visible, le groupe Améliorations QoL, le gestionnaire caché, la présence Discord, les téléchargements optionnels désactivés, les neuf éléments QoL approuvés et la dérogation PGO documentée de 1280 KiB.",
+      "Le préréglage Commandes de l’éditeur de raccourcis est un curseur en pilule segmenté avec les arrêts Indica Classic et Indica Modern, s’applique à la sélection et affiche Personnalisé quand aucun ne correspond ; Mes commandes appliquer et enregistrer restent des lignes distinctes, et Disposition actuelle reflète la correspondance."
+     ],
+     "fixed": [
+      "L’éditeur de raccourcis lit et écrit désormais l’overlay des commandes du jeu sélectionné dans overlay.toml, dans le dossier de ce jeu rangé par hachage sous games, afin que les préréglages et modifications atteignent le jeu ; overlay.toml à la racine n’est utilisé que sans jeu sélectionné.",
+      "Les préréglages Indica Classic et Indica Modern associent maintenant A (saut et validation) à Espace et Entrée, X à X, Sprint à LShift et Marcher à Alt gauche à 40 % de vitesse de marche ; Espace n’est plus associé à X et Maj ne saute plus. Classic maintient Maj pour sprinter (holda) ; Modern tape Maj (tap)."
+     ],
+     "known": [
+      "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
+      "La validation en jeu de ViceHook 0.33.0 et son adaptateur, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys et le matériel Ultrawide reste à faire."
+     ]
+    },
+    "es": {
+     "new": [
+      "Versión de parche sobre la base 1.5.1: 0.3.1 estuvo disponible brevemente y es sustituida por 0.3.2, que conserva todas sus funciones y añade las correcciones del editor de teclas siguientes."
+     ],
+     "improved": [
+      "Conserva la base 1.5.1, el seed de Kerosene solo F4, seis preajustes con PS5 Pro entre Series X y Ultra, la interfaz Seguridad visible, el grupo Mejoras QoL, el gestor oculto, la presencia de Discord, las descargas opcionales desactivadas, los nueve elementos QoL aprobados y la excepción PGO documentada de 1280 KiB.",
+      "El preajuste Controles del editor de teclas es un control deslizante en píldora segmentado con paradas Indica Classic e Indica Modern, se aplica al seleccionar y muestra Personalizado cuando ninguno coincide; Mis mandos aplicar y guardar siguen siendo filas separadas, y el estado actual refleja la coincidencia."
+     ],
+     "fixed": [
+      "El editor de teclas ahora lee y escribe el overlay de controles del juego seleccionado en overlay.toml dentro de la carpeta del juego bajo games y su hash, para que los preajustes y cambios lleguen al juego; el overlay.toml raíz solo se usa cuando no hay juego seleccionado.",
+      "Los preajustes Indica Classic e Indica Modern ahora asignan A (saltar y confirmar) a Espacio y Entrar, X a X, Sprint a LShift y Caminar a Alt izquierdo al 40% de velocidad de caminar; Espacio ya no se asigna a X y Mayús ya no salta. Classic mantiene Mayús para esprintar (holda); Modern pulsa Mayús (tap)."
+     ],
+     "known": [
+      "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
+      "Sigue pendiente la validación en juego de ViceHook 0.33.0 y su adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys y el hardware Ultrawide."
+     ]
+    },
+    "de": {
+     "new": [
+      "Hotfix-Version auf der Basis 1.5.1: 0.3.1 war kurz verfügbar und wird durch 0.3.2 ersetzt, das alle Funktionen von 0.3.1 behält und die Korrekturen am Tasten-Editor unten ergänzt."
+     ],
+     "improved": [
+      "Behält die Basis 1.5.1, den Kerosene-Seed nur mit F4, sechs Voreinstellungen mit PS5 Pro zwischen Series X und Ultra, die sichtbare Sicherheits-Oberfläche, die QoL-Verbesserungen, den verborgenen Verwalter, Discord-Präsenz, optionale Downloads aus, alle neun freigegebenen QoL-Punkte und die dokumentierte PGO-Ausnahme von 1280 KiB.",
+      "Die Steuerungs-Voreinstellung des Tasten-Editors ist ein segmentierter Pill-Schieber mit den Stufen Indica Classic und Indica Modern, wird bei Auswahl angewendet und zeigt Benutzerdefiniert, wenn keine passt; Meine Belegungen Anwenden und Speichern bleiben getrennte Zeilen, und die aktuelle Anzeige spiegelt die Übereinstimmung wider."
+     ],
+     "fixed": [
+      "Der Tasten-Editor liest und schreibt jetzt das Steuerungs-Overlay des ausgewählten Spiels in overlay.toml im eigenen Spielordner unter games nach Hash, sodass Voreinstellungen und Änderungen das Spiel erreichen; das Wurzel-overlay.toml wird nur ohne ausgewähltes Spiel verwendet.",
+      "Die Voreinstellungen Indica Classic und Indica Modern ordnen A (Springen und Bestätigen) jetzt Leertaste und Eingabe zu, X bleibt X, Sprint ist LShift und Gehen ist linker Alt bei 40 % Gehgeschwindigkeit; Leertaste ist nicht mehr X und Umschalt springt nicht mehr. Classic hält Umschalt zum Sprinten (holda); Modern tippt Umschalt (tap)."
+     ],
+     "known": [
+      "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
+      "Die Live-Prüfung im Spiel von ViceHook 0.33.0 und Adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys und Ultrawide-Hardware steht noch aus."
+     ]
+    },
+    "it": {
+     "new": [
+      "Versione hotfix sulla base 1.5.1: 0.3.1 è stata disponibile brevemente e viene sostituita da 0.3.2, che mantiene tutte le sue funzioni e aggiunge le correzioni dell’editor dei tasti sotto."
+     ],
+     "improved": [
+      "Mantiene la base 1.5.1, il seed Kerosene solo F4, sei preset con PS5 Pro tra Series X e Ultra, l’interfaccia Sicurezza visibile, il gruppo Miglioramenti QoL, il gestore nascosto, la presenza Discord, i download opzionali disattivati, i nove elementi QoL approvati e la deroga PGO documentata di 1280 KiB.",
+      "Il preset Comandi dell’editor dei tasti è un cursore a pillola segmentato con fermate Indica Classic e Indica Modern, si applica alla selezione e mostra Personalizzato quando nessuno corrisponde; I miei comandi Applica e Salva restano righe separate, e lo stato attuale riflette la corrispondenza."
+     ],
+     "fixed": [
+      "L’editor dei tasti ora legge e scrive l’overlay dei comandi del gioco selezionato in overlay.toml nella cartella del gioco sotto games e il suo hash, così preset e modifiche raggiungono il gioco; l’overlay.toml radice si usa solo senza gioco selezionato.",
+      "I preset Indica Classic e Indica Modern ora assegnano A (salto e conferma) a Spazio e Invio, X a X, Sprint a LShift e Cammina ad Alt sinistro al 40% di velocità di cammino; Spazio non è più assegnato a X e Maiusc non salta più. Classic tiene Maiusc per lo scatto (holda); Modern tocca Maiusc (tap)."
+     ],
+     "known": [
+      "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
+      "La validazione in gioco di ViceHook 0.33.0 e adattatore, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide resta da fare."
+     ]
+    },
+    "pt-BR": {
+     "new": [
+      "Versão hotfix na base 1.5.1: 0.3.1 ficou disponível brevemente e é substituída pela 0.3.2, que mantém todos os seus recursos e adiciona as correções do editor de teclas abaixo."
+     ],
+     "improved": [
+      "Mantém a base 1.5.1, o seed do Kerosene apenas F4, seis predefinições com PS5 Pro entre Series X e Ultra, a interface Segurança visível, o grupo Melhorias QoL, o gerenciador oculto, a presença no Discord, os downloads opcionais desligados, os nove itens QoL aprovados e a exceção PGO documentada de 1280 KiB.",
+      "O preset Controles do editor de teclas é um controle deslizante em pílula segmentado com paradas Indica Classic e Indica Modern, aplica ao selecionar e mostra Personalizado quando nenhum corresponde; Meus comandos Aplicar e Salvar continuam linhas separadas, e o estado atual reflete a correspondência."
+     ],
+     "fixed": [
+      "O editor de teclas agora lê e grava o overlay de controles do jogo selecionado em overlay.toml na pasta do jogo sob games e seu hash, para que predefinições e edições cheguem ao jogo; o overlay.toml raiz só é usado quando nenhum jogo está selecionado.",
+      "Os presets Indica Classic e Indica Modern agora mapeiam A (pular e confirmar) para Espaço e Enter, X para X, Sprint para LShift e Andar para Alt esquerdo a 40% de velocidade de caminhada; Espaço não mapeia mais para X e Shift não pula mais. Classic segura Shift para correr (holda); Modern toca Shift (tap)."
+     ],
+     "known": [
+      "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
+      "A validação em jogo de ViceHook 0.33.0 e adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide ainda está pendente."
+     ]
+    },
+    "ru": {
+     "new": [
+      "Хотфикс на базе 1.5.1: 0.3.1 недолго был доступен и заменён версией 0.3.2, которая сохраняет все его возможности и добавляет исправления редактора привязок ниже."
+     ],
+     "improved": [
+      "Сохраняет базу 1.5.1, seed Kerosene только с F4, шесть профилей с PS5 Pro между Series X и Ultra, видимый раздел Безопасность, группу Улучшения QoL, скрытый менеджер, статус Discord, отключённые необязательные загрузки, все девять одобренных пунктов QoL и документированное послабление PGO 1280 KiB.",
+      "Пресет Управление в редакторе привязок — сегментированный ползунок-пилюля с остановками Indica Classic и Indica Modern, применяется при выборе и показывает Пользовательский, если не совпадает ни один; Мои привязки Применить и Сохранить остаются отдельными строками, а текущее состояние отражает совпадение."
+     ],
+     "fixed": [
+      "Редактор привязок теперь читает и записывает оверлей управления выбранной игры в overlay.toml в папке этой игры под games с её хешем, чтобы профили и правки доходили до игры; корневой overlay.toml используется только без выбранной игры.",
+      "Пресеты Indica Classic и Indica Modern теперь назначают A (прыжок и подтверждение) на Пробел и Enter, X на X, Sprint на LShift и Ходьбу на левый Alt со скоростью 40%; Пробел больше не назначен на X, а Shift больше не прыгает. Classic удерживает Shift для бега (holda); Modern нажимает Shift (tap)."
+     ],
+     "known": [
+      "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
+      "Проверка в игре ViceHook 0.33.0 и адаптера, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys и оборудования Ultrawide ещё не выполнена."
+     ]
+    },
+    "pl": {
+     "new": [
+      "Wersja hotfix na bazie 1.5.1: 0.3.1 była krótko dostępna i zostaje zastąpiona przez 0.3.2, która zachowuje wszystkie jej funkcje i dodaje poprawki edytora klawiszy poniżej."
+     ],
+     "improved": [
+      "Zachowuje bazę 1.5.1, seed Kerosene tylko z F4, sześć presetów z PS5 Pro między Series X i Ultra, widoczny interfejs Bezpieczeństwo, grupę Ulepszenia QoL, ukryty menedżer, obecność Discord, opcjonalne pobieranie wyłączone, wszystkie dziewięć zatwierdzonych punktów QoL i udokumentowane odstępstwo PGO 1280 KiB.",
+      "Preset Sterowanie w edytorze klawiszy to segmentowany suwak w pigułce z przystankami Indica Classic i Indica Modern, stosuje się po wyborze i pokazuje Własny, gdy żaden nie pasuje; Moje przypisania Zastosuj i Zapisz pozostają osobnymi wierszami, a bieżący stan odzwierciedla dopasowanie."
+     ],
+     "fixed": [
+      "Edytor klawiszy czyta i zapisuje teraz nakładkę sterowania wybranej gry w overlay.toml w folderze tej gry pod games i jej skrótem, aby presety i zmiany docierały do gry; główny overlay.toml jest używany tylko bez wybranej gry.",
+      "Presety Indica Classic i Indica Modern mapują teraz A (skok i potwierdzenie) na Spację i Enter, X na X, Sprint na LShift i Chód na lewy Alt przy 40% prędkości chodu; Spacja nie jest już mapowana na X, a Shift nie skacze. Classic przytrzymuje Shift do sprintu (holda); Modern stuka Shift (tap)."
+     ],
+     "known": [
+      "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
+      "Walidacja w grze ViceHook 0.33.0 i adaptera, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys i sprzętu Ultrawide nadal oczekuje."
+     ]
+    },
+    "zh-CN": {
+     "new": [
+      "基于 1.5.1 基础的热修复版本：0.3.1 仅短暂上线，现由 0.3.2 取代；0.3.2 保留 0.3.1 全部功能，并加入下方按键编辑器修复。"
+     ],
+     "improved": [
+      "保留 1.5.1 基础、Kerosene 仅 F4 的初始配置、在 Series X 与 Ultra 之间加入 PS5 Pro 的六个预设、可见“安全”界面、QoL 改进分组、隐藏管理器、Discord 状态、默认关闭的可选下载、全部九个已批准 QoL 项目以及有文档记录的 1280 KiB PGO 覆盖。",
+      "按键编辑器的“控制预设”是分段胶囊滑块，包含 Indica Classic 和 Indica Modern 两个停靠选项，选择即应用，两者都不匹配时显示自定义；“我的按键”的应用与保存仍为独立操作行，当前布局会反映匹配结果。"
+     ],
+     "fixed": [
+      "按键编辑器现在读写所选游戏的控制叠加配置 overlay.toml，位于 games 下按哈希区分的该游戏文件夹中，使预设和修改能作用于该游戏；根目录 overlay.toml 仅在未选择游戏时使用。",
+      "Indica Classic 和 Indica Modern 预设现将 A（跳跃与确认）映射到空格和 Enter，X 映射到 X，Sprint 映射到 LShift，Walk 映射到左 Alt 且行走速度为 40%；空格不再映射到 X，Shift 不再跳跃。Classic 按住 Shift 冲刺（holda），Modern 点按 Shift 冲刺（tap）。"
+     ],
+     "known": [
+      "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
+      "ViceHook 0.33.0 及其适配器、Fair Races、Kerosene、Spotify Radio、Leonida Motels、Homestead、TrueKeys 和超宽硬件的实际游戏验证仍待完成。"
+     ]
+    }
+   }
+  },
   {
    "version": "0.3.1",
    "date": "2026-12-25",

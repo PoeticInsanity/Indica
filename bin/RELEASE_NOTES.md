@@ -1,3 +1,70 @@
+# Indica 0.3.2
+
+Stable hotfix - 25 December 2026 - based on Coroq 1.5.1
+
+Indica 0.3.2 is a hotfix on the complete Coroq 1.5.1 base that supersedes Indica 0.3.1, which was live briefly. It
+keeps the complete 0.3.1 feature set and fixes the Keybind editor so presets and edits reach the selected game and
+match the intended Classic and Modern layouts. Release title is **Indica 0.3.2** only. The installer, uninstall entry,
+About page, launcher rail, CLI and MCP server report `0.3.2` (Windows file version `0.3.2.0`). The full 0.3.1 notes
+and upstream Coroq 1.5.1 reference remain below.
+
+## Fixed in 0.3.2
+
+- **Keybind editor overlay path:** the editor now reads and writes the selected game's controls overlay at
+  `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
+  `overlay.toml` is used only when no game is selected.
+- **Corrected Indica Classic and Indica Modern preset maps:** both presets map A (jump/confirm) to **Space** and
+  **Enter**, **X** to **X**, **Sprint** to **LShift**, and **Walk** to **Left Alt** at 40% walk speed
+  (`on_foot.walk_scale = 0.4`). Space is no longer mapped to X and Shift no longer jumps. The defined difference is
+  sprint mode: Indica Classic holds Shift to sprint (`holda`); Indica Modern taps Shift to sprint (`tap`).
+- **Control preset selector:** the **Control preset** row is the original Coroq-style segmented pill slider with
+  **Indica Classic** and **Indica Modern** stops. Choosing a stop applies it immediately and shows **Custom** when the
+  overlay matches neither; the **Current layout** hint stays. **My Keybinds** apply and save remain separate action
+  rows, not a third slider stop, and the old separate Apply Indica Classic and Apply Indica Modern plain buttons are
+  gone.
+
+## Retained from 0.3.1
+
+- **QoL Improvements and hidden manager:** launcher-only Settings > System fold with six rows (Fair Races, Kerosene,
+  Spotify Radio, Discord presence, Leonida Motels, Homestead), all nine QoL add-on entries (ViceHook 0.33.0, ViceHook
+  Kelvaroq adapter 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha, opt-in Spotify Radio 0.3.3, optional
+  download-on-toggle Leonida Motels 0.8.0 and Homestead 0.4.0 default OFF, parked Garage Homestead Add-on 0.6, and
+  launcher-owned Discord presence with the built-in official app ID). Kerosene's seed keeps only F4, turns every other
+  hotkey and pad binding off, and disables updates, Workshop and network access; QoL files never appear in Mods and
+  downloads are accepted only from official pinned releases.
+- **Visible Safety UI:** Settings > Safety persisted Safe launch toggle (default off; skips user mods, hooks and QoL
+  add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
+  games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across
+  shared and game homes with status and partial-failure reporting.
+- **Six-preset lineup:** Series S, Series X, PS5 Pro (upstream Coroq 1.5.1-style native 1440p, DLAA, fixed 2x frame
+  generation, 30 FPS cap, Series X console profile, native 16:9 with no display override, distinct from Ultrawide),
+  Ultra (corrected defaults), Ultrawide and Ultrawide Max, with persistent history and hardware notes.
+- **Keybind editor:** Settings > Controls editor with separate Keyboard and mouse and Controller sections, key and
+  controller conflict detection including D-pad and pad labels, My Keybinds, per-device profiles in
+  `%APPDATA%\Indica\keybinds\profiles.json`, save, apply and delete, reset, automatic keys backups and TrueKeys and
+  KeysHeld locks; labels in all nine languages.
+- **Other 0.3.1 work:** Coroq 1.5.1 TrueKeys, 16:10 output, frame-rate limit steps 75/90/144, Expand all sections;
+  headless `--play` and GTA VI shortcut icon; Shader Prep; Quick Play; settings backups and rollback;
+  performance-at-a-glance and ultrawide quick controls/preview; all nine approved QoL items are included.
+- **PGO:** 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
+  no recapture). The rebuild uses the existing-profile gate `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and
+  the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB.
+  Final 0.3.2 engine/watch sizes and SHA-256 values and `PGO-REPORT.txt` hash are added from the final rebuild handoff
+  before release; the complete 0.3.1 PGO record remains below.
+
+## Known issues and limits
+
+- **Unsigned packages:** Indica 0.3.2 programs and installer are not code-signed. Windows SmartScreen may ask for
+  confirmation (**More info > Run anyway**), and Windows 11 Smart App Control blocks them with no exception.
+- **Live validation pending:** packaging, hash, store, download-safety and UI tests cover the 0.3.1 base and the
+  0.3.2 Keybind fixes, but no live in-game session was run for this release. Live compatibility of ViceHook 0.33.0 and
+  its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify Radio 0.3.3, and the optional Leonida Motels and
+  Homestead downloads remains a user-approved live test window. TrueKeys in-game behaviour, Ultrawide and Ultrawide
+  Max on RTX 4090 hardware, and real AMD Radeon/Intel Arc hardware remain unvalidated as noted in the upstream base
+  notes.
+- **Upstream limits:** Coroq 1.5.1's known issues remain as listed in the historical upstream notes below.
+
 # Indica 0.3.1
 
 Stable release - 25 December 2026 - based on Coroq 1.5.1

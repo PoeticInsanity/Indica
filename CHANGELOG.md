@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.2] - 2026-12-25
+
+Hotfix release on the complete Coroq 1.5.1 base that supersedes 0.3.1, which was live briefly. It keeps the complete
+0.3.1 feature set and fixes the Keybind editor so presets and edits reach the selected game and match the intended
+Classic and Modern layouts. Release title is `Indica 0.3.2` only.
+
+### Fixed
+
+- Keybind editor overlay path: the editor now reads and writes the selected game's controls overlay at
+  `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
+  `overlay.toml` is used only when no game is selected.
+- Corrected Indica Classic and Indica Modern maps: both presets map A (jump/confirm) to Space and Enter, X to X,
+  Sprint to LShift and Walk to Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`). Space is no longer mapped to X
+  and Shift no longer jumps. Indica Classic holds Shift to sprint (`holda`); Indica Modern taps Shift to sprint
+  (`tap`).
+- Control preset selector: the Control preset row is the original Coroq-style segmented pill slider with Indica
+  Classic and Indica Modern stops. Choosing a stop applies it immediately, the row shows Custom when the overlay
+  matches neither, and the Current layout hint remains. My Keybinds apply and save remain separate action rows, not a
+  third slider stop; the old separate Apply Indica Classic and Apply Indica Modern plain buttons are gone.
+
+### Retained and release engineering
+
+- Keeps the 0.3.1 base and features: Kerosene F4-only seed (all other hotkeys and pad bindings off; updates, Workshop
+  and network off), visible Settings > Safety UI (Safe launch toggle, Stock graphics repair/restore backups),
+  six-preset lineup Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max, QoL Improvements group (six rows),
+  hidden add-on manager, Discord presence, optional download-on-toggle Leonida Motels and Homestead default OFF, all
+  nine approved QoL items, and the documented PGO 1280 KiB override.
+- 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`)
+  with no recapture and rebuilds under the existing-profile gate (`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0`,
+  documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB). The
+  complete 0.3.1 PGO record remains in `docs/releases.md`; final 0.3.2 engine/watch sizes and SHA-256 values and
+  `PGO-REPORT.txt` hash are added from the final rebuild handoff before release.
+- Active version 0.3.2 across product, launcher, CLI, MCP, installer and docs (`0.3.2.0` Windows file version), with
+  release title `Indica 0.3.2` only and scope details in the release body; descriptions of 0.3.1 and 0.3.0 remain as
+  history.
+
 ## [0.3.1] - 2026-12-25
 
 Stable release based on the complete Coroq 1.5.1 engine and launcher, adding the QoL add-on layer, Discord
