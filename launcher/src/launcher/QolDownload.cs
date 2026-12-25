@@ -123,6 +123,9 @@ internal sealed class QolInstallOutcome {
 // atomically into qol\native. Staging (including the archive) is always removed.
 internal static class QolDownload {
     internal static Action<string,string,long,string,Action<long>> Fetcher;
+    // Test seams for simulated AV/IO lock failures in the publish phase.
+    internal static Action<string,int> PublishProbe;
+    internal static Action RollbackProbe;
 
     internal static long MaxArchiveBytes = 256L * 1024 * 1024;
     internal static long MaxExtractFileBytes = 128L * 1024 * 1024;
@@ -176,7 +179,7 @@ internal static class QolDownload {
             RequireNoReparse(extracted);
             Dictionary<string,ExtractedFile> files = Extract(archive,extracted,item,progress);
             VerifyRuntime(item,files);
-            InstallFiles(extracted,files,item,progress);
+            InstallFiles(extracted,files,item,staging,progress);
             Report(progress,100);
             return QolInstallOutcome.Success();
         } catch (Failure f) {
@@ -219,6 +222,8 @@ internal static class QolDownload {
         if (String.IsNullOrEmpty(item.AssetSha256) || item.AssetSha256.Length != 64) throw new Failure("qolErrorManifest","manifest archive SHA-256 is missing or invalid");
         string official = item.Id == Qol.MotelsId ? QolCatalog.MotelsOfficialUrl : item.Id == Qol.HomesteadId ? QolCatalog.HomesteadOfficialUrl : null;
         if (official == null || !String.Equals(item.AssetUrl,official,StringComparison.Ordinal)) throw new Failure("qolErrorManifest","asset URL is not the pinned official release asset");
+        string pinProblem = QolCatalog.PinMismatch(item);
+        if (pinProblem != null) throw new Failure("qolErrorManifest",pinProblem);
     }
 
     static void Fetch(QolCatalogItem item,string dest,Action<long> progress) {
@@ -375,7 +380,35 @@ internal static class QolDownload {
         catch (Exception e) { if (e is OutOfMemoryException) throw; }
     }
 
-    static void InstallFiles(string extracted,Dictionary<string,ExtractedFile> files,QolCatalogItem item,Action<int> progress) {
+    sealed class Published {
+        internal string Target, Backup;
+    }
+
+    static bool Rollback(List<Published> done,out string error) {
+        error = null;
+        try { if (RollbackProbe != null) RollbackProbe(); }
+        catch (Exception e) { if (e is OutOfMemoryException) throw; error = "rollback failed: " + e.Message; return false; }
+        bool ok = true;
+        for (int i = done.Count - 1; i >= 0; i--) {
+            var op = done[i];
+            try {
+                if (op.Backup != null) {
+                    if (File.Exists(op.Backup)) {
+                        if (File.Exists(op.Target)) File.Replace(op.Backup,op.Target,null,true);
+                        else File.Move(op.Backup,op.Target);
+                    } else if (File.Exists(op.Target)) { ok = false; error = "backup missing for " + Path.GetFileName(op.Target); }
+                } else if (File.Exists(op.Target)) {
+                    File.Delete(op.Target);
+                }
+            } catch (Exception e) {
+                if (e is OutOfMemoryException) throw;
+                ok = false; error = e.Message;
+            }
+        }
+        return ok;
+    }
+
+    static void InstallFiles(string extracted,Dictionary<string,ExtractedFile> files,QolCatalogItem item,string staging,Action<int> progress) {
         string native = Qol.NativeFolder;
         RequireNoReparse(Qol.StoreRoot);
         RequireNoReparse(native);
@@ -410,20 +443,53 @@ internal static class QolDownload {
                 copied++;
                 if (progress != null) Report(progress,90 + (int)(copied * 5L / Math.Max(1,targets.Count)));
             }
-            int published = 0;
-            foreach (var pair in temps) {
+            var done = new List<Published>();
+            string marker = QolStore.PartialMarker(item.Id);
+            bool markerWritten = false;
+            try {
                 try {
-                    RequireNoReparse(pair.Value);
-                    Files.Publish(pair.Key,pair.Value);
-                } catch (Failure) { throw; }
-                catch (Exception e) {
+                    Files.WriteAtomic(marker,item.Id + " " + item.Version + " " + DateTime.UtcNow.ToString("o"));
+                    markerWritten = true;
+                } catch (Exception e) {
                     if (e is OutOfMemoryException) throw;
-                    throw new Failure("qolErrorWrite",e.Message);
+                    throw new Failure("qolErrorWrite","install marker could not be written: " + e.Message);
                 }
-                published++;
-                if (progress != null) Report(progress,95 + (int)(published * 5L / Math.Max(1,targets.Count)));
+                int index = 0;
+                foreach (var pair in temps) {
+                    string temp = pair.Key, target = pair.Value; int at = index++;
+                    try {
+                        if (PublishProbe != null) PublishProbe(target,at);
+                        RequireNoReparse(target);
+                        if (Directory.Exists(target)) throw new Failure("qolErrorWrite","target is a folder: " + target);
+                        bool exists = File.Exists(target);
+                        string backup = exists ? Path.Combine(staging,"backup-" + at + "-" + Guid.NewGuid().ToString("N")) : null;
+                        if (exists) File.Replace(temp,target,backup,true);
+                        else File.Move(temp,target);
+                        done.Add(new Published { Target = target, Backup = backup });
+                    } catch (Failure) { throw; }
+                    catch (Exception e) {
+                        if (e is OutOfMemoryException) throw;
+                        throw new Failure("qolErrorWrite",e.Message);
+                    }
+                    if (progress != null) Report(progress,95 + (int)(done.Count * 5L / Math.Max(1,temps.Count)));
+                }
+                try {
+                    if (File.Exists(marker)) File.Delete(marker);
+                    markerWritten = false;
+                } catch (Exception e) {
+                    if (e is OutOfMemoryException) throw;
+                    throw new Failure("qolErrorWrite","install marker could not be cleared: " + e.Message);
+                }
+                temps.Clear();
+            } catch (Failure f) {
+                string rollbackError;
+                bool rolled = Rollback(done,out rollbackError);
+                if (rolled && markerWritten) {
+                    try { if (File.Exists(marker)) File.Delete(marker); markerWritten = false; }
+                    catch (Exception e) { if (e is OutOfMemoryException) throw; rolled = false; rollbackError = e.Message; }
+                }
+                throw new Failure(f.Key,f.Message + (rolled ? " (changes rolled back)" : " (partial install marker retained" + (String.IsNullOrEmpty(rollbackError) ? "" : ": " + rollbackError) + ")"));
             }
-            temps.Clear();
         } finally {
             foreach (var pair in temps) {
                 try { if (File.Exists(pair.Key)) File.Delete(pair.Key); } catch (Exception) { }

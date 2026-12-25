@@ -176,6 +176,40 @@ internal static class QolChecks {
             sel = Qol.Apply(env,prefs,true,home);
             Need(sel.NativeMods.Count == 0 && !env.ContainsKey(Qol.NativeVariable) && sel.AdapterHook == null,"native default OFF and stale COROQ_QOL_MODS removed");
 
+            // 5b. partial-publish markers fail closed for that row with stale healthy state, without a QolStore refresh
+            State(store,Item("fairraces",true),Item("kerosene",true),Item("spotify_radio",true),
+                Item("leonida_motels",true,true,true),Item("homestead",true,true,true));
+            string motelsMarker = QolStore.PartialMarker(Qol.MotelsId), homesteadMarker = QolStore.PartialMarker(Qol.HomesteadId);
+            File.WriteAllText(motelsMarker,"partial");
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.NativeMods.SequenceEqual(new[]{"homestead.dll"}) && env[Qol.NativeVariable] == "homestead.dll"
+                && sel.Log.Any(l => l.Contains("leonida_motels") && l.Contains("partial")),"a partial marker omits its native row despite stale healthy state");
+            File.WriteAllText(homesteadMarker,"partial");
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.NativeMods.Count == 0 && !env.ContainsKey(Qol.NativeVariable) && sel.Log.Any(l => l.Contains("homestead") && l.Contains("partial")),
+                "partial markers on both native rows emit no COROQ_QOL_MODS despite stale healthy state");
+            File.Delete(motelsMarker); File.Delete(homesteadMarker);
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.NativeMods.SequenceEqual(new[]{"Motels.dll","homestead.dll"}) && env[Qol.NativeVariable] == "Motels.dll;homestead.dll","removing the partial markers restores native loading");
+            string keroseneMarker = QolStore.PartialMarker(Qol.KeroseneId);
+            File.WriteAllText(keroseneMarker,"partial");
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.LivePlugins.SequenceEqual(new[]{"fairraces","spotify_radio"}) && sel.AdapterHook == adapter
+                && sel.Log.Any(l => l.Contains("kerosene") && l.Contains("partial")),"a partial marker omits its live plugin row despite stale healthy state");
+            File.WriteAllText(QolStore.PartialMarker(Qol.FairRacesId),"partial");
+            File.WriteAllText(QolStore.PartialMarker(Qol.SpotifyId),"partial");
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.LivePlugins.Count == 0 && sel.AdapterHook == null && !env.ContainsKey("COROQ_LOAD_DLLS"),"partial markers on every live row suppress the live adapter");
+            File.Delete(keroseneMarker); File.Delete(QolStore.PartialMarker(Qol.FairRacesId)); File.Delete(QolStore.PartialMarker(Qol.SpotifyId));
+            env = Env();
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.LivePlugins.SequenceEqual(new[]{"fairraces","kerosene","spotify_radio"}) && sel.AdapterHook == adapter,"removing the partial markers restores live loading");
+
             // 6. disabled composition (no-mods / benchmark): strips QoL variables, leaves user values, does not seed
             string freshStore = Path.Combine(root,"qol-store-off");
             Qol.StoreOverride = freshStore;

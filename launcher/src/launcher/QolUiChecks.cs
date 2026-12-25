@@ -149,6 +149,16 @@ internal sealed partial class Shell {
         QolNeed(!Directory.Exists(Path.Combine(store,".staging")),"no staging folder is left behind");
         QolNeed(Directory.GetFiles(store,"*.zip",SearchOption.AllDirectories).Length == 0,"no archive is cached or left behind");
         QolNeed(Directory.GetFiles(store,"*.tmp",SearchOption.AllDirectories).Length == 0,"no temporary install files remain");
+        QolNeed(Directory.GetFiles(store,".partial-*",SearchOption.AllDirectories).Length == 0,"no partial-install marker remains");
+    }
+    static Dictionary<string,QolBuiltInPin> QolTestPins(QolTestFixture fx) {
+        long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadData.Length;
+        return new Dictionary<string,QolBuiltInPin> {
+            { Qol.MotelsId,new QolBuiltInPin { Id = Qol.MotelsId, AssetSize = fx.MotelsZip.Length, AssetSha256 = QolSha(fx.MotelsZip), RuntimeDll = Qol.MotelsDll,
+                RuntimeDllSize = fx.MotelsDll.Length, RuntimeDllSha256 = QolSha(fx.MotelsDll) } },
+            { Qol.HomesteadId,new QolBuiltInPin { Id = Qol.HomesteadId, AssetSize = fx.HomesteadZip.Length, AssetSha256 = QolSha(fx.HomesteadZip), RuntimeDll = Qol.HomesteadDll,
+                RuntimeDllSize = fx.HomesteadDll.Length, RuntimeDllSha256 = QolSha(fx.HomesteadDll), RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = 3, RuntimeDataBytes = dataBytes } }
+        };
     }
 
     static void QolTestStoreAndUi(string root,string home,QolTestFixture fx) {
@@ -179,16 +189,54 @@ internal sealed partial class Shell {
         QolStore.SetEnabled(Qol.SpotifyId,false,home);
         QolStore.SetEnabled(Qol.FairRacesId,true,home);
 
-        // Seed restores a missing bundled file copy-if-absent; changed pinned file is unhealthy.
-        File.Delete(Path.Combine(Qol.LiveFolder,Qol.FairRacesFile));
-        snap = QolStore.Refresh(true,home);
-        QolNeed(File.Exists(Path.Combine(Qol.LiveFolder,Qol.FairRacesFile)) && snap.Get(Qol.FairRacesId).Healthy,"missing bundled file restored by seed");
+        // Pinned live binaries repair from bundled pinned originals; user config files stay.
+        string fairIni = Path.Combine(Qol.LiveFolder,"FairRaces.ini");
+        File.WriteAllText(fairIni,"my own ini");
+        string kerUser = Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"user.cfg");
+        File.WriteAllText(kerUser,"keep user config");
         File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile),QolBytes("tampered"));
         snap = QolStore.Refresh(true,home);
-        QolNeed(!snap.Get(Qol.KeroseneId).Healthy && snap.Get(Qol.KeroseneId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem("kerosene"),"healthy"),"tampered live file marked unhealthy in state");
-        File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile),fx.Live[Qol.KeroseneFile]);
+        QolNeed(snap.Get(Qol.KeroseneId).Healthy && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile)).SequenceEqual(fx.Live[Qol.KeroseneFile]),
+            "changed pinned live binary restored from the bundled copy");
+        QolNeed(File.ReadAllText(fairIni) == "my own ini" && File.ReadAllText(kerUser) == "keep user config","live repair preserves user config files");
+        File.Delete(Path.Combine(Qol.LiveFolder,Qol.AdapterFile));
         snap = QolStore.Refresh(true,home);
-        QolNeed(snap.Get(Qol.KeroseneId).Healthy,"restored live file healthy again");
+        QolNeed(File.Exists(Path.Combine(Qol.LiveFolder,Qol.AdapterFile)) && snap.Get(Qol.FairRacesId).Healthy && snap.Get(Qol.SpotifyId).Healthy,
+            "missing shared pinned live binary restored for every live row");
+        File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile),QolBytes("tampered spotify"));
+        QolStore.SetEnabled(Qol.SpotifyId,true,home);
+        QolNeed(File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile)).SequenceEqual(fx.Live[Qol.SpotifyFile]) && QolFlag(QolStateItem("spotify_radio"),"healthy"),
+            "enabling a live row also repairs its pinned binary");
+        QolStore.SetEnabled(Qol.SpotifyId,false,home);
+
+        // Bundled copy bad too: repair cannot proceed; live row gets live-specific wording.
+        string seedKerosene = Path.Combine(Qol.SeedFolder,Qol.KeroseneFile);
+        byte[] goodSeedKerosene = File.ReadAllBytes(seedKerosene);
+        try {
+            File.WriteAllBytes(seedKerosene,QolBytes("bad bundled"));
+            File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile),QolBytes("tampered too"));
+            snap = QolStore.Refresh(true,home);
+            QolNeed(!snap.Get(Qol.KeroseneId).Healthy && snap.Get(Qol.KeroseneId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem("kerosene"),"healthy"),
+                "changed live binary with no valid bundled original stays unhealthy");
+            QolNeed(File.ReadAllText(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile)) == "tampered too","failed repair leaves the file untouched");
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            selected = Qol.Apply(env,prefs,true,home);
+            QolNeed(!selected.LivePlugins.Contains("kerosene"),"core refuses the unrepaired changed live binary");
+            var ui = SettingsWindow(home,"en");
+            try {
+                ui.RowsShown("system");
+                var liveRow = ui.RowNow("qol.kerosene");
+                QolNeed(liveRow != null && liveRow.Warn == ui.T("qolStatusLiveUnrepaired"),"live row shows live-specific repair failure (" + (liveRow == null ? "none" : liveRow.Warn) + ")");
+                QolNeed(liveRow.Warn != ui.T("qolStatusDamaged") && liveRow.Warn != ui.T("qolStatusMissing"),"live wording differs from download-row wording");
+                var dlRow = ui.RowNow("qol.leonida_motels");
+                QolNeed(dlRow != null && dlRow.Notes.Contains(ui.T("qolStatusMissing")),"download row keeps its download-specific wording");
+            } finally { ui.Close(); }
+        } finally {
+            File.WriteAllBytes(seedKerosene,goodSeedKerosene);
+            File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile),goodSeedKerosene);
+            snap = QolStore.Refresh(true,home);
+            QolNeed(snap.Get(Qol.KeroseneId).Healthy,"restoring the bundled original heals the live row");
+        }
 
         // Optional/extras in state are preserved; corrupt state recovers to a valid schema-1 file.
         var extraState = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Qol.StateFile));
@@ -216,7 +264,7 @@ internal sealed partial class Shell {
         "menu.qol.spotify_radio","menu.qol.spotify_radio.help","menu.qol.discord_presence","menu.qol.discord_presence.help",
         "menu.qol.leonida_motels","menu.qol.leonida_motels.help","menu.qol.homestead","menu.qol.homestead.help" };
     static readonly string[] QolLocaleKeys = { "qolCredit","qolProjectLink","qolLicenseLine","qolLicenseMotels","qolLicenseHomestead","qolSizeLine",
-        "qolDownloading","qolDownload","qolDownloadConfirm","qolStatusMissing","qolStatusDamaged","qolStatusManifestMissing",
+        "qolDownloading","qolDownload","qolDownloadConfirm","qolStatusMissing","qolStatusDamaged","qolStatusManifestMissing","qolStatusLiveUnrepaired",
         "qolErrorOffline","qolErrorDownload","qolErrorMismatch","qolErrorArchive","qolErrorWrite","qolErrorConflict","qolErrorManifest" };
 
     static void QolTestUiDefaults(string root,string home,QolTestFixture fx) {
@@ -224,7 +272,7 @@ internal sealed partial class Shell {
         var ids = system.Parts.Select(p => p.Id).ToList();
         QolNeed(ids.IndexOf("qol") >= 0 && ids.IndexOf("addons") > ids.IndexOf("qol"),"System page QoL fold sits above DLC/addons (" + String.Join(",",ids) + ")");
         var part = MenuMap.PartOf("qol");
-        QolNeed(part.Fold && part.Label == "menu.part.qol" && part.Rows.SequenceEqual(QolRows.All),"qol fold is synthetic, foldable and carries the six rows");
+        QolNeed(part.Fold && part.LauncherOnly && part.Label == "menu.part.qol" && part.Rows.SequenceEqual(QolRows.All),"qol fold is synthetic launcher-only, foldable and carries the six rows");
         foreach (string code in Locale.Codes) {
             var loc = new Locale(code);
             foreach (string key in QolMenuKeys) QolNeed(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)),code + ": menu key " + key);
@@ -426,7 +474,32 @@ internal sealed partial class Shell {
         var item = new QolCatalogItem { Id = id, RowId = QolRows.RowId(id), DownloadOnly = true, AssetUrl = url, AssetSize = archive.Length, AssetSha256 = QolSha(archive),
             RuntimePinValid = true, RuntimeDll = id == Qol.MotelsId ? Qol.MotelsDll : Qol.HomesteadDll, RuntimeDataDir = id == Qol.HomesteadId ? Qol.HomesteadData : null };
         item.RuntimeFiles.AddRange(runtime);
+        foreach (var file in runtime) {
+            if (file.IsDir) { item.RuntimeDataDir = file.Path; item.RuntimeDataCount = file.FileCount; item.RuntimeDataBytes = file.TotalBytes; }
+            else { item.RuntimeDll = file.Path; item.RuntimeDllSize = file.Size; item.RuntimeDllSha256 = file.Sha256; }
+        }
         return item;
+    }
+    static QolInstallOutcome QolInstallWithPins(QolCatalogItem item,Action<int> progress) {
+        var previous = QolCatalog.TestPins;
+        var copy = previous == null ? new Dictionary<string,QolBuiltInPin>() : new Dictionary<string,QolBuiltInPin>(previous);
+        copy[item.Id] = new QolBuiltInPin { Id = item.Id, AssetSize = item.AssetSize, AssetSha256 = item.AssetSha256, RuntimeDll = item.RuntimeDll,
+            RuntimeDllSize = item.RuntimeDllSize, RuntimeDllSha256 = item.RuntimeDllSha256, RuntimeDataDir = item.RuntimeDataDir,
+            RuntimeDataCount = item.RuntimeDataCount, RuntimeDataBytes = item.RuntimeDataBytes };
+        QolCatalog.TestPins = copy;
+        try { return QolDownload.Install(item,progress); }
+        finally { QolCatalog.TestPins = previous; }
+    }
+    static Dictionary<string,object> QolDownloadDict(Dictionary<string,object> entry) { return (Dictionary<string,object>)entry["download"]; }
+    static Dictionary<string,object> QolRuntimeDict(Dictionary<string,object> entry,int at) { return (Dictionary<string,object>)((ArrayList)QolDownloadDict(entry)["runtime_files"])[at]; }
+    static void QolTamperManifest(string fixture,string target,string id,Action<Dictionary<string,object>> mutate) {
+        var doc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(fixture));
+        var entries = (ArrayList)((Dictionary<string,object>)doc["download_only"])["entries"];
+        Dictionary<string,object> entry = null;
+        foreach (Dictionary<string,object> e in entries) if (Convert.ToString(e["id"]) == id) entry = e;
+        if (entry == null) throw new InvalidOperationException("qolStore: fixture manifest entry missing: " + id);
+        mutate(entry);
+        File.WriteAllText(target,Files.Json.Serialize(doc));
     }
 
     static void QolTestDownloads(string root,string home,QolTestFixture fx) {
@@ -537,10 +610,11 @@ internal sealed partial class Shell {
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"wrong archive size rejected and cleaned");
             deliver = fx.MotelsZip;
 
-            var wrongHash = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,fx.MotelsZip,goodRuntime.ToArray());
-            wrongHash.AssetSha256 = new string('0',64);
-            outcome = QolDownload.Install(wrongHash,null);
-            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"wrong archive SHA-256 rejected and cleaned");
+            deliver = fx.MotelsZip.ToArray();
+            deliver[deliver.Length / 2] ^= 0xFF;
+            outcome = QolDownload.Install(good,null);
+            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"wrong archive SHA-256 rejected after fetch and cleaned");
+            deliver = fx.MotelsZip;
 
             int beforeCalls = calls;
             var wrongUrl = QolTestItem(Qol.MotelsId,"https://github.com/sjackp/leonida-motels/releases/latest/download/Leonida-Motels-v0.8.0.zip",fx.MotelsZip,goodRuntime.ToArray());
@@ -555,13 +629,13 @@ internal sealed partial class Shell {
             byte[] slipZip = QolZip(slip);
             var slipItem = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,slipZip,goodRuntime.ToArray());
             deliver = slipZip;
-            outcome = QolDownload.Install(slipItem,null);
+            outcome = QolInstallWithPins(slipItem,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorArchive" && !File.Exists(Path.Combine(store,"evil.txt")) && !File.Exists(Path.Combine(Qol.NativeFolder,Qol.MotelsDll)) && QolCleanStore(store),"zip-slip entry rejected, nothing installed or cleaned");
             var absolute = new Dictionary<string,byte[]> { { Qol.MotelsDll,fx.MotelsDll }, { "/evil.txt",QolBytes("evil") } };
             byte[] absoluteZip = QolZip(absolute);
             var absItem = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,absoluteZip,goodRuntime.ToArray());
             deliver = absoluteZip;
-            outcome = QolDownload.Install(absItem,null);
+            outcome = QolInstallWithPins(absItem,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorArchive" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"absolute archive path rejected");
             var symlinkZip = QolZip(new Dictionary<string,byte[]> { { Qol.MotelsDll,fx.MotelsDll } },delegate(ZipArchive zip) {
                 var entry = zip.CreateEntry("link/evil"); entry.ExternalAttributes = unchecked((int)(0xA1FF << 16));
@@ -569,28 +643,28 @@ internal sealed partial class Shell {
             });
             var symItem = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,symlinkZip,goodRuntime.ToArray());
             deliver = symlinkZip;
-            outcome = QolDownload.Install(symItem,null);
+            outcome = QolInstallWithPins(symItem,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorArchive" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"symlink entry rejected");
             deliver = fx.MotelsZip;
 
             var badRuntimeZip = QolZip(new Dictionary<string,byte[]> { { Qol.MotelsDll,QolBytes("wrong dll bytes") } });
             var badRuntime = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,badRuntimeZip,goodRuntime.ToArray());
             deliver = badRuntimeZip;
-            outcome = QolDownload.Install(badRuntime,null);
+            outcome = QolInstallWithPins(badRuntime,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"runtime DLL hash mismatch rejected before install");
 
             var missingFolderZip = QolZip(new Dictionary<string,byte[]> { { Qol.HomesteadDll,fx.HomesteadDll } });
             var missingFolder = QolTestItem(Qol.HomesteadId,QolCatalog.HomesteadOfficialUrl,missingFolderZip,
                 QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,1,1));
             deliver = missingFolderZip;
-            outcome = QolDownload.Install(missingFolder,null);
+            outcome = QolInstallWithPins(missingFolder,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && !Directory.Exists(Qol.NativeFolder) && QolCleanStore(store),"missing Homestead data folder rejected");
 
             var folderZip = QolZip(new Dictionary<string,byte[]> { { Qol.HomesteadDll,fx.HomesteadDll }, { "Homestead/only.txt",QolBytes("one") } });
             var folderPin = QolTestItem(Qol.HomesteadId,QolCatalog.HomesteadOfficialUrl,folderZip,
                 QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,2,3));
             deliver = folderZip;
-            outcome = QolDownload.Install(folderPin,null);
+            outcome = QolInstallWithPins(folderPin,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorMismatch" && QolCleanStore(store),"Homestead folder file count mismatch rejected");
             deliver = fx.MotelsZip;
 
@@ -599,7 +673,7 @@ internal sealed partial class Shell {
             var twoItem = QolTestItem(Qol.MotelsId,QolCatalog.MotelsOfficialUrl,twoFiles,goodRuntime.ToArray());
             deliver = twoFiles;
             QolDownload.MaxExtractFiles = 1;
-            outcome = QolDownload.Install(twoItem,null);
+            outcome = QolInstallWithPins(twoItem,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorArchive" && QolCleanStore(store),"file count cap rejects archive");
             QolDownload.MaxExtractFiles = 20000;
             deliver = fx.MotelsZip;
@@ -638,13 +712,121 @@ internal sealed partial class Shell {
                     var reparse = QolTestItem(Qol.HomesteadId,QolCatalog.HomesteadOfficialUrl,reparseZip,
                         QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,1,2));
                     deliver = reparseZip;
-                    outcome = QolDownload.Install(reparse,null);
+                    outcome = QolInstallWithPins(reparse,null);
                     QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorArchive" && !File.Exists(Path.Combine(outside,"redirect.txt")),"reparse point in native store refused");
                     deliver = fx.MotelsZip;
                 }
             } finally {
                 if (junction && Directory.Exists(link)) { try { Directory.Delete(link,false); } catch (Exception) { } }
             }
+
+            // Trust boundary: manifest pins must equal the built-in constants before any fetch.
+            string tamperedPath = Path.Combine(root,"qol-tampered-manifest.json");
+            var tamperCases = new List<Tuple<string,string,Action<Dictionary<string,object>>>> {
+                Tuple.Create(Qol.MotelsId,"Motels archive size",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    var d = QolDownloadDict(e); d["expected_size"] = Convert.ToInt64(d["expected_size"]) + 1;
+                }),
+                Tuple.Create(Qol.MotelsId,"Motels archive SHA-256",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    QolDownloadDict(e)["expected_sha256"] = new string('0',64);
+                }),
+                Tuple.Create(Qol.MotelsId,"Motels runtime DLL size",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    var rf = QolRuntimeDict(e,0); rf["size"] = Convert.ToInt64(rf["size"]) + 1;
+                }),
+                Tuple.Create(Qol.MotelsId,"Motels runtime DLL SHA-256",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    QolRuntimeDict(e,0)["sha256"] = new string('0',64);
+                }),
+                Tuple.Create(Qol.HomesteadId,"Homestead archive size",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    var d = QolDownloadDict(e); d["expected_size"] = Convert.ToInt64(d["expected_size"]) + 1;
+                }),
+                Tuple.Create(Qol.HomesteadId,"Homestead archive SHA-256",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    QolDownloadDict(e)["expected_sha256"] = new string('0',64);
+                }),
+                Tuple.Create(Qol.HomesteadId,"Homestead runtime DLL size",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    var rf = QolRuntimeDict(e,0); rf["size"] = Convert.ToInt64(rf["size"]) + 1;
+                }),
+                Tuple.Create(Qol.HomesteadId,"Homestead runtime DLL SHA-256",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    QolRuntimeDict(e,0)["sha256"] = new string('0',64);
+                }),
+                Tuple.Create(Qol.HomesteadId,"Homestead data file count",(Action<Dictionary<string,object>>)delegate(Dictionary<string,object> e) {
+                    QolRuntimeDict(e,1)["file_count"] = 2;
+                })
+            };
+            foreach (var tc in tamperCases) {
+                QolTamperManifest(fx.Manifest,tamperedPath,tc.Item1,tc.Item3);
+                Qol.ManifestOverride = tamperedPath; QolCatalog.ResetCache();
+                var bad = QolCatalog.Load();
+                QolNeed(bad.ManifestOk && bad.ById.ContainsKey(tc.Item1),"tampered manifest parses: " + tc.Item2);
+                int callsBeforeTamper = calls;
+                outcome = QolDownload.Install(bad.ById[tc.Item1],null);
+                QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorManifest" && calls == callsBeforeTamper,
+                    "tampered manifest (" + tc.Item2 + ") rejected before fetch (" + outcome.ErrorKey + ", calls " + calls + " vs " + callsBeforeTamper + ")");
+                QolNeed(QolCleanStore(store),"tampered manifest (" + tc.Item2 + ") left no staging or marker");
+            }
+            Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
+
+            // Mid-publish lock failure: overwritten files roll back and the marker clears.
+            deliver = fx.MotelsZip;
+            string oldLicense = "old license before update";
+            File.WriteAllText(Path.Combine(Qol.NativeFolder,"LICENSE"),oldLicense);
+            QolDownload.PublishProbe = delegate(string target,int index) { if (index == 3) throw new IOException("AV lock fixture"); };
+            var motelsReal = QolCatalog.Load().ById[Qol.MotelsId];
+            outcome = QolDownload.Install(motelsReal,null);
+            QolDownload.PublishProbe = null;
+            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorWrite" && outcome.Detail != null && outcome.Detail.Contains("rolled back"),
+                "mid-publish failure reports rolled back (" + outcome.ErrorKey + ", " + (outcome.Detail ?? "") + ")");
+            QolNeed(File.ReadAllText(Path.Combine(Qol.NativeFolder,"LICENSE")) == oldLicense && File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.MotelsDll)).SequenceEqual(fx.MotelsDll),
+                "publish rollback restored overwritten files");
+            QolNeed(!File.Exists(QolStore.PartialMarker(Qol.MotelsId)) && QolCleanStore(store),"successful rollback clears marker and staging");
+            QolNeed(QolStore.Refresh(true,home).Get(Qol.MotelsId).Healthy,"Motels healthy again after rolled-back update");
+
+            // Failed rollback leaves the partial-install marker; health refuses the mixed install until reinstall.
+            string markerHom = QolStore.PartialMarker(Qol.HomesteadId);
+            string homDir = Path.Combine(Qol.NativeFolder,Qol.HomesteadData);
+            if (Directory.Exists(homDir)) Directory.Delete(homDir,true);
+            QolStore.SetEnabled(Qol.HomesteadId,true,home);
+            deliver = fx.HomesteadZip;
+            QolDownload.PublishProbe = delegate(string target,int index) { if (index == 2) throw new IOException("AV lock fixture"); };
+            QolDownload.RollbackProbe = delegate { throw new IOException("rollback locked"); };
+            var homesteadReal = QolCatalog.Load().ById[Qol.HomesteadId];
+            outcome = QolDownload.Install(homesteadReal,null);
+            QolDownload.PublishProbe = null; QolDownload.RollbackProbe = null;
+            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorWrite" && outcome.Detail != null && outcome.Detail.Contains("partial install marker retained"),
+                "failed rollback keeps the partial marker (" + outcome.ErrorKey + ", " + (outcome.Detail ?? "") + ")");
+            QolNeed(File.Exists(markerHom),"partial install marker exists after rollback failure");
+            // Hard-death model: the marker exists while state.json still says healthy; a launch without a QolStore refresh must fail closed.
+            var staleDoc = QolStateDoc();
+            foreach (Dictionary<string,object> staleItem in (ArrayList)staleDoc["items"])
+                if (String.Equals(Convert.ToString(staleItem["id"]),Qol.HomesteadId,StringComparison.OrdinalIgnoreCase)) {
+                    staleItem["enabled"] = true; staleItem["installed"] = true; staleItem["healthy"] = true;
+                }
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(staleDoc));
+            var partialPrefs = new Preferences { onboarded = true, language = "en", mods = new List<string> { "loose.dll" }, scriptHooks = new List<string> { @"C:\Tools\hook\scripthook.dll" } };
+            var staleEnv = new StringDictionary(); staleEnv[Mods.Variable] = "loose.dll"; staleEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var staleSel = Qol.Apply(staleEnv,partialPrefs,true,home);
+            QolNeed(!staleSel.NativeMods.Contains(Qol.HomesteadDll) && (!staleEnv.ContainsKey(Qol.NativeVariable) || !staleEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll))
+                && staleSel.Log.Any(l => l.Contains("homestead") && l.Contains("partial")),"core refuses a partial Homestead with stale healthy state and no QolStore refresh");
+            var partialSnap = QolStore.Refresh(true,home);
+            QolNeed(!partialSnap.Get(Qol.HomesteadId).Healthy && partialSnap.Get(Qol.HomesteadId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem(Qol.HomesteadId),"healthy"),
+                "health refuses a partial install while marker exists");
+            var partialEnv = new StringDictionary(); partialEnv[Mods.Variable] = "loose.dll"; partialEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            Qol.Apply(partialEnv,partialPrefs,true,home);
+            QolNeed(!partialEnv.ContainsKey(Qol.NativeVariable) || !partialEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll),"core refuses partial Homestead");
+            outcome = QolDownload.Install(homesteadReal,null);
+            QolNeed(outcome.Ok && !File.Exists(markerHom) && QolCleanStore(store),"reinstall clears partial marker and staging: " + (outcome.Detail ?? ""));
+            QolNeed(QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,"Homestead healthy after reinstall clears marker");
+            var clearedEnv = new StringDictionary(); clearedEnv[Mods.Variable] = "loose.dll"; clearedEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var clearedSel = Qol.Apply(clearedEnv,partialPrefs,true,home);
+            QolNeed(clearedSel.NativeMods.Contains(Qol.HomesteadDll) && clearedEnv[Qol.NativeVariable] != null && clearedEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll),
+                "core loads Homestead again once the reinstall clears the partial marker");
+
+            // Folder completeness check catches a missing Homestead file even without a marker.
+            File.Delete(Path.Combine(homDir,"README.md"));
+            var incompleteSnap = QolStore.Refresh(true,home);
+            QolNeed(!incompleteSnap.Get(Qol.HomesteadId).Healthy && incompleteSnap.Get(Qol.HomesteadId).ErrorKey == "qolStatusDamaged",
+                "health catches an incomplete Homestead folder without a marker");
+            QolNeed(QolFlag(QolStateItem(Qol.HomesteadId),"enabled") && !QolFlag(QolStateItem(Qol.HomesteadId),"healthy"),"incomplete Homestead is unhealthy in state");
+            outcome = QolDownload.Install(homesteadReal,null);
+            QolNeed(outcome.Ok && QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,"reinstall repairs the incomplete Homestead folder");
 
             // Missing/invalid manifest: rows report manifestMissing and refuse native downloads.
             Qol.ManifestOverride = Path.Combine(root,"qol-no-such-manifest.json"); QolCatalog.ResetCache();
@@ -662,23 +844,28 @@ internal sealed partial class Shell {
     }
     static bool QolCleanStore(string store) {
         return !Directory.Exists(Path.Combine(store,".staging")) && Directory.GetFiles(store,"*.zip",SearchOption.AllDirectories).Length == 0
-            && Directory.GetFiles(store,"*.tmp",SearchOption.AllDirectories).Length == 0;
+            && Directory.GetFiles(store,"*.tmp",SearchOption.AllDirectories).Length == 0
+            && Directory.GetFiles(store,".partial-*",SearchOption.AllDirectories).Length == 0;
     }
 
     internal static void QolUiChecks(string root,string home) {
         UiContext(); Motion.Still = true;
         string oldStore = Qol.StoreOverride, oldSeed = Qol.SeedOverride, oldManifest = Qol.ManifestOverride;
         var oldFetcher = QolDownload.Fetcher;
+        var oldPublishProbe = QolDownload.PublishProbe; var oldRollbackProbe = QolDownload.RollbackProbe;
+        var oldPins = QolCatalog.TestPins;
         long oldFile = QolDownload.MaxExtractFileBytes, oldTotal = QolDownload.MaxExtractTotalBytes;
         int oldFiles = QolDownload.MaxExtractFiles, oldEntries = QolDownload.MaxExtractEntries;
         string testHome = Path.Combine(root,"qol-ui-home"); Directory.CreateDirectory(testHome);
         string store = Path.Combine(root,"qol-ui-store");
         if (Directory.Exists(store)) Directory.Delete(store,true);
         var fx = QolMakeFixture(root,store);
+        QolCatalog.TestPins = QolTestPins(fx);
         Qol.StoreOverride = store; Qol.SeedOverride = fx.Seed; Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache(); QolJobs.Reset(); QolDownload.Fetcher = null;
         try {
             string realManifest = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory,"..","tools","indica-qol","qol-manifest.json"));
             if (File.Exists(realManifest)) {
+                var fixturePins = QolCatalog.TestPins; QolCatalog.TestPins = null;
                 Qol.ManifestOverride = realManifest; QolCatalog.ResetCache();
                 var real = QolCatalog.Load();
                 QolNeed(real.ManifestOk,"A3 qol-manifest.json parses");
@@ -690,10 +877,20 @@ internal sealed partial class Shell {
                     && rh.RuntimeDll == Qol.HomesteadDll && rh.RuntimeDllSize == 36557824 && rh.RuntimeDllSha256 == "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b"
                     && rh.RuntimeDataDir == Qol.HomesteadData && rh.RuntimeDataCount == 3428 && rh.RuntimeDataBytes == 55800624 && rh.RuntimePinValid,
                     "real manifest Homestead pins");
+                QolNeed(QolCatalog.PinMismatch(rm) == null && QolCatalog.PinMismatch(rh) == null,"real manifest pins match QolCatalog built-in constants");
+                long assetSize = rm.AssetSize, dllSize = rm.RuntimeDllSize; string assetSha = rm.AssetSha256, dllSha = rm.RuntimeDllSha256;
+                rm.AssetSize = assetSize + 1; QolNeed(QolCatalog.PinMismatch(rm) != null,"built-in check rejects tampered AssetSize"); rm.AssetSize = assetSize;
+                rm.AssetSha256 = new string('0',64); QolNeed(QolCatalog.PinMismatch(rm) != null,"built-in check rejects tampered AssetSha256"); rm.AssetSha256 = assetSha;
+                rm.RuntimeDllSize = dllSize + 1; QolNeed(QolCatalog.PinMismatch(rm) != null,"built-in check rejects tampered runtime DLL size"); rm.RuntimeDllSize = dllSize;
+                rm.RuntimeDllSha256 = new string('0',64); QolNeed(QolCatalog.PinMismatch(rm) != null,"built-in check rejects tampered runtime DLL SHA-256"); rm.RuntimeDllSha256 = dllSha;
+                QolNeed(QolCatalog.PinMismatch(rm) == null,"restored real pins match again");
+                int dataCount = rh.RuntimeDataCount; rh.RuntimeDataCount = dataCount - 1;
+                QolNeed(QolCatalog.PinMismatch(rh) != null,"built-in check rejects tampered data file count"); rh.RuntimeDataCount = dataCount;
                 QolNeed(real.ById[Qol.FairRacesId].DefaultEnabled && real.ById[Qol.KeroseneId].DefaultEnabled && !real.ById[Qol.SpotifyId].DefaultEnabled && !rm.DefaultEnabled && !rh.DefaultEnabled,
                     "real manifest defaults");
                 QolNeed(real.LivePins.ContainsKey("live/" + Qol.LoaderFile) && real.LivePins.ContainsKey("live/" + Qol.AdapterFile) && real.LivePins.ContainsKey("live/" + Qol.KeroseneFile),
                     "real manifest live pins are read");
+                QolCatalog.TestPins = fixturePins;
                 Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
             }
             QolTestStoreAndUi(root,testHome,fx);
@@ -702,13 +899,15 @@ internal sealed partial class Shell {
             QolTestDownloads(root,testHome,fx);
             QolTestDownloadSafety(root,testHome,fx);
         } finally {
+            QolCatalog.TestPins = oldPins;
+            QolDownload.PublishProbe = oldPublishProbe; QolDownload.RollbackProbe = oldRollbackProbe;
             Qol.StoreOverride = oldStore; Qol.SeedOverride = oldSeed; Qol.ManifestOverride = oldManifest; QolCatalog.ResetCache();
             QolDownload.Fetcher = oldFetcher;
             QolDownload.MaxExtractFiles = oldFiles; QolDownload.MaxExtractEntries = oldEntries;
             QolDownload.MaxExtractFileBytes = oldFile; QolDownload.MaxExtractTotalBytes = oldTotal;
             QolJobs.Reset();
         }
-        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, copy-if-absent seed; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, progress, offline/error, zip-slip/reparse/caps/staging cleanup; prefs and Mods tab untouched");
+        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, copy-if-absent seed and bundled live-binary repair; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, trusted built-in manifest pin equality, progress, offline/error, zip-slip/reparse/caps/staging cleanup, publish rollback/partial marker/health completeness; prefs and Mods tab untouched");
     }
 }
 }

@@ -1884,5 +1884,6 @@
   "qolErrorArchive": "Download interrotto: l’archivio non è sicuro o è danneggiato.",
   "qolErrorWrite": "Impossibile installare il componente. Controlla spazio libero e autorizzazioni della cartella.",
   "qolErrorConflict": "Non caricato: un mod utente o uno script hook è in conflitto con {0}.",
-  "qolErrorManifest": "Il manifest QoL manca o non è valido; impossibile verificare la versione ufficiale."
+  "qolErrorManifest": "Il manifest QoL manca o non è valido; impossibile verificare la versione ufficiale.",
+  "qolStatusLiveUnrepaired": "File inclusi mancanti o modificati e non è stato possibile ripristinarli dalla copia inclusa. Reinstalla Indica per ripararli."
 }
