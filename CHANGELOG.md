@@ -40,12 +40,17 @@ the performance and ultrawide overview panels.
 - Shader Prep page, Quick Play (Continue last save / New game with an isolated profile under `%LOCALAPPDATA%\Indica\quickplay`),
   settings backups and atomic rollback in Settings General, performance-at-a-glance summary and ultrawide quick
   controls with safe-area preview.
-- Dedicated Keybind editor in Settings > Controls with separate keyboard and mouse and controller sections, key and
-  controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern
-  preset mechanism with distinct Apply Indica Classic and Apply Indica Modern actions and hints that they set Walk on
-  Left Alt (40% walk speed) and the sprint mode (holda for Classic, tap for Modern), Current layout reflecting Classic,
-  Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset,
-  automatic keys backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+- Dedicated Keybind editor in Settings > Controls reads and writes the selected game's controls overlay at
+  `games\<hash>\overlay.toml` (root `overlay.toml` only when no game is selected), with separate keyboard and mouse and
+  controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds,
+  per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save, apply and delete, reset, automatic keys
+  backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+- Coroq-style segmented Control preset pill slider with stops Indica Classic and Indica Modern, applying on selection
+  and showing Custom when neither matches; My Keybinds apply and save stay separate action rows. Both presets map A
+  (jump/confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed
+  (`on_foot.walk_scale = 0.4`); Space is no longer mapped to X and Shift no longer jumps. Sprint mode differs: Indica
+  Classic holds Shift (`holda`), Indica Modern taps Shift (`tap`); Current layout reflects Classic, Modern or Custom
+  and hints describe these settings.
 - Visible Safety page in Settings with persisted Safe launch toggle (default off; skips user mods, script hooks and
   QoL add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
   games or one game with timestamped backups and confirmation, and Restore backup for one target or Shared and all
@@ -71,9 +76,11 @@ the performance and ultrawide overview panels.
   intact and clean temporary staging.
 - Setup and VRAM guidance no longer mention the removed Performance preset; a cancelled Quick Play launch clears its
   pending fresh profile.
-- Keybind editor now uses one preset mechanism: Indica Classic and Indica Modern with separate Apply Indica Classic and
-  Apply Indica Modern actions, hints for Walk on Left Alt at 40% walk speed and the sprint mode (holda for Classic, tap
-  for Modern), Current layout showing Classic, Modern or Custom, and the visible Walk row refreshing to Left Alt.
+- Keybind editor overlay path fix: the editor now reads and writes the selected game's overlay.toml under
+  `games\<hash>`, so presets and edits reach the game; the root overlay.toml is used only when no game is selected.
+- Keybind editor Control preset is now the segmented Indica Classic or Indica Modern pill slider applying on selection
+  with Custom when neither matches; corrected maps set A/jump/confirm to Space and Enter, X to X, Sprint to LShift and
+  Walk to Left Alt at 40% walk speed, with holda sprint for Classic and tap sprint for Modern.
 
 ### Release engineering and limits
 

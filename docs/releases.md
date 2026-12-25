@@ -83,6 +83,11 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 
    The updater expects exactly `https://github.com/PoeticInsanity/Indica/releases/download/v<version>/indica-payload.zip`.
    It never falls back to legacy VODKA files, unnamed assets, other repositories or upstream Coroq assets.
+
+   **Release title:** on GitHub, GTAHub and release metadata use only `Indica <version>` (for example `Indica 0.3.1` or
+   `Indica 0.3.2`), with no descriptor, subtitle or suffix. Keep the GitHub Stable badge; put scope and descriptive
+   details in the release body, not in the title. The release notes heading also stays `# Indica <version>`.
+
 6. **Signed feed (separate approval gate).** After the release assets are live, build `latest.json` with the offline
    signing seed and the signer whose public key matches the launcher's embedded key:
 
@@ -160,7 +165,7 @@ changes remain deferred to separate later review.
 | 3 | Shader Prep screen | Included: dedicated page with live counts, Prepare all, Pause and per-game cards. |
 | 4 | Safe launch modes and Stock graphics repair UI | Included: Settings > Safety persisted Safe launch toggle (default off, skips user mods, hooks and QoL add-ons while keeping lists), Stock graphics repair for shared and all games or one game with backups and confirmations, and Restore backup for one target or Shared and all games across shared and game homes with status and partial-failure reporting. |
 | 5 | Settings, keybind and plugin backups and rollback | Included: automatic and manual snapshots and atomic rollback for launcher settings, per-game graphics/overlay, saved presets and small QoL/plugin configuration; automatic keys backups. |
-| 6 | Keybind editor | Included: Settings > Controls editor for keyboard and mouse and controller with key and controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern preset mechanism with separate Apply Indica Classic and Apply Indica Modern actions and hints for Walk on Left Alt (40% walk speed) and sprint mode (holda for Classic, tap for Modern), Current layout showing Classic, Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys backups and TrueKeys/KeysHeld locks; all nine languages. |
+| 6 | Keybind editor | Included: Settings > Controls editor reads and writes the selected game's controls overlay (`games\<hash>\overlay.toml`; root `overlay.toml` only when no game is selected) with keyboard and mouse and controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds, Coroq-style segmented Control preset pill slider with Indica Classic and Indica Modern stops applying on selection and Custom when neither matches (My Keybinds apply and save remain separate rows), corrected maps (A/jump/confirm to Space and Enter, X to X, Sprint to LShift, Walk to Left Alt at 40% walk speed, Space no longer mapped to X and Shift no longer jumps; Classic holds Shift/holda, Modern taps Shift/tap), per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, reset, automatic keys backups and TrueKeys/KeysHeld locks; Current layout reflects the match; all nine languages. |
 | 7 | Ultrawide quick controls and preview | Included: 32:9 quick panel and Indica-drawn safe-area preview on Display. |
 | 8 | Performance panel | Included: performance-at-a-glance summary above Performance views plus F9 overlay. |
 | 9 | Steam and Quick Play improvements | Included: Steam shortcuts with `--play` and GTA VI icon; Quick Play Continue last save and New game isolated profile. |

@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T16:50:51Z",
+ "generated": "2026-12-25T20:46:10Z",
  "releases": [
   {
    "version": "0.3.1",
@@ -11,7 +11,7 @@
    "channel": "stable",
    "highlights": {
     "en": {
-     "title": "Stable 0.3.1: 1.5.1 base, QoL add-ons, Discord presence, preset history, Shader Prep and rollback",
+     "title": "Indica 0.3.1",
      "items": [
       "1.5.1 base with TrueKeys support, 16∶10 output, frame-rate limit 75, 90 and 144 FPS, and the Expand all sections switch.",
       "QoL Improvements fold and hidden manager: bundled ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, plus optional official downloads for Leonida Motels and Homestead.",
@@ -22,7 +22,7 @@
      ]
     },
     "fr": {
-     "title": "Version stable 0.3.1 — base 1.5.1, modules QoL, présence Discord, historique des préréglages, Préparation des shaders et retour arrière",
+     "title": "Indica 0.3.1",
      "items": [
       "Base 1.5.1 avec TrueKeys, sortie 16∶10, limite de FPS 75, 90 et 144 et l’option Développer toutes les sections.",
       "Groupe Améliorations QoL et gestionnaire caché avec ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, plus les téléchargements officiels facultatifs de Leonida Motels et Homestead.",
@@ -33,7 +33,7 @@
      ]
     },
     "es": {
-     "title": "Estable 0.3.1: base 1.5.1, complementos QoL, presencia de Discord, historial de preajustes, Preparación de shaders y reversión",
+     "title": "Indica 0.3.1",
      "items": [
       "Base 1.5.1 con soporte TrueKeys, salida 16∶10, límite de FPS 75, 90 y 144 y la opción Expandir todas las secciones.",
       "Sección Mejoras QoL y gestor oculto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, más descargas oficiales opcionales de Leonida Motels y Homestead.",
@@ -44,7 +44,7 @@
      ]
     },
     "de": {
-     "title": "Stabil 0.3.1: Basis 1.5.1, QoL-Erweiterungen, Discord-Präsenz, Preset-Verlauf, Shader-Vorbereitung und Rollback",
+     "title": "Indica 0.3.1",
      "items": [
       "Basis 1.5.1 mit TrueKeys-Unterstützung, 16∶10-Ausgabe, FPS-Limit 75, 90 und 144 sowie der Option Alle Bereiche aufklappen.",
       "QoL-Verbesserungen und verborgener Verwalter mit ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionalem Spotify Radio 0.3.3 sowie optionalen offiziellen Downloads für Leonida Motels und Homestead.",
@@ -55,7 +55,7 @@
      ]
     },
     "it": {
-     "title": "Stabile 0.3.1: base 1.5.1, componenti QoL, presenza Discord, cronologia preset, Preparazione shader e ripristino",
+     "title": "Indica 0.3.1",
      "items": [
       "Base 1.5.1 con supporto TrueKeys, uscita 16∶10, limite FPS 75, 90 e 144 e opzione Espandi tutte le sezioni.",
       "Sezione Miglioramenti QoL e gestore nascosto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, più download ufficiali opzionali di Leonida Motels e Homestead.",
@@ -66,7 +66,7 @@
      ]
     },
     "pt-BR": {
-     "title": "Estável 0.3.1: base 1.5.1, complementos QoL, presença no Discord, histórico de predefinições, Preparação de shaders e reversão",
+     "title": "Indica 0.3.1",
      "items": [
       "Base 1.5.1 com suporte TrueKeys, saída 16∶10, limite de FPS 75, 90 e 144 e a opção Expandir todas as seções.",
       "Seção Melhorias QoL e gerenciador oculto com ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, além de downloads oficiais opcionais de Leonida Motels e Homestead.",
@@ -77,7 +77,7 @@
      ]
     },
     "ru": {
-     "title": "Стабильная 0.3.1: база 1.5.1, дополнения QoL, статус Discord, история профилей, подготовка шейдеров и откат",
+     "title": "Indica 0.3.1",
      "items": [
       "База 1.5.1 с поддержкой TrueKeys, выводом 16∶10, лимитом FPS 75, 90 и 144 и параметром Развернуть все разделы.",
       "Раздел Улучшения QoL и скрытый менеджер с ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональным Spotify Radio 0.3.3, а также необязательные официальные загрузки Leonida Motels и Homestead.",
@@ -88,7 +88,7 @@
      ]
     },
     "pl": {
-     "title": "Stabilna 0.3.1: baza 1.5.1, dodatki QoL, obecność Discord, historia presetów, Przygotowanie shaderów i wycofanie",
+     "title": "Indica 0.3.1",
      "items": [
       "Baza 1.5.1 z obsługą TrueKeys, wyjściem 16∶10, limitem FPS 75, 90 i 144 oraz opcją Rozwiń wszystkie sekcje.",
       "Sekcja Ulepszenia QoL i ukryty menedżer z ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalnym Spotify Radio 0.3.3 oraz opcjonalnymi oficjalnymi pobraniami Leonida Motels i Homestead.",
@@ -99,7 +99,7 @@
      ]
     },
     "zh-CN": {
-     "title": "稳定版 0.3.1：1.5.1 基础、QoL 扩展、Discord 状态、预设历史、着色器准备与回滚",
+     "title": "Indica 0.3.1",
      "items": [
       "1.5.1 基础，支持 TrueKeys、16∶10 输出、75、90 和 144 FPS 帧率限制，以及“展开所有分区”选项。",
       "QoL 改进与隐藏管理器：内置 ViceHook 0.33.0、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，另有 Leonida Motels 与 Homestead 可选官方下载。",
@@ -136,7 +136,9 @@
       "QoL downloads fail closed on offline errors, unsafe archives or mismatched pins, keep the previous install intact and clean temporary staging.",
       "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile.",
       "0.3.1 PGO profile passed with 0 missing and 0 mismatched functions; the default 1024 KiB per-function size gate refused at 1066.2 KiB, accepted via the documented 1280 KiB COROQ_PGO_MAX_FUNCTION_KB override.",
-      "Keybind editor now uses one preset mechanism — Indica Classic and Indica Modern — with distinct Apply Indica Classic and Apply Indica Modern actions, hints that they set Walk to Left Alt (40% walk speed) and the holda or tap sprint mode, Current layout showing Classic, Modern or Custom, and the visible Walk row refreshing to Left Alt."
+      "Keybind editor Control preset is a segmented pill slider with Indica Classic and Indica Modern stops, applies on selection and shows Custom when neither matches; My Keybinds apply and save stay separate rows, and Current layout reflects the match.",
+      "Indica Classic and Indica Modern presets now map A (jump and confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed; Space no longer maps to X and Shift no longer jumps. Classic holds Shift to sprint (holda); Modern taps Shift (tap).",
+      "Keybind editor now reads and writes the selected game's controls overlay at overlay.toml in that game's own games hash folder, so presets and edits reach the game; the root overlay.toml is used only when no game is selected."
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
@@ -168,7 +170,9 @@
       "Les téléchargements QoL échouent proprement hors ligne, sur une archive dangereuse ou un écart d’empreinte, conservent l’installation précédente et nettoient la zone temporaire.",
       "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente.",
       "Profil PGO 0.3.1 validé avec 0 fonction manquante et 0 fonction désynchronisée ; la limite par défaut de 1024 KiB par fonction a échoué à 1066,2 KiB, puis a été acceptée via la dérogation documentée COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "L’éditeur de raccourcis a un seul mécanisme de préréglage — Indica Classic et Indica Modern — avec les actions distinctes Appliquer Indica Classic et Appliquer Indica Modern, des astuces indiquant Marcher sur Alt gauche (40 % de vitesse de marche) et le mode sprint holda ou tap, Disposition actuelle affichant Classic, Modern ou Personnalisé, et la ligne Marcher visible actualisée sur Alt gauche."
+      "Le préréglage Commandes de l’éditeur de raccourcis est un curseur en pilule segmenté avec les arrêts Indica Classic et Indica Modern, s’applique à la sélection et affiche Personnalisé quand aucun ne correspond ; Mes commandes appliquer et enregistrer restent des lignes distinctes, et Disposition actuelle reflète la correspondance.",
+      "Les préréglages Indica Classic et Indica Modern associent maintenant A (saut et validation) à Espace et Entrée, X à X, Sprint à LShift et Marcher à Alt gauche à 40 % de vitesse de marche ; Espace n’est plus associé à X et Maj ne saute plus. Classic maintient Maj pour sprinter (holda) ; Modern tape Maj (tap).",
+      "L’éditeur de raccourcis lit et écrit désormais l’overlay des commandes du jeu sélectionné dans overlay.toml, dans le dossier de ce jeu rangé par hachage sous games, afin que les préréglages et modifications atteignent le jeu ; overlay.toml à la racine n’est utilisé que sans jeu sélectionné."
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
@@ -200,7 +204,9 @@
       "Las descargas QoL fallan de forma segura sin conexión, con archivos inseguros o huellas distintas, conservan la instalación anterior y limpian el área temporal.",
       "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente.",
       "Perfil PGO 0.3.1 aprobado con 0 funciones sin datos y 0 desajustadas; la puerta predeterminada de 1024 KiB por función rechazó a 1066,2 KiB, aceptada mediante la excepción documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "El editor de teclas ahora usa un solo mecanismo de preajuste — Indica Classic e Indica Modern — con acciones distintas Aplicar Indica Classic y Aplicar Indica Modern, indicaciones de que fijan Caminar en Alt izquierdo (40% de velocidad de caminar) y el modo de esprint holda o tap, estado actual mostrando Classic, Modern o Personalizado, y la fila visible Caminar actualizada a Alt izquierdo."
+      "El preajuste Controles del editor de teclas es un control deslizante en píldora segmentado con paradas Indica Classic e Indica Modern, se aplica al seleccionar y muestra Personalizado cuando ninguno coincide; Mis mandos aplicar y guardar siguen siendo filas separadas, y el estado actual refleja la coincidencia.",
+      "Los preajustes Indica Classic e Indica Modern ahora asignan A (saltar y confirmar) a Espacio y Entrar, X a X, Sprint a LShift y Caminar a Alt izquierdo al 40% de velocidad de caminar; Espacio ya no se asigna a X y Mayús ya no salta. Classic mantiene Mayús para esprintar (holda); Modern pulsa Mayús (tap).",
+      "El editor de teclas ahora lee y escribe el overlay de controles del juego seleccionado en overlay.toml dentro de la carpeta del juego bajo games y su hash, para que los preajustes y cambios lleguen al juego; el overlay.toml raíz solo se usa cuando no hay juego seleccionado."
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
@@ -232,7 +238,9 @@
       "QoL-Downloads scheitern sicher bei Offline-Fehlern, unsicheren Archiven oder falschen Prüfwerten, behalten die vorherige Installation und bereinigen den temporären Bereich.",
       "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil.",
       "0.3.1-PGO-Profil bestanden mit 0 fehlenden und 0 nicht passenden Funktionen; das standardmäßige 1024-KiB-Limit pro Funktion lehnte bei 1066,2 KiB ab, akzeptiert über die dokumentierte COROQ_PGO_MAX_FUNCTION_KB-Ausnahme von 1280 KiB.",
-      "Der Tasten-Editor nutzt jetzt einen Voreinstellungsmechanismus — Indica Classic und Indica Modern — mit getrennten Aktionen Indica Classic anwenden und Indica Modern anwenden, Hinweisen auf Gehen auf linkem Alt (40 % Gehgeschwindigkeit) und den Sprintmodus holda oder tap, aktueller Anzeige Classic, Modern oder Benutzerdefiniert und der sichtbaren Gehen-Zeile auf linkem Alt."
+      "Die Steuerungs-Voreinstellung des Tasten-Editors ist ein segmentierter Pill-Schieber mit den Stufen Indica Classic und Indica Modern, wird bei Auswahl angewendet und zeigt Benutzerdefiniert, wenn keine passt; Meine Belegungen Anwenden und Speichern bleiben getrennte Zeilen, und die aktuelle Anzeige spiegelt die Übereinstimmung wider.",
+      "Die Voreinstellungen Indica Classic und Indica Modern ordnen A (Springen und Bestätigen) jetzt Leertaste und Eingabe zu, X bleibt X, Sprint ist LShift und Gehen ist linker Alt bei 40 % Gehgeschwindigkeit; Leertaste ist nicht mehr X und Umschalt springt nicht mehr. Classic hält Umschalt zum Sprinten (holda); Modern tippt Umschalt (tap).",
+      "Der Tasten-Editor liest und schreibt jetzt das Steuerungs-Overlay des ausgewählten Spiels in overlay.toml im eigenen Spielordner unter games nach Hash, sodass Voreinstellungen und Änderungen das Spiel erreichen; das Wurzel-overlay.toml wird nur ohne ausgewähltes Spiel verwendet."
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
@@ -264,7 +272,9 @@
       "I download QoL falliscono in sicurezza offline, con archivi non sicuri o impronte errate, mantengono l’installazione precedente e puliscono l’area temporanea.",
       "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa.",
       "Profilo PGO 0.3.1 superato con 0 funzioni mancanti e 0 non corrispondenti; il limite predefinito di 1024 KiB per funzione ha rifiutato a 1066,2 KiB, accettato tramite l’eccezione documentata COROQ_PGO_MAX_FUNCTION_KB di 1280 KiB.",
-      "L’editor dei tasti ora usa un solo meccanismo di preset — Indica Classic e Indica Modern — con azioni distinte Applica Indica Classic e Applica Indica Modern, suggerimenti su Cammina su Alt sinistro (40% di velocità di cammino) e modalità sprint holda o tap, stato attuale che mostra Classic, Modern o Personalizzato, e la riga visibile Cammina aggiornata su Alt sinistro."
+      "Il preset Comandi dell’editor dei tasti è un cursore a pillola segmentato con fermate Indica Classic e Indica Modern, si applica alla selezione e mostra Personalizzato quando nessuno corrisponde; I miei comandi Applica e Salva restano righe separate, e lo stato attuale riflette la corrispondenza.",
+      "I preset Indica Classic e Indica Modern ora assegnano A (salto e conferma) a Spazio e Invio, X a X, Sprint a LShift e Cammina ad Alt sinistro al 40% di velocità di cammino; Spazio non è più assegnato a X e Maiusc non salta più. Classic tiene Maiusc per lo scatto (holda); Modern tocca Maiusc (tap).",
+      "L’editor dei tasti ora legge e scrive l’overlay dei comandi del gioco selezionato in overlay.toml nella cartella del gioco sotto games e il suo hash, così preset e modifiche raggiungono il gioco; l’overlay.toml radice si usa solo senza gioco selezionato."
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
@@ -296,7 +306,9 @@
       "Downloads QoL falham de forma segura offline, com arquivos inseguros ou hashes divergentes, mantêm a instalação anterior e limpam a área temporária.",
       "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente.",
       "Perfil PGO 0.3.1 aprovado com 0 funções sem dados e 0 incompatíveis; o limite padrão de 1024 KiB por função recusou em 1066,2 KiB, aceito pela exceção documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "O editor de teclas agora usa um único mecanismo de predefinição — Indica Classic e Indica Modern — com ações distintas Aplicar Indica Classic e Aplicar Indica Modern, dicas de que definem Andar em Alt esquerdo (40% de velocidade de caminhada) e o modo de corrida holda ou tap, estado atual mostrando Classic, Modern ou Personalizado, e a linha visível Andar atualizada para Alt esquerdo."
+      "O preset Controles do editor de teclas é um controle deslizante em pílula segmentado com paradas Indica Classic e Indica Modern, aplica ao selecionar e mostra Personalizado quando nenhum corresponde; Meus comandos Aplicar e Salvar continuam linhas separadas, e o estado atual reflete a correspondência.",
+      "Os presets Indica Classic e Indica Modern agora mapeiam A (pular e confirmar) para Espaço e Enter, X para X, Sprint para LShift e Andar para Alt esquerdo a 40% de velocidade de caminhada; Espaço não mapeia mais para X e Shift não pula mais. Classic segura Shift para correr (holda); Modern toca Shift (tap).",
+      "O editor de teclas agora lê e grava o overlay de controles do jogo selecionado em overlay.toml na pasta do jogo sob games e seu hash, para que predefinições e edições cheguem ao jogo; o overlay.toml raiz só é usado quando nenhum jogo está selecionado."
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
@@ -328,7 +340,9 @@
       "Загрузки QoL безопасно завершаются ошибкой офлайн, при опасном архиве или несовпадении хэша, сохраняют прежнюю установку и очищают временную область.",
       "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль.",
       "Профиль PGO 0.3.1 прошёл с 0 отсутствующих и 0 несовпадающих функций; стандартный предел 1024 KiB на функцию отказал на 1066,2 KiB, принят через документированное переопределение COROQ_PGO_MAX_FUNCTION_KB 1280 KiB.",
-      "Редактор привязок теперь использует один механизм профилей — Indica Classic и Indica Modern — с отдельными действиями Применить Indica Classic и Применить Indica Modern, подсказками о назначении Ходьбы на левый Alt (40% скорости ходьбы) и режима бега holda или tap, текущем состоянии Classic, Modern или Пользовательский и видимой строке Ходьба, обновляемой на левый Alt."
+      "Пресет Управление в редакторе привязок — сегментированный ползунок-пилюля с остановками Indica Classic и Indica Modern, применяется при выборе и показывает Пользовательский, если не совпадает ни один; Мои привязки Применить и Сохранить остаются отдельными строками, а текущее состояние отражает совпадение.",
+      "Пресеты Indica Classic и Indica Modern теперь назначают A (прыжок и подтверждение) на Пробел и Enter, X на X, Sprint на LShift и Ходьбу на левый Alt со скоростью 40%; Пробел больше не назначен на X, а Shift больше не прыгает. Classic удерживает Shift для бега (holda); Modern нажимает Shift (tap).",
+      "Редактор привязок теперь читает и записывает оверлей управления выбранной игры в overlay.toml в папке этой игры под games с её хешем, чтобы профили и правки доходили до игры; корневой overlay.toml используется только без выбранной игры."
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
@@ -360,7 +374,9 @@
       "Pobieranie QoL bezpiecznie kończy się błędem offline, przy niebezpiecznym archiwum lub niezgodnym skrócie, zachowuje poprzednią instalację i czyści obszar tymczasowy.",
       "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil.",
       "Profil PGO 0.3.1 przeszedł z 0 brakującymi i 0 niedopasowanymi funkcjami; domyślny limit 1024 KiB na funkcję odrzucił przy 1066,2 KiB, zaakceptowany przez udokumentowane nadpisanie COROQ_PGO_MAX_FUNCTION_KB 1280 KiB.",
-      "Edytor klawiszy używa teraz jednego mechanizmu presetów — Indica Classic i Indica Modern — z osobnymi akcjami Zastosuj Indica Classic i Zastosuj Indica Modern, wskazówkami, że ustawiają Chód na lewy Alt (40% prędkości chodu) i tryb sprintu holda lub tap, bieżącym stanem Classic, Modern lub Własny oraz widocznym wierszem Chód odświeżanym na lewy Alt."
+      "Preset Sterowanie w edytorze klawiszy to segmentowany suwak w pigułce z przystankami Indica Classic i Indica Modern, stosuje się po wyborze i pokazuje Własny, gdy żaden nie pasuje; Moje przypisania Zastosuj i Zapisz pozostają osobnymi wierszami, a bieżący stan odzwierciedla dopasowanie.",
+      "Presety Indica Classic i Indica Modern mapują teraz A (skok i potwierdzenie) na Spację i Enter, X na X, Sprint na LShift i Chód na lewy Alt przy 40% prędkości chodu; Spacja nie jest już mapowana na X, a Shift nie skacze. Classic przytrzymuje Shift do sprintu (holda); Modern stuka Shift (tap).",
+      "Edytor klawiszy czyta i zapisuje teraz nakładkę sterowania wybranej gry w overlay.toml w folderze tej gry pod games i jej skrótem, aby presety i zmiany docierały do gry; główny overlay.toml jest używany tylko bez wybranej gry."
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
@@ -392,7 +408,9 @@
       "QoL 下载在离线、危险压缩包或固定哈希不匹配时安全失败，保留原安装并清理临时区域。",
       "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。",
       "0.3.1 PGO 配置通过校验，缺失和不匹配函数均为 0；默认每函数 1024 KiB 大小门禁在 1066.2 KiB 处拒绝，随后按文档使用 1280 KiB 的 COROQ_PGO_MAX_FUNCTION_KB 覆盖后通过。",
-      "按键编辑器现只使用一种预设机制——Indica Classic 和 Indica Modern——分别提供“应用 Indica Classic”和“应用 Indica Modern”操作，并提示它们会将行走设为左 Alt（40% 行走速度）并应用 holda 或 tap 冲刺模式；当前布局显示 Classic、Modern 或自定义，且可见的行走行会刷新为左 Alt。"
+      "按键编辑器的“控制预设”是分段胶囊滑块，包含 Indica Classic 和 Indica Modern 两个停靠选项，选择即应用，两者都不匹配时显示自定义；“我的按键”的应用与保存仍为独立操作行，当前布局会反映匹配结果。",
+      "Indica Classic 和 Indica Modern 预设现将 A（跳跃与确认）映射到空格和 Enter，X 映射到 X，Sprint 映射到 LShift，Walk 映射到左 Alt 且行走速度为 40%；空格不再映射到 X，Shift 不再跳跃。Classic 按住 Shift 冲刺（holda），Modern 点按 Shift 冲刺（tap）。",
+      "按键编辑器现在读写所选游戏的控制叠加配置 overlay.toml，位于 games 下按哈希区分的该游戏文件夹中，使预设和修改能作用于该游戏；根目录 overlay.toml 仅在未选择游戏时使用。"
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
