@@ -249,6 +249,12 @@ internal static class LauncherBatchChecks {
         need(GameShortcut.Matches(program,Steam.Options(game),program,game) && !GameShortcut.Matches(program,Steam.Options(@"D:\Other\o.exe"),program,game),"ours by target and arguments");
         string folder = Path.Combine(root,"links");
         Directory.CreateDirectory(folder);
+        string fallback = GameShortcut.Icon(null,folder,"fallback");
+        need(fallback == Path.Combine(folder,"fallback.ico") && File.Exists(fallback) && GameShortcut.Icon(null,folder,"fallback") == fallback,
+            "a game without package art gets the embedded GTA VI icon instead of the launcher leaf");
+        byte[] embedded = File.ReadAllBytes(fallback);
+        need(embedded.Length > 10000 && embedded[0] == 0 && embedded[2] == 1 && BitConverter.ToInt16(embedded,4) == 9,
+            "the embedded game icon is the nine-size ICO");
         string link = Path.Combine(folder,GameShortcut.FileName("Title"));
         need(GameShortcut.WriteAt(link,"Title",program,game,null) && File.Exists(link) && GameShortcut.Ours(link,program,game),"a shortcut written and read back");
         need(!GameShortcut.Ours(link,program,@"D:\Other\o.exe"),"another game's shortcut is not ours");

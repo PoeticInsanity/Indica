@@ -19,7 +19,7 @@ pub(crate) const SHADOW: u32 = 10;
 pub(crate) const PIECE: u32 = 11;
 pub(crate) const IMAGE: u32 = 12;
 
-pub(in crate::overlay) const EDGE: u32 = 0x140F0B;
+pub(in crate::overlay) const EDGE: u32 = 0x07040D;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

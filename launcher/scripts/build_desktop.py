@@ -177,7 +177,10 @@ def build(out, version):
     locales += [src / "locales" / ("agents-" + code + ".json") for code in codes]
     locales += [src / "locales" / ("tools-" + code + ".json") for code in codes]
     check_texts(locales)
-    resources = locales + [src / "controls.xaml", icon]
+    game_icon = art / "game.ico"
+    if not game_icon.is_file():
+        raise SystemExit(f"{game_icon}: the game shortcut icon is missing (run scripts/make_game_icon.py)")
+    resources = locales + [src / "controls.xaml", icon, game_icon]
     brand = src.parents[1] / "assets/brand"
     for lockup in ("indica-lockup-dark.svg", "indica-lockup-light.svg"):
         if (brand / lockup).is_file():

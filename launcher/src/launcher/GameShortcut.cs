@@ -122,16 +122,16 @@ internal static class GameShortcut {
     internal static readonly int[] IconSizes = { 256, 48, 32, 16 };
     internal static string Icon(GamePackage package,string folder,string key) {
         string logo = package == null ? null : package.Square ?? package.Store ?? package.Splash;
-        if (logo == null || !File.Exists(logo)) return null;
+        if (logo == null || !File.Exists(logo)) return EmbeddedIcon(folder,key);
         BitmapImage image;
         try {
             image = new BitmapImage();
             image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.UriSource = new Uri(logo); image.EndInit();
         } catch (Exception e) {
-            if (e is IOException || e is NotSupportedException || e is UnauthorizedAccessException || e is ArgumentException || e is UriFormatException) return null;
+            if (e is IOException || e is NotSupportedException || e is UnauthorizedAccessException || e is ArgumentException || e is UriFormatException) return EmbeddedIcon(folder,key);
             throw;
         }
-        if (image.PixelWidth <= 0 || image.PixelHeight <= 0) return null;
+        if (image.PixelWidth <= 0 || image.PixelHeight <= 0) return EmbeddedIcon(folder,key);
         var frames = new List<byte[]>();
         foreach (int size in IconSizes) {
             double scale = Math.Min((double)size / image.PixelWidth,(double)size / image.PixelHeight);
@@ -147,10 +147,22 @@ internal static class GameShortcut {
             encoder.Frames.Add(BitmapFrame.Create(target));
             using (var png = new MemoryStream()) { encoder.Save(png); frames.Add(png.ToArray()); }
         }
+        return PublishIcon(folder,key,IcoBytes(frames,IconSizes));
+    }
+    internal static string EmbeddedIcon(string folder,string key) {
+        using (var stream = typeof(GameShortcut).Assembly.GetManifestResourceStream("game.ico")) {
+            if (stream == null) return null;
+            using (var memory = new MemoryStream()) {
+                stream.CopyTo(memory);
+                return PublishIcon(folder,key,memory.ToArray());
+            }
+        }
+    }
+    static string PublishIcon(string folder,string key,byte[] bytes) {
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder,key + ".ico");
         string temp = Files.Unique(folder);
-        try { File.WriteAllBytes(temp,IcoBytes(frames,IconSizes)); Files.Publish(temp,path); }
+        try { File.WriteAllBytes(temp,bytes); Files.Publish(temp,path); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         return path;
     }
