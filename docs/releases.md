@@ -37,7 +37,11 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
    package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it).
 3. **Release tree.** Assemble the complete 1.5.0 Indica release tree and write its `indica-files.json` manifest: every
-   release file with its SHA-256, and the manifest listing every file including itself.
+   release file with its SHA-256, and the manifest listing every file including itself. The tree must contain every pinned
+   NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
+   `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
+   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`); `scripts/release_tree.py` and
+   `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file is missing or changed.
 4. **Signed update payload.** Build the full update payload from that complete release tree, with a parity report
    for the A1 parity audit/PGO evaluation:
 
@@ -51,8 +55,9 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    legacy VODKA payload layout. `build-payload.py` refuses a tree that lacks any required 1.5.0 component/group
    (launcher binaries, engine/watch, `changelog.json`, `RELEASE_NOTES.md`, `LICENSE.txt`, `NOTICE`,
    `THIRD_PARTY.md`, docs incl. mods/script-hooks/CLI/MCP, licenses, runtime, D3D12, shader-replace, FSR, XeSS,
-   Streamline, manifest, benchmark and MFG-unlocker groups), private/user-data paths, or a manifest that does not
-   list exactly the tree files with matching SHA-256 values. The optional `--parity-out` manifest lists every
+   Streamline including every pinned runtime file such as `native/streamline/nvngx_dlssnr.dll`, manifest, benchmark and
+   MFG-unlocker groups), private/user-data paths, or a manifest that does not list exactly the tree files with matching
+   SHA-256 values. It fails closed if a pinned Streamline runtime file is missing or differs. The optional `--parity-out` manifest lists every
    path/size/SHA-256 plus the payload and manifest hashes for A1's parity audit.
 5. **Release assets.** Publish the release at user-approved time with these assets:
 
@@ -85,6 +90,22 @@ The legacy `feed-stable`, `feed-experimental` and `feed-releases` branches belon
 not be overwritten with 1.5.0 payloads; the current updater rejects schema-1 feeds.
 
 ## Complete-tree payload and parity (no stripped fork)
+
+### Complete NVIDIA DLSS 5 Neural Rendering runtime (0.3.0 release amendment)
+
+The complete 0.3.0 release tree includes the pinned external NVIDIA DLSS 5 Neural Rendering runtime
+`native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
+`2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), alongside all other pinned Streamline files. The
+release-tree, packaging, payload and parity checks require that file and fail closed when any pinned Streamline runtime
+file is missing or has a different hash, so an incomplete tree cannot be staged, packaged, listed in a payload or reported
+as zero functional cuts.
+
+**Release amendment:** the initial 0.3.0 packages omitted this external runtime file because it is larger than the source
+repository's regular file limit. The corrected 0.3.0 release assets, installer, payload and portable archive include the
+complete pinned runtime. Engine binaries and the PGO profile are unchanged by this amendment. Parity is evaluated against
+the complete Coroq 1.5.0 installation containing this runtime; installed-only Coroq files (Coroq executable and setup,
+Coroq manifest, Inno uninstaller data and uninstaller) are accounted for separately from Indica's renamed executables,
+setup, manifest, documentation and GPL source archive.
 
 Indica 0.3.0 is complete Coroq 1.5.0 plus additive Indica changes, never a stripped fork. The signed payload and
 manifest preserve every functional file/component/runtime/shaders/tools/locales/docs/licenses/script-hook + mod

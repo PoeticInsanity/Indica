@@ -23,7 +23,8 @@
       "GeForce RTX 50 with DLSS frame generation: the scenery no longer warps when you turn the camera fast, and cars and pedestrians no longer leave trails. DLSS now gets the game's motion data at the right scale. Thanks to BenchTests4K for the report and the tests.",
       "With frame generation on GeForce cards, the game could stay much slower than usual for a whole session. This should no longer happen.",
       "Lower VRAM usage on cards with 8 to 10 GB: up to 0.4 GB less with the same image, which leaves more room for textures (measured at 1440p with Series X, on a simulated 8 GB card).",
-      "For everyone: shaders have to be prepared again after this update, at the first launch and only once. The launcher tells you how long it takes. In return, the first loading screen no longer waits for shaders the game never used in our tests: in one of them, that wait took 20 seconds."
+      "For everyone: shaders have to be prepared again after this update, at the first launch and only once. The launcher tells you how long it takes. In return, the first loading screen no longer waits for shaders the game never used in our tests: in one of them, that wait took 20 seconds.",
+      "Release amendment: packaging now includes the complete pinned NVIDIA DLSS 5 Neural Rendering runtime (nvngx_dlssnr.dll), with the engine binaries and PGO profile unchanged."
      ]
     },
     "fr": {
@@ -39,7 +40,8 @@
       "GeForce RTX 50 avec la génération d’images DLSS : le décor ne se déforme plus quand vous tournez vite la caméra, et les voitures et les passants ne laissent plus de traînées. DLSS reçoit maintenant les mouvements du jeu à la bonne échelle. Merci à BenchTests4K pour le signalement et les tests.",
       "Avec la génération d’images sur GeForce, le jeu pouvait rester bien plus lent que d’habitude pendant toute une partie. Cela ne devrait plus arriver.",
       "Moins de VRAM utilisée sur les cartes de 8 à 10 Go : jusqu’à 0,4 Go de moins avec la même image, ce qui laisse plus de place aux textures (mesuré en 1440p avec Series X, sur une carte de 8 Go simulée).",
-      "Pour tous : après cette mise à jour, les shaders doivent être préparés de nouveau, au premier lancement et une seule fois. Le lanceur indique la durée. En revanche, le premier chargement n’attend plus les shaders que le jeu n’a jamais utilisés dans nos essais : dans l’un d’eux, cette attente prenait 20 secondes."
+      "Pour tous : après cette mise à jour, les shaders doivent être préparés de nouveau, au premier lancement et une seule fois. Le lanceur indique la durée. En revanche, le premier chargement n’attend plus les shaders que le jeu n’a jamais utilisés dans nos essais : dans l’un d’eux, cette attente prenait 20 secondes.",
+      "Amendement de version : les paquets incluent désormais le moteur d’exécution complet NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll), les binaires du moteur et le profil PGO restant inchangés."
      ]
     },
     "es": {
@@ -55,7 +57,8 @@
       "GeForce RTX 50 con la generación de fotogramas DLSS: el escenario ya no se deforma al girar rápido la cámara, y los coches y los peatones ya no dejan estelas. DLSS recibe ahora los movimientos del juego a la escala correcta. Gracias a BenchTests4K por el aviso y las pruebas.",
       "Con la generación de fotogramas en GeForce, el juego podía ir mucho más lento de lo normal durante toda la sesión. Ya no debería ocurrir.",
       "Menos consumo de VRAM en las tarjetas de 8 a 10 GB: hasta 0,4 GB menos con la misma imagen, así que queda más espacio para las texturas (medido a 1440p con Series X, en una tarjeta simulada de 8 GB).",
-      "Para todos: hay que volver a preparar los shaders tras esta actualización, en el primer inicio y una sola vez. El lanzador indica cuánto tarda. A cambio, la primera carga ya no espera a los shaders que el juego nunca ha usado en nuestras pruebas: en una de ellas, esa espera duraba 20 segundos."
+      "Para todos: hay que volver a preparar los shaders tras esta actualización, en el primer inicio y una sola vez. El lanzador indica cuánto tarda. A cambio, la primera carga ya no espera a los shaders que el juego nunca ha usado en nuestras pruebas: en una de ellas, esa espera duraba 20 segundos.",
+      "Enmienda de versión: los paquetes ahora incluyen el entorno de ejecución completo y fijado de NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll), sin cambios en los binarios del motor ni en el perfil PGO."
      ]
     },
     "de": {
@@ -71,7 +74,8 @@
       "GeForce RTX 50 mit DLSS-Bildgenerierung: Die Umgebung verzerrt sich bei schnellen Kameraschwenks nicht mehr, und Autos und Passanten hinterlassen keine Schlieren mehr. DLSS erhält die Bewegungsdaten des Spiels jetzt im richtigen Maßstab. Danke an BenchTests4K für die Meldung und die Tests.",
       "Mit Bildgenerierung auf GeForce-Karten konnte das Spiel eine ganze Sitzung lang deutlich langsamer laufen als sonst. Das sollte nicht mehr passieren.",
       "Weniger VRAM-Verbrauch auf Karten mit 8 bis 10 GB: bis zu 0,4 GB weniger bei gleichem Bild. So bleibt mehr Platz für Texturen (gemessen in 1440p mit Series X, auf einer simulierten 8-GB-Karte).",
-      "Für alle: Nach diesem Update müssen die Shader noch einmal vorbereitet werden, beim ersten Start und nur einmal. Der Launcher zeigt an, wie lange es dauert. Dafür wartet das erste Laden nicht mehr auf Shader, die das Spiel in unseren Tests nie gebraucht hat: In einem dieser Tests dauerte das Warten 20 Sekunden."
+      "Für alle: Nach diesem Update müssen die Shader noch einmal vorbereitet werden, beim ersten Start und nur einmal. Der Launcher zeigt an, wie lange es dauert. Dafür wartet das erste Laden nicht mehr auf Shader, die das Spiel in unseren Tests nie gebraucht hat: In einem dieser Tests dauerte das Warten 20 Sekunden.",
+      "Versionskorrektur: Die Pakete enthalten jetzt die vollständige, festgelegte NVIDIA-DLSS-5-Neural-Rendering-Laufzeit (nvngx_dlssnr.dll); Engine-Binärdateien und PGO-Profil bleiben unverändert."
      ]
     },
     "it": {
@@ -87,7 +91,8 @@
       "GeForce RTX 50 con la generazione di fotogrammi DLSS: lo scenario non si deforma più quando giri velocemente la telecamera, e le auto e i passanti non lasciano più scie. DLSS ora riceve i movimenti del gioco nella scala giusta. Grazie a BenchTests4K per la segnalazione e i test.",
       "Con la generazione di fotogrammi sulle GeForce, il gioco poteva restare molto più lento del solito per tutta la sessione. Non dovrebbe più succedere.",
       "Meno VRAM occupata sulle schede da 8 a 10 GB: fino a 0,4 GB in meno a parità di immagine, così resta più spazio per le texture (misurati a 1440p con Series X, su una scheda simulata da 8 GB).",
-      "Per tutti: dopo questo aggiornamento gli shader vanno preparati di nuovo, al primo avvio e una sola volta. Il launcher indica quanto ci vuole. In compenso, il primo caricamento non aspetta più gli shader che il gioco non ha mai usato nelle nostre prove: in una di queste l’attesa durava 20 secondi."
+      "Per tutti: dopo questo aggiornamento gli shader vanno preparati di nuovo, al primo avvio e una sola volta. Il launcher indica quanto ci vuole. In compenso, il primo caricamento non aspetta più gli shader che il gioco non ha mai usato nelle nostre prove: in una di queste l’attesa durava 20 secondi.",
+      "Correzione di versione: i pacchetti ora includono il runtime completo e fissato di NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll), con binari del motore e profilo PGO invariati."
      ]
     },
     "pt-BR": {
@@ -103,7 +108,8 @@
       "GeForce RTX 50 com a geração de quadros DLSS: o cenário não se deforma mais quando você gira a câmera rápido, e os carros e os pedestres não deixam mais rastros. O DLSS agora recebe os movimentos do jogo na escala certa. Agradecemos a BenchTests4K pelo relato e pelos testes.",
       "Com a geração de quadros em placas GeForce, o jogo podia ficar bem mais lento que o normal durante a sessão inteira. Isso não deve mais acontecer.",
       "Menor uso de VRAM em placas de 8 a 10 GB: até 0,4 GB a menos com a mesma imagem, e sobra mais espaço para as texturas (medido em 1440p com Series X, em uma placa simulada de 8 GB).",
-      "Para todos: depois desta atualização, os shaders precisam ser preparados de novo, na primeira inicialização e uma única vez. O inicializador mostra quanto tempo leva. Em compensação, o primeiro carregamento não espera mais pelos shaders que o jogo nunca usou nos nossos testes: em um deles, essa espera levava 20 segundos."
+      "Para todos: depois desta atualização, os shaders precisam ser preparados de novo, na primeira inicialização e uma única vez. O inicializador mostra quanto tempo leva. Em compensação, o primeiro carregamento não espera mais pelos shaders que o jogo nunca usou nos nossos testes: em um deles, essa espera levava 20 segundos.",
+      "Correção de versão: os pacotes agora incluem o runtime completo e fixado do NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll), com binários do motor e perfil PGO inalterados."
      ]
     },
     "ru": {
@@ -119,7 +125,8 @@
       "GeForce RTX 50 с генерацией кадров DLSS: окружение больше не искажается при быстром повороте камеры, а машины и прохожие не оставляют шлейфов. DLSS теперь получает данные о движении в правильном масштабе. Спасибо BenchTests4K за сообщение и тесты.",
       "С генерацией кадров на картах GeForce игра могла весь сеанс работать заметно медленнее обычного. Теперь этого быть не должно.",
       "Расход видеопамяти на картах с 8–10 ГБ стал ниже: экономия до 0,4 ГБ при той же картинке, поэтому для текстур остаётся больше места (замер в 1440p с Series X, на имитации карты с 8 ГБ).",
-      "Для всех: после этого обновления шейдеры нужно подготовить заново, при первом запуске и только один раз. Лаунчер покажет, сколько это займёт. Зато первая загрузка больше не ждёт шейдеры, которые игра ни разу не использовала в наших тестах: в одном из них это ожидание заняло 20 секунд."
+      "Для всех: после этого обновления шейдеры нужно подготовить заново, при первом запуске и только один раз. Лаунчер покажет, сколько это займёт. Зато первая загрузка больше не ждёт шейдеры, которые игра ни разу не использовала в наших тестах: в одном из них это ожидание заняло 20 секунд.",
+      "Поправка к выпуску: пакеты теперь включают полную закреплённую среду выполнения NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); двоичные файлы движка и профиль PGO не изменены."
      ]
     },
     "pl": {
@@ -135,7 +142,8 @@
       "GeForce RTX 50 z generowaniem klatek DLSS: otoczenie nie zniekształca się już przy szybkim obracaniu kamery, a samochody i przechodnie nie zostawiają smug. DLSS dostaje teraz dane o ruchu we właściwej skali. Dziękujemy BenchTests4K za zgłoszenie i testy.",
       "Przy generowaniu klatek na kartach GeForce gra mogła przez całą sesję działać dużo wolniej niż zwykle. To nie powinno się już zdarzać.",
       "Mniejsze zużycie VRAM na kartach z 8–10 GB: do 0,4 GB mniej przy tym samym obrazie, więc zostaje więcej miejsca na tekstury (pomiar w 1440p z Series X, na symulowanej karcie z 8 GB).",
-      "Dla wszystkich: po tej aktualizacji shadery trzeba przygotować ponownie, przy pierwszym uruchomieniu i tylko raz. Program uruchamiający poda, ile to potrwa. Za to pierwsze wczytywanie nie czeka już na shadery, których gra ani razu nie użyła w naszych testach: w jednym z nich to czekanie trwało 20 sekund."
+      "Dla wszystkich: po tej aktualizacji shadery trzeba przygotować ponownie, przy pierwszym uruchomieniu i tylko raz. Program uruchamiający poda, ile to potrwa. Za to pierwsze wczytywanie nie czeka już na shadery, których gra ani razu nie użyła w naszych testach: w jednym z nich to czekanie trwało 20 sekund.",
+      "Poprawka wydania: pakiety zawierają teraz kompletne, przypięte środowisko uruchomieniowe NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll), a pliki binarne silnika i profil PGO pozostają bez zmian."
      ]
     },
     "zh-CN": {
@@ -151,13 +159,15 @@
       "GeForce RTX 50 使用 DLSS 帧生成时，快速转动视角不再让场景变形，车辆和行人也不再留下拖影。DLSS 现在能以正确的比例获得游戏的运动数据。感谢 BenchTests4K 的反馈和测试。",
       "在 GeForce 显卡上使用帧生成时，游戏有时会从头到尾都比平时慢得多。现在应该不会再出现这种情况。",
       "在显存为 8 到 10 GB 的显卡上，显存占用更少：画面不变，最多少用 0.4 GB，为纹理留出更多空间（在模拟的 8 GB 显卡上，以 1440p 和 Series X 测得）。",
-      "所有玩家：更新后首次启动时需要重新准备着色器，仅此一次。启动器会显示所需时间。不过，首次加载不再等待那些在我们的测试中游戏从未用到的着色器：在其中一次测试中，这段等待长达 20 秒。"
+      "所有玩家：更新后首次启动时需要重新准备着色器，仅此一次。启动器会显示所需时间。不过，首次加载不再等待那些在我们的测试中游戏从未用到的着色器：在其中一次测试中，这段等待长达 20 秒。",
+      "版本修订：软件包现已包含完整且已固定的 NVIDIA DLSS 5 Neural Rendering 运行时（nvngx_dlssnr.dll），引擎二进制文件和 PGO 配置保持不变。"
      ]
     }
    },
    "notes": {
     "en": {
      "new": [
+      "Complete NVIDIA DLSS 5 Neural Rendering runtime: the pinned nvngx_dlssnr.dll is included with the other Streamline modules, so DLSS 5 Neural Rendering is available when the game and graphics card support it.",
       "OpenCode is now a supported MCP client: connect it from AI tools, or add Indica under mcp.servers in its global opencode.json; the configuration reloads live.",
       "Fresh data folders: Indica 0.3.0 starts with fresh Indica folders in AppData (Roaming and Local). Indica never reads, changes, deletes or automatically imports existing Kelvaroq, VODKA or earlier Indica data. Manual migration is optional: see manual-migration.md in the docs folder.",
       "Four built-in presets: Series S, Series X, Ultra (default) and Ultrawide replace the earlier lineup. Performance and the two RTX 5090 presets are removed; saved settings that named them fall back to the starting preset for this PC.",
@@ -194,6 +204,7 @@
       "For everyone: shaders have to be prepared again after this update, at the first launch and only once. The launcher tells you how long it takes. In return, the first loading screen no longer waits for shaders the game never used in our tests: in one of them, that wait took 20 seconds."
      ],
      "fixed": [
+      "Release amendment: the 0.3.0 packages were corrected to include the complete pinned NVIDIA DLSS 5 Neural Rendering runtime (nvngx_dlssnr.dll); engine binaries and the PGO profile are unchanged.",
       "The F9 and F10 performance overlay, the shader preparation indicator and the F10 FPS mini-graph now use the Purple Haze palette instead of the stock orange, and the glass panels and edges follow the Indica theme.",
       "CPUs with 6 cores or fewer: loading could get stuck for good before the world appeared, because some reads from the drive were put on hold and never resumed. This bug, present since version 1.3.0, is fixed.",
       "With frame generation on GeForce cards, the game could stay much slower than usual for a whole session. This should no longer happen.",
@@ -218,6 +229,7 @@
     },
     "fr": {
      "new": [
+      "Moteur d’exécution NVIDIA DLSS 5 Neural Rendering complet : le fichier nvngx_dlssnr.dll épinglé est inclus avec les autres modules Streamline, afin que DLSS 5 Neural Rendering soit disponible lorsque le jeu et la carte graphique le prennent en charge.",
       "OpenCode est désormais un client MCP pris en charge : connectez-le depuis Outils IA, ou ajoutez Indica sous mcp.servers dans son opencode.json global ; la configuration se recharge à chaud.",
       "Nouveaux dossiers : Indica 0.3.0 démarre avec de nouveaux dossiers Indica dans AppData (Roaming et Local). Indica ne lit, ne modifie, ne supprime et n’importe jamais automatiquement les données existantes de Kelvaroq ou VODKA. Migration manuelle facultative : voir manual-migration.md dans le dossier docs.",
       "Quatre préréglages intégrés : Series S, Series X, Ultra (par défaut) et Ultrawide remplacent l’ancienne liste. Les préréglages Performance et les deux RTX 5090 sont supprimés ; les réglages enregistrés qui les nommaient reviennent au préréglage de départ pour ce PC.",
@@ -254,6 +266,7 @@
       "Pour tous : après cette mise à jour, les shaders doivent être préparés de nouveau, au premier lancement et une seule fois. Le lanceur indique la durée. En revanche, le premier chargement n’attend plus les shaders que le jeu n’a jamais utilisés dans nos essais : dans l’un d’eux, cette attente prenait 20 secondes."
      ],
      "fixed": [
+      "Amendement de version : les paquets 0.3.0 ont été corrigés pour inclure le moteur d’exécution complet NVIDIA DLSS 5 Neural Rendering épinglé (nvngx_dlssnr.dll) ; les binaires du moteur et le profil PGO sont inchangés.",
       "La superposition de performances F9 et F10, l’indicateur de préparation des shaders et le mini-graphique FPS de F10 utilisent désormais la palette Purple Haze au lieu de l’orange d’origine, et les panneaux en verre et bordures suivent le thème Indica.",
       "Processeurs à 6 cœurs ou moins : le chargement pouvait rester bloqué avant l’apparition du monde, car des lectures du disque mises en attente n’étaient jamais reprises. Ce bug, présent depuis la version 1.3.0, est corrigé.",
       "Avec la génération d’images sur GeForce, le jeu pouvait rester bien plus lent que d’habitude pendant toute une partie. Cela ne devrait plus arriver.",
@@ -278,6 +291,7 @@
     },
     "es": {
      "new": [
+      "Entorno de ejecución completo de NVIDIA DLSS 5 Neural Rendering: nvngx_dlssnr.dll, fijado por hash, se incluye con los demás módulos de Streamline, por lo que DLSS 5 Neural Rendering está disponible cuando el juego y la tarjeta gráfica lo admiten.",
       "OpenCode ya es un cliente MCP compatible: conéctalo desde Herramientas de IA o añade Indica en mcp.servers de su opencode.json global; la configuración se recarga en vivo.",
       "Carpetas nuevas: Indica 0.3.0 empieza con carpetas nuevas de Indica en AppData (Roaming y Local). Indica nunca lee, modifica, elimina ni importa automáticamente datos existentes de Kelvaroq o VODKA. Migración manual opcional: consulta manual-migration.md en la carpeta docs.",
       "Cuatro preajustes integrados: Series S, Series X, Ultra (predeterminado) y Ultrawide sustituyen a la lista anterior. Se eliminan los preajustes Performance y los dos RTX 5090; los ajustes guardados que los nombraban vuelven al preajuste inicial para este PC.",
@@ -314,6 +328,7 @@
       "Para todos: hay que volver a preparar los shaders tras esta actualización, en el primer inicio y una sola vez. El lanzador indica cuánto tarda. A cambio, la primera carga ya no espera a los shaders que el juego nunca ha usado en nuestras pruebas: en una de ellas, esa espera duraba 20 segundos."
      ],
      "fixed": [
+      "Enmienda de versión: los paquetes 0.3.0 se corrigieron para incluir el entorno de ejecución completo y fijado de NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); los binarios del motor y el perfil PGO no cambiaron.",
       "La superposición de rendimiento F9 y F10, el indicador de preparación de shaders y el minigráfico de FPS de F10 usan ahora la paleta Purple Haze en lugar del naranja original, y los paneles de cristal y bordes siguen el tema de Indica.",
       "Procesadores de 6 núcleos o menos: la carga podía quedarse bloqueada para siempre antes de que apareciera el mundo, porque algunas lecturas del disco quedaban en espera y nunca se reanudaban. Este fallo, presente desde la versión 1.3.0, está corregido.",
       "Con la generación de fotogramas en GeForce, el juego podía ir mucho más lento de lo normal durante toda la sesión. Ya no debería ocurrir.",
@@ -338,6 +353,7 @@
     },
     "de": {
      "new": [
+      "Vollständige NVIDIA-DLSS-5-Neural-Rendering-Laufzeit: Die festgelegte nvngx_dlssnr.dll ist zusammen mit den übrigen Streamline-Modulen enthalten, sodass DLSS 5 Neural Rendering verfügbar ist, wenn Spiel und Grafikkarte es unterstützen.",
       "OpenCode ist jetzt ein unterstützter MCP-Client: Verbinden Sie es unter KI-Werkzeuge oder fügen Sie Indica unter mcp.servers in seiner globalen opencode.json hinzu; die Konfiguration wird sofort neu geladen.",
       "Neue Ordner: Indica 0.3.0 startet mit neuen Indica-Ordnern in AppData (Roaming und Local). Indica liest, ändert, löscht oder importiert niemals automatisch vorhandene Daten von Kelvaroq oder VODKA. Manuelle Migration optional: siehe manual-migration.md im Ordner docs.",
       "Vier eingebaute Voreinstellungen: Series S, Series X, Ultra (Standard) und Ultrawide ersetzen die frühere Liste. Performance und die beiden RTX-5090-Voreinstellungen entfallen; gespeicherte Einstellungen, die sie nannten, fallen auf die Startvoreinstellung für diesen PC zurück.",
@@ -374,6 +390,7 @@
       "Für alle: Nach diesem Update müssen die Shader noch einmal vorbereitet werden, beim ersten Start und nur einmal. Der Launcher zeigt an, wie lange es dauert. Dafür wartet das erste Laden nicht mehr auf Shader, die das Spiel in unseren Tests nie gebraucht hat: In einem dieser Tests dauerte das Warten 20 Sekunden."
      ],
      "fixed": [
+      "Versionskorrektur: Die 0.3.0-Pakete wurden korrigiert, um die vollständige, festgelegte NVIDIA-DLSS-5-Neural-Rendering-Laufzeit (nvngx_dlssnr.dll) einzuschließen; Engine-Binärdateien und PGO-Profil sind unverändert.",
       "Die Leistungsanzeige F9 und F10, der Shader-Vorbereitungshinweis und das FPS-Minidiagramm in F10 verwenden jetzt die Purple-Haze-Palette statt des ursprünglichen Orange, und Glasflächen sowie Ränder folgen dem Indica-Thema.",
       "Prozessoren mit höchstens 6 Kernen: Das Laden konnte endgültig hängen bleiben, bevor die Welt erschien, weil einige Lesezugriffe auf das Laufwerk zurückgestellt und nie fortgesetzt wurden. Dieser Fehler bestand seit Version 1.3.0 und ist behoben.",
       "Mit Bildgenerierung auf GeForce-Karten konnte das Spiel eine ganze Sitzung lang deutlich langsamer laufen als sonst. Das sollte nicht mehr passieren.",
@@ -398,6 +415,7 @@
     },
     "it": {
      "new": [
+      "Runtime completo di NVIDIA DLSS 5 Neural Rendering: nvngx_dlssnr.dll, fissato tramite hash, è incluso con gli altri moduli Streamline, così DLSS 5 Neural Rendering è disponibile quando gioco e scheda grafica lo supportano.",
       "OpenCode è ora un client MCP supportato: collegalo da Strumenti IA oppure aggiungi Indica sotto mcp.servers nel suo opencode.json globale; la configurazione si ricarica subito.",
       "Nuove cartelle: Indica 0.3.0 parte con nuove cartelle Indica in AppData (Roaming e Local). Indica non legge, modifica, elimina né importa mai automaticamente dati esistenti di Kelvaroq o VODKA. Migrazione manuale facoltativa: vedi manual-migration.md nella cartella docs.",
       "Quattro preset integrati: Series S, Series X, Ultra (predefinito) e Ultrawide sostituiscono la lista precedente. I preset Performance e i due RTX 5090 vengono rimossi; le impostazioni salvate che li nominavano tornano al preset iniziale per questo PC.",
@@ -434,6 +452,7 @@
       "Per tutti: dopo questo aggiornamento gli shader vanno preparati di nuovo, al primo avvio e una sola volta. Il launcher indica quanto ci vuole. In compenso, il primo caricamento non aspetta più gli shader che il gioco non ha mai usato nelle nostre prove: in una di queste l’attesa durava 20 secondi."
      ],
      "fixed": [
+      "Correzione di versione: i pacchetti 0.3.0 sono stati corretti per includere il runtime completo e fissato di NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); i binari del motore e il profilo PGO sono invariati.",
       "La sovrapposizione prestazioni F9 e F10, l'indicatore di preparazione degli shader e il mini-grafico FPS di F10 usano ora la palette Purple Haze invece dell'arancione originale, e i pannelli di vetro e i bordi seguono il tema Indica.",
       "Processori con 6 core o meno: il caricamento poteva bloccarsi per sempre prima che apparisse il mondo, perché alcune letture dal disco venivano messe in attesa e mai riprese. Questo bug, presente dalla versione 1.3.0, è stato corretto.",
       "Con la generazione di fotogrammi sulle GeForce, il gioco poteva restare molto più lento del solito per tutta la sessione. Non dovrebbe più succedere.",
@@ -458,6 +477,7 @@
     },
     "pt-BR": {
      "new": [
+      "Runtime completo do NVIDIA DLSS 5 Neural Rendering: nvngx_dlssnr.dll, fixado por hash, está incluído com os outros módulos Streamline, para que DLSS 5 Neural Rendering fique disponível quando o jogo e a placa de vídeo o suportarem.",
       "O OpenCode agora é um cliente MCP compatível: conecte-o em Ferramentas de IA ou adicione o Indica em mcp.servers no opencode.json global; a configuração é recarregada na hora.",
       "Novas pastas: o Indica 0.3.0 começa com novas pastas Indica em AppData (Roaming e Local). O Indica nunca lê, altera, exclui nem importa automaticamente dados existentes do Kelvaroq ou VODKA. Migração manual opcional: veja manual-migration.md na pasta docs.",
       "Quatro predefinições integradas: Series S, Series X, Ultra (padrão) e Ultrawide substituem a lista anterior. As predefinições Performance e as duas RTX 5090 foram removidas; configurações salvas que as citavam voltam à predefinição inicial para este PC.",
@@ -494,6 +514,7 @@
       "Para todos: depois desta atualização, os shaders precisam ser preparados de novo, na primeira inicialização e uma única vez. O inicializador mostra quanto tempo leva. Em compensação, o primeiro carregamento não espera mais pelos shaders que o jogo nunca usou nos nossos testes: em um deles, essa espera levava 20 segundos."
      ],
      "fixed": [
+      "Correção de versão: os pacotes 0.3.0 foram corrigidos para incluir o runtime completo e fixado do NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); os binários do motor e o perfil PGO não mudaram.",
       "A sobreposição de desempenho F9 e F10, o indicador de preparação de shaders e o minigráfico de FPS do F10 agora usam a paleta Purple Haze em vez do laranja original, e os painéis de vidro e bordas seguem o tema Indica.",
       "Processadores de 6 núcleos ou menos: o carregamento podia travar de vez antes de o mundo aparecer, porque algumas leituras do disco ficavam em espera e nunca eram retomadas. Esse bug, que existia desde a versão 1.3.0, foi corrigido.",
       "Com a geração de quadros em placas GeForce, o jogo podia ficar bem mais lento que o normal durante a sessão inteira. Isso não deve mais acontecer.",
@@ -518,6 +539,7 @@
     },
     "ru": {
      "new": [
+      "Полная среда выполнения NVIDIA DLSS 5 Neural Rendering: закреплённый файл nvngx_dlssnr.dll входит в комплект вместе с остальными модулями Streamline, поэтому DLSS 5 Neural Rendering доступен, когда игра и видеокарта его поддерживают.",
       "OpenCode теперь поддерживаемый клиент MCP: подключите его в разделе Инструменты ИИ или добавьте Indica в mcp.servers в глобальном opencode.json; конфигурация перезагружается сразу.",
       "Новые папки: Indica 0.3.0 начинает работу с новыми папками Indica в AppData (Roaming и Local). Indica никогда не читает, не изменяет, не удаляет и не импортирует автоматически существующие данные Kelvaroq или VODKA. Ручной перенос необязателен: см. manual-migration.md в папке docs.",
       "Четыре встроенных пресета: Series S, Series X, Ultra (по умолчанию) и Ultrawide заменяют прежний список. Пресеты Performance и два пресета RTX 5090 удалены; сохранённые настройки, ссылавшиеся на них, возвращаются к стартовому пресету для этого ПК.",
@@ -554,6 +576,7 @@
       "Для всех: после этого обновления шейдеры нужно подготовить заново, при первом запуске и только один раз. Лаунчер покажет, сколько это займёт. Зато первая загрузка больше не ждёт шейдеры, которые игра ни разу не использовала в наших тестах: в одном из них это ожидание заняло 20 секунд."
      ],
      "fixed": [
+      "Поправка к выпуску: пакеты 0.3.0 исправлены, чтобы включить полную закреплённую среду выполнения NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); двоичные файлы движка и профиль PGO не изменены.",
       "Наложение производительности F9 и F10, индикатор подготовки шейдеров и мини-график FPS в F10 теперь используют палитру Purple Haze вместо исходного оранжевого, а стеклянные панели и рамки соответствуют теме Indica.",
       "Процессоры с 6 ядрами или меньше: загрузка могла зависнуть навсегда до появления мира, потому что чтение части данных с диска откладывалось и больше не возобновлялось. Эта ошибка существовала с версии 1.3.0 и теперь исправлена.",
       "С генерацией кадров на картах GeForce игра могла весь сеанс работать заметно медленнее обычного. Теперь этого быть не должно.",
@@ -578,6 +601,7 @@
     },
     "pl": {
      "new": [
+      "Kompletne środowisko uruchomieniowe NVIDIA DLSS 5 Neural Rendering: przypięty plik nvngx_dlssnr.dll jest dołączony razem z pozostałymi modułami Streamline, dzięki czemu DLSS 5 Neural Rendering jest dostępne, gdy gra i karta graficzna je obsługują.",
       "OpenCode jest teraz obsługiwanym klientem MCP: połącz go w Narzędziach AI lub dodaj Indica w mcp.servers w globalnym opencode.json; konfiguracja przeładowuje się od razu.",
       "Nowe foldery: Indica 0.3.0 zaczyna z nowymi folderami Indica w AppData (Roaming i Local). Indica nigdy nie odczytuje, nie zmienia, nie usuwa ani nie importuje automatycznie istniejących danych Kelvaroq lub VODKA. Ręczna migracja jest opcjonalna: zobacz manual-migration.md w folderze docs.",
       "Cztery wbudowane profile: Series S, Series X, Ultra (domyślny) i Ultrawide zastępują poprzednią listę. Profile Performance i dwa profile RTX 5090 zostały usunięte; zapisane ustawienia, które je wskazywały, wracają do profilu początkowego dla tego PC.",
@@ -614,6 +638,7 @@
       "Dla wszystkich: po tej aktualizacji shadery trzeba przygotować ponownie, przy pierwszym uruchomieniu i tylko raz. Program uruchamiający poda, ile to potrwa. Za to pierwsze wczytywanie nie czeka już na shadery, których gra ani razu nie użyła w naszych testach: w jednym z nich to czekanie trwało 20 sekund."
      ],
      "fixed": [
+      "Poprawka wydania: pakiety 0.3.0 poprawiono, aby zawierały kompletne, przypięte środowisko uruchomieniowe NVIDIA DLSS 5 Neural Rendering (nvngx_dlssnr.dll); pliki binarne silnika i profil PGO są bez zmian.",
       "Nakładka wydajności F9 i F10, wskaźnik przygotowania shaderów i miniwykres FPS w F10 używają teraz palety Purple Haze zamiast oryginalnego pomarańczowego, a szklane panele i krawędzie pasują do motywu Indica.",
       "Procesory z 6 rdzeniami lub mniej: ładowanie mogło zawiesić się na dobre, zanim pojawił się świat, bo część odczytów z dysku była wstrzymywana i nigdy nie ruszała dalej. Ten błąd istniał od wersji 1.3.0 i został naprawiony.",
       "Przy generowaniu klatek na kartach GeForce gra mogła przez całą sesję działać dużo wolniej niż zwykle. To nie powinno się już zdarzać.",
@@ -638,6 +663,7 @@
     },
     "zh-CN": {
      "new": [
+      "完整的 NVIDIA DLSS 5 Neural Rendering 运行时：已固定的 nvngx_dlssnr.dll 随其余 Streamline 模块一同提供，因此当游戏和显卡支持时即可使用 DLSS 5 Neural Rendering。",
       "OpenCode 现在是受支持的 MCP 客户端：可在“AI 工具”中连接，或在其全局 opencode.json 的 mcp.servers 下添加 Indica；配置会立即重新加载。",
       "新文件夹：Indica 0.3.0 在 AppData（Roaming 和 Local）中使用全新的 Indica 文件夹。Indica 绝不会自动读取、修改、删除或导入现有的 Kelvaroq 或 VODKA 数据。手动迁移可选：请参阅 docs 文件夹中的 manual-migration.md。",
       "四个内置预设：Series S、Series X、Ultra（默认）和 Ultrawide 取代原有列表。Performance 和两个 RTX 5090 预设已移除；引用它们的已保存设置会回退到适合本机的起始预设。",
@@ -674,6 +700,7 @@
       "所有玩家：更新后首次启动时需要重新准备着色器，仅此一次。启动器会显示所需时间。不过，首次加载不再等待那些在我们的测试中游戏从未用到的着色器：在其中一次测试中，这段等待长达 20 秒。"
      ],
      "fixed": [
+      "版本修订：已修正 0.3.0 软件包，使其包含完整且已固定的 NVIDIA DLSS 5 Neural Rendering 运行时（nvngx_dlssnr.dll）；引擎二进制文件和 PGO 配置保持不变。",
       "F9 和 F10 性能叠加层、着色器准备指示器以及 F10 的 FPS 小图表现在使用 Purple Haze 调色板而不是原有的橙色，玻璃面板和边缘也与 Indica 主题一致。",
       "在 6 核或更少核心的处理器上，加载可能在世界出现之前永久卡住，因为部分硬盘读取被搁置后再也没有恢复。这个问题从 1.3.0 版起就存在，现已修复。",
       "在 GeForce 显卡上使用帧生成时，游戏有时会从头到尾都比平时慢得多。现在应该不会再出现这种情况。",

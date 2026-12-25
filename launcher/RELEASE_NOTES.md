@@ -4,7 +4,12 @@ Stable release — 24 December 2026 — based on Coroq 1.5.0
 
 Indica 0.3.0 is the first stable release: the complete Coroq 1.5.0 engine and launcher with Indica's identity, four-preset
 lineup, control presets and isolated data folders, plus the Purple Haze overlay restoration, the GTA VI game icon, OpenCode
-MCP support and the final-engine PGO profile.
+MCP support complete NVIDIA DLSS 5 Neural Rendering runtime and the final-engine PGO profile.
+
+> **Release amendment (packaging completeness):** the 0.3.0 packages were re-assembled to include the complete pinned
+> NVIDIA DLSS 5 Neural Rendering runtime (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+> `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`). Earlier 0.3.0 archives lacked this external
+> runtime file; the engine binaries and the PGO profile are unchanged.
 
 ## Indica in this release
 
@@ -21,6 +26,10 @@ MCP support and the final-engine PGO profile.
 - **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica name.
   Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved; the game icon uses the GTA VI logo supplied
   for the game while the launcher, setup and uninstall entry keep the Indica leaf.
+- **Complete NVIDIA DLSS 5 runtime:** the release includes the complete pinned NVIDIA DLSS 5 Neural Rendering runtime
+  (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+  `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`) with the other Streamline modules, so DLSS 5
+  Neural Rendering is available when the game and graphics card support it.
 - **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine by the two automated
   benchmark routes and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
   size guard passed); the merged profile is 17,195,824 bytes and covers 7,234 functions during training. Details are in

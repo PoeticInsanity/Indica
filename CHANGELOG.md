@@ -34,6 +34,11 @@ fixes, presets, controls and isolated data folders, and adds the stable-release 
 
 ### Release engineering
 
+- Packaging amendment: corrected the 0.3.0 packages to include the complete pinned external NVIDIA DLSS 5 Neural
+  Rendering runtime (`native/streamline/nvngx_dlssnr.dll`, 266,424,944 bytes, SHA-256
+  `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`); release-tree, packaging, payload and parity
+  checks now fail closed when any pinned Streamline runtime file is missing or altered. Engine binaries and the PGO
+  profile are unchanged.
 - The PGO profile was recorded again on the frozen final stable engine (`03c13ba9`) after the brand and overlay changes
   using the automated six-zone `virage-reference` and five-zone `varied-weather-1` benchmark routes. Equal-weight merge:
   17,195,824 bytes, SHA-256 `1136818A3E3454DD99CC7C28AEB41A86741CE430C052195668D5654873B9C47D`, 45,626 functions,

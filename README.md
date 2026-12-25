@@ -146,7 +146,8 @@ git clone --single-branch --branch main https://github.com/PoeticInsanity/Indica
 ```
 
 The files of each version are attached to its [release](https://github.com/PoeticInsanity/Indica/releases). One of them, `nvngx_dlssnr.dll` (DLSS 5), is larger than
-GitHub accepts in a repository: take it there and put it in `bin/native/streamline/`.
+GitHub accepts in a repository: the release packages (installer, payload and portable zip) include it, and a build from
+source must take it from the release and put it in `bin/native/streamline/`.
 
 ### Tools
 
