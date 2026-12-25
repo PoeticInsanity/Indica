@@ -18,9 +18,10 @@ Classic and Modern layouts. Release title is `Indica 0.3.2` only.
   `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
   `overlay.toml` is used only when no game is selected.
 - Corrected Indica Classic and Indica Modern maps: both presets map A (jump/confirm) to Space and Enter, X to X,
-  Sprint to LShift and Walk to Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`). Space is no longer mapped to X
-  and Shift no longer jumps. Indica Classic holds Shift to sprint (`holda`); Indica Modern taps Shift to sprint
-  (`tap`).
+  Sprint to LShift and Walk to Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`). Space and Enter jump, Space
+  is no longer mapped to X and Shift no longer jumps. Indica Classic uses `hold` sprint mode on Left Shift (holding
+  Left Shift holds the left stick); Indica Modern uses `click` sprint mode on Left Shift (tapping Left Shift clicks
+  the left stick once); neither sends A or jumps.
 - Control preset selector: the Control preset row is the original Coroq-style segmented pill slider with Indica
   Classic and Indica Modern stops. Choosing a stop applies it immediately, the row shows Custom when the overlay
   matches neither, and the Current layout hint remains. My Keybinds apply and save remain separate action rows, not a
