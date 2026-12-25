@@ -429,6 +429,7 @@
   "setupLookTitle": "Wybierz profil graficzny",
   "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide i Ultrawide Max to sześć profili Indiki dla tego PC; profil oznaczony dla tego PC jest zalecany, a zmienić go można w każdej chwili na stronie gry albo w grze klawiszem F10",
   "setupLookPlayed": "Dotyczy nowych gier i tych, które nie były jeszcze uruchamiane na tym PC; już uruchamiane gry, własne zmiany i zapisane profile pozostają nietknięte",
+  "setupLookOnboarded": "Dotyczy nowych gier dodawanych od teraz; istniejące gry i ich ustawienia pozostają bez zmian",
   "stepGame": "Twoja gra",
   "stepWelcome": "Witamy",
   "stepPc": "Ten komputer",

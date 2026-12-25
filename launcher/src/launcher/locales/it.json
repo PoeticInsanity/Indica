@@ -429,6 +429,7 @@
   "setupLookTitle": "Scegli il profilo grafico",
   "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max sono i sei profili di Indica per questo PC; quello contrassegnato per questo PC è consigliato e puoi cambiarlo quando vuoi nella pagina del gioco o in gioco con F10",
   "setupLookPlayed": "Si applica ai giochi nuovi e a quelli che non hai ancora avviato su questo PC; i giochi già avviati, le tue modifiche e i profili salvati restano intatti",
+  "setupLookOnboarded": "Si applica ai nuovi giochi aggiunti da ora in poi; i giochi esistenti e le loro impostazioni restano come sono",
   "stepGame": "Il tuo gioco",
   "stepWelcome": "Benvenuto",
   "stepPc": "Questo PC",

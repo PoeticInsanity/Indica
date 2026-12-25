@@ -429,6 +429,7 @@
   "setupLookTitle": "Choisissez votre préréglage graphique",
   "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide et Ultrawide Max sont les six préréglages d’Indica pour ce PC ; celui marqué pour ce PC est recommandé, et vous pouvez le changer à tout moment sur la page du jeu ou en jeu avec F10",
   "setupLookPlayed": "S’applique aux nouveaux jeux et à ceux qui n’ont pas encore été lancés sur ce PC ; les jeux déjà lancés, vos propres réglages et les préréglages enregistrés restent intacts",
+  "setupLookOnboarded": "S’applique aux nouveaux jeux ajoutés à partir de maintenant ; les jeux existants et leurs réglages restent tels quels",
   "stepGame": "Votre jeu",
   "stepWelcome": "Bienvenue",
   "stepPc": "Ce PC",

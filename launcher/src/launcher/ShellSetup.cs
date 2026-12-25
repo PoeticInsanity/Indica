@@ -367,7 +367,7 @@ internal sealed partial class Shell {
         return item;
     }
     void SetupLook(Panel body,DockPanel foot) {
-        SetupHead(body,T("setupLookTitle"),T(prefs.library.Any(g => g.lastPlayed != 0) ? "setupLookPlayed" : "setupLookText"));
+        SetupHead(body,T("setupLookTitle"),T(prefs.onboarded ? "setupLookOnboarded" : prefs.library.Any(g => g.lastPlayed != 0) ? "setupLookPlayed" : "setupLookText"));
         var list = new StackPanel { Margin = new Thickness(0,18,0,0) };
         KeyboardNavigation.SetDirectionalNavigation(list,KeyboardNavigationMode.Cycle);
         string group = "look" + Guid.NewGuid().ToString("N");

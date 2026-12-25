@@ -357,7 +357,7 @@ internal sealed partial class Shell {
         if (tuning != null) {
             var primary = Monitors().FirstOrDefault(m => m.Primary) ?? Monitors().FirstOrDefault();
             var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
-            string id = record == null ? null : record["id"] as string;
+            string id = record == null ? null : record.Get("id") as string;
             foreach (var pc in new[]{ PcFor(g), PcForLaunch(g) }) {
                 if (id != null) {
                     var preset = GraphicsPresets.Find(id);
