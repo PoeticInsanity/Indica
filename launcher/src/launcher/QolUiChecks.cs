@@ -259,6 +259,58 @@ internal sealed partial class Shell {
         QolNeed(QolStore.Conflict(Qol.HomesteadId,inStorePrefs) != null,"a user hook pointing into the QoL store conflicts");
     }
 
+    static void QolTestKeroseneSeed(string root,string home,QolTestFixture fx) {
+        string reg = Path.Combine(root,"qol-seed-regression");
+        if (Directory.Exists(reg)) Directory.Delete(reg,true);
+        string seed = Path.Combine(reg,"seed"), store = Path.Combine(reg,"store"), manifestFile = Path.Combine(reg,"manifest.json");
+        Directory.CreateDirectory(seed); Directory.CreateDirectory(store);
+        string rel = Qol.KeroseneFolder + "/settings.ini";
+        byte[] newSeed = QolBytes("# Indica QoL defaults for Kerosene 0.14.1-alpha\nmenu_key=F4\nupdate_check=0\nworkshop_consent=0\nworkshop_enabled=0\ncheck_start=0\nauto_themes=0\n");
+        foreach (var pair in fx.Live) {
+            string file = Path.Combine(seed,pair.Key.Replace('/',Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllBytes(file,pair.Key == rel ? newSeed : pair.Value);
+        }
+        Action<byte[]> writePin = delegate(byte[] bytes) {
+            var doc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(fx.Manifest));
+            foreach (Dictionary<string,object> f in (ArrayList)doc["files"]) {
+                if (Convert.ToString(f["path"]) == "live/Kerosene/settings.ini") { f["size"] = (long)bytes.Length; f["sha256"] = QolSha(bytes); }
+            }
+            File.WriteAllText(manifestFile,Files.Json.Serialize(doc));
+            QolCatalog.ResetCache();
+        };
+        writePin(newSeed);
+        string oldStore = Qol.StoreOverride, oldSeed = Qol.SeedOverride, oldManifest = Qol.ManifestOverride;
+        Qol.StoreOverride = store; Qol.SeedOverride = seed; Qol.ManifestOverride = manifestFile; QolCatalog.ResetCache(); QolJobs.Reset();
+        try {
+            var prefs = new Preferences { onboarded = true, language = "en" };
+            var snap = QolStore.Refresh(true,home);
+            string settings = Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"settings.ini");
+            QolNeed(File.Exists(settings) && File.ReadAllBytes(settings).SequenceEqual(newSeed),"fresh store seed copies Kerosene/settings.ini byte-for-byte");
+            QolNeed(snap.Get(Qol.KeroseneId).Healthy && QolFlag(QolStateItem("kerosene"),"healthy"),"health valid with the changed seed bytes");
+            var env = new StringDictionary();
+            var selected = Qol.Apply(env,prefs,true,home);
+            QolNeed(selected.LivePlugins.Contains("kerosene") && selected.AdapterHook != null,"core loads Kerosene after seeding the changed settings.ini");
+            QolNeedCleanStore(store);
+
+            byte[] userEdit = QolBytes("# my own Kerosene hotkeys\nmenu_key=F4\n");
+            File.WriteAllBytes(settings,userEdit);
+            snap = QolStore.Refresh(true,home);
+            QolNeed(File.ReadAllBytes(settings).SequenceEqual(userEdit) && snap.Get(Qol.KeroseneId).Healthy,"copy-if-absent never overwrites an existing Kerosene/settings.ini and health stays valid");
+            byte[] nextSeed = QolBytes("# updated seed bytes\nmenu_key=F4\nupdate_check=0\n");
+            File.WriteAllBytes(Path.Combine(seed,Qol.KeroseneFolder,"settings.ini"),nextSeed);
+            writePin(nextSeed);
+            snap = QolStore.Refresh(true,home);
+            QolNeed(File.ReadAllBytes(settings).SequenceEqual(userEdit) && snap.Get(Qol.KeroseneId).Healthy,"a later seed change still leaves the existing user settings.ini untouched and healthy");
+            File.Delete(settings);
+            snap = QolStore.Refresh(true,home);
+            QolNeed(File.ReadAllBytes(settings).SequenceEqual(nextSeed) && snap.Get(Qol.KeroseneId).Healthy,"a missing settings.ini is next seeded byte-for-byte from the updated seed and stays healthy");
+            QolNeedCleanStore(store);
+        } finally {
+            Qol.StoreOverride = oldStore; Qol.SeedOverride = oldSeed; Qol.ManifestOverride = oldManifest; QolCatalog.ResetCache();
+        }
+    }
+
     static readonly string[] QolMenuKeys = { "menu.part.qol","menu.part.qol.help",
         "menu.qol.fair_races","menu.qol.fair_races.help","menu.qol.kerosene","menu.qol.kerosene.help",
         "menu.qol.spotify_radio","menu.qol.spotify_radio.help","menu.qol.discord_presence","menu.qol.discord_presence.help",
@@ -894,6 +946,7 @@ internal sealed partial class Shell {
                 Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
             }
             QolTestStoreAndUi(root,testHome,fx);
+            QolTestKeroseneSeed(root,testHome,fx);
             QolTestUiDefaults(root,testHome,fx);
             QolTestUiFlow(root,testHome,fx);
             QolTestDownloads(root,testHome,fx);
