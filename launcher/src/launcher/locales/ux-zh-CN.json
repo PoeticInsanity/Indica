@@ -273,10 +273,6 @@
   "kbDelete": "删除",
   "kbMySaved": "已将当前布局保存为我的按键",
   "kbMyApplied": "已应用我的按键",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "写入共享的键盘和鼠标按键、Walk 绑定到左 Alt、40% 步行速度和 holda 冲刺模式，不改动其他设置并立即生效",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "写入共享的键盘和鼠标按键、Walk 绑定到左 Alt、40% 步行速度和 tap 冲刺模式，不改动其他设置并立即生效",
   "kbPresetApplied": "已应用{0}",
   "kbProfileCurrent": "当前{0}配置",
   "kbProfileName": "名称（{0}）",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "已恢复 {0} 个，失败 {1} 个",
   "stockRepairFailed": "无法修复图形设置",
   "stockBackupReady": "有 {0} 个备份可恢复",
-  "kbPresetApplyClassic": "应用 Indica Classic",
-  "kbPresetApplyModern": "应用 Indica Modern"
+  "kbPresetSlider": "控制预设",
+  "kbPresetSliderHint": "选择 Indica Classic 或 Indica Modern 立即生效：A 绑定到空格和 Enter（跳跃与确认）、X 绑定到 X、Sprint 绑定到左 Shift（Classic 使用 holda，Modern 使用 tap 冲刺模式）、Mouse2 瞄准、Mouse1 射击、Walk 绑定到左 Alt 且步行速度为 40%；其他设置保持不变"
 }

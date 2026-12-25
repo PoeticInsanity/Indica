@@ -273,10 +273,6 @@
   "kbDelete": "Usuń",
   "kbMySaved": "Bieżący układ zapisano jako Moje przypisania",
   "kbMyApplied": "Zastosowano Moje przypisania",
-  "kbPresetClassicRow": "Indica Classic",
-  "kbPresetClassicHint": "Zapisuje wspólne przypisania klawiatury i myszy, Walk pod lewym Alt przy 40% prędkości chodu i tryb sprintu holda, pozostawia inne ustawienia bez zmian i stosuje od razu",
-  "kbPresetModernRow": "Indica Modern",
-  "kbPresetModernHint": "Zapisuje wspólne przypisania klawiatury i myszy, Walk pod lewym Alt przy 40% prędkości chodu i tryb sprintu tap, pozostawia inne ustawienia bez zmian i stosuje od razu",
   "kbPresetApplied": "Zastosowano {0}",
   "kbProfileCurrent": "Bieżący profil ({0})",
   "kbProfileName": "Nazwa ({0})",
@@ -341,6 +337,6 @@
   "stockRestorePartial": "Przywrócono {0}, niepowodzenia: {1}",
   "stockRepairFailed": "Nie udało się naprawić ustawień graficznych",
   "stockBackupReady": "Gotowe kopie: {0}",
-  "kbPresetApplyClassic": "Zastosuj Indica Classic",
-  "kbPresetApplyModern": "Zastosuj Indica Modern"
+  "kbPresetSlider": "Ustawienie sterowania",
+  "kbPresetSliderHint": "Wybór Indica Classic lub Indica Modern stosuje się od razu: A na Spacji i Enter (skok i zatwierdzanie), X na X, Sprint na lewym Shift z trybem sprintu holda dla Classic lub tap dla Modern, celowanie na Mouse2, strzał na Mouse1 i Walk na lewym Alt przy 40% prędkości chodu; inne ustawienia zostają"
 }

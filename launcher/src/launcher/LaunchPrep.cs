@@ -19,6 +19,7 @@ internal sealed class LaunchPrepared {
 }
 
 internal static class LaunchPrep {
+    internal static string SettingsPath(string titleHome) { return Path.Combine(titleHome,OverlayKey.FileName); }
     internal static LaunchPrepared Prepare(string home,Preferences prefs,Locale locale,bool dark,Hardware hardware,Func<IList<Display>> monitors,
             GameEntry g,string cliGraphics,string cliConsole,string runConsole,bool noMods,bool safeLaunch,bool playNow,bool benchRun,Action onGraphicsWrote,bool autoPrepareAllowed = false,bool demo = false) {
         var plan = new LaunchPrepared { Entry = g };
@@ -64,12 +65,12 @@ internal static class LaunchPrep {
         Precompile.ConfigurePlay(command,preparedConsole != null && preparedConsole == launchConsole,playNow,benchRun);
         if (!benchRun && command.EnvironmentVariables[Precompile.ScopeVariable] == Precompile.Needed && autoPrepareAllowed && g.preload && !g.prepPaused) plan.AutoPrepare = true;
         graphics.Apply(command,plan.GraphicsPath);
+        if (!benchRun && String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_SETTINGS"])) command.EnvironmentVariables["COROQ_SETTINGS"] = SettingsPath(titleHome);
         var latencyCard = hardware == null ? null : hardware.Preferred;
         LowLatency.ApplyLaunch(command.EnvironmentVariables,latencyCard,graphics.VendorLatency && !benchRun && cliGraphics == null);
         if (cliGraphics != null && !benchRun) {
             command.EnvironmentVariables["COROQ_GRAPHICS_FILE"] = cliGraphics;
             try { GraphicsSettings.FillDefaults(cliGraphics); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_SETTINGS"])) command.EnvironmentVariables["COROQ_SETTINGS"] = Path.Combine(titleHome,OverlayKey.FileName);
         }
         bool mfgOn = MfgUnlocker.On(graphics), mfgForced = MfgUnlocker.Forced(command.EnvironmentVariables[MfgUnlocker.Env]) != null;
         try { MfgUnlocker.Prepare(command,titleHome,graphics); }
