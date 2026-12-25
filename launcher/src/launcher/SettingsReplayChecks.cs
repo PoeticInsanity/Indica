@@ -323,7 +323,7 @@ internal sealed partial class Shell {
                 foreach (string id in scene.Order) shell.SyncRow(scene,id,i,n,scene.Rows[id],told);
                 shell.SyncHidden(scene,i,n,inMenu,told);
                 if (Locale.Codes[i] != "en") continue;
-                foreach (var part in MenuMap.Pages.SelectMany(p => p.Parts))
+                foreach (var part in MenuMap.Pages.SelectMany(p => p.Parts).Where(p => !p.LauncherOnly))
                     foreach (string id in MenuMap.RowsOf(part).Where(id => !scene.Rows.ContainsKey(id) && !part.Launcher.Contains(id)))
                         if (shell.MakeRow(id,n) != null) told.Say(scene.Name,id,"hidden","hidden","shown");
                 foreach (string id in scene.Order.Where(id => shell.MakeRow(id,n) != null)) shell.SyncWrites(scene,id,scene.Rows[id],rest,told,chosen);

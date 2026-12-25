@@ -1884,5 +1884,6 @@
   "qolErrorArchive": "下载已停止：压缩包不安全或已损坏。",
   "qolErrorWrite": "无法安装附加组件。请检查可用空间和文件夹权限。",
   "qolErrorConflict": "未加载：用户模组或脚本钩子与 {0} 冲突。",
-  "qolErrorManifest": "QoL 清单缺失或无效；无法验证官方发布。"
+  "qolErrorManifest": "QoL 清单缺失或无效；无法验证官方发布。",
+  "qolStatusLiveUnrepaired": "内置文件缺失或已更改，且无法从内置副本恢复。请重新安装 Indica 以修复。"
 }
