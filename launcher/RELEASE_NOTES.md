@@ -7,7 +7,9 @@ keeps the complete 0.3.1 feature set and fixes the Keybind editor so presets and
 Control preset is simplified to Indica Classic only. Release title is **Indica 0.3.2** only. The installer, uninstall
 entry, About page, launcher rail, CLI and MCP server report `0.3.2` (Windows file version `0.3.2.0`), and the engine's
 user-visible display and version resource are `0.3.2`; engine workspace and crate package metadata stay `0.3.1` solely
-for PGO profile symbol compatibility. The full 0.3.1 notes and upstream Coroq 1.5.1 reference remain below.
+for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1
+baseline), with the launcher, CLI, installer and setup at `0.3.2`. The full 0.3.1 notes and upstream Coroq 1.5.1
+reference remain below.
 
 ## Fixed in 0.3.2
 
@@ -52,12 +54,18 @@ for PGO profile symbol compatibility. The full 0.3.1 notes and upstream Coroq 1.
   beyond the game's native wheel controls.
 - **PGO:** 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
   `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
-  no recapture). Under the Option A rebuild, engine workspace and crate package metadata stay `0.3.1` solely for PGO
-  profile symbol compatibility while the engine's user-visible display and version resource are `0.3.2`; the launcher,
-  CLI and installer are `0.3.2`. The rebuild uses the existing-profile gate `COROQ_PGO_MAX_MISSING=0`,
-  `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original
-  default-1024 KiB refusal at 1066.2 KiB. Final 0.3.2 engine/watch sizes and SHA-256 values and `PGO-REPORT.txt` hash
-  are added from the final rebuild handoff before release; the complete 0.3.1 PGO record remains below.
+  no recapture). Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
+  compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1 baseline), while the engine's
+  user-visible display and version resource are `0.3.2` (PE resource `0.3.2`); the launcher, CLI, installer and setup
+  are `0.3.2`. The rebuild passed the existing-profile gate `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and
+  `COROQ_PGO_MAX_FUNCTION_KB=1280` (after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions without
+  profile data (limit 0), 0 mismatched (limit 0), freshness gate passed, `.text` 31.06 MiB -> 31.06 MiB (+0.0%)
+  against the previous 0.3.1 engine, largest function 1066.2 KiB and size guard passed; build exit 0. Shipped 0.3.2
+  binaries are new hashes: `coroq-engine.exe` 48,416,256 bytes, SHA-256
+  `7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`; `coroq-watch.exe` 233,984 bytes, SHA-256
+  `33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58`; `PGO-REPORT.txt` 1,143 bytes, SHA-256
+  `9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e`. No live manual in-game benchmark was run for
+  0.3.2; the complete 0.3.1 PGO record remains below unchanged.
 
 ## Known issues and limits
 

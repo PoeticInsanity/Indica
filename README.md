@@ -189,15 +189,21 @@ profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\ta
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
 it again and which LLVM tools it needs. Indica 0.3.2 is a hotfix on Coroq 1.5.1 that reuses the unchanged 0.3.1
 profile recorded on frozen engine code `13e12842` (17,768,608 bytes, SHA-256
-`64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`) with no recapture. Under the Option A rebuild,
-engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility while the
-engine's user-visible display and version resource are `0.3.2`; launcher, CLI and installer are `0.3.2`. The 0.3.2
-rebuild uses the existing-profile gate (`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0`, and the documented
-`COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB); final 0.3.2
-engine/watch sizes and SHA-256 values and `PGO-REPORT.txt` hash are added in
-[PGO evaluation (0.3.2)](docs/releases.md#pgo-evaluation-032) from the final rebuild handoff. The complete 0.3.1
-profile capture and gate remain in [PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031); the Indica 0.3.0
-record remains in [PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
+`64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`) with no recapture. Under Option A, the engine
+workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and
+`engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the engine's user-visible display and version
+resource are `0.3.2` (PE resource `0.3.2`); the launcher, CLI, installer and setup are `0.3.2`. The 0.3.2
+existing-profile rebuild passed the gate (`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0`, and the documented
+`COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions
+without profile data (limit 0), 0 mismatched (limit 0), freshness gate passed, `.text` 31.06 MiB to 31.06 MiB
+(+0.0%), largest function 1066.2 KiB and size guard passed. Shipped 0.3.2 binaries are new hashes: `coroq-engine.exe`
+48,416,256 bytes, SHA-256
+`7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`; `coroq-watch.exe` 233,984 bytes, SHA-256
+`33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58`; `PGO-REPORT.txt` 1,143 bytes, SHA-256
+`9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e`. The complete record is in
+[PGO evaluation (0.3.2)](docs/releases.md#pgo-evaluation-032); the 0.3.1 profile capture and gate remain unchanged in
+[PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031), and the Indica 0.3.0 record remains in
+[PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
 
 ### Launcher
 
