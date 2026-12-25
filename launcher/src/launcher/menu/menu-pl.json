@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Poprawione ustawienia Ultra z DLSS Quality, stałym generowaniem klatek ×2, Ray Reconstruction z surowymi odbiciami i cieniami, pełnymi odbiciami, anizotropią 16× i pełnymi teksturami, skonfigurowane dla ekranu ultrawide 32:9 bez ramek (5120×1440; rozdzielczość gry 2560×1440) z limitem 30 FPS gry. Do zamierzonego obrazu wymagany jest ekran 32:9; inne ekrany pokazują go dopasowanego z pasami. Walidacja sprzętowa w toku.",
   "preset.ultrawidemax.line": "{0}, ultrawide 32:9, ustawienia Ultra, generowanie klatek ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "To ustawienie jest przeznaczone dla ekranu 32:9. Na innych ekranach obraz jest dopasowywany z pasami i nadal renderowany w 5120×1440."
+  "preset.wideWarning": "To ustawienie jest przeznaczone dla ekranu 32:9. Na innych ekranach obraz jest dopasowywany z pasami i nadal renderowany w 5120×1440.",
+  "menu.part.qol": "Ulepszenia QoL",
+  "menu.part.qol.help": "Dodatki zarządzane przez Indica w ukrytym folderze, nigdy niepojawiające się w Modach. Zmiany działają przy następnym uruchomieniu.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Ogranicza kierowców AI do twojej maksymalnej prędkości. Scroll Lock otwiera panel moda. Fair Races 0.4.1, licencja MIT.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "Wtyczka ViceHook z menu, kamerą i poprawkami wizualnymi. F4 otwiera Kerosene. 0.14.1-alpha, licencja MIT.",
+  "menu.qol.spotify_radio": "Radio Spotify",
+  "menu.qol.spotify_radio.help": "Opcjonalne radio Spotify w grze. Wymaga własnej konfiguracji Spotify; automatyczne aktualizacje pozostają wyłączone. 0.3.3, licencja MIT.",
+  "menu.qol.discord_presence": "Obecność na Discordzie",
+  "menu.qol.discord_presence.help": "Pokazuje Playing Grand Theft Auto VI na Discordzie podczas gry, tylko z czasem sesji, przez oficjalną aplikację gry. Wyłączone oznacza brak połączenia z Discordem.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Wynajmowalne pokoje w czterech motelach ze sceną snu, garderobą i ikonami mapy. Pobierane tylko z oficjalnego wydania sjackp; domyślnie wyłączone.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Kupuj, umebluj i sprzedawaj domy oraz garaże w swobodnym trybie, a H otwiera go pieszo. Pobierane tylko z oficjalnego wydania svnvs; domyślnie wyłączone."
 }

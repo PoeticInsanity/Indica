@@ -49,14 +49,12 @@ internal sealed partial class Shell {
     void LegacyPresencePlaying(string console,GraphicsSettings g,DateTime started) {
         UpdateDiscordActivity();
     }
-    void PresenceRows(Panel list) {
-        SettingLine(list,T("discordPresence"),Switch(T("discordPresence"),prefs.qolDiscordPresence,true,on => {
-            prefs.qolDiscordPresence = on;
-            prefs.discordHidden = !on;
-            if (!on) PresenceStop();
-            Persist();
-            if (on) PresenceStart();
-        }),T("discordGameHint"));
+    internal void SetQolDiscordPresence(bool on) {
+        prefs.qolDiscordPresence = on;
+        prefs.discordHidden = !on;
+        if (!on) PresenceStop();
+        Persist();
+        if (on) PresenceStart();
     }
 }
 }

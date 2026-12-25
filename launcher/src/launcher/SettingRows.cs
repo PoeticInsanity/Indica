@@ -33,12 +33,13 @@ internal sealed partial class Shell {
         if (rowMakers != null) return rowMakers;
         var all = new Dictionary<string,Func<RowsNow,SettingRow>>();
         PictureRows(all); GenerationRows(all); DetailRows(all); MemoryRows(all); ScreenRows(all);
-        KeyRowMakers(all); PadRowMakers(all); PanelRows(all); SystemRows(all);
+        KeyRowMakers(all); PadRowMakers(all); PanelRows(all); SystemRows(all); QolRowMakers(all);
         all[MenuMap.Preset] = PresetRow; all[AntiLagRow] = AntiLagLine;
         return rowMakers = all;
     }
 
     RowsNow RowsFor(GameEntry game) {
+        qolSnapshot = null;
         var g = CurrentGraphics();
         string folder = Engine.Folder;
         var n = new RowsNow { Game = game, G = g, Edit = !g.ReadOnly, Caps = EngineCapabilities(), Nvidia = NvidiaCard(), Console = NextConsole(g), Text = OverlayText(),

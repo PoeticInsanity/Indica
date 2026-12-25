@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Les réglages corrigés d’Ultra avec DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16× et textures complètes, configurés pour un écran ultra-large 32:9 sans bordure (5120×1440 ; résolution du jeu 2560×1440) avec la limite de 30 FPS du jeu. Un écran 32:9 est requis pour le rendu prévu ; les autres écrans l’affichent ajusté avec des bandes. Validation matérielle à venir.",
   "preset.ultrawidemax.line": "{0}, ultra-large 32:9, réglages Ultra, génération d’images ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "Ce preset est conçu pour un écran 32:9. Sur les autres écrans, l’image est adaptée avec des bandes et reste rendue en 5120×1440."
+  "preset.wideWarning": "Ce preset est conçu pour un écran 32:9. Sur les autres écrans, l’image est adaptée avec des bandes et reste rendue en 5120×1440.",
+  "menu.part.qol": "Améliorations QoL",
+  "menu.part.qol.help": "Modules gérés par Indica dans un dossier caché, jamais listés dans Mods. Les changements s’appliquent au prochain lancement.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Limite les coureurs IA à votre vitesse maximale. Scroll Lock ouvre le panneau du mod. Fair Races 0.4.1, licence MIT.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "Plugin ViceHook avec menu, caméra et réglages visuels. F4 ouvre Kerosene. 0.14.1-alpha, licence MIT.",
+  "menu.qol.spotify_radio": "Radio Spotify",
+  "menu.qol.spotify_radio.help": "Radio Spotify optionnelle dans le jeu. Nécessite votre propre configuration Spotify et les mises à jour automatiques restent désactivées. 0.3.3, licence MIT.",
+  "menu.qol.discord_presence": "Présence Discord",
+  "menu.qol.discord_presence.help": "Affiche Playing Grand Theft Auto VI dans Discord pendant que vous jouez, avec la durée de session uniquement, via l’application officielle du jeu. Désactivé, aucune connexion à Discord n’est faite.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Chambres à louer dans quatre motels avec la scène de sommeil du jeu, le vestiaire et les icônes de carte. Téléchargé uniquement depuis la version officielle de sjackp et désactivé par défaut.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Achetez, meublez et vendez des maisons et des garages en jeu libre et H l’ouvre à pied. Téléchargé uniquement depuis la version officielle de svnvs et désactivé par défaut."
 }

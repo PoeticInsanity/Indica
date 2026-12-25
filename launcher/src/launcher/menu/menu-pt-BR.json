@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "As configurações corrigidas do Ultra com DLSS Quality, geração de quadros fixa ×2, Ray Reconstruction com reflexos e sombras brutos, reflexos completos, anisotropia 16× e texturas completas, ajustadas para uma tela ultrawide 32:9 sem bordas (5120×1440; resolução do jogo 2560×1440) com o limite de 30 FPS do jogo. Requer uma tela 32:9 para a imagem pretendida; outras telas a mostram ajustada com barras. Validação de hardware pendente.",
   "preset.ultrawidemax.line": "{0}, ultrawide 32:9, ajustes Ultra, geração de quadros ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "Este ajuste foi feito para uma tela 32:9. Em outras telas, a imagem é ajustada com barras e continua sendo renderizada em 5120×1440."
+  "preset.wideWarning": "Este ajuste foi feito para uma tela 32:9. Em outras telas, a imagem é ajustada com barras e continua sendo renderizada em 5120×1440.",
+  "menu.part.qol": "Melhorias de QoL",
+  "menu.part.qol.help": "Complementos gerenciados pelo Indica em uma pasta oculta, nunca listados em Mods. As alterações valem no próximo início.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Limita os pilotos de IA à sua velocidade máxima. Scroll Lock abre o painel do mod. Fair Races 0.4.1, licença MIT.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "Plugin do ViceHook com menu, câmera e ajustes visuais. F4 abre o Kerosene. 0.14.1-alpha, licença MIT.",
+  "menu.qol.spotify_radio": "Rádio Spotify",
+  "menu.qol.spotify_radio.help": "Rádio Spotify opcional no jogo. Requer sua própria configuração do Spotify; as atualizações automáticas ficam desativadas. 0.3.3, licença MIT.",
+  "menu.qol.discord_presence": "Presença no Discord",
+  "menu.qol.discord_presence.help": "Mostra Playing Grand Theft Auto VI no Discord enquanto você joga, apenas com o tempo da sessão, usando o aplicativo oficial do jogo. Desativado significa sem conexão com o Discord.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Quartos para alugar em quatro motéis com a cena de dormir do jogo, guarda-roupa e ícones no mapa. Baixado apenas da versão oficial de sjackp; desativado por padrão.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Compre, decore e venda casas e garagens no modo livre; H abre a pé. Baixado apenas da versão oficial de svnvs; desativado por padrão."
 }

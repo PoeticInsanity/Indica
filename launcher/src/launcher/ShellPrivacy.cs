@@ -10,7 +10,6 @@ internal sealed partial class Shell {
         var said = Words(T("nothingSent",new Uri(ProductNames.Repository).Host),14,22,P("Muted"),400,true);
         said.Margin = new Thickness(16,4,10,18); said.MaxWidth = 720; said.HorizontalAlignment = HorizontalAlignment.Left;
         panel.Children.Add(said);
-        if (PresenceConfig.Configured) PresenceRows(RowGroup(panel));
         if (!Diagnostics.Enabled) return;
         var list = RowGroup(panel);
         bool offered = Product.Enabled("COROQ_LAUNCHER_SESSION_LOG");

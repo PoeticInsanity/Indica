@@ -5077,6 +5077,9 @@ internal static class Checks {
             case "qolCompose":
                 QolChecks.Run(root,home);
                 break;
+            case "qolStore":
+                Shell.QolUiChecks(root,home);
+                break;
             case "safeModes":
                 SafetyChecks.Run(root);
                 break;

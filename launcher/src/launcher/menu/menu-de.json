@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Ultras korrigierte Spieleinstellungen mit DLSS Quality, fester Bildgenerierung ×2, Ray Reconstruction mit rohen Reflexionen und Schatten, vollen Reflexionen, 16× Anisotropie und vollen Texturen, eingerichtet für einen randlosen 32:9-Ultrawide-Bildschirm (5120×1440; Spielauflösung 2560×1440) mit dem 30-FPS-Bildratenlimit des Spiels. Für das vorgesehene Bild ist ein 32:9-Bildschirm erforderlich; andere Bildschirme zeigen es angepasst mit Balken. Hardwareprüfung ausstehend.",
   "preset.ultrawidemax.line": "{0}, 32:9-Ultrawide, Ultra-Einstellungen, Bildgenerierung ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "Diese Voreinstellung ist für einen 32:9-Bildschirm gedacht. Auf anderen Bildschirmen wird das Bild mit Balken angepasst und weiterhin in 5120×1440 gerendert."
+  "preset.wideWarning": "Diese Voreinstellung ist für einen 32:9-Bildschirm gedacht. Auf anderen Bildschirmen wird das Bild mit Balken angepasst und weiterhin in 5120×1440 gerendert.",
+  "menu.part.qol": "QoL-Verbesserungen",
+  "menu.part.qol.help": "Von Indica verwaltete Add-ons in einem verborgenen Ordner, nie im Mods-Bereich aufgeführt. Änderungen gelten beim nächsten Start.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Begrenzt KI-Fahrer auf deine Höchstgeschwindigkeit. Scroll Lock öffnet das Panel der Mod. Fair Races 0.4.1, MIT-Lizenz.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "ViceHook-Plugin mit Menü-, Kamera- und visuellen Anpassungen. F4 öffnet Kerosene. 0.14.1-alpha, MIT-Lizenz.",
+  "menu.qol.spotify_radio": "Spotify Radio",
+  "menu.qol.spotify_radio.help": "Optionales Spotify-Radio im Spiel. Benötigt deine eigene Spotify-Einrichtung; automatische Updates bleiben aus. 0.3.3, MIT-Lizenz.",
+  "menu.qol.discord_presence": "Discord-Status",
+  "menu.qol.discord_presence.help": "Zeigt Playing Grand Theft Auto VI in Discord während des Spielens, nur mit Sitzungsdauer, über die offizielle Spiel-App. Aus bedeutet keine Discord-Verbindung.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Mietbare Zimmer in vier Motels mit der Schlafszene des Spiels, Garderobe und Kartensymbolen. Wird nur aus sjackps offiziellem Release geladen; standardmäßig aus.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Häuser und Garagen in der freien Welt kaufen, einrichten und verkaufen; H öffnet es zu Fuß. Wird nur aus svnvs' offiziellem Release geladen; standardmäßig aus."
 }

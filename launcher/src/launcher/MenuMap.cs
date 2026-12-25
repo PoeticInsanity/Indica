@@ -61,6 +61,17 @@ internal static class MenuMap {
                     Rows = List(group.Get("rows")), Launcher = List(group.Get("launcher")), Shortcuts = List(group.Get("shortcuts")) });
             pages.Add(page);
         }
+        // Indica QoL Improvements: synthetic launcher-only fold above DLC on F10's System page.
+        foreach (var page in pages) {
+            if (page.Id != "system") continue;
+            int at = page.Parts.FindIndex(p => p.Id == "addons");
+            if (at < 0) at = page.Parts.Count;
+            page.Parts.Insert(at,new MenuPart {
+                Id = "qol", Label = "menu.part.qol", Fold = true, Page = page,
+                Rows = new[]{ QolRows.FairRaces,QolRows.Kerosene,QolRows.Spotify,QolRows.Discord,QolRows.Motels,QolRows.Homestead },
+                Launcher = new string[0], Shortcuts = new string[0]
+            });
+        }
         return pages;
     }
     static Dictionary<string,List<KeyValuePair<string,Dictionary<string,string>>>> ReadTogether() {
