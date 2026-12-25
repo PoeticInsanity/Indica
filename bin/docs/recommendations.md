@@ -4,13 +4,13 @@
 
 What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-game-s-page) · [The five presets](#the-five-presets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-game-s-page) · [The six presets](#the-six-presets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
 ## What the launcher chooses
 
 From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and the recommended settings behind its advice. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Graphics**, asks which preset new games start with: **Series S**, **Series X**, **Ultra**, **Ultrawide** or **Ultrawide Max**. If you skip it, that is **Ultra**, marked **for this PC**. A game you have already played keeps its settings.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Graphics**, asks which preset new games start with: **Series S**, **Series X**, **PS5 Pro**, **Ultra**, **Ultrawide** or **Ultrawide Max**. If you skip it, that is **Ultra**, marked **for this PC**. A game you have already played keeps its settings.
 - **A game added later** starts with that same preset.
 - **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
@@ -20,7 +20,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 - Choose **Ultra**, marked **for this PC**, or another built-in preset, to take those settings. **Undo** puts back what you had, until your next change.
 - Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Ultra, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
-- A preset holds the display mode, resolution, frame rate limit and graphics settings it names; what it does not name goes back to its default. The built-in **Series S** and **Series X** presets also select their Console. Your monitor, keys, sound, language and VRAM limit stay as they are.
+- A preset holds the display mode, resolution, frame rate limit and graphics settings it names; what it does not name goes back to its default. The built-in **Series S**, **Series X** and **PS5 Pro** presets also select their Console. Your monitor, keys, sound, language and VRAM limit stay as they are.
 
 **Overview** warns when the settings are too heavy for this card:
 
@@ -29,7 +29,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
-## The five presets
+## The six presets
 
 The built-in presets, in list order. [Quick settings](f10-quick.md) has the same list in game.
 
@@ -37,8 +37,9 @@ The built-in presets, in list order. [Quick settings](f10-quick.md) has the same
 | --- | --- |
 | **Series S** | Same as on the Xbox Series S: Series S console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
 | **Series X** | Same image as on the Xbox Series X: Series X console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **PS5 Pro** | Upstream 1.5.1-style native 1440p preset: DLAA, fixed 2× frame generation, 30 FPS cap and Series X console profile, with no display override (native 16:9); distinct from Ultrawide. |
 | **Ultra**, for this PC | Indica's Ultra tuning for capable graphics cards: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS frame-rate cap. Title graphics options use their accurate effective levels, with no-op options set to their maximum. |
-| **Ultrawide** | PS5 Pro-class detail with DLSS Quality, fixed 2× frame generation and Ultra's raw ray-reconstruction settings, set up for a 32:9 borderless ultrawide screen (5120×1440; RTX 4090 hardware validation pending). |
+| **Ultrawide** | 32:9 borderless ultrawide preset with DLSS Quality, fixed 2× frame generation and Ultra's raw ray-reconstruction settings, set up for a 32:9 borderless screen (5120×1440; RTX 4090 hardware validation pending). |
 | **Ultrawide Max** | Ultra's corrected title settings with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy and full textures, set up for a 32:9 borderless ultrawide screen (5120×1440; title resolution 2560×1440) with the game's 30 FPS frame-rate cap. Requires a 32:9 display for the intended picture; other screens show it fitted with bars. Hardware validation pending. |
 
 ## Console and streaming memory

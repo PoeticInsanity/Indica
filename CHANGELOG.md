@@ -9,9 +9,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ## [0.3.1] - 2026-12-25
 
 Stable release based on the complete Coroq 1.5.1 engine and launcher, adding the QoL add-on layer, Discord
-presence, headless `--play`, the curated five-preset lineup with preset history, Shader Prep, Quick Play, settings
-backup and rollback, a dedicated Keybind editor, visible Safe launch and Stock graphics repair/restore UI, and the
-performance and ultrawide overview panels.
+presence, headless `--play`, the curated six-preset lineup with PS5 Pro and preset history, Shader Prep, Quick Play,
+settings backup and rollback, a dedicated Keybind editor, visible Safe launch and Stock graphics repair/restore UI, and
+the performance and ultrawide overview panels.
 
 ### Added
 
@@ -32,16 +32,20 @@ performance and ultrawide overview panels.
 - Headless `--play` without a launcher window or tray, with shared launch preparation, saves, restart handling, exit
   code propagation and Discord presence hooks; desktop, Start menu and Steam game shortcuts use the published
   76,630-byte GTA VI icon while launcher/setup/uninstall keep the Indica leaf.
-- Curated five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max), corrected Ultra defaults,
-  persistent preset history with Undo across restarts, hardware notes on saved presets and a one-click Ultrawide
-  action with non-32:9 warning.
+- Curated six-preset lineup in order: Series S, Series X, PS5 Pro, Ultra (default for new games, corrected defaults),
+  Ultrawide and Ultrawide Max. PS5 Pro is the upstream Coroq 1.5.1-style native 1440p preset with DLAA, fixed 2x frame
+  generation, 30 FPS cap and Series X console profile; it applies no display override (native 16:9) and remains
+  distinct from the 32:9 Ultrawide preset. Persistent preset history with Undo across restarts, hardware notes on saved
+  presets and a one-click Ultrawide action with non-32:9 warning are included.
 - Shader Prep page, Quick Play (Continue last save / New game with an isolated profile under `%LOCALAPPDATA%\Indica\quickplay`),
   settings backups and atomic rollback in Settings General, performance-at-a-glance summary and ultrawide quick
   controls with safe-area preview.
 - Dedicated Keybind editor in Settings > Controls with separate keyboard and mouse and controller sections, key and
-  controller conflict detection (including D-pad and pad labels), My Keybinds, Indica Classic and Indica Modern
-  presets, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset, automatic keys
-  backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+  controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern
+  preset mechanism with distinct Apply Indica Classic and Apply Indica Modern actions and hints that they set Walk on
+  Left Alt (40% walk speed) and the sprint mode, Current layout reflecting Classic, Modern or Custom, visible Walk and
+  Sprint row updates, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset,
+  automatic keys backups and TrueKeys and KeysHeld locks; labels in all nine languages.
 - Visible Safety page in Settings with persisted Safe launch toggle (default off; skips user mods, script hooks and
   QoL add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
   games or one game with timestamped backups and confirmation, and Restore backup for one target or Shared and all
@@ -51,7 +55,7 @@ performance and ultrawide overview panels.
 
 - Rebased on the complete Coroq 1.5.1 base: TrueKeys keyboard and mouse support, 16:10 output, frame-rate limit
   steps 75/90/144, Expand all sections, VRAM guidance below 10 GB and upstream engine and launcher fixes. Indica's
-  curated preset lineup replaces the upstream preset list.
+  curated six-preset lineup replaces the upstream preset list.
 - Version 0.3.1 across engine, launcher, CLI, MCP, installer and docs (`0.3.1.0` Windows file version); release
   tree, installer and update payload verify and include the pinned `qol/` folder (259 files including
   `qol/manifest.json`).
@@ -67,6 +71,9 @@ performance and ultrawide overview panels.
   intact and clean temporary staging.
 - Setup and VRAM guidance no longer mention the removed Performance preset; a cancelled Quick Play launch clears its
   pending fresh profile.
+- Keybind editor now uses one preset mechanism: Indica Classic and Indica Modern with separate Apply Indica Classic and
+  Apply Indica Modern actions, hints for Walk on Left Alt at 40% walk speed and sprint mode, Current layout showing
+  Classic, Modern or Custom, and visible Walk and Sprint row updates.
 
 ### Release engineering and limits
 

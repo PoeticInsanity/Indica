@@ -4,13 +4,13 @@
 
 Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y revenir.
 
-**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-d-un-jeu) · [Les cinq préréglages](#les-cinq-préréglages) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-l-échelle-et-génération-d-images)
+**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-d-un-jeu) · [Les six préréglages](#les-six-préréglages) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-l-échelle-et-génération-d-images)
 
 ## Ce que choisit le lanceur
 
 D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et les réglages conseillés qui guident ses avis. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Graphismes**, demande de quel préréglage partent les nouveaux jeux : **Series S**, **Series X**, **Ultra**, **Ultrawide** ou **Ultrawide Max**. Si vous la passez, c'est **Ultra**, marqué **pour ce PC**. Un jeu déjà lancé garde ses paramètres.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Graphismes**, demande de quel préréglage partent les nouveaux jeux : **Series S**, **Series X**, **PS5 Pro**, **Ultra**, **Ultrawide** ou **Ultrawide Max**. Si vous la passez, c'est **Ultra**, marqué **pour ce PC**. Un jeu déjà lancé garde ses paramètres.
 - **Un jeu ajouté plus tard** part de ce même préréglage.
 - **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Paramètres rapides](f10-quick.fr.md).
 
@@ -20,7 +20,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 - Choisissez **Ultra**, marqué **pour ce PC**, ou un autre préréglage fourni, pour prendre ces réglages. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
 - Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Ultra, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
-- Un préréglage contient le mode d'affichage, la résolution, la limite de FPS et les réglages graphiques qu'il nomme ; ce qu'il ne nomme pas revient à son défaut. Les préréglages fournis **Series S** et **Series X** choisissent aussi leur Console. Votre écran, vos touches, le son, la langue et la limite de VRAM restent tels quels.
+- Un préréglage contient le mode d'affichage, la résolution, la limite de FPS et les réglages graphiques qu'il nomme ; ce qu'il ne nomme pas revient à son défaut. Les préréglages fournis **Series S**, **Series X** et **PS5 Pro** choisissent aussi leur Console. Votre écran, vos touches, le son, la langue et la limite de VRAM restent tels quels.
 
 L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
@@ -29,7 +29,7 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
 
-## Les cinq préréglages
+## Les six préréglages
 
 Les préréglages fournis, dans l'ordre de la liste. [Paramètres rapides](f10-quick.fr.md) a la même liste en jeu.
 
@@ -37,8 +37,9 @@ Les préréglages fournis, dans l'ordre de la liste. [Paramètres rapides](f10-q
 | --- | --- |
 | **Series S** | Comme sur Xbox Series S : profil console Series S et ses propres valeurs console, ni mise à l’échelle ni génération d’images, textures complètes et 30 FPS prévus par le jeu. |
 | **Series X** | Même image que sur Xbox Series X : profil console Series X et ses propres valeurs console, ni mise à l’échelle ni génération d’images, textures complètes et 30 FPS prévus par le jeu. |
+| **PS5 Pro** | Préréglage natif 1440p de style 1.5.1 : DLAA, génération d’images fixe ×2, limite de 30 FPS et profil console Series X, sans modification de l’affichage (16:9 natif) ; distinct d’Ultrawide. |
 | **Ultra**, pour ce PC | Le réglage Ultra d’Indica pour les cartes graphiques confortables : DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16×, textures complètes et limite de 30 FPS du jeu. Les options graphiques du jeu utilisent leurs niveaux effectifs réels, les options sans effet étant poussées au maximum. |
-| **Ultrawide** | Détail de classe PS5 Pro avec DLSS Quality, génération d’images fixe ×2 et les réglages bruts de ray reconstruction d’Ultra, configuré pour un écran ultra-large 32:9 sans bordure (5120×1440 ; validation matérielle sur RTX 4090 à venir). |
+| **Ultrawide** | Préréglage ultra-large avec DLSS Quality, génération d’images fixe ×2 et les réglages bruts de ray reconstruction d’Ultra, configuré pour un écran 32:9 sans bordure (5120×1440 ; validation matérielle sur RTX 4090 à venir). |
 | **Ultrawide Max** | Les réglages corrigés d’Ultra avec DLSS Quality, génération d’images fixe ×2, Ray Reconstruction avec réflexions et ombres brutes, réflexions complètes, anisotropie 16× et textures complètes, configurés pour un écran ultra-large 32:9 sans bordure (5120×1440 ; résolution du jeu 2560×1440) avec la limite de 30 FPS du jeu. Un écran 32:9 est requis pour le rendu prévu ; les autres écrans l’affichent ajusté avec des bandes. Validation matérielle à venir. |
 
 ## Console et mémoire de streaming
