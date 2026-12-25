@@ -25,7 +25,8 @@ internal static class GuidesLocal46Checks {
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => new { f, value = (string)f.GetRawConstantValue() })
             .Where(x => x.value != null && x.value.IndexOf("://",StringComparison.Ordinal) >= 0 && !x.value.StartsWith("http://schemas.",StringComparison.Ordinal))
             .Select(x => x.f.DeclaringType.Name + "." + x.f.Name).OrderBy(n => n,StringComparer.Ordinal).ToList();
-        Need(addresses.SequenceEqual(new[]{ "Brand.Site", "IndicaUpdate.ReleasesUrl", "IndicaUpdate.Repository", "ProductNames.BenchToolPage", "ProductNames.KeysToolPage", "ProductNames.Latest", "ProductNames.Repository" }),"the program's web addresses: " + String.Join(", ",addresses));
+        Need(addresses.SequenceEqual(new[]{ "Brand.Site", "IndicaUpdate.ReleasesUrl", "IndicaUpdate.Repository", "ProductNames.BenchToolPage", "ProductNames.KeysToolPage", "ProductNames.Latest",
+            "ProductNames.Repository", "QolCatalog.HomesteadOfficialUrl", "QolCatalog.HomesteadProjectUrl", "QolCatalog.MotelsOfficialUrl", "QolCatalog.MotelsProjectUrl" }),"the program's web addresses: " + String.Join(", ",addresses));
         Need(ProductNames.Repository == "https://github.com/PoeticInsanity/Indica" && ProductNames.Latest == ProductNames.Repository + "/releases" &&
             IndicaUpdate.FeedUrl("stable") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-stable/latest.json" &&
             IndicaUpdate.FeedUrl("rc") == "https://raw.githubusercontent.com/PoeticInsanity/Indica/indica-update-rc/latest.json","the update feed is the Indica repository over HTTPS");

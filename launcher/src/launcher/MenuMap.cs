@@ -11,7 +11,7 @@ using System.Text;
 namespace Coroq {
 internal sealed class MenuPart {
     internal string Id, Label, Within;
-    internal bool Fold, Support;
+    internal bool Fold, Support, LauncherOnly;
     internal string[] Rows, Launcher, Shortcuts;
     internal MenuPage Page;
     internal IEnumerable<string> Written { get { return Rows.Concat(Launcher); } }
@@ -67,7 +67,7 @@ internal static class MenuMap {
             int at = page.Parts.FindIndex(p => p.Id == "addons");
             if (at < 0) at = page.Parts.Count;
             page.Parts.Insert(at,new MenuPart {
-                Id = "qol", Label = "menu.part.qol", Fold = true, Page = page,
+                Id = "qol", Label = "menu.part.qol", Fold = true, LauncherOnly = true, Page = page,
                 Rows = new[]{ QolRows.FairRaces,QolRows.Kerosene,QolRows.Spotify,QolRows.Discord,QolRows.Motels,QolRows.Homestead },
                 Launcher = new string[0], Shortcuts = new string[0]
             });
