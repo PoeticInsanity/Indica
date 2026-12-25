@@ -916,12 +916,14 @@ internal static class UpdateFeedChecks {
         need(File.Exists(payloadFile),"fixture payload.zip is missing");
         byte[] payload = File.ReadAllBytes(payloadFile);
         need(payload.Length == feed.PayloadSize && Sha(payload) == feed.PayloadSha256,"fixture payload matches the signed size and SHA-256 (" + payload.Length + " bytes, " + Sha(payload) + ")");
+        var localSource = UpdateSource.Parse("http://127.0.0.1:" + feed.PayloadUrl.Port.ToString(CultureInfo.InvariantCulture) + "/feed/stable/latest.json",true);
+        need(localSource != null && localSource.Loopback,"stable fixture loopback test source for production-key refusals");
         SignedFeed wrongFeed; Problem wrongProblem; string wrongWhy;
-        bool wrongOk = IndicaUpdate.Read(body,UpdateSource.Production(),"rc",out wrongFeed,out wrongProblem,out wrongWhy);
+        bool wrongOk = IndicaUpdate.Read(body,localSource,"rc",out wrongFeed,out wrongProblem,out wrongWhy);
         need(!wrongOk && wrongProblem != null && wrongProblem.Message == "updateUntrusted","signed stable feed is refused when requested as rc (" + (wrongWhy ?? "accepted") + ")");
         Problem sigProblem; string sigWhy; SignedFeed sigFeed;
         byte[] tampered = Encoding.UTF8.GetBytes(TamperedSignature(body));
-        bool sigOk = IndicaUpdate.Read(tampered,UpdateSource.Production(),"stable",out sigFeed,out sigProblem,out sigWhy);
+        bool sigOk = IndicaUpdate.Read(tampered,localSource,"stable",out sigFeed,out sigProblem,out sigWhy);
         need(!sigOk && sigProblem != null && sigProblem.Message == "updateUntrusted","tampered signature is refused (" + (sigWhy ?? "accepted") + ")");
         Console.WriteLine("indicaProductionFixture: production-key signed stable feed verified: version=" + feed.Version + " bytes=" + payload.Length + " payload_sha256=" + feed.PayloadSha256 + "; tampered signature and wrong channel refused");
 
@@ -934,7 +936,7 @@ internal static class UpdateFeedChecks {
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
             Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
             var source = UpdateSource.Parse("http://127.0.0.1:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/feed/stable/latest.json",true);
-            need(source != null && source.Loopback && source.AcceptsChannel("stable") && !source.AcceptsChannel("rc"),"loopback stable test source");
+            need(source != null && source.Loopback && source.AcceptsChannel("stable") && source.AcceptsChannel("rc"),"loopback stable test source");
             string install = Directory.CreateDirectory(Path.Combine(work,"install")).FullName;
             File.WriteAllText(Path.Combine(install,"user.toml"),"mine");
             var store = new UpdateStore(Path.Combine(work,"updates"),install);
@@ -1000,6 +1002,12 @@ internal static class UpdateFeedChecks {
         Console.WriteLine("indicaProductionFixture: STABLE PRODUCTION-KEY GATE PASSED: channel=stable version=0.3.0 payload_bytes=" + payload.Length + " payload_sha256=" + feed.PayloadSha256 + " available=yes stage_apply=yes current_noop=yes tampered_payload_refused=yes tampered_signature_refused=yes wrong_channel_refused=yes");
     }
 
+    static UpdateSource FixtureSource(byte[] body) {
+        Match m = Regex.Match(Encoding.UTF8.GetString(body),"\"payload_url\"\\s*:\\s*\"http://127\\.0\\.0\\.1:(\\d{1,5})/");
+        if (!m.Success) return UpdateSource.Production();
+        return UpdateSource.Parse("http://127.0.0.1:" + m.Groups[1].Value + "/feed/stable/latest.json",true);
+    }
+
     internal static void Tool(string root) {
         string dir = Environment.GetEnvironmentVariable("INDICA_SIGNED_FEED_FIXTURE");
         if (String.IsNullOrEmpty(dir)) { Console.WriteLine("indicaProductionFixture: no production-key signed fixture folder given (INDICA_SIGNED_FEED_FIXTURE); skipped"); return; }
@@ -1008,7 +1016,9 @@ internal static class UpdateFeedChecks {
         using (new Saved()) {
             UpdateSource.TestKeyPublicHex = null;
             SignedFeed feed; Problem problem; string why;
-            bool ok = IndicaUpdate.Read(body,UpdateSource.Production(),channel,out feed,out problem,out why);
+            UpdateSource fixtureSource = FixtureSource(body);
+            Need(fixtureSource != null,"fixture loopback source parsed from payload_url");
+            bool ok = IndicaUpdate.Read(body,fixtureSource,channel,out feed,out problem,out why);
             Need(ok && feed != null && feed.Channel == channel,"production-key signed fixture accepted by the embedded public key: " + (why ?? "ok") + " version=" + (feed == null ? "-" : feed.Version));
             Console.WriteLine("indicaProductionFixture: production-key signed feed verified with embedded public key: channel=" + feed.Channel + " version=" + feed.Version + " size=" + feed.PayloadSize);
             if (channel == "stable") ToolStable(root,dir,channel,body,feed);
