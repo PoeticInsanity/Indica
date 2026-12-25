@@ -18,7 +18,7 @@ internal sealed partial class Shell {
     void KeyRowMakers(Dictionary<string,Func<RowsNow,SettingRow>> all) {
         all["keys.preset"] = n => {
             int which = ControlPresets.Selected(OverlayText());
-            return PanelKeyed(n,"keys.preset","menu.keys.preset").Locked(KeysHeld).Segments(new[]{M("menu.keys.preset.classic"),M("menu.keys.preset.modern")},which,i => {
+            return PanelKeyed(n,"keys.preset","menu.keys.preset").Locked(KeysHeld).Segments(new[]{M("menu.keys.preset.classic")},which,i => {
                 if (demo) demoMouse = ControlPresets.Apply(OverlayText(),i);
                 else {
                     try { OverlayKey.Change(SettingsHome,before => ControlPresets.Apply(before,i)); } finally { KeyWritten(); }
