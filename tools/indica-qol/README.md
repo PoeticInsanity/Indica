@@ -80,6 +80,20 @@ python tools/indica-qol/qol_payload.py summary
 `qol_payload.py` also offers `verify-archive --archive <portable-or-payload.zip>`
 for targeted checks.
 
+## Runtime behavior in Indica 0.3.3 (upcoming)
+
+The 0.3.1 payload set, pins and manifest identity are unchanged. For the upcoming Indica 0.3.3 release, every QoL row
+enforces OFF = NOT LOADED:
+
+- Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside
+  `%LOCALAPPDATA%\Indica\qol\live` and restored only when toggled ON; `qol\live` contains only enabled plugin files.
+- ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
+- Seed and repair respect toggles and never re-seed or restore disabled files.
+- Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed;
+  download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries.
+- Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are
+  preserved.
+
 ## Manifest contract for the launcher / A2
 
 `qol/manifest.json` is byte-identical to `tools/indica-qol/qol-manifest.json`.
@@ -87,8 +101,9 @@ Fields A2 should read:
 
 - `tree_root` / `install_root`: `"qol"` (app-relative root; installed to
   `{app}\qol`, i.e. `install_path` `"{app}\qol"`).
-- `live_root`: `"qol/live"`; launcher seeds the flat folder from
-  `{app}\qol\live` to `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`).
+- `live_root`: `"qol/live"`; the bundled seed source is `{app}\qol\live` and the launcher target is
+  `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`). In 0.3.3 the runtime live folder contains only enabled
+  plugin files; disabled files are parked outside it and restored only when toggled ON.
 - `launcher_seed.policy`: `"seed_if_absent_never_overwrite_user_files"`.
 - `seed_files`: `live/ViceHook.ini`, `live/Kerosene/settings.ini`,
   `live/vi_radio.toml`; copy these only when the target does not exist and

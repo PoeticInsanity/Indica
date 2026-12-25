@@ -1,30 +1,32 @@
 # Releases and updates
 
 How an Indica 0.3.x release is numbered, built and published, and what the launcher verifies before it installs an
-update. Current stable is Indica 0.3.2 (hotfix on Coroq 1.5.1 base); Indica 0.3.1 was live briefly and is superseded
-by 0.3.2 on the same base; Indica 0.3.0 (Coroq 1.5.0 base) remains the previous stable release. Players need none of
-this: updates are in the launcher under **Settings > Updates**.
+update. Current stable is Indica 0.3.2 (hotfix on Coroq 1.5.1 base); Indica 0.3.3 is the upcoming, unreleased next
+release on the same base; Indica 0.3.1 was live briefly and is superseded by 0.3.2; Indica 0.3.0 (Coroq 1.5.0 base)
+remains the previous stable release. Players need none of this: updates are in the launcher under **Settings > Updates**.
 
 Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
 
-**On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[PGO evaluation (0.3.2)](#pgo-evaluation-032) · [PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
+**On this page:** [Versions and channels](#versions-and-channels) · [Indica 0.3.3 (upcoming)](#indica-033-upcoming-unreleased) · [Making a release](#making-a-release) ·
+[PGO evaluation (0.3.3)](#pgo-evaluation-033) · [PGO evaluation (0.3.2)](#pgo-evaluation-032) · [PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
 [Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
 [Published RC1 audit and RC2 migration](#published-rc1-audit-and-rc2-migration)
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.2`). The launcher
-version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.2`, the
-semantic version is `0.3.2` and the Windows numeric/file version is `0.3.2.0`. Under the 0.3.2 Option A rebuild, the
-engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml`
-and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the engine's user-visible display and version
-resource are `0.3.2` (PE resource `0.3.2`); the launcher, CLI, installer and setup are `0.3.2`. The 0.3.0 stable release
-shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by semantic version or prerelease
-(`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.2` > `0.3.1` > `0.3.0`), never by numeric assembly version.
-Indica 0.3.2 is the current stable hotfix on the Coroq 1.5.1 base; Indica 0.3.1 was live briefly and is superseded by
-0.3.2 on the same base; 0.3.0 remains the previous stable release on the Coroq 1.5.0 base.
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (stable currently `0.3.2`; `0.3.3` is
+upcoming and unreleased). The launcher version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces
+show the display form `0.3.2`, the semantic version is `0.3.2` and the Windows numeric/file version is `0.3.2.0`.
+Under the 0.3.2 Option A rebuild, the engine workspace and crate package metadata stay `0.3.1` solely for PGO profile
+symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the
+engine's user-visible display and version resource are `0.3.2` (PE resource `0.3.2`); the launcher, CLI, installer and
+setup are `0.3.2`. The 0.3.0 stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by
+semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.3` > `0.3.2` > `0.3.1` >
+`0.3.0`), never by numeric assembly version. Indica 0.3.2 is the current stable hotfix on the Coroq 1.5.1 base; Indica
+0.3.3 is the upcoming, unreleased next release on the same base (its version bump, build and PGO values follow the
+verified release gate and user approval); Indica 0.3.1 was live briefly and is superseded by 0.3.2; 0.3.0 remains the
+previous stable release on the Coroq 1.5.0 base.
 
 The updater has two channels, each on its own signed feed branch:
 
@@ -38,6 +40,47 @@ preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq la
 never select another product or feed. Channels are strict: a stable feed may not offer a prerelease, an rc feed accepts
 only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from the upstream Coroq 1.x line (including
 1.5.0 and 1.5.1) is refused even if signed.
+
+## Indica 0.3.3 (upcoming, unreleased)
+
+Indica 0.3.3 is the planned next release on the complete Coroq 1.5.1 base, following 0.3.2. It is upcoming and
+unreleased: no 0.3.3 package, tag, feed, release date, binary hash or PGO value is published or recorded yet. Final
+build/PGO values and release metadata are added after the verified release gate and user approval, and the unsigned
+package and live-validation limits recorded for 0.3.2 remain disclosed.
+
+### Indica Classic control preset (0.3.3)
+
+Indica Classic updates the stock Coroq Action layout with only these shared and per-context changes:
+
+- `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`
+- `[on_foot] walk_scale = 0.4`
+- `[keys.vehicle] RB = "Mouse1, Q"` and `[keys.boat] RB = "Mouse1, Q"`
+- `[mouse] enabled = true`
+
+There is no Sprint helper, no `sprint_mode` write, no A, X or B override and no other change. Caps Lock on LS and RS
+forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicles and boats
+while Mouse1 remains; Z remains the second D-pad Down key while the stock Down arrow stays. Existing users' overlays
+are not silently rewritten; applying Indica Classic or the first-run flow writes this layout. Indica Classic remains
+the single segmented Control preset stop, with Custom when the overlay does not match.
+
+### QoL OFF means not loaded (0.3.3)
+
+Every QoL row is enforced as OFF = NOT LOADED:
+
+- Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside
+  `qol\live` and restored only when toggled ON, so `qol\live` contains only enabled plugin files.
+- ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
+- Seed and repair respect toggles and never re-seed or restore disabled files.
+- Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed.
+- Download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries.
+- Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are
+  preserved.
+
+### First-run graphics preset picker (0.3.3)
+
+The first-run graphics step offers Indica's curated six presets in order: Series S, Series X, PS5 Pro, Ultra,
+Ultrawide and Ultrawide Max. These are the same values as Game settings and F10; skipping keeps Ultra, marked for this
+PC.
 
 ## Making a release
 
@@ -254,6 +297,12 @@ is one flat runtime folder (ViceHook, adapter, plugins and Kerosene data side by
   `mods.rs`. Live validation of ViceHook 0.33.0 and its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify
   Radio 0.3.3 under Coroq 1.5.1, and of the download-only Motels/Homestead mods via the native store, was not run in
   game for 0.3.1 or 0.3.2 and remains a user-approved live test window; see `tools/indica-qol/DOWNLOAD_ONLY.md`.
+
+## PGO evaluation (0.3.3)
+
+**Upcoming Indica 0.3.3 release: build and PGO verification not yet recorded.** Final engine, watch and
+`PGO-REPORT.txt` sizes and SHA-256 values, gate results and `.text` comparison are added here after the verified
+release build and user approval. No 0.3.3 PGO values are claimed in this kickoff.
 
 ## PGO evaluation (0.3.2)
 

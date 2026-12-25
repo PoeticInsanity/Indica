@@ -3,8 +3,296 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T21:46:24Z",
+ "generated": "2026-12-25T23:16:38Z",
  "releases": [
+  {
+   "version": "0.3.3",
+   "date": "Unreleased",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Upcoming, unreleased Indica 0.3.3 on the complete 1.5.1 base follows 0.3.2; final build, PGO values and release metadata are added after the verified gate and user approval.",
+      "Indica Classic updates the stock Action layout with only Walk LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in vehicle and boat, and mouse enabled.",
+      "Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicle and boat while Mouse1 remains; Z is the second D-pad Down key while the stock Down arrow stays.",
+      "QoL OFF means not loaded: disabled plugins are parked outside the QoL live folder, helpers load only when needed, seeds and repair respect toggles, native mods and Discord presence run only when enabled and healthy, and nothing downloads while OFF.",
+      "First-run graphics preset picker offers the curated six: Series S, Series X, PS5 Pro, Ultra, Ultrawide and Ultrawide Max. Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow uses the new layout.",
+      "Retains the complete 0.3.2 base on 1.5.1, the QoL payload set and the documented 0.3.2 Option A PGO record."
+     ]
+    },
+    "fr": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3, à venir et non publiée, sur la base complète 1.5.1 suit 0.3.2 ; la compilation finale, les valeurs PGO et les métadonnées de version sont ajoutées après la validation vérifiée et l’accord de l’utilisateur.",
+      "Indica Classic met à jour la disposition Action d’origine avec seulement Marcher LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en véhicule et bateau, et la souris activée.",
+      "Verr. Maj sur LS et RS forme le raccourci L3 + R3 (visée au ralenti et scan à pied) ; Q sélectionne la station suivante sur RB en véhicule et bateau tandis que Mouse1 reste ; Z est la seconde touche de croix directionnelle bas tandis que la flèche Bas d’origine reste.",
+      "QoL désactivé signifie non chargé : les plugins désactivés sont garés hors du dossier live QoL, les assistants ne se chargent qu’au besoin, les seeds et la réparation respectent les interrupteurs, les mods natifs et Discord ne tournent que si activés et sains, et rien ne se télécharge lorsque désactivé.",
+      "Le sélecteur de préréglage graphique du premier démarrage propose les six préréglages sélectionnés : Series S, Series X, PS5 Pro, Ultra, Ultrawide et Ultrawide Max. Les overlays des utilisateurs existants ne sont pas réécrits en silence ; appliquer Indica Classic ou le flux de premier lancement utilise la nouvelle disposition.",
+      "Conserve toute la base 0.3.2 sur 1.5.1, le jeu de charges QoL et le relevé PGO Option A documenté de 0.3.2."
+     ]
+    },
+    "es": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3, próxima y sin publicar, sobre la base completa 1.5.1 sigue a 0.3.2; la compilación final, los valores PGO y los metadatos de versión se añaden tras la puerta verificada y la aprobación del usuario.",
+      "Indica Classic actualiza el diseño Action nativo con solo estos cambios: Caminar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en vehículo y barco, y ratón activado.",
+      "Bloq Mayús en LS y RS forma la combinación L3 + R3 (apuntado a cámara lenta y escaneo a pie); Q elige la siguiente emisora en RB en vehículo y barco mientras Mouse1 permanece; Z es la segunda tecla de cruz direccional abajo mientras la flecha Abajo nativa permanece.",
+      "QoL desactivado significa no cargado: los plugins desactivados se aparcan fuera de la carpeta live de QoL, los ayudantes solo se cargan cuando hacen falta, las semillas y la reparación respetan los interruptores, los mods nativos y Discord solo se ejecutan si están activados y sanos, y nada se descarga estando desactivado.",
+      "El selector de preajuste gráfico del primer inicio ofrece los seis seleccionados: Series S, Series X, PS5 Pro, Ultra, Ultrawide y Ultrawide Max. Los overlays de usuarios existentes no se reescriben en silencio; aplicar Indica Classic o el flujo de primer inicio usa el nuevo diseño.",
+      "Conserva la base completa 0.3.2 sobre 1.5.1, el conjunto de carga QoL y el registro PGO Opción A documentado de 0.3.2."
+     ]
+    },
+    "de": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3 ist als kommende, unveröffentlichte Version auf der vollständigen Basis 1.5.1 Nachfolger von 0.3.2; finaler Build, PGO-Werte und Releasemetadaten folgen nach dem verifizierten Gate und der Benutzerfreigabe.",
+      "Indica Classic aktualisiert das native Action-Layout mit nur diesen Änderungen: Gehen LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in Fahrzeug und Boot sowie Maus aktiviert.",
+      "Caps Lock auf LS und RS bildet den L3 + R3 Akkord (Zeitlupen-Zielen und Scan zu Fuß); Q wählt in Fahrzeug und Boot auf RB den nächsten Sender, während Mouse1 bleibt; Z bleibt die zweite Steuerkreuz-unten-Taste, während der native Pfeil unten bleibt.",
+      "QoL aus bedeutet nicht geladen: deaktivierte Plugins werden außerhalb des QoL-Live-Ordners geparkt, Helfer nur bei Bedarf geladen, Seeds und Reparatur beachten Schalter, native Mods und Discord laufen nur aktiviert und gesund, und bei aus wird nichts heruntergeladen.",
+      "Die Grafik-Voreinstellungsauswahl beim ersten Start bietet die sechs kuratierten Voreinstellungen: Series S, Series X, PS5 Pro, Ultra, Ultrawide und Ultrawide Max. Bestehende Overlays werden nicht still überschrieben; Indica Classic anwenden oder der Erststart-Ablauf nutzt das neue Layout.",
+      "Behält die vollständige Basis 0.3.2 auf 1.5.1, den QoL-Payloadsatz und den dokumentierten Option-A-PGO-Nachweis von 0.3.2."
+     ]
+    },
+    "it": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3, prossima e non pubblicata, sulla base completa 1.5.1 segue 0.3.2; build finale, valori PGO e metadati di rilascio sono aggiunti dopo il gate verificato e l’approvazione dell’utente.",
+      "Indica Classic aggiorna il layout Action nativo con solo queste modifiche: Cammina LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in veicolo e barca, e mouse attivato.",
+      "Bloc Maiusc su LS e RS forma la combinazione L3 + R3 (mira al rallentatore e scansione a piedi); Q sceglie la stazione successiva su RB in veicolo e barca mentre Mouse1 resta; Z è il secondo tasto croce direzionale giù mentre la freccia Giù nativa resta.",
+      "QoL spento significa non caricato: i plugin disattivati sono parcheggiati fuori dalla cartella live QoL, gli helper si caricano solo al bisogno, seed e riparazione rispettano gli interruttori, mod nativi e Discord girano solo se attivi e sani, e nulla viene scaricato da spento.",
+      "Il selettore del preset grafico al primo avvio offre i sei curati: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max. Gli overlay degli utenti esistenti non sono riscritti in silenzio; applicare Indica Classic o il flusso di primo avvio usa il nuovo layout.",
+      "Mantiene l’intera base 0.3.2 su 1.5.1, il set di payload QoL e il record PGO Opzione A documentato di 0.3.2."
+     ]
+    },
+    "pt-BR": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3, próxima e não publicada, na base completa 1.5.1 sucede a 0.3.2; build final, valores PGO e metadados de versão são adicionados após o gate verificado e a aprovação do usuário.",
+      "Indica Classic atualiza o layout Action nativo com apenas estas mudanças: Andar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" em veículo e barco, e mouse ativado.",
+      "Caps Lock em LS e RS forma a combinação L3 + R3 (mira em câmera lenta e varredura a pé); Q seleciona a próxima estação em RB em veículo e barco enquanto Mouse1 permanece; Z é a segunda tecla direcional para baixo enquanto a seta Baixo nativa permanece.",
+      "QoL desligado significa não carregado: plugins desativados ficam estacionados fora da pasta live de QoL, auxiliares só carregam quando necessário, seeds e reparo respeitam as chaves, mods nativos e Discord só rodam se ativados e saudáveis, e nada baixa enquanto desligado.",
+      "O seletor de predefinição gráfica da primeira execução oferece as seis selecionadas: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max. Overlays de usuários existentes não são reescritos em silêncio; aplicar Indica Classic ou o fluxo de primeira execução usa o novo layout.",
+      "Mantém a base completa 0.3.2 em 1.5.1, o conjunto de carga QoL e o registro PGO Opção A documentado de 0.3.2."
+     ]
+    },
+    "ru": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3 — предстоящая, невыпущенная версия на полной базе 1.5.1, следующая за 0.3.2; финальная сборка, значения PGO и метаданные релиза добавляются после проверенного гейта и одобрения пользователя.",
+      "Indica Classic обновляет стоковую раскладку Action только этими изменениями: Ходьба LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" в транспорте и лодке, и мышь включена.",
+      "Caps Lock на LS и RS образует сочетание L3 + R3 (замедленное прицеливание и сканирование пешком); Q выбирает следующую станцию на RB в транспорте и лодке, пока Mouse1 остаётся; Z — вторая клавиша крестовины вниз, а штатная стрелка вниз остаётся.",
+      "QoL выкл. означает не загружено: отключённые плагины паркуются вне live-папки QoL, помощники загружаются только при необходимости, seed и восстановление учитывают переключатели, нативные моды и Discord работают только включёнными и исправными, а при выключенном ничего не скачивается.",
+      "Выбор графического пресета при первом запуске предлагает шесть отобранных: Series S, Series X, PS5 Pro, Ultra, Ultrawide и Ultrawide Max. Оверлеи существующих пользователей не перезаписываются молча; применение Indica Classic или первый запуск использует новую раскладку.",
+      "Сохраняет полную базу 0.3.2 на 1.5.1, набор QoL payload и документированную запись PGO Option A для 0.3.2."
+     ]
+    },
+    "pl": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3 to nadchodzące, niewydane wydanie na pełnej bazie 1.5.1, następujące po 0.3.2; końcowa kompilacja, wartości PGO i metadane wydania są dodawane po zweryfikowanej bramce i zatwierdzeniu przez użytkownika.",
+      "Indica Classic aktualizuje natywny układ Action tylko tymi zmianami: Chód LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" w pojeździe i łodzi oraz mysz włączona.",
+      "Caps Lock na LS i RS tworzy kombinację L3 + R3 (celowanie w zwolnionym tempie i skanowanie pieszo); Q wybiera następną stację na RB w pojeździe i łodzi, gdy Mouse1 zostaje; Z jest drugim klawiszem krzyżaka w dół, a natywna strzałka w dół zostaje.",
+      "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki są parkowane poza folderem live QoL, pomocnicy ładują się tylko w razie potrzeby, seed i naprawa respektują przełączniki, natywne mody i Discord działają tylko włączone i zdrowe, a przy wyłączeniu nic się nie pobiera.",
+      "Wybór presetu graficznego przy pierwszym uruchomieniu oferuje sześć wyselekcjonowanych: Series S, Series X, PS5 Pro, Ultra, Ultrawide i Ultrawide Max. Overlaye istniejących użytkowników nie są po cichu nadpisywane; zastosowanie Indica Classic lub pierwsze uruchomienie używa nowego układu.",
+      "Zachowuje pełną bazę 0.3.2 na 1.5.1, zestaw payloadów QoL oraz udokumentowany zapis PGO Option A dla 0.3.2."
+     ]
+    },
+    "zh-CN": {
+     "title": "Indica 0.3.3",
+     "items": [
+      "Indica 0.3.3 是即将发布、尚未发布的版本，基于完整 1.5.1 基础并承接 0.3.2；最终构建、PGO 数值和发布元数据将在验证门槛和用户批准后补充。",
+      "Indica Classic 仅以这些更改更新原生 Action 布局：行走 LAlt、DpadDown = \"Down, Z\"、LS = \"LShift, CapsLock\"、RS = \"C, CapsLock\"、walk_scale 0.4、载具和船只中 RB = \"Mouse1, Q\"，并启用鼠标。",
+      "LS 和 RS 上的 Caps Lock 组成 L3 + R3 组合键（慢动作瞄准和步行扫描）；在载具和船只中 Q 通过 RB 选择下一电台，Mouse1 保留；Z 仍是方向键下的第二按键，原生下方向键保留。",
+      "QoL 关闭即不加载：禁用的插件停放在 QoL live 文件夹之外，辅助组件仅在需要时加载，初始配置和修复遵守开关，原生模组与 Discord 仅在启用且健康时运行，关闭时绝不下载。",
+      "首次运行的图形预设选择器提供六个精选预设：Series S、Series X、PS5 Pro、Ultra、Ultrawide 和 Ultrawide Max。现有用户的叠加配置不会被静默改写；应用 Indica Classic 或首次运行流程会使用新布局。",
+      "保留 1.5.1 上完整的 0.3.2 基础、QoL 载荷集以及有文档记录的 0.3.2 Option A PGO 记录。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [
+      "Indica 0.3.3 is the upcoming, unreleased release on the complete 1.5.1 base following 0.3.2; no release date, binary hashes or PGO values are claimed yet."
+     ],
+     "improved": [
+      "Indica Classic control preset updated from the stock Action layout with only these changes: Walk LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in vehicle and boat, and mouse enabled. No Sprint helper, no sprint_mode write, no A, X or B override and no other change.",
+      "Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicle and boat while Mouse1 remains; Z stays the second D-pad Down key while the stock Down arrow remains.",
+      "First-run graphics preset picker offers the curated six: Series S, Series X, PS5 Pro, Ultra, Ultrawide and Ultrawide Max, matching Game settings and F10.",
+      "Indica Classic remains the single segmented Control preset stop, with Custom when the overlay does not match. Existing users' overlays are not silently rewritten; applying the preset or the first-run flow writes this layout."
+     ],
+     "fixed": [
+      "QoL OFF means not loaded: disabled live plugins (Fair Races, Kerosene, Spotify Radio including .asi, config and data) are parked outside the QoL live folder and restored only when toggled ON; only enabled plugin files stay in that folder.",
+      "ViceHook and its adapter are loaded only when an enabled live plugin needs them; seed and repair respect toggles and never re-seed or restore disabled files; download-on-toggle never downloads while OFF.",
+      "Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed; COROQ_QOL_MODS and COROQ_LOAD_DLLS include only enabled entries.",
+      "Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are preserved."
+     ],
+     "known": [
+      "Upcoming and unreleased: 0.3.3 has no final build, release date, binary hashes or PGO values yet; final values follow the verified release gate and user approval, and live in-game validation remains pending."
+     ]
+    },
+    "fr": {
+     "new": [
+      "Indica 0.3.3 est la version à venir et non publiée sur la base complète 1.5.1 suivant 0.3.2 ; aucune date de publication, empreinte binaire ou valeur PGO n’est annoncée pour l’instant."
+     ],
+     "improved": [
+      "Le préréglage de commandes Indica Classic met à jour la disposition Action d’origine avec seulement ces changements : Marcher LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en véhicule et bateau, et la souris activée. Aucune aide Sprint, aucune écriture de sprint_mode, aucune surcharge de A, X ou B et aucun autre changement.",
+      "Verr. Maj sur LS et RS forme le raccourci L3 + R3 (visée au ralenti et scan à pied) ; Q sélectionne la station suivante sur RB en véhicule et bateau tandis que Mouse1 reste ; Z reste la seconde touche de croix directionnelle bas tandis que la flèche Bas d’origine reste.",
+      "Le sélecteur de préréglage graphique du premier démarrage propose les six préréglages sélectionnés : Series S, Series X, PS5 Pro, Ultra, Ultrawide et Ultrawide Max, identiques aux paramètres de jeu et à F10.",
+      "Indica Classic reste l’unique arrêt segmenté du préréglage de commandes, avec Personnalisé quand l’overlay ne correspond pas. Les overlays des utilisateurs existants ne sont pas réécrits en silence ; appliquer le préréglage ou le flux de premier lancement écrit cette disposition."
+     ],
+     "fixed": [
+      "QoL désactivé signifie non chargé : les plugins live désactivés (Fair Races, Kerosene, Spotify Radio avec .asi, configuration et données) sont garés hors du dossier live QoL et restaurés seulement lorsqu’on les active ; seuls les fichiers de plugins activés restent dans ce dossier.",
+      "ViceHook et son adaptateur ne sont chargés que lorsqu’un plugin live activé en a besoin ; les seeds et la réparation respectent les interrupteurs et ne réamorcent ni ne restaurent jamais les fichiers désactivés ; le téléchargement à l’activation ne télécharge jamais lorsque désactivé.",
+      "Les mods natifs (Leonida Motels, Homestead) et la présence Discord ne tournent que s’ils sont activés, sains et installés ; COROQ_QOL_MODS et COROQ_LOAD_DLLS n’incluent que les entrées activées.",
+      "La migration préserve les magasins 0.3.2 ; les fichiers garés endommagés ou manquants échouent en mode fermé, et les sauvegardes et l’état de santé sont préservés."
+     ],
+     "known": [
+      "À venir et non publiée : 0.3.3 n’a pas encore de compilation finale, de date de publication, d’empreintes binaires ni de valeurs PGO ; les valeurs finales suivent la porte vérifiée et l’accord de l’utilisateur, et la validation en jeu reste à faire."
+     ]
+    },
+    "es": {
+     "new": [
+      "Indica 0.3.3 es la versión próxima y sin publicar sobre la base completa 1.5.1 que sigue a 0.3.2; aún no se anuncian fecha de lanzamiento, hashes binarios ni valores PGO."
+     ],
+     "improved": [
+      "El preajuste de controles Indica Classic actualiza el diseño Action nativo con solo estos cambios: Caminar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en vehículo y barco, y ratón activado. Sin helper Sprint, sin escritura de sprint_mode, sin sustitución de A, X ni B y sin otro cambio.",
+      "Bloq Mayús en LS y RS forma la combinación L3 + R3 (apuntado a cámara lenta y escaneo a pie); Q elige la siguiente emisora en RB en vehículo y barco mientras Mouse1 permanece; Z sigue siendo la segunda tecla de cruz direccional abajo mientras la flecha Abajo nativa permanece.",
+      "El selector de preajuste gráfico del primer inicio ofrece los seis seleccionados: Series S, Series X, PS5 Pro, Ultra, Ultrawide y Ultrawide Max, iguales a Ajustes del juego y F10.",
+      "Indica Classic sigue siendo la única parada segmentada del preajuste de Controles, con Personalizado cuando el overlay no coincide. Los overlays de usuarios existentes no se reescriben en silencio; aplicar el preajuste o el flujo de primer inicio escribe este diseño."
+     ],
+     "fixed": [
+      "QoL desactivado significa no cargado: los plugins live desactivados (Fair Races, Kerosene, Spotify Radio incluidos .asi, configuración y datos) se aparcan fuera de la carpeta live de QoL y se restauran solo al activarlos; solo los archivos de plugins activados permanecen en esa carpeta.",
+      "ViceHook y su adaptador solo se cargan cuando un plugin live activado los necesita; las semillas y la reparación respetan los interruptores y nunca resembrar ni restauran archivos desactivados; la descarga al activar nunca descarga estando desactivado.",
+      "Los mods nativos (Leonida Motels, Homestead) y la presencia de Discord solo se ejecutan si están activados, sanos e instalados; COROQ_QOL_MODS y COROQ_LOAD_DLLS incluyen solo las entradas activadas.",
+      "La migración conserva los almacenes 0.3.2; los archivos aparcados dañados o ausentes fallan de forma cerrada, y las copias de seguridad y el estado de salud se conservan."
+     ],
+     "known": [
+      "Próxima y sin publicar: 0.3.3 aún no tiene compilación final, fecha de lanzamiento, hashes binarios ni valores PGO; los valores finales siguen a la puerta verificada y la aprobación del usuario, y la validación en juego sigue pendiente."
+     ]
+    },
+    "de": {
+     "new": [
+      "Indica 0.3.3 ist die kommende, unveröffentlichte Version auf der vollständigen Basis 1.5.1 als Nachfolger von 0.3.2; Erscheinungsdatum, Binär-Hashes und PGO-Werte werden noch nicht genannt."
+     ],
+     "improved": [
+      "Die Steuerungs-Voreinstellung Indica Classic aktualisiert das native Action-Layout mit nur diesen Änderungen: Gehen LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in Fahrzeug und Boot, sowie Maus aktiviert. Kein Sprint-Helfer, kein sprint_mode-Schreiben, keine Überschreibung von A, X oder B und keine weitere Änderung.",
+      "Caps Lock auf LS und RS bildet den L3 + R3 Akkord (Zeitlupen-Zielen und Scan zu Fuß); Q wählt in Fahrzeug und Boot auf RB den nächsten Sender, während Mouse1 bleibt; Z bleibt die zweite Steuerkreuz-unten-Taste, während der native Pfeil unten bleibt.",
+      "Die Grafik-Voreinstellungsauswahl beim ersten Start bietet die sechs kuratierten Voreinstellungen: Series S, Series X, PS5 Pro, Ultra, Ultrawide und Ultrawide Max, identisch mit Spiel-Einstellungen und F10.",
+      "Indica Classic bleibt die einzige segmentierte Steuerungs-Voreinstellungsstufe, mit Benutzerdefiniert, wenn das Overlay nicht passt. Bestehende Overlays werden nicht still überschrieben; Voreinstellung anwenden oder Erststart-Ablauf schreibt dieses Layout."
+     ],
+     "fixed": [
+      "QoL aus bedeutet nicht geladen: deaktivierte Live-Plugins (Fair Races, Kerosene, Spotify Radio samt .asi, Konfiguration und Daten) werden außerhalb des QoL-Live-Ordners geparkt und nur beim Einschalten wiederhergestellt; nur Dateien aktivierter Plugins bleiben in diesem Ordner.",
+      "ViceHook und sein Adapter werden nur geladen, wenn ein aktiviertes Live-Plugin sie braucht; Seeds und Reparatur beachten Schalter und setzen deaktivierte Dateien nie neu oder wieder her; Download-beim-Einschalten lädt nie, solange aus.",
+      "Native Mods (Leonida Motels, Homestead) und Discord-Präsenz laufen nur aktiviert, gesund und installiert; COROQ_QOL_MODS und COROQ_LOAD_DLLS enthalten nur aktivierte Einträge.",
+      "Die Migration erhält 0.3.2-Speicher; beschädigte oder fehlende geparkte Dateien schlagen geschlossen fehl, und Sicherungen sowie Gesundheitszustand bleiben erhalten."
+     ],
+     "known": [
+      "Kommend und unveröffentlicht: 0.3.3 hat noch keinen finalen Build, kein Erscheinungsdatum, keine Binär-Hashes und keine PGO-Werte; finale Werte folgen dem verifizierten Gate und der Benutzerfreigabe, und die Live-Prüfung im Spiel bleibt ausstehend."
+     ]
+    },
+    "it": {
+     "new": [
+      "Indica 0.3.3 è la versione prossima e non pubblicata sulla base completa 1.5.1 che segue 0.3.2; data di rilascio, hash binari e valori PGO non sono ancora dichiarati."
+     ],
+     "improved": [
+      "Il preset Comandi Indica Classic aggiorna il layout Action nativo con solo queste modifiche: Cammina LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in veicolo e barca, e mouse attivato. Nessun helper Sprint, nessuna scrittura di sprint_mode, nessuna sostituzione di A, X o B e nessun’altra modifica.",
+      "Bloc Maiusc su LS e RS forma la combinazione L3 + R3 (mira al rallentatore e scansione a piedi); Q sceglie la stazione successiva su RB in veicolo e barca mentre Mouse1 resta; Z resta il secondo tasto croce direzionale giù mentre la freccia Giù nativa resta.",
+      "Il selettore del preset grafico al primo avvio offre i sei curati: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max, uguali a Impostazioni di gioco e F10.",
+      "Indica Classic resta l’unica fermata segmentata del preset Comandi, con Personalizzato quando l’overlay non corrisponde. Gli overlay degli utenti esistenti non sono riscritti in silenzio; applicare il preset o il flusso di primo avvio scrive questo layout."
+     ],
+     "fixed": [
+      "QoL spento significa non caricato: i plugin live disattivati (Fair Races, Kerosene, Spotify Radio inclusi .asi, configurazione e dati) sono parcheggiati fuori dalla cartella live QoL e ripristinati solo quando riattivati; solo i file dei plugin attivi restano in quella cartella.",
+      "ViceHook e il suo adattatore sono caricati solo quando un plugin live attivo ne ha bisogno; seed e riparazione rispettano gli interruttori e non riseminano né ripristinano mai file disattivati; il download all’attivazione non scarica mai da spento.",
+      "I mod nativi (Leonida Motels, Homestead) e la presenza Discord girano solo se attivi, sani e installati; COROQ_QOL_MODS e COROQ_LOAD_DLLS includono solo le voci attive.",
+      "La migrazione preserva gli archivi 0.3.2; i file parcheggiati danneggiati o mancanti falliscono in modo chiuso, e backup e stato di salute sono preservati."
+     ],
+     "known": [
+      "Prossima e non pubblicata: 0.3.3 non ha ancora build finale, data di rilascio, hash binari o valori PGO; i valori finali seguono il gate verificato e l’approvazione dell’utente, e la validazione in gioco resta da fare."
+     ]
+    },
+    "pt-BR": {
+     "new": [
+      "Indica 0.3.3 é a versão próxima e não publicada na base completa 1.5.1 que sucede a 0.3.2; data de lançamento, hashes binários e valores PGO ainda não são declarados."
+     ],
+     "improved": [
+      "A predefinição Controles do Indica Classic atualiza o layout Action nativo com apenas estas mudanças: Andar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" em veículo e barco, e mouse ativado. Sem auxiliar Sprint, sem gravação de sprint_mode, sem substituição de A, X ou B e sem outra alteração.",
+      "Caps Lock em LS e RS forma a combinação L3 + R3 (mira em câmera lenta e varredura a pé); Q seleciona a próxima estação em RB em veículo e barco enquanto Mouse1 permanece; Z segue como a segunda tecla direcional para baixo enquanto a seta Baixo nativa permanece.",
+      "O seletor de predefinição gráfica da primeira execução oferece as seis selecionadas: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max, iguais a Configurações do jogo e F10.",
+      "Indica Classic segue como a única parada segmentada da predefinição Controles, com Personalizado quando o overlay não corresponde. Overlays de usuários existentes não são reescritos em silêncio; aplicar a predefinição ou o fluxo de primeira execução grava este layout."
+     ],
+     "fixed": [
+      "QoL desligado significa não carregado: plugins live desativados (Fair Races, Kerosene, Spotify Radio incluindo .asi, configuração e dados) ficam estacionados fora da pasta live de QoL e são restaurados só ao ativar; apenas arquivos de plugins ativados ficam nessa pasta.",
+      "ViceHook e seu adaptador só são carregados quando um plugin live ativado precisa deles; seeds e reparo respeitam as chaves e nunca re-semeiam nem restauram arquivos desativados; o download ao ativar nunca baixa enquanto desligado.",
+      "Mods nativos (Leonida Motels, Homestead) e presença no Discord só rodam se ativados, saudáveis e instalados; COROQ_QOL_MODS e COROQ_LOAD_DLLS incluem apenas entradas ativadas.",
+      "A migração preserva os armazenamentos 0.3.2; arquivos estacionados danificados ou ausentes falham de forma fechada, e backups e estado de saúde são preservados."
+     ],
+     "known": [
+      "Próxima e não publicada: 0.3.3 ainda não tem build final, data de lançamento, hashes binários ou valores PGO; os valores finais seguem o gate verificado e a aprovação do usuário, e a validação em jogo continua pendente."
+     ]
+    },
+    "ru": {
+     "new": [
+      "Indica 0.3.3 — предстоящий, невыпущенный релиз на полной базе 1.5.1, следующий за 0.3.2; дата релиза, бинарные хеши и значения PGO пока не заявлены."
+     ],
+     "improved": [
+      "Пресет Управление Indica Classic обновляет стоковую раскладку Action только этими изменениями: Ходьба LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" в транспорте и лодке, и мышь включена. Без помощника Sprint, без записи sprint_mode, без переопределения A, X или B и без других изменений.",
+      "Caps Lock на LS и RS образует сочетание L3 + R3 (замедленное прицеливание и сканирование пешком); Q выбирает следующую станцию на RB в транспорте и лодке, пока Mouse1 остаётся; Z остаётся второй клавишей крестовины вниз, а штатная стрелка вниз остаётся.",
+      "Выбор графического пресета при первом запуске предлагает шесть отобранных: Series S, Series X, PS5 Pro, Ultra, Ultrawide и Ultrawide Max, совпадающие с настройками игры и F10.",
+      "Indica Classic остаётся единственной сегментированной остановкой пресета Управление с пунктом Пользовательский, когда оверлей не совпадает. Оверлеи существующих пользователей не перезаписываются молча; применение пресета или первый запуск записывает эту раскладку."
+     ],
+     "fixed": [
+      "QoL выкл. означает не загружено: отключённые live-плагины (Fair Races, Kerosene, Spotify Radio включая .asi, конфиг и данные) паркуются вне live-папки QoL и восстанавливаются только при включении; в этой папке остаются только файлы включённых плагинов.",
+      "ViceHook и его адаптер загружаются только когда они нужны включённому live-плагину; seed и восстановление учитывают переключатели и никогда не пересеивают и не восстанавливают отключённые файлы; загрузка при включении никогда не качает при выключенном.",
+      "Нативные моды (Leonida Motels, Homestead) и статус Discord работают только включёнными, исправными и установленными; COROQ_QOL_MODS и COROQ_LOAD_DLLS включают только включённые записи.",
+      "Миграция сохраняет хранилища 0.3.2; повреждённые или отсутствующие припаркованные файлы закрывают отказом, а резервные копии и состояние здоровья сохраняются."
+     ],
+     "known": [
+      "Предстоящая и невыпущенная: у 0.3.3 ещё нет финальной сборки, даты релиза, бинарных хешей и значений PGO; финальные значения следуют проверенному гейту и одобрению пользователя, а игровая проверка остаётся незавершённой."
+     ]
+    },
+    "pl": {
+     "new": [
+      "Indica 0.3.3 to nadchodzące, niewydane wydanie na pełnej bazie 1.5.1 następujące po 0.3.2; data wydania, skróty binarne i wartości PGO nie są jeszcze podawane."
+     ],
+     "improved": [
+      "Preset Sterowanie Indica Classic aktualizuje natywny układ Action tylko tymi zmianami: Chód LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" w pojeździe i łodzi oraz mysz włączona. Bez pomocnika Sprint, bez zapisu sprint_mode, bez nadpisania A, X ani B i bez innych zmian.",
+      "Caps Lock na LS i RS tworzy kombinację L3 + R3 (celowanie w zwolnionym tempie i skanowanie pieszo); Q wybiera następną stację na RB w pojeździe i łodzi, gdy Mouse1 zostaje; Z pozostaje drugim klawiszem krzyżaka w dół, a natywna strzałka w dół zostaje.",
+      "Wybór presetu graficznego przy pierwszym uruchomieniu oferuje sześć wyselekcjonowanych: Series S, Series X, PS5 Pro, Ultra, Ultrawide i Ultrawide Max, zgodnych z Ustawieniami gry i F10.",
+      "Indica Classic pozostaje jedynym segmentowanym przystankiem presetu Sterowanie, z Własny, gdy overlay nie pasuje. Overlaye istniejących użytkowników nie są po cichu nadpisywane; zastosowanie presetu lub pierwsze uruchomienie zapisuje ten układ."
+     ],
+     "fixed": [
+      "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki live (Fair Races, Kerosene, Spotify Radio wraz z .asi, konfiguracją i danymi) są parkowane poza folderem live QoL i przywracane tylko po włączeniu; w tym folderze zostają tylko pliki włączonych wtyczek.",
+      "ViceHook i jego adapter ładują się tylko wtedy, gdy potrzebuje ich włączona wtyczka live; seed i naprawa respektują przełączniki i nigdy nie odtwarzają ani nie przywracają wyłączonych plików; pobieranie przy włączaniu nigdy nie pobiera, gdy wyłączone.",
+      "Natywne mody (Leonida Motels, Homestead) i obecność Discord działają tylko włączone, zdrowe i zainstalowane; COROQ_QOL_MODS i COROQ_LOAD_DLLS zawierają tylko włączone wpisy.",
+      "Migracja zachowuje magazyny 0.3.2; uszkodzone lub brakujące zaparkowane pliki kończą się bezpieczną odmową, a kopie zapasowe i stan zdrowia są zachowane."
+     ],
+     "known": [
+      "Nadchodzące i niewydane: 0.3.3 nie ma jeszcze końcowej kompilacji, daty wydania, skrótów binarnych ani wartości PGO; końcowe wartości następują po zweryfikowanej bramce i zatwierdzeniu użytkownika, a walidacja w grze pozostaje otwarta."
+     ]
+    },
+    "zh-CN": {
+     "new": [
+      "Indica 0.3.3 是在完整 1.5.1 基础上承接 0.3.2 的即将发布、尚未发布版本；目前不声明发布日期、二进制哈希或 PGO 数值。"
+     ],
+     "improved": [
+      "Indica Classic 控制预设仅以这些更改更新原生 Action 布局：行走 LAlt、DpadDown = \"Down, Z\"、LS = \"LShift, CapsLock\"、RS = \"C, CapsLock\"、walk_scale 0.4、载具和船只中 RB = \"Mouse1, Q\"，并启用鼠标。 不含 Sprint 辅助、不写入 sprint_mode、不覆盖 A、X 或 B，也无其他更改。",
+      "LS 和 RS 上的 Caps Lock 组成 L3 + R3 组合键（慢动作瞄准和步行扫描）；在载具和船只中 Q 通过 RB 选择下一电台，Mouse1 保留；Z 仍是方向键下的第二按键，原生下方向键保留。",
+      "首次运行的图形预设选择器提供六个精选预设：Series S、Series X、PS5 Pro、Ultra、Ultrawide 和 Ultrawide Max，与游戏设置和 F10 一致。",
+      "Indica Classic 仍是控制预设的唯一分段停靠选项，叠加配置不匹配时显示自定义。现有用户的叠加配置不会被静默改写；应用预设或首次运行流程会写入此布局。"
+     ],
+     "fixed": [
+      "QoL 关闭即不加载：禁用的 live 插件（Fair Races、Kerosene、Spotify Radio，包括 .asi、配置和数据）停放在 QoL live 文件夹之外，仅切换为开启时恢复；该文件夹只保留已启用插件的文件。",
+      "ViceHook 及其适配器仅在已启用的 live 插件需要时加载；初始配置和修复遵守开关，绝不为禁用文件重新播种或恢复；关闭时切换下载绝不下载。",
+      "原生模组（Leonida Motels、Homestead）与 Discord 状态仅在启用、健康且已安装时运行；COROQ_QOL_MODS 和 COROQ_LOAD_DLLS 只包含已启用的条目。",
+      "迁移保留 0.3.2 存储；停放文件损坏或缺失时安全失败，备份和健康状态予以保留。"
+     ],
+     "known": [
+      "即将发布且尚未发布：0.3.3 尚无最终构建、发布日期、二进制哈希或 PGO 数值；最终数值待验证门槛和用户批准后补充，实际游戏验证仍待完成。"
+     ]
+    }
+   }
+  },
   {
    "version": "0.3.2",
    "date": "2026-12-25",

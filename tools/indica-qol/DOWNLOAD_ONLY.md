@@ -8,6 +8,13 @@ readable catalog is in [`qol-manifest.json`](qol-manifest.json) under
 manifest is shipped as `{app}\qol\manifest.json` so the launcher can read the
 catalog without bundling any download-only bytes.
 
+## Indica 0.3.3 enforcement (upcoming)
+
+For the upcoming Indica 0.3.3 release, QoL OFF = NOT LOADED is enforced for every QoL row: native mods (Leonida
+Motels, Homestead) and Discord presence run only when enabled, healthy and installed; download-on-toggle never
+downloads while OFF; damaged or missing parked files fail closed, and backups and health state are preserved;
+migration preserves 0.3.2 stores. The native store layout and catalog below are unchanged.
+
 ## Separation from the bundled installer payload
 
 - **Bundled in the installer (`qol/live` + `qol/licenses`):** ViceHook 0.33.0
@@ -126,9 +133,9 @@ saves or Homestead/Motels settings. Neither entry may appear in the Mods tab,
 - Offline or HTTP error: clear Indica message, leave the toggle/state unchanged,
   no fallback to any bundled/mirrored copy. Re-enabling can retry the official
   download.
-- Toggle off = park files and stop loading; preserve `Motels.ini`, Homestead
-  settings, logs, owned records and game saves. Never list these in the Mods
-  tab or "N mods on".
+- Toggle off = park files and stop loading (0.3.3 enforces OFF = NOT LOADED);
+  preserve `Motels.ini`, Homestead settings, logs, owned records and game saves.
+  Never list these in the Mods tab or "N mods on".
 
 ## Parked: Garage Homestead Add-on 0.6 (`garage_homestead_addon`)
 

@@ -1,3 +1,41 @@
+# Indica 0.3.3
+
+Upcoming release - Unreleased - based on Coroq 1.5.1
+
+Indica 0.3.3 is the upcoming, unreleased release on the complete Coroq 1.5.1 base, following 0.3.2. It is not built,
+published or offered on a feed yet; no release date, binary hashes or PGO values are claimed in this kickoff. Final
+build, PGO and release metadata are added after the verified release gate and user approval. Release title is
+**Indica 0.3.3** only. The complete 0.3.2 notes remain below unchanged for history.
+
+## In this upcoming release
+
+- **Indica Classic control preset update:** the stock **Action game** layout with only these shared and per-context
+  changes: `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
+  `[on_foot] walk_scale = 0.4`, `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and
+  `[mouse] enabled = true`. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
+  selects the next station on RB in vehicles and boats while Mouse1 remains; Z stays the second D-pad Down key while
+  the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other changes.
+  Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow writes this
+  layout. Indica Classic remains the single segmented Control preset stop, with Custom when the overlay does not
+  match.
+- **QoL OFF means not loaded:** disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and
+  data) are parked outside `qol\live` and restored only when toggled ON, so `qol\live` contains only enabled plugin
+  files. ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them. Seed and repair
+  respect toggles and never re-seed or restore disabled files. Native mods (Leonida Motels, Homestead) and Discord
+  presence run only when enabled, healthy and installed; download-on-toggle never downloads while OFF;
+  `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. Migration preserves 0.3.2 stores; damaged or
+  missing parked files fail closed, and backups and health state are preserved.
+- **First-run graphics preset picker:** offers Indica's curated six presets: Series S, Series X, PS5 Pro, Ultra,
+  Ultrawide and Ultrawide Max, matching Game settings and F10; skipping keeps Ultra for this PC.
+- **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
+  documented 0.3.2 Option A PGO record.
+
+## Release status
+
+- **Upcoming and unreleased:** 0.3.3 has no final build, release date, binary hashes or PGO values yet; final values
+  follow the verified release gate and user approval. Live in-game validation and the 0.3.2 known limits remain
+  disclosed; the 0.3.2 notes below are kept unchanged as history.
+
 # Indica 0.3.2
 
 Stable hotfix - 25 December 2026 - based on Coroq 1.5.1
