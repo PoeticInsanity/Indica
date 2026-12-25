@@ -32,13 +32,13 @@ MCP support and the final-engine PGO profile.
   global `opencode.json`; the configuration reloads live.
 - The game window, taskbar, Alt-Tab and splash-window icons now use the GTA VI logo supplied for the game. The launcher,
   setup and uninstall entry keep the Indica leaf.
-- A stable build now uses the stable update channel by default and accepts only the signed Indica stable feed; an explicit
+- A stable build now uses the stable update channel by default and accepts only the official Indica stable feed; an explicit
   RC choice is preserved.
 
 ## Changed
 
 - The F9/F10 performance overlay, the shader preparation indicator and the F10 inline FPS graph use the Purple Haze palette
-  again instead of the stock Coroq orange and cream; the glass panel tint and edges follow the Indica Purple Haze theme.
+  again instead of the stock orange and cream; the glass panel tint and edges follow the Indica Purple Haze theme.
 - The product version is stable `0.3.0` (display `0.3.0`, Windows file version `0.3.0.0`); the installer, uninstall entry,
   About page, launcher rail, MCP server and CLI report `0.3.0`.
 
@@ -46,7 +46,7 @@ MCP support and the final-engine PGO profile.
 
 - Restored the Purple Haze overlay inks in the F9/F10 performance panel, shader-preparation and loading signs, benchmark
   graphs and the F10 menu FPS mini-graph, including the bare graph dash.
-- Replaced the stock Coroq orange C + flame icon embedded in the engine and watcher with the GTA VI game icon.
+- Replaced the stock orange C + flame icon embedded in the engine and watcher with the GTA VI game icon.
 
 ## Known issues
 
@@ -56,7 +56,7 @@ MCP support and the final-engine PGO profile.
 - Ultrawide preset: the 5120×1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.
 - RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
   release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
-  once the signed stable feed is published, through the updater with the stable channel selected.
+  once the stable feed is published, through the updater with the stable channel selected.
 - OpenCode configuration install, update, uninstall and refusal paths were tested in isolation; connecting from a
   running OpenCode window (live handshake/window launch) was not executed for this release.
 - The game icon's 20 px and 24 px entries keep four corner pixels with alpha 1-4 from Lanczos resizing; the other seven

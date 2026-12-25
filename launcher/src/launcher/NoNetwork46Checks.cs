@@ -195,12 +195,13 @@ internal sealed partial class Shell {
     static void UpdatesOn(string root,NetworkWatch46 watch,out int requests,out int connections) {
         UpdateFeedChecks.Published release = null;
         UpdateFeedChecks.Server server = null;
+        string channel = IndicaUpdate.DefaultChannel(Product.Version);
         using (new UpdateFeedChecks.Saved())
-        using (server = new UpdateFeedChecks.Server(asked => release == null ? null : asked.Path == "/feed/rc/latest.json" ?
-            UpdateFeedChecks.Answer.Json(UpdateFeedChecks.FeedJson(server,release,"rc")) : asked.Path == release.PayloadPath ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null)) {
+        using (server = new UpdateFeedChecks.Server(asked => release == null ? null : asked.Path == "/feed/" + channel + "/latest.json" ?
+            UpdateFeedChecks.Answer.Json(UpdateFeedChecks.FeedJson(server,release,channel)) : asked.Path == release.PayloadPath ? UpdateFeedChecks.Answer.Bytes(release.Zip) : null)) {
             NetworkWatch46.Forget(); watch.Clear();
             Environment.SetEnvironmentVariable("COROQ_LAUNCHER_UPDATES",null);
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/rc/latest.json");
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "feed/" + channel + "/latest.json");
             NetworkWatch46.Allowed = url => server.Holds(url);
             string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","Roaming","Indica")).FullName;
             Updater.RootForTests = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","updates")).FullName;
@@ -233,7 +234,7 @@ internal sealed partial class Shell {
 
             string newer = UpdateFeedChecks.Newer(Product.Version);
             UpdateFeed.HelperProbe = (s,tag) => true;
-            release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Files = UpdateFeedChecks.Tree(newer,true) });
+            release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Channel = channel, Files = UpdateFeedChecks.Tree(newer,true) });
             int before = shell.feedChecks;
             shell.FeedCheck(true,true);
             Pump(() => shell.feedChecks > before && !shell.feedRunning,60000);

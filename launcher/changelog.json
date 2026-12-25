@@ -27,9 +27,9 @@
      ]
     },
     "fr": {
-     "title": "Stable 0.3.0 : superpositions Purple Haze rétablies, prise en charge MCP d'OpenCode, icône de jeu GTA VI et moteur PGO vérifié",
+     "title": "Stable 0.3.0 : superpositions Purple Haze rétablies, prise en charge MCP d’OpenCode, icône de jeu GTA VI et moteur PGO vérifié",
      "items": [
-      "Stable 0.3.0 : prise en charge MCP d'OpenCode, icône de jeu GTA VI, superpositions Purple Haze rétablies et profil PGO vérifié sur le moteur final.",
+      "Stable 0.3.0 : prise en charge MCP d’OpenCode, icône de jeu GTA VI, superpositions Purple Haze rétablies et profil PGO vérifié sur le moteur final.",
       "De nouveaux dossiers de données Indica, sans import automatique et sans modifier les données existantes de Kelvaroq ou VODKA ; la migration manuelle reste facultative.",
       "Quatre préréglages intégrés : Series S, Series X, Ultra (par défaut) et Ultrawide, avec les profils approuvés 1440p et 32 pour 9 ; les préréglages Performance et RTX 5090 ne sont plus proposés.",
       "Préréglages de commandes : Indica Classic (par défaut) et Indica Modern lient Marcher à Alt gauche, vitesse 40 %. Facultatifs, ils laissent les commandes d’origine à une nouvelle installation et une disposition sans Marcher apparaît en Personnalisé jusqu’à une nouvelle sélection. Rampes, boutons par contexte et autres commandes de 1.5.0 restent préservés.",
@@ -172,7 +172,7 @@
      ],
      "improved": [
       "The game window, taskbar, Alt-Tab and splash-window icons now use the GTA VI logo supplied for the game; the launcher, setup and uninstall entry keep the Indica leaf.",
-      "This is the stable 0.3.0 release. A stable build uses the stable update channel by default and accepts only the signed Indica stable feed; the engine profile was recorded again on the frozen final engine and verified with the upstream gates.",
+      "This is the stable 0.3.0 release. A stable build uses the stable update channel by default and accepts only the official Indica stable feed; the engine profile was recorded again on the frozen final engine and verified with the upstream gates.",
       "More FPS: 66 instead of 61 in the city and 61 instead of 55 on the highway, where slow frames (25 ms or longer) are at least halved (RTX 5080, 16-core Ryzen 9 9950X3D, 1440p, upscaling off).",
       "CPUs with 6 or 8 cores and two threads per core: more FPS when the CPU is the bottleneck. With 6 cores, 44 instead of 41 in the city and 45 instead of 38 on the highway, and fewer stutters; with 8, 55 instead of 52 and 52 instead of 47. Measured on our PC limited to 6, then 8 cores (RTX 5080, 1440p, upscaling off).",
       "Frame Warp with frame generation: some frames were dropped before reaching the screen, which made motion uneven. They are now shown in turn: 82 FPS instead of 53 in the city and 78 instead of 48 on the highway, generated frames included (measured on an RTX 5080, ×2).",
@@ -194,7 +194,7 @@
       "For everyone: shaders have to be prepared again after this update, at the first launch and only once. The launcher tells you how long it takes. In return, the first loading screen no longer waits for shaders the game never used in our tests: in one of them, that wait took 20 seconds."
      ],
      "fixed": [
-      "The F9 and F10 performance overlay, the shader preparation indicator and the F10 FPS mini-graph now use the Purple Haze palette instead of Coroq orange, and the glass panels and edges follow the Indica theme.",
+      "The F9 and F10 performance overlay, the shader preparation indicator and the F10 FPS mini-graph now use the Purple Haze palette instead of the stock orange, and the glass panels and edges follow the Indica theme.",
       "CPUs with 6 cores or fewer: loading could get stuck for good before the world appeared, because some reads from the drive were put on hold and never resumed. This bug, present since version 1.3.0, is fixed.",
       "With frame generation on GeForce cards, the game could stay much slower than usual for a whole session. This should no longer happen.",
       "GeForce RTX 50 with DLSS frame generation: the scenery no longer warps when you turn the camera fast, and cars and pedestrians no longer leave trails. DLSS now gets the game's motion data at the right scale. Thanks to BenchTests4K for the report and the tests.",
@@ -213,12 +213,12 @@
      "known": [
       "Hardware still not validated on real cards: GeForce GTX 10 and Radeon RX 5000, the Radeon and Intel Arc changes, lower latency with frame generation on AMD and Intel, DLSS 5 on RTX 40 cards other than the RTX 4090, and the DLSS frame-generation fix on RTX 40. Tell us how it runs if you have one.",
       "Ultrawide preset: the 5120x1440 32:9 PS5 Pro-class profile still awaits RTX 4090 hardware validation.",
-      "RC1 has its updater off by design, so moving from RC1 to 0.3.0 uses the release page or the in-place setup; the RC2 test build 0.3.0-rc.2 can move to 0.3.0 with the in-place setup or the stable channel when it is signed and published."
+      "RC1 has its updater off by design, so moving from RC1 to 0.3.0 uses the release page or the in-place setup; the RC2 test build 0.3.0-rc.2 can move to 0.3.0 with the in-place setup or the stable channel once the stable feed is published."
      ]
     },
     "fr": {
      "new": [
-      "OpenCode est désormais un client MCP pris en charge : connectez-le depuis Outils IA, ou ajoutez Indica sous mcp.servers dans son opencode.json global ; la configuration se recharge à chaud.",
+      "OpenCode est désormais un client MCP pris en charge : connectez-le depuis Outils IA, ou ajoutez Indica sous mcp.servers dans son opencode.json global ; la configuration se recharge à chaud.",
       "Nouveaux dossiers : Indica 0.3.0 démarre avec de nouveaux dossiers Indica dans AppData (Roaming et Local). Indica ne lit, ne modifie, ne supprime et n’importe jamais automatiquement les données existantes de Kelvaroq ou VODKA. Migration manuelle facultative : voir manual-migration.md dans le dossier docs.",
       "Quatre préréglages intégrés : Series S, Series X, Ultra (par défaut) et Ultrawide remplacent l’ancienne liste. Les préréglages Performance et les deux RTX 5090 sont supprimés ; les réglages enregistrés qui les nommaient reviennent au préréglage de départ pour ce PC.",
       "Profils : Series S et Series X utilisent les profils console sans mise à l’échelle. Ultra (1440p testé) : DLSS Qualité, génération d’images fixe ×2, Ray Reconstruction brut, reflets complets, anisotropie ×16, textures complètes, plafond 30 FPS. Ultrawide : 5120×1440 32 pour 9 sans bordure, base PS5 Pro, DLSS Qualité, génération fixe ×2, RR et reflets bruts d’Ultra ; validation RTX 4090 en attente.",
@@ -231,8 +231,8 @@
       "Nouveau choix dans « Version de FSR », « FSR 4 léger » : des contours plus propres qu’avec FSR 3.1, pour moins de FPS perdus qu’avec FSR 4 complet. Les Radeon RX 6000 et 7000 proposent maintenant les deux ; les GeForce à partir des GTX 16 et les Arc, seulement FSR 4 léger. Si le pilote les refuse, le jeu passe à FSR 3.1 au lieu de planter. Pas encore testé en jeu sur ces cartes."
      ],
      "improved": [
-      "Les icônes de la fenêtre de jeu, de la barre des tâches, d'Alt-Tab et de la fenêtre de démarrage utilisent désormais le logo GTA VI fourni pour le jeu ; le lanceur, l'installation et l'entrée de désinstallation gardent la feuille Indica.",
-      "Ceci est la version stable 0.3.0. Une version stable utilise par défaut le canal de mise à jour stable et n'accepte que le flux stable signé d'Indica ; le profil du moteur a été enregistré à nouveau sur le moteur final figé et vérifié avec les portes en amont.",
+      "Les icônes de la fenêtre de jeu, de la barre des tâches, d’Alt-Tab et de la fenêtre de démarrage utilisent désormais le logo GTA VI fourni pour le jeu ; le lanceur, l’installation et l’entrée de désinstallation gardent la feuille Indica.",
+      "Ceci est la version stable 0.3.0. Une version stable utilise par défaut le canal de mise à jour stable et n’accepte que le flux stable officiel d’Indica ; le profil du moteur a été enregistré à nouveau sur le moteur final figé et vérifié avec les portes en amont.",
       "Plus de FPS : 66 au lieu de 61 en ville et 61 au lieu de 55 sur voie rapide, où les images lentes (25 ms ou plus) sont au moins deux fois moins nombreuses (RTX 5080, Ryzen 9 9950X3D à 16 cœurs, 1440p, sans mise à l’échelle).",
       "Processeurs à 6 ou 8 cœurs avec deux threads par cœur : plus de FPS quand c’est le processeur qui limite. Avec 6 cœurs, 44 au lieu de 41 en ville et 45 au lieu de 38 sur voie rapide, et moins de saccades ; avec 8, 55 au lieu de 52 et 52 au lieu de 47. Mesuré sur notre PC réduit à 6 puis 8 cœurs (RTX 5080, 1440p, sans mise à l’échelle).",
       "Frame Warp avec la génération d’images : des images étaient jetées avant de s’afficher, ce qui rendait les mouvements irréguliers. Elles s’affichent maintenant à leur tour : 82 FPS au lieu de 53 en ville et 78 au lieu de 48 sur voie rapide, images générées comprises (mesuré sur une RTX 5080, en ×2).",
@@ -254,7 +254,7 @@
       "Pour tous : après cette mise à jour, les shaders doivent être préparés de nouveau, au premier lancement et une seule fois. Le lanceur indique la durée. En revanche, le premier chargement n’attend plus les shaders que le jeu n’a jamais utilisés dans nos essais : dans l’un d’eux, cette attente prenait 20 secondes."
      ],
      "fixed": [
-      "La superposition de performances F9 et F10, l'indicateur de préparation des shaders et le mini-graphique FPS de F10 utilisent désormais la palette Purple Haze au lieu de l'orange Coroq, et les panneaux en verre et bordures suivent le thème Indica.",
+      "La superposition de performances F9 et F10, l’indicateur de préparation des shaders et le mini-graphique FPS de F10 utilisent désormais la palette Purple Haze au lieu de l’orange d’origine, et les panneaux en verre et bordures suivent le thème Indica.",
       "Processeurs à 6 cœurs ou moins : le chargement pouvait rester bloqué avant l’apparition du monde, car des lectures du disque mises en attente n’étaient jamais reprises. Ce bug, présent depuis la version 1.3.0, est corrigé.",
       "Avec la génération d’images sur GeForce, le jeu pouvait rester bien plus lent que d’habitude pendant toute une partie. Cela ne devrait plus arriver.",
       "GeForce RTX 50 avec la génération d’images DLSS : le décor ne se déforme plus quand vous tournez vite la caméra, et les voitures et les passants ne laissent plus de traînées. DLSS reçoit maintenant les mouvements du jeu à la bonne échelle. Merci à BenchTests4K pour le signalement et les tests.",
@@ -271,9 +271,9 @@
       "Appuyer plusieurs fois de suite sur Maj pour sprinter n’ouvre plus la fenêtre des touches rémanentes de Windows par-dessus le jeu. Sur les PC réglés pour écrire en chinois, en japonais ou en coréen, la fenêtre de saisie ne s’ouvre plus non plus quand vous appuyez sur une touche pour jouer. L’écran de veille ne se lance plus non plus quand vous jouez à la manette."
      ],
      "known": [
-      "Matériel pas encore validé sur cartes réelles : GeForce GTX 10 et Radeon RX 5000, changements Radeon et Intel Arc, latence réduite avec génération d'images sur AMD et Intel, DLSS 5 sur les cartes RTX 40 autres que la RTX 4090, et correction de la génération d'images DLSS sur RTX 40. Dites-nous comment cela tourne si vous en avez une.",
-      "Préréglage Ultrawide : le profil PS5 Pro 5120x1440 32:9 attend encore une validation sur matériel RTX 4090.",
-      "RC1 a son programme de mise à jour désactivé par conception : passer de RC1 à 0.3.0 se fait par la page des versions ou l'installation sur place ; la version d'essai RC2 0.3.0-rc.2 peut passer à 0.3.0 par l'installation sur place ou le canal stable une fois signé et publié."
+      "Matériel pas encore validé sur cartes réelles : GeForce GTX 10 et Radeon RX 5000, changements Radeon et Intel Arc, latence réduite avec génération d’images sur AMD et Intel, DLSS 5 sur les cartes RTX 40 autres que la RTX 4090, et correction de la génération d’images DLSS sur RTX 40. Dites-nous comment cela tourne si vous en avez une.",
+      "Préréglage Ultrawide : le profil PS5 Pro 5120×1440 32 pour 9 attend encore une validation sur matériel RTX 4090.",
+      "RC1 a son programme de mise à jour désactivé par conception : passer de RC1 à 0.3.0 se fait par la page des versions ou l’installation sur place ; la version d’essai RC2 0.3.0-rc.2 peut passer à 0.3.0 par l’installation sur place ou le canal stable une fois le flux stable publié."
      ]
     },
     "es": {
@@ -292,7 +292,7 @@
      ],
      "improved": [
       "Los iconos de la ventana del juego, la barra de tareas, Alt-Tab y la ventana de inicio usan ahora el logotipo de GTA VI proporcionado para el juego; el lanzador, la instalación y la entrada de desinstalación conservan la hoja de Indica.",
-      "Esta es la versión estable 0.3.0. Una compilación estable usa por defecto el canal de actualización estable y solo acepta el canal firmado estable de Indica; el perfil del motor se grabó de nuevo en el motor final congelado y se verificó con las compuertas originales.",
+      "Esta es la versión estable 0.3.0. Una compilación estable usa por defecto el canal de actualización estable y solo acepta el canal estable oficial de Indica; el perfil del motor se grabó de nuevo en el motor final congelado y se verificó con las compuertas originales.",
       "Más FPS: 66 en lugar de 61 en la ciudad y 61 en lugar de 55 en la autopista, donde los fotogramas lentos (25 ms o más) se reducen al menos a la mitad (RTX 5080, Ryzen 9 9950X3D de 16 núcleos, 1440p, sin escalado).",
       "Procesadores de 6 u 8 núcleos con dos hilos por núcleo: más FPS cuando es el procesador el que limita. Con 6 núcleos, 44 en lugar de 41 en la ciudad y 45 en lugar de 38 en la autopista, y menos tirones; con 8, 55 en lugar de 52 y 52 en lugar de 47. Medido en nuestro PC reducido a 6 y luego a 8 núcleos (RTX 5080, 1440p, sin escalado).",
       "Frame Warp con generación de fotogramas: algunos fotogramas se descartaban antes de mostrarse y el movimiento se veía irregular. Ahora se muestran uno tras otro: 82 FPS en lugar de 53 en la ciudad y 78 en lugar de 48 en la autopista, contando los generados (medido en una RTX 5080, en ×2).",
@@ -314,7 +314,7 @@
       "Para todos: hay que volver a preparar los shaders tras esta actualización, en el primer inicio y una sola vez. El lanzador indica cuánto tarda. A cambio, la primera carga ya no espera a los shaders que el juego nunca ha usado en nuestras pruebas: en una de ellas, esa espera duraba 20 segundos."
      ],
      "fixed": [
-      "La superposición de rendimiento F9 y F10, el indicador de preparación de shaders y el minigráfico de FPS de F10 usan ahora la paleta Purple Haze en lugar del naranja de Coroq, y los paneles de cristal y bordes siguen el tema de Indica.",
+      "La superposición de rendimiento F9 y F10, el indicador de preparación de shaders y el minigráfico de FPS de F10 usan ahora la paleta Purple Haze en lugar del naranja original, y los paneles de cristal y bordes siguen el tema de Indica.",
       "Procesadores de 6 núcleos o menos: la carga podía quedarse bloqueada para siempre antes de que apareciera el mundo, porque algunas lecturas del disco quedaban en espera y nunca se reanudaban. Este fallo, presente desde la versión 1.3.0, está corregido.",
       "Con la generación de fotogramas en GeForce, el juego podía ir mucho más lento de lo normal durante toda la sesión. Ya no debería ocurrir.",
       "GeForce RTX 50 con la generación de fotogramas DLSS: el escenario ya no se deforma al girar rápido la cámara, y los coches y los peatones ya no dejan estelas. DLSS recibe ahora los movimientos del juego a la escala correcta. Gracias a BenchTests4K por el aviso y las pruebas.",
@@ -333,7 +333,7 @@
      "known": [
       "Hardware aún no validado en tarjetas reales: GeForce GTX 10 y Radeon RX 5000, los cambios de Radeon e Intel Arc, menor latencia con generación de fotogramas en AMD e Intel, DLSS 5 en tarjetas RTX 40 distintas de la RTX 4090 y la corrección de generación de fotogramas DLSS en RTX 40. Cuéntanos cómo funciona si tienes una.",
       "Preajuste Ultrawide: el perfil PS5 Pro de 5120x1440 32:9 sigue pendiente de validación en hardware RTX 4090.",
-      "RC1 tiene su actualizador desactivado por diseño, así que pasar de RC1 a 0.3.0 usa la página de versiones o la instalación local; la compilación de prueba RC2 0.3.0-rc.2 puede pasar a 0.3.0 con la instalación local o el canal estable cuando esté firmado y publicado."
+      "RC1 tiene su actualizador desactivado por diseño, así que pasar de RC1 a 0.3.0 usa la página de versiones o la instalación local; la compilación de prueba RC2 0.3.0-rc.2 puede pasar a 0.3.0 con la instalación local o el canal estable cuando se publique el canal estable."
      ]
     },
     "de": {
@@ -352,7 +352,7 @@
      ],
      "improved": [
       "Die Symbole von Spiel-Fenster, Taskleiste, Alt-Tab und Startfenster verwenden jetzt das für das Spiel bereitgestellte GTA-VI-Logo; Launcher, Setup und Deinstallations-Eintrag behalten das Indica-Blatt.",
-      "Dies ist die stabile Version 0.3.0. Eine stabile Version nutzt standardmäßig den stabilen Update-Kanal und akzeptiert nur den signierten stabilen Indica-Feed; das Engine-Profil wurde auf der eingefrorenen endgültigen Engine neu aufgezeichnet und mit den ursprünglichen Prüfungen verifiziert.",
+      "Dies ist die stabile Version 0.3.0. Eine stabile Version nutzt standardmäßig den stabilen Update-Kanal und akzeptiert nur den offiziellen stabilen Indica-Feed; das Engine-Profil wurde auf der eingefrorenen endgültigen Engine neu aufgezeichnet und mit den ursprünglichen Prüfungen verifiziert.",
       "Mehr FPS: 66 statt 61 in der Stadt und 61 statt 55 auf der Schnellstraße, wo sich die Zahl langsamer Frames (ab 25 ms) mindestens halbiert (RTX 5080, Ryzen 9 9950X3D mit 16 Kernen, 1440p, ohne Hochskalierung).",
       "Prozessoren mit 6 oder 8 Kernen und zwei Threads je Kern: mehr FPS, wenn der Prozessor limitiert. Mit 6 Kernen 44 statt 41 in der Stadt und 45 statt 38 auf der Schnellstraße, dazu weniger Ruckler; mit 8 Kernen 55 statt 52 und 52 statt 47. Gemessen auf unserem PC, begrenzt auf erst 6, dann 8 Kerne (RTX 5080, 1440p, ohne Hochskalierung).",
       "Frame Warp mit Bildgenerierung: Einige Frames wurden vor der Anzeige verworfen, dadurch wirkten Bewegungen ungleichmäßig. Jetzt erscheinen sie der Reihe nach: 82 statt 53 FPS in der Stadt und 78 statt 48 auf der Schnellstraße, generierte Frames mitgezählt (gemessen auf einer RTX 5080, ×2).",
@@ -374,7 +374,7 @@
       "Für alle: Nach diesem Update müssen die Shader noch einmal vorbereitet werden, beim ersten Start und nur einmal. Der Launcher zeigt an, wie lange es dauert. Dafür wartet das erste Laden nicht mehr auf Shader, die das Spiel in unseren Tests nie gebraucht hat: In einem dieser Tests dauerte das Warten 20 Sekunden."
      ],
      "fixed": [
-      "Die Leistungsanzeige F9 und F10, der Shader-Vorbereitungshinweis und das FPS-Minidiagramm in F10 verwenden jetzt die Purple-Haze-Palette statt Coroq-Orange, und Glasflächen sowie Ränder folgen dem Indica-Thema.",
+      "Die Leistungsanzeige F9 und F10, der Shader-Vorbereitungshinweis und das FPS-Minidiagramm in F10 verwenden jetzt die Purple-Haze-Palette statt des ursprünglichen Orange, und Glasflächen sowie Ränder folgen dem Indica-Thema.",
       "Prozessoren mit höchstens 6 Kernen: Das Laden konnte endgültig hängen bleiben, bevor die Welt erschien, weil einige Lesezugriffe auf das Laufwerk zurückgestellt und nie fortgesetzt wurden. Dieser Fehler bestand seit Version 1.3.0 und ist behoben.",
       "Mit Bildgenerierung auf GeForce-Karten konnte das Spiel eine ganze Sitzung lang deutlich langsamer laufen als sonst. Das sollte nicht mehr passieren.",
       "GeForce RTX 50 mit DLSS-Bildgenerierung: Die Umgebung verzerrt sich bei schnellen Kameraschwenks nicht mehr, und Autos und Passanten hinterlassen keine Schlieren mehr. DLSS erhält die Bewegungsdaten des Spiels jetzt im richtigen Maßstab. Danke an BenchTests4K für die Meldung und die Tests.",
@@ -393,7 +393,7 @@
      "known": [
       "Hardware noch nicht auf echten Karten geprüft: GeForce GTX 10 und Radeon RX 5000, die Änderungen für Radeon und Intel Arc, geringere Latenz mit Bildgenerierung auf AMD und Intel, DLSS 5 auf RTX-40-Karten außer der RTX 4090 und die Korrektur der DLSS-Bildgenerierung auf RTX 40. Teilen Sie uns mit, wie es läuft, wenn Sie eine haben.",
       "Ultrawide-Voreinstellung: Das PS5-Pro-Profil 5120x1440 32:9 wartet noch auf eine Prüfung auf RTX-4090-Hardware.",
-      "Bei RC1 ist der Updater absichtlich ausgeschaltet; der Wechsel von RC1 zu 0.3.0 erfolgt über die Release-Seite oder das direkte Setup; der RC2-Testbuild 0.3.0-rc.2 kann über das direkte Setup oder den stabilen Kanal wechseln, sobald dieser signiert und veröffentlicht ist."
+      "Bei RC1 ist der Updater absichtlich ausgeschaltet; der Wechsel von RC1 zu 0.3.0 erfolgt über die Release-Seite oder das direkte Setup; der RC2-Testbuild 0.3.0-rc.2 kann über das direkte Setup oder den stabilen Kanal wechseln, sobald dieser veröffentlicht ist."
      ]
     },
     "it": {
@@ -412,7 +412,7 @@
      ],
      "improved": [
       "Le icone della finestra di gioco, della barra delle applicazioni, di Alt-Tab e della finestra di avvio usano ora il logo GTA VI fornito per il gioco; il launcher, l'installazione e la voce di disinstallazione mantengono la foglia Indica.",
-      "Questa è la versione stabile 0.3.0. Una build stabile usa per impostazione predefinita il canale di aggiornamento stabile e accetta solo il feed stabile firmato di Indica; il profilo del motore è stato registrato di nuovo sul motore finale congelato e verificato con i controlli originali.",
+      "Questa è la versione stabile 0.3.0. Una build stabile usa per impostazione predefinita il canale di aggiornamento stabile e accetta solo il feed stabile ufficiale di Indica; il profilo del motore è stato registrato di nuovo sul motore finale congelato e verificato con i controlli originali.",
       "Più FPS: 66 invece di 61 in città e 61 invece di 55 in superstrada, dove i frame lenti (25 ms o più) sono almeno dimezzati (RTX 5080, Ryzen 9 9950X3D a 16 core, 1440p, senza upscaling).",
       "Processori a 6 o 8 core con due thread per core: più FPS quando è il processore a limitarli. Con 6 core, 44 invece di 41 in città e 45 invece di 38 in superstrada, e meno scatti; con 8, 55 invece di 52 e 52 invece di 47. Misurati sul nostro PC ridotto prima a 6 e poi a 8 core (RTX 5080, 1440p, senza upscaling).",
       "Frame Warp con la generazione di fotogrammi: alcuni frame venivano scartati prima di arrivare sullo schermo e il movimento risultava irregolare. Ora vengono mostrati uno dopo l’altro: 82 FPS invece di 53 in città e 78 invece di 48 in superstrada, frame generati compresi (misurati su una RTX 5080, in ×2).",
@@ -434,7 +434,7 @@
       "Per tutti: dopo questo aggiornamento gli shader vanno preparati di nuovo, al primo avvio e una sola volta. Il launcher indica quanto ci vuole. In compenso, il primo caricamento non aspetta più gli shader che il gioco non ha mai usato nelle nostre prove: in una di queste l’attesa durava 20 secondi."
      ],
      "fixed": [
-      "La sovrapposizione prestazioni F9 e F10, l'indicatore di preparazione degli shader e il mini-grafico FPS di F10 usano ora la palette Purple Haze invece dell'arancione Coroq, e i pannelli di vetro e i bordi seguono il tema Indica.",
+      "La sovrapposizione prestazioni F9 e F10, l'indicatore di preparazione degli shader e il mini-grafico FPS di F10 usano ora la palette Purple Haze invece dell'arancione originale, e i pannelli di vetro e i bordi seguono il tema Indica.",
       "Processori con 6 core o meno: il caricamento poteva bloccarsi per sempre prima che apparisse il mondo, perché alcune letture dal disco venivano messe in attesa e mai riprese. Questo bug, presente dalla versione 1.3.0, è stato corretto.",
       "Con la generazione di fotogrammi sulle GeForce, il gioco poteva restare molto più lento del solito per tutta la sessione. Non dovrebbe più succedere.",
       "GeForce RTX 50 con la generazione di fotogrammi DLSS: lo scenario non si deforma più quando giri velocemente la telecamera, e le auto e i passanti non lasciano più scie. DLSS ora riceve i movimenti del gioco nella scala giusta. Grazie a BenchTests4K per la segnalazione e i test.",
@@ -453,7 +453,7 @@
      "known": [
       "Hardware non ancora validata su schede reali: GeForce GTX 10 e Radeon RX 5000, modifiche per Radeon e Intel Arc, latenza inferiore con generazione fotogrammi su AMD e Intel, DLSS 5 sulle schede RTX 40 diverse dalla RTX 4090 e correzione della generazione fotogrammi DLSS su RTX 40. Raccontaci come funziona se ne hai una.",
       "Preset Ultrawide: il profilo PS5 Pro 5120x1440 32:9 attende ancora la validazione su hardware RTX 4090.",
-      "RC1 ha l'aggiornamento disattivato per scelta, quindi per passare da RC1 a 0.3.0 si usa la pagina delle versioni o l'installazione sul posto; la build di prova RC2 0.3.0-rc.2 può passare a 0.3.0 con l'installazione sul posto o il canale stabile quando è firmato e pubblicato."
+      "RC1 ha l'aggiornamento disattivato per scelta, quindi per passare da RC1 a 0.3.0 si usa la pagina delle versioni o l'installazione sul posto; la build di prova RC2 0.3.0-rc.2 può passare a 0.3.0 con l'installazione sul posto o il canale stabile quando è pubblicato."
      ]
     },
     "pt-BR": {
@@ -472,7 +472,7 @@
      ],
      "improved": [
       "Os ícones da janela do jogo, da barra de tarefas, do Alt-Tab e da janela de abertura agora usam o logotipo do GTA VI fornecido para o jogo; o inicializador, a instalação e a entrada de desinstalação mantêm a folha do Indica.",
-      "Esta é a versão estável 0.3.0. Uma compilação estável usa por padrão o canal de atualização estável e aceita apenas o feed estável assinado do Indica; o perfil do motor foi gravado novamente no motor final congelado e verificado com as travas originais.",
+      "Esta é a versão estável 0.3.0. Uma compilação estável usa por padrão o canal de atualização estável e aceita apenas o feed estável oficial do Indica; o perfil do motor foi gravado novamente no motor final congelado e verificado com as travas originais.",
       "Mais FPS: 66 em vez de 61 na cidade e 61 em vez de 55 na via expressa, onde os quadros lentos (25 ms ou mais) caem pelo menos pela metade (RTX 5080, Ryzen 9 9950X3D de 16 núcleos, 1440p, sem upscaling).",
       "Processadores de 6 ou 8 núcleos com duas threads por núcleo: mais FPS quando o processador é o gargalo. Com 6 núcleos, 44 em vez de 41 na cidade e 45 em vez de 38 na via expressa, e menos travadas; com 8, 55 em vez de 52 e 52 em vez de 47. Medidos limitando o nosso PC a 6 e depois a 8 núcleos (RTX 5080, 1440p, sem upscaling).",
       "Frame Warp com geração de quadros: alguns quadros eram descartados antes de aparecer na tela, e o movimento ficava irregular. Agora eles aparecem um após o outro: 82 FPS em vez de 53 na cidade e 78 em vez de 48 na via expressa, contando os quadros gerados (medidos em uma RTX 5080, em ×2).",
@@ -494,7 +494,7 @@
       "Para todos: depois desta atualização, os shaders precisam ser preparados de novo, na primeira inicialização e uma única vez. O inicializador mostra quanto tempo leva. Em compensação, o primeiro carregamento não espera mais pelos shaders que o jogo nunca usou nos nossos testes: em um deles, essa espera levava 20 segundos."
      ],
      "fixed": [
-      "A sobreposição de desempenho F9 e F10, o indicador de preparação de shaders e o minigráfico de FPS do F10 agora usam a paleta Purple Haze em vez do laranja Coroq, e os painéis de vidro e bordas seguem o tema Indica.",
+      "A sobreposição de desempenho F9 e F10, o indicador de preparação de shaders e o minigráfico de FPS do F10 agora usam a paleta Purple Haze em vez do laranja original, e os painéis de vidro e bordas seguem o tema Indica.",
       "Processadores de 6 núcleos ou menos: o carregamento podia travar de vez antes de o mundo aparecer, porque algumas leituras do disco ficavam em espera e nunca eram retomadas. Esse bug, que existia desde a versão 1.3.0, foi corrigido.",
       "Com a geração de quadros em placas GeForce, o jogo podia ficar bem mais lento que o normal durante a sessão inteira. Isso não deve mais acontecer.",
       "GeForce RTX 50 com a geração de quadros DLSS: o cenário não se deforma mais quando você gira a câmera rápido, e os carros e os pedestres não deixam mais rastros. O DLSS agora recebe os movimentos do jogo na escala certa. Agradecemos a BenchTests4K pelo relato e pelos testes.",
@@ -513,7 +513,7 @@
      "known": [
       "Hardware ainda não validado em placas reais: GeForce GTX 10 e Radeon RX 5000, mudanças para Radeon e Intel Arc, menor latência com geração de quadros em AMD e Intel, DLSS 5 em placas RTX 40 diferentes da RTX 4090 e correção da geração de quadros DLSS na RTX 40. Conte como funciona se você tiver uma.",
       "Predefinição Ultrawide: o perfil PS5 Pro 5120x1440 32:9 ainda aguarda validação em hardware RTX 4090.",
-      "O RC1 tem o atualizador desligado por escolha, então a passagem de RC1 para 0.3.0 usa a página de versões ou a instalação no local; a compilação de teste RC2 0.3.0-rc.2 pode passar para 0.3.0 pela instalação no local ou pelo canal estável quando assinado e publicado."
+      "O RC1 tem o atualizador desligado por escolha, então a passagem de RC1 para 0.3.0 usa a página de versões ou a instalação no local; a compilação de teste RC2 0.3.0-rc.2 pode passar para 0.3.0 pela instalação no local ou pelo canal estável quando for publicado."
      ]
     },
     "ru": {
@@ -532,7 +532,7 @@
      ],
      "improved": [
       "Значки окна игры, панели задач, Alt-Tab и окна запуска теперь используют логотип GTA VI, предоставленный для игры; лаунчер, установщик и запись удаления сохраняют лист Indica.",
-      "Это стабильный выпуск 0.3.0. Стабильная сборка по умолчанию использует стабильный канал обновлений и принимает только подписанный стабильный канал Indica; профиль движка записан заново на замороженном финальном движке и проверен исходными шлюзами.",
+      "Это стабильный выпуск 0.3.0. Стабильная сборка по умолчанию использует стабильный канал обновлений и принимает только официальный стабильный канал Indica; профиль движка записан заново на замороженном финальном движке и проверен исходными шлюзами.",
       "Выше FPS: 66 вместо 61 в городе и 61 вместо 55 на трассе, где медленных кадров (от 25 мс) стало как минимум вдвое меньше (RTX 5080, 16-ядерный Ryzen 9 9950X3D, 1440p, без масштабирования).",
       "Процессоры с 6 или 8 ядрами и двумя потоками на ядро: выше FPS, когда игра упирается в процессор. С 6 ядрами: 44 вместо 41 в городе и 45 вместо 38 на трассе, и рывков меньше; с 8 ядрами: 55 вместо 52 и 52 вместо 47. Замеры на нашем ПК, ограниченном сначала 6, затем 8 ядрами (RTX 5080, 1440p, без масштабирования).",
       "Frame Warp вместе с генерацией кадров: часть кадров отбрасывалась, не дойдя до экрана, и движение выглядело неровным. Теперь они показываются по очереди: 82 FPS вместо 53 в городе и 78 вместо 48 на трассе, считая сгенерированные кадры (замеры на RTX 5080, ×2).",
@@ -554,7 +554,7 @@
       "Для всех: после этого обновления шейдеры нужно подготовить заново, при первом запуске и только один раз. Лаунчер покажет, сколько это займёт. Зато первая загрузка больше не ждёт шейдеры, которые игра ни разу не использовала в наших тестах: в одном из них это ожидание заняло 20 секунд."
      ],
      "fixed": [
-      "Наложение производительности F9 и F10, индикатор подготовки шейдеров и мини-график FPS в F10 теперь используют палитру Purple Haze вместо оранжевого Coroq, а стеклянные панели и рамки соответствуют теме Indica.",
+      "Наложение производительности F9 и F10, индикатор подготовки шейдеров и мини-график FPS в F10 теперь используют палитру Purple Haze вместо исходного оранжевого, а стеклянные панели и рамки соответствуют теме Indica.",
       "Процессоры с 6 ядрами или меньше: загрузка могла зависнуть навсегда до появления мира, потому что чтение части данных с диска откладывалось и больше не возобновлялось. Эта ошибка существовала с версии 1.3.0 и теперь исправлена.",
       "С генерацией кадров на картах GeForce игра могла весь сеанс работать заметно медленнее обычного. Теперь этого быть не должно.",
       "GeForce RTX 50 с генерацией кадров DLSS: окружение больше не искажается при быстром повороте камеры, а машины и прохожие не оставляют шлейфов. DLSS теперь получает данные о движении в правильном масштабе. Спасибо BenchTests4K за сообщение и тесты.",
@@ -573,7 +573,7 @@
      "known": [
       "Оборудование ещё не проверено на реальных картах: GeForce GTX 10 и Radeon RX 5000, изменения для Radeon и Intel Arc, снижение задержки с генерацией кадров на AMD и Intel, DLSS 5 на картах RTX 40 кроме RTX 4090 и исправление генерации кадров DLSS на RTX 40. Расскажите, как оно работает, если такая карта у вас есть.",
       "Пресет Ultrawide: профиль PS5 Pro 5120x1440 32:9 всё ещё ждёт проверки на оборудовании RTX 4090.",
-      "В RC1 обновление отключено по замыслу, поэтому переход с RC1 на 0.3.0 выполняется через страницу выпусков или установщик поверх; тестовая сборка RC2 0.3.0-rc.2 может перейти на 0.3.0 через установщик поверх или стабильный канал после подписи и публикации."
+      "В RC1 обновление отключено по замыслу, поэтому переход с RC1 на 0.3.0 выполняется через страницу выпусков или установщик поверх; тестовая сборка RC2 0.3.0-rc.2 может перейти на 0.3.0 через установщик поверх или стабильный канал после публикации."
      ]
     },
     "pl": {
@@ -592,7 +592,7 @@
      ],
      "improved": [
       "Ikony okna gry, paska zadań, Alt-Tab i okna startowego używają teraz dostarczonego dla gry logo GTA VI; launcher, instalator i wpis deinstalacji zachowują liść Indica.",
-      "To stabilne wydanie 0.3.0. Stabilna kompilacja domyślnie używa stabilnego kanału aktualizacji i akceptuje wyłącznie podpisany stabilny kanał Indica; profil silnika nagrano ponownie na zamrożonym końcowym silniku i zweryfikowano oryginalnymi bramkami.",
+      "To stabilne wydanie 0.3.0. Stabilna kompilacja domyślnie używa stabilnego kanału aktualizacji i akceptuje wyłącznie oficjalny stabilny kanał Indica; profil silnika nagrano ponownie na zamrożonym końcowym silniku i zweryfikowano oryginalnymi bramkami.",
       "Więcej FPS: 66 zamiast 61 w mieście i 61 zamiast 55 na drodze szybkiego ruchu, gdzie wolnych klatek (25 ms lub dłuższych) jest co najmniej o połowę mniej (RTX 5080, 16-rdzeniowy Ryzen 9 9950X3D, 1440p, bez skalowania).",
       "Procesory z 6 lub 8 rdzeniami i dwoma wątkami na rdzeń: więcej FPS, gdy wąskim gardłem jest procesor. Przy 6 rdzeniach 44 zamiast 41 w mieście i 45 zamiast 38 na drodze szybkiego ruchu oraz mniej przycięć; przy 8 rdzeniach 55 zamiast 52 i 52 zamiast 47. Zmierzone na naszym komputerze ograniczonym do 6, a potem 8 rdzeni (RTX 5080, 1440p, bez skalowania).",
       "Frame Warp z generowaniem klatek: część klatek przepadała przed wyświetleniem, przez co ruch był nierówny. Teraz pojawiają się po kolei: 82 FPS zamiast 53 w mieście i 78 zamiast 48 na drodze szybkiego ruchu, licząc wygenerowane klatki (zmierzone na RTX 5080, ×2).",
@@ -614,7 +614,7 @@
       "Dla wszystkich: po tej aktualizacji shadery trzeba przygotować ponownie, przy pierwszym uruchomieniu i tylko raz. Program uruchamiający poda, ile to potrwa. Za to pierwsze wczytywanie nie czeka już na shadery, których gra ani razu nie użyła w naszych testach: w jednym z nich to czekanie trwało 20 sekund."
      ],
      "fixed": [
-      "Nakładka wydajności F9 i F10, wskaźnik przygotowania shaderów i miniwykres FPS w F10 używają teraz palety Purple Haze zamiast pomarańczowego Coroq, a szklane panele i krawędzie pasują do motywu Indica.",
+      "Nakładka wydajności F9 i F10, wskaźnik przygotowania shaderów i miniwykres FPS w F10 używają teraz palety Purple Haze zamiast oryginalnego pomarańczowego, a szklane panele i krawędzie pasują do motywu Indica.",
       "Procesory z 6 rdzeniami lub mniej: ładowanie mogło zawiesić się na dobre, zanim pojawił się świat, bo część odczytów z dysku była wstrzymywana i nigdy nie ruszała dalej. Ten błąd istniał od wersji 1.3.0 i został naprawiony.",
       "Przy generowaniu klatek na kartach GeForce gra mogła przez całą sesję działać dużo wolniej niż zwykle. To nie powinno się już zdarzać.",
       "GeForce RTX 50 z generowaniem klatek DLSS: otoczenie nie zniekształca się już przy szybkim obracaniu kamery, a samochody i przechodnie nie zostawiają smug. DLSS dostaje teraz dane o ruchu we właściwej skali. Dziękujemy BenchTests4K za zgłoszenie i testy.",
@@ -633,7 +633,7 @@
      "known": [
       "Sprzęt niezweryfikowany jeszcze na prawdziwych kartach: GeForce GTX 10 i Radeon RX 5000, zmiany dla Radeon i Intel Arc, niższe opóźnienie z generowaniem klatek na AMD i Intel, DLSS 5 na kartach RTX 40 innych niż RTX 4090 oraz poprawka generowania klatek DLSS na RTX 40. Napisz, jak działa, jeśli masz taką kartę.",
       "Profil Ultrawide: profil PS5 Pro 5120x1440 32:9 wciąż czeka na weryfikację na sprzęcie RTX 4090.",
-      "W RC1 aktualizator jest wyłączony celowo, więc przejście z RC1 do 0.3.0 odbywa się przez stronę wydań lub instalator na miejscu; testowa kompilacja RC2 0.3.0-rc.2 może przejść do 0.3.0 przez instalator na miejscu lub stabilny kanał po podpisaniu i opublikowaniu."
+      "W RC1 aktualizator jest wyłączony celowo, więc przejście z RC1 do 0.3.0 odbywa się przez stronę wydań lub instalator na miejscu; testowa kompilacja RC2 0.3.0-rc.2 może przejść do 0.3.0 przez instalator na miejscu lub stabilny kanał po opublikowaniu."
      ]
     },
     "zh-CN": {
@@ -652,7 +652,7 @@
      ],
      "improved": [
       "游戏窗口、任务栏、Alt-Tab 和启动窗口图标现在使用为游戏提供的 GTA VI 标志；启动器、安装程序和卸载条目保留 Indica 叶子图标。",
-      "这是稳定版 0.3.0。稳定版本默认使用稳定更新通道，并且只接受已签名的 Indica 稳定源；引擎配置已在冻结的最终引擎上重新录制，并通过原始校验。",
+      "这是稳定版 0.3.0。稳定版本默认使用稳定更新通道，并且只接受官方 Indica 稳定源；引擎配置已在冻结的最终引擎上重新录制，并通过原始校验。",
       "帧率更高：城市中从 61 FPS 提升到 66 FPS，高速公路上从 55 FPS 提升到 61 FPS，慢帧（25 毫秒及以上）至少减少一半（RTX 5080，16 核 Ryzen 9 9950X3D，1440p，关闭超分辨率）。",
       "6 核或 8 核、每核双线程的处理器：当性能瓶颈在处理器时，帧率更高。6 核时，城市中从 41 FPS 提升到 44 FPS，高速公路上从 38 FPS 提升到 45 FPS，卡顿也更少；8 核时，分别从 52 FPS 提升到 55 FPS、从 47 FPS 提升到 52 FPS。将我们的电脑先后限制为 6 核和 8 核测得（RTX 5080，1440p，关闭超分辨率）。",
       "Frame Warp 与帧生成同时使用时，部分帧还没显示就被丢弃，画面运动不连贯。现在这些帧会依次显示：算上生成帧，城市中从 53 FPS 提升到 82 FPS，高速公路上从 48 FPS 提升到 78 FPS（在 RTX 5080 上以 ×2 测得）。",
@@ -674,7 +674,7 @@
       "所有玩家：更新后首次启动时需要重新准备着色器，仅此一次。启动器会显示所需时间。不过，首次加载不再等待那些在我们的测试中游戏从未用到的着色器：在其中一次测试中，这段等待长达 20 秒。"
      ],
      "fixed": [
-      "F9 和 F10 性能叠加层、着色器准备指示器以及 F10 的 FPS 小图表现在使用 Purple Haze 调色板而不是 Coroq 橙色，玻璃面板和边缘也与 Indica 主题一致。",
+      "F9 和 F10 性能叠加层、着色器准备指示器以及 F10 的 FPS 小图表现在使用 Purple Haze 调色板而不是原有的橙色，玻璃面板和边缘也与 Indica 主题一致。",
       "在 6 核或更少核心的处理器上，加载可能在世界出现之前永久卡住，因为部分硬盘读取被搁置后再也没有恢复。这个问题从 1.3.0 版起就存在，现已修复。",
       "在 GeForce 显卡上使用帧生成时，游戏有时会从头到尾都比平时慢得多。现在应该不会再出现这种情况。",
       "GeForce RTX 50 使用 DLSS 帧生成时，快速转动视角不再让场景变形，车辆和行人也不再留下拖影。DLSS 现在能以正确的比例获得游戏的运动数据。感谢 BenchTests4K 的反馈和测试。",
@@ -693,7 +693,7 @@
      "known": [
       "硬件尚未在真实显卡上验证：GeForce GTX 10 和 Radeon RX 5000、Radeon 与 Intel Arc 的改动、AMD 和 Intel 上启用帧生成时的更低延迟、RTX 4090 以外 RTX 40 显卡上的 DLSS 5，以及 RTX 40 上 DLSS 帧生成的修复。如果你有这些显卡，欢迎反馈运行情况。",
       "Ultrawide 预设：5120x1440 32:9 的 PS5 Pro 级配置仍等待 RTX 4090 硬件验证。",
-      "RC1 的更新器按设计关闭，因此从 RC1 升级到 0.3.0 需使用发布页面或就地安装程序；RC2 测试版本 0.3.0-rc.2 可在稳定通道签名并发布后通过就地安装程序或稳定通道升级到 0.3.0。"
+      "RC1 的更新器按设计关闭，因此从 RC1 升级到 0.3.0 需使用发布页面或就地安装程序；RC2 测试版本 0.3.0-rc.2 可在稳定通道发布后通过就地安装程序或稳定通道升级到 0.3.0。"
      ]
     }
    }
