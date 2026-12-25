@@ -116,7 +116,7 @@ fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<C
     {
         record_precompile(std::path::Path::new(&home), &result, total);
     }
-    result.map(|_| Checked::Made)
+    result.map(|made| ended(made, passed))
 }
 
 fn record_precompile(home: &std::path::Path, result: &anyhow::Result<Progress>, total: u32) {
@@ -144,7 +144,6 @@ fn record_precompile(home: &std::path::Path, result: &anyhow::Result<Progress>, 
             }
         }
     }
-    result.map(|made| ended(made, passed))
 }
 
 fn ended(made: Progress, passed: bool) -> Checked {
