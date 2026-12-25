@@ -29,8 +29,8 @@ internal sealed partial class Shell {
                 return g.RayTracingMode;
             });
         };
-        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,GraphicsPresets.Ps5Pro,GraphicsPresets.UltrawideMax};
-        string[] cardPresets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Ps5Pro};
+        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Ps5ProNative,GraphicsPresets.Quality,GraphicsPresets.Ps5Pro,GraphicsPresets.UltrawideMax};
+        string[] cardPresets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Ps5ProNative,GraphicsPresets.Ps5Pro};
         Func<Dictionary<string,string>,string,bool> every = (modes,mode) => presets.All(modes.ContainsKey) && modes.Values.All(m => m == mode);
         Func<Dictionary<string,string>,string[],string,bool> each = (modes,ids,mode) => ids.All(modes.ContainsKey) && ids.All(key => modes[key] == mode);
         Func<Dictionary<string,string>,string> list = modes => String.Join(", ",modes.Select(m => m.Key + " " + m.Value));

@@ -40,8 +40,8 @@ internal sealed class PresetState {
 }
 
 internal static class GraphicsPresets {
-    internal const string Console = "console", Balanced = "balanced", Quality = "quality", Ps5Pro = "ps5pro", UltrawideMax = "ultrawidemax";
-    internal static readonly string[] First = {Balanced,Console,Quality,Ps5Pro,UltrawideMax};
+    internal const string Console = "console", Balanced = "balanced", Ps5ProNative = "ps5pronative", Quality = "quality", Ps5Pro = "ps5pro", UltrawideMax = "ultrawidemax";
+    internal static readonly string[] First = {Balanced,Console,Ps5ProNative,Quality,Ps5Pro,UltrawideMax};
     internal const string Card = "card";
     static readonly Dictionary<string,object> said = (Dictionary<string,object>)MenuMap.Contract["presets"];
     internal static readonly string Record = (string)said["record"];

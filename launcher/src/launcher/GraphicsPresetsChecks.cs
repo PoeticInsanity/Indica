@@ -13,7 +13,7 @@ using System.Windows.Controls.Primitives;
 namespace Coroq {
 internal static class GraphicsPresetsChecks {
     const long G = 1L << 30;
-    static readonly string[] Ids = {"balanced","console","quality","ps5pro","ultrawidemax"};
+    static readonly string[] Ids = {"balanced","console","ps5pronative","quality","ps5pro","ultrawidemax"};
     static readonly string[] Gone = {"performance","5090-dlaa","5090-quality"};
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("graphicsPresets: " + what); }
     static Hardware Pc(string name,int vendor,long vram,long ram,int cores = 8) {
@@ -31,7 +31,7 @@ internal static class GraphicsPresetsChecks {
         Need(p != null,"preset " + id + " exists");
         return p;
     }
-    static string LabelWord(string id) { return id == "console" ? "Series X" : id == "balanced" ? "Series S" : id == "quality" ? "Ultra" : id == "ultrawidemax" ? "Ultrawide Max" : "Ultrawide"; }
+    static string LabelWord(string id) { return id == "console" ? "Series X" : id == "balanced" ? "Series S" : id == "ps5pronative" ? "PS5 Pro" : id == "quality" ? "Ultra" : id == "ultrawidemax" ? "Ultrawide Max" : "Ultrawide"; }
     static GraphicsSettings With(string id,PresetPc pc) {
         var g = GraphicsSettings.Defaults();
         GraphicsPresets.Write(Of(id),g,pc);
@@ -64,7 +64,7 @@ internal static class GraphicsPresetsChecks {
         Integrated();
         SixGigabytes();
         Before(dir);
-        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, Ultra, Ultrawide, Ultrawide Max),"
+        Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets (Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max),"
             + " labels in " + Locale.Codes.Length + " languages, Performance and the 5090 presets gone,"
             + " Ultra field-by-field with the approved 1440p profile, Ultrawide locked to 5120x1440 at 32:9,"
             + " Series S series-s and Series X series-x with no Series S title rows;"
@@ -82,7 +82,7 @@ internal static class GraphicsPresetsChecks {
     }
     static void Table() {
         Need(Everything.Select(p => p.Id).SequenceEqual(Ids),"the presets in order (" + String.Join(",",Everything.Select(p => p.Id)) + ")");
-        Need(GraphicsPresets.First.SequenceEqual(Ids),"the five of the final lineup");
+        Need(GraphicsPresets.First.SequenceEqual(Ids),"the six of the final lineup");
         foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,"removed preset still in the table: " + gone);
         foreach (var p in Everything) {
             foreach (string code in Locale.Codes) {
@@ -116,8 +116,8 @@ internal static class GraphicsPresetsChecks {
                 Need(!block.Keys.Any(k => k.StartsWith("audio.",StringComparison.Ordinal) || k == "language"),p.Id + ": no sound or language");
             }
         }
-        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pro","ultrawidemax"}) && Of("ps5pro").Console == "series-x" && Of("ultrawidemax").Console == "series-x",
-            "Ultrawide and Ultrawide Max ask for the Series X console");
+        Need(Everything.Where(p => p.Console != null).Select(p => p.Id).SequenceEqual(new[]{"ps5pronative","ps5pro","ultrawidemax"}) && Of("ps5pronative").Console == "series-x" && Of("ps5pro").Console == "series-x" && Of("ultrawidemax").Console == "series-x",
+            "PS5 Pro, Ultrawide and Ultrawide Max ask for the Series X console");
     }
 
     static void Expect(GraphicsPreset p,Dictionary<string,object> expected,string what) {
@@ -131,13 +131,14 @@ internal static class GraphicsPresetsChecks {
 
     static void FinalLineup() {
         var pc = At(Pcs[0].Item2,2560,1440);
-        var seriesX = Of("console"); var seriesS = Of("balanced"); var ultra = Of("quality"); var ultrawide = Of("ps5pro"); var ultrawidemax = Of("ultrawidemax");
+        var seriesX = Of("console"); var seriesS = Of("balanced"); var ps5proNative = Of("ps5pronative"); var ultra = Of("quality"); var ultrawide = Of("ps5pro"); var ultrawidemax = Of("ultrawidemax");
         Need(seriesX.Label == "preset.seriesx" && seriesX.Line == "preset.seriesx.line" && seriesX.Help == "preset.seriesx.help","Console slot -> Series X");
         Need(seriesS.Label == "preset.seriess" && seriesS.Line == "preset.seriess.line" && seriesS.Help == "preset.seriess.help","Balanced slot -> Series S");
+        Need(ps5proNative.Label == "preset.ps5pro" && ps5proNative.Line == "preset.ps5pro.line" && ps5proNative.Help == "preset.ps5pro.help","PS5 Pro slot -> PS5 Pro");
         Need(ultra.Label == "preset.ultra" && ultra.Line == "preset.ultra.line" && ultra.Help == "preset.ultra.help","Quality slot -> Ultra");
         Need(ultrawide.Label == "preset.ultrawide" && ultrawide.Line == "preset.ultrawide.line" && ultrawide.Help == "preset.ultrawide.help","PS5 Pro slot -> Ultrawide");
         Need(ultrawidemax.Label == "preset.ultrawidemax" && ultrawidemax.Line == "preset.ultrawidemax.line" && ultrawidemax.Help == "preset.ultrawidemax.help","Ultrawide Max slot -> Ultrawide Max");
-        foreach (var p in new[]{seriesX,seriesS,ultra,ultrawide,ultrawidemax}) {
+        foreach (var p in new[]{seriesX,seriesS,ps5proNative,ultra,ultrawide,ultrawidemax}) {
             Need(p.Rest && p.Cases.Count == 0 && p.Raises.Length == 0,p.Id + ": rest default with no cases or raises");
             Need(p.Plain == null,p.Id + ": no alternate line text");
         }
@@ -163,6 +164,34 @@ internal static class GraphicsPresetsChecks {
                 "the console picture without PC tuning");
             Need(g.TitleSettings.Count == 0,"no hardcoded title row on the console preset (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         }
+
+        var expectedPs5ProNative = new Dictionary<string,object> {
+            {"upscaler","card"}, {"dlss_mode","dlaa"}, {"dlss_preset","default"}, {"render_scale",99}, {"sharpen",0},
+            {"frame_generation","2x"}, {"frame_generation_multiplier",2}, {"frame_generation_auto",false},
+            {"frame_generator","card"}, {"frame_rate_cap",30}, {"reflex","card"}, {"ray_tracing_mode","card"},
+            {"texture_detail",0}, {"draw_distance",100}, {"crowd_density",100}, {"traffic_density",100},
+            {"title_settings.frame_rate","60"}, {"title_settings.resolution","2560x1440"}, {"title_settings.global_illumination_quality","high"},
+            {"title_settings.bvh_quality","ultra"}, {"title_settings.rt_lod_light_shadows","on"}, {"title_settings.rt_dynamic_shadows","on"},
+            {"title_settings.reflection_quality","high"}, {"title_settings.mirror_quality","high"}, {"title_settings.shadow_alpha_shadow_quality","high"},
+            {"title_settings.directional_shadow_quality","high"}, {"title_settings.local_shadow_quality","high"}, {"title_settings.shadow_soft_shadows","high"},
+            {"title_settings.directional_screen_space_shadow_quality","2"}, {"title_settings.motion_blur",null}, {"title_settings.motion_blur_limit",null},
+            {"title_settings.motion_blur_scale","1.5"}, {"title_settings.texture_streaming_quality","high"}, {"title_settings.ped_max_texture_quality","ultra"},
+            {"title_settings.ped_prop_max_texture_quality","ultra"}, {"title_settings.weapon_max_texture_quality","high"}, {"title_settings.max_tex_upgrades_per_frame","20"},
+        };
+        Expect(ps5proNative,expectedPs5ProNative,"upstream PS5 Pro profile at native 1440p with no display override");
+        Need(ps5proNative.Switch == "COROQ_PRESET_PS5PRONATIVE" && ps5proNative.Console == "series-x","PS5 Pro console and switch");
+        Need(!ps5proNative.Settings.Keys.Any(k => k.StartsWith("display.",StringComparison.Ordinal)),"PS5 Pro has no display override");
+        foreach (string key in new[]{"dlss_rr","rr_reflections","rt_tuning","rr_raw_shadows","full_reflections","anisotropic_filtering"})
+            Need(!ps5proNative.Settings.ContainsKey(key),"PS5 Pro leaves out " + key);
+        var native = With("ps5pronative",pc);
+        Need(native.Upscaler == "dlss" && native.DlssMode == "dlaa" && native.RenderScale == 99 && native.FrameGeneration == "2x" && native.Cap == 30
+            && native.TextureDetail == 0 && native.DrawDistance == 100 && native.CrowdDensity == 100 && native.TrafficDensity == 100
+            && Equals(native.Field("frame_generation_auto"),false) && native.RayTracingMode == "dxr" && native.Resolution == "2560x1440" && native.MenuFrameRate == "60",
+            "PS5 Pro resolves its card placeholders and writes the upstream profile (" + native.Upscaler + " " + native.DlssMode + " " + native.FrameGeneration + ")");
+        Need(native.TitleSettings["bvh_quality"] as string == "ultra" && native.TitleSettings["reflection_quality"] as string == "high"
+            && native.TitleSettings["global_illumination_quality"] as string == "high" && native.TitleSettings["shadow_alpha_shadow_quality"] as string == "high",
+            "PS5 Pro title rows");
+        Need(native.DisplayNumber("width") == null && native.DisplayNumber("height") == null && native.DisplayValue("shape") == null,"PS5 Pro leaves the display as it is");
 
         var expectedUltra = new Dictionary<string,object> {
             {"upscaler","dlss"}, {"dlss_mode","quality"}, {"dlss_rr",true}, {"frame_generation","2x"}, {"frame_generation_multiplier",2},
@@ -373,7 +402,7 @@ internal static class GraphicsPresetsChecks {
             && g.Held("title_settings.global_illumination_quality") == null && g.Resolution == null && g.DisplayNumber("width") == null
             && g.DisplayNumber("height") == null,"left for Series S: what Ultrawide alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(g.TitleChoice("gamma",new[]{"20"}) == "20","what is no preset row stays (" + g.TitleChoice("gamma",new[]{"20"}) + ")");
-        foreach (string id in new[]{"quality","ps5pro","ultrawidemax"}) {
+        foreach (string id in new[]{"ps5pronative","quality","ps5pro","ultrawidemax"}) {
             var thenG = GraphicsSettings.Defaults(); thenG.ConsoleRequest = "series-s";
             GraphicsPresets.Write(Of("balanced"),thenG,pc);
             GraphicsPresets.Write(Of(id),thenG,pc);
@@ -467,15 +496,17 @@ internal static class GraphicsPresetsChecks {
 
     static void TopCard(string dir) {
         var pc = At(Pc("NVIDIA GeForce RTX 5090",0x10de,32,64),3840,2160);
-        Need(GraphicsPresets.List(null,pc).Select(p => p.Id).SequenceEqual(Ids),"only the five presets on an RTX 5090 too (" + String.Join(",",GraphicsPresets.List(null,pc).Select(p => p.Id)) + ")");
+        Need(GraphicsPresets.List(null,pc).Select(p => p.Id).SequenceEqual(Ids),"only the six presets on an RTX 5090 too (" + String.Join(",",GraphicsPresets.List(null,pc).Select(p => p.Id)) + ")");
         foreach (string gone in Gone) Need(GraphicsPresets.Find(gone) == null,gone + " is no longer offered, even on an RTX 5090");
-        foreach (string id in new[]{"COROQ_PRESET_5090","COROQ_PRESET_PS5PRO","COROQ_PRESET_ULTRAWIDEMAX"}) {
+        foreach (string id in new[]{"COROQ_PRESET_5090","COROQ_PRESET_PS5PRO","COROQ_PRESET_PS5PRONATIVE","COROQ_PRESET_ULTRAWIDEMAX"}) {
             string was = Environment.GetEnvironmentVariable(id);
             try {
                 Environment.SetEnvironmentVariable(id,"0");
                 var left = GraphicsPresets.List(null,pc);
                 if (id == "COROQ_PRESET_PS5PRO")
-                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pro") && left.Any(p => p.Id == "ultrawidemax"),id + "=0: Ultrawide alone not offered");
+                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pro") && left.Any(p => p.Id == "ps5pronative") && left.Any(p => p.Id == "ultrawidemax"),id + "=0: Ultrawide alone not offered");
+                else if (id == "COROQ_PRESET_PS5PRONATIVE")
+                    Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ps5pronative") && left.Any(p => p.Id == "ps5pro"),id + "=0: PS5 Pro alone not offered");
                 else if (id == "COROQ_PRESET_ULTRAWIDEMAX")
                     Need(left.Count == Ids.Length - 1 && left.All(p => p.Switch != id) && left.All(p => p.Id != "ultrawidemax") && left.Any(p => p.Id == "ps5pro"),id + "=0: Ultrawide Max alone not offered");
                 else
@@ -626,6 +657,7 @@ internal sealed partial class Shell {
             shell.displays = new List<Display> { new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
             need(shell.PresetDisplayWarning(GraphicsPresets.Find("ultrawidemax"),GraphicsSettings.Defaults()) == shell.M("preset.wideWarning"),code + ": Ultrawide Max warns on a non-32:9 display");
             need(shell.PresetDisplayWarning(GraphicsPresets.Find("ps5pro"),GraphicsSettings.Defaults()) == null,code + ": existing Ultrawide has no new display warning");
+            need(shell.PresetDisplayWarning(GraphicsPresets.Find("ps5pronative"),GraphicsSettings.Defaults()) == null,code + ": PS5 Pro has no display warning");
             need(shell.PresetDisplayWarning(GraphicsPresets.Find("quality"),GraphicsSettings.Defaults()) == null,code + ": Ultra has no display warning");
             shell.displays = new List<Display> { new Display { Device = "display", Name = "32:9", Width = 5120, Height = 1440, NativeWidth = 5120, NativeHeight = 1440, Primary = true } };
             need(shell.PresetDisplayWarning(GraphicsPresets.Find("ultrawidemax"),GraphicsSettings.Defaults()) == null,code + ": no warning on a 32:9 display");
@@ -638,8 +670,8 @@ internal sealed partial class Shell {
             var names = LogicalTexts(list());
             shell.CloseTop();
             need(names.Contains(shell.M("preset.wideWarning")),code + ": the picker warns of a non-32:9 display for the 32:9 presets");
-            foreach (string id in new[]{"balanced","console","quality","ps5pro","ultrawidemax"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
-            need(!names.Contains(shell.M("choice.performance")) && !names.Contains("PS5 Pro"),code + ": Performance and PS5 Pro are gone (" + String.Join(" | ",names) + ")");
+            foreach (string id in new[]{"balanced","console","ps5pronative","quality","ps5pro","ultrawidemax"}) need(names.Contains(shell.M(GraphicsPresets.Find(id).Label)),code + ": " + id + " in the list (" + String.Join(" | ",names) + ")");
+            need(!names.Contains(shell.M("choice.performance")) && !names.Any(n => n.Contains("5090")) && names.Contains(shell.M("preset.ps5pro")),code + ": Performance and 5090 are gone, PS5 Pro is in (" + String.Join(" | ",names) + ")");
             need(shell.PresetFiles().All(p => names.Contains(p.Name)) && names.All(n => !n.Contains("{") && !n.StartsWith("preset.",StringComparison.Ordinal)),code + ": the player's own after them, every line whole");
             need(names.Contains(shell.T("presetSaveAs")) && names.Last() == shell.T("presetImport"),code + ": save and import at the foot");
             foreach (string id in GraphicsPresets.First) {
@@ -674,7 +706,7 @@ internal sealed partial class Shell {
                         : new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
                     setupShell.Step(SetupIndex("look"));
                     var choices = LogicalAll<RadioButton>(setupShell.stage).ToList();
-                    need(choices.Count == 5,code + (wide ? " 32:9" : " 16:9") + ": five setup look choices (" + choices.Count + ")");
+                    need(choices.Count == 6,code + (wide ? " 32:9" : " 16:9") + ": six setup look choices (" + choices.Count + ")");
                     var seen = new List<string>();
                     foreach (var radio in choices) {
                         var texts = LogicalTexts(radio).ToList();
@@ -687,8 +719,8 @@ internal sealed partial class Shell {
                             need(warned && texts.Contains(warning) && whole.Contains(warning),code + ": Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
                         else need(!warned,code + ": only Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
                     }
-                    need(new[]{"balanced","console","quality","ps5pro","ultrawidemax"}.All(id => seen.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id)))),
-                        code + ": five presets in setup look (" + String.Join(" | ",seen) + ")");
+                    need(new[]{"balanced","console","ps5pronative","quality","ps5pro","ultrawidemax"}.All(id => seen.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id)))),
+                        code + ": six presets in setup look (" + String.Join(" | ",seen) + ")");
                 }
             } finally { setupShell.Close(); }
         }

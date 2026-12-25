@@ -134,7 +134,7 @@ internal sealed partial class Shell {
                 shell.TakeAskedConsole(g);
                 need(g.console == second && g.shaders == "ready" && g.prepared == 5100 && started.Count == 0 && GraphicsSettings.Load(titleHome).ConsoleRequest == null,"asked in the game: " + g.console + ", " + g.shaders);
 
-                var pro = GraphicsPresets.BuiltIn.First(x => x.Console == "series-x");
+                var pro = GraphicsPresets.BuiltIn.First(x => x.Id == GraphicsPresets.Ps5Pro);
                 shell.hardware = Hardware.Sample(); shell.current = g; shell.page = "details"; shell.detailsTab = "settings";
                 g.TakeConsole("series-x"); g.shaders = "ready"; string onX = PrepText(g);
                 g.TakeConsole("series-s"); g.shaders = "ready"; string onS = PrepText(g);
