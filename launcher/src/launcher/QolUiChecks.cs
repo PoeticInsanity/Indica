@@ -677,6 +677,25 @@ internal sealed partial class Shell {
         var fx = QolMakeFixture(root,store);
         Qol.StoreOverride = store; Qol.SeedOverride = fx.Seed; Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache(); QolJobs.Reset(); QolDownload.Fetcher = null;
         try {
+            string realManifest = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory,"..","tools","indica-qol","qol-manifest.json"));
+            if (File.Exists(realManifest)) {
+                Qol.ManifestOverride = realManifest; QolCatalog.ResetCache();
+                var real = QolCatalog.Load();
+                QolNeed(real.ManifestOk,"A3 qol-manifest.json parses");
+                var rm = real.ById[Qol.MotelsId]; var rh = real.ById[Qol.HomesteadId];
+                QolNeed(rm.AssetUrl == QolCatalog.MotelsOfficialUrl && rm.AssetSize == 184562 && rm.AssetSha256 == "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990"
+                    && rm.RuntimeDll == Qol.MotelsDll && rm.RuntimeDllSize == 369664 && rm.RuntimeDllSha256 == "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0" && rm.RuntimePinValid,
+                    "real manifest Motels pins");
+                QolNeed(rh.AssetUrl == QolCatalog.HomesteadOfficialUrl && rh.AssetSize == 92889524 && rh.AssetSha256 == "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a"
+                    && rh.RuntimeDll == Qol.HomesteadDll && rh.RuntimeDllSize == 36557824 && rh.RuntimeDllSha256 == "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b"
+                    && rh.RuntimeDataDir == Qol.HomesteadData && rh.RuntimeDataCount == 3428 && rh.RuntimeDataBytes == 55800624 && rh.RuntimePinValid,
+                    "real manifest Homestead pins");
+                QolNeed(real.ById[Qol.FairRacesId].DefaultEnabled && real.ById[Qol.KeroseneId].DefaultEnabled && !real.ById[Qol.SpotifyId].DefaultEnabled && !rm.DefaultEnabled && !rh.DefaultEnabled,
+                    "real manifest defaults");
+                QolNeed(real.LivePins.ContainsKey("live/" + Qol.LoaderFile) && real.LivePins.ContainsKey("live/" + Qol.AdapterFile) && real.LivePins.ContainsKey("live/" + Qol.KeroseneFile),
+                    "real manifest live pins are read");
+                Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
+            }
             QolTestStoreAndUi(root,testHome,fx);
             QolTestUiDefaults(root,testHome,fx);
             QolTestUiFlow(root,testHome,fx);
