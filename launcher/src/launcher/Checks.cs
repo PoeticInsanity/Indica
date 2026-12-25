@@ -5077,6 +5077,9 @@ internal static class Checks {
             case "qolCompose":
                 QolChecks.Run(root,home);
                 break;
+            case "safeModes":
+                SafetyChecks.Run(root);
+                break;
             case "readyChecks":
                 PcGameChecks.Table();
                 break;

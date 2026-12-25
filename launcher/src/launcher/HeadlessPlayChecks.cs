@@ -110,6 +110,20 @@ internal static class HeadlessPlayChecks {
             Need(code == 0 && calls.Count == 1 && qenv["COROQ_LOAD_DLLS"] == hook + ";" + qadapter && qenv[Qol.NativeVariable] == "Motels.dll" && qenv["COROQ_MODS"] == "loose.dll",
                 "QoL: adapter after user hooks and native basename passed to the engine (" + qenv["COROQ_LOAD_DLLS"] + " | " + qenv[Qol.NativeVariable] + ")");
             Need(prefs.mods.SequenceEqual(new[]{"loose.dll"}) && prefs.scriptHooks.SequenceEqual(new[]{hook}),"QoL leaves prefs mod/hook lists untouched");
+
+            prefs.safeLaunch = true;
+            exits = new[]{ 0 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            var senv = Env(calls[0]);
+            Need(code == 0 && calls.Count == 1 && !senv.ContainsKey("COROQ_MODS") && !senv.ContainsKey("COROQ_LOAD_DLLS") && !senv.ContainsKey(Qol.NativeVariable),
+                "safe launch mode strips user mods, hooks and QoL add-ons");
+            Need(prefs.mods.SequenceEqual(new[]{"loose.dll"}) && prefs.scriptHooks.SequenceEqual(new[]{hook}) && Preferences.Load(home).safeLaunch,"safe launch keeps the stored lists and persists the mode");
+            prefs.safeLaunch = false;
+            exits = new[]{ 0 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            var nenv = Env(calls[0]);
+            Need(code == 0 && nenv["COROQ_MODS"] == "loose.dll" && nenv["COROQ_LOAD_DLLS"] == hook + ";" + qadapter && nenv[Qol.NativeVariable] == "Motels.dll",
+                "leaving safe launch mode restores mods, hooks and QoL add-ons");
         } finally {
             HeadlessPlay.EngineProbe = null; HeadlessPlay.PresenceStarted = null; HeadlessPlay.PresenceEnded = null;
         }

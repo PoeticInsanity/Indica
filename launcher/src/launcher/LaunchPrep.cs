@@ -20,7 +20,7 @@ internal sealed class LaunchPrepared {
 
 internal static class LaunchPrep {
     internal static LaunchPrepared Prepare(string home,Preferences prefs,Locale locale,bool dark,Hardware hardware,Func<IList<Display>> monitors,
-            GameEntry g,string cliGraphics,string cliConsole,string runConsole,bool noMods,bool playNow,bool benchRun,Action onGraphicsWrote,bool autoPrepareAllowed = false,bool demo = false) {
+            GameEntry g,string cliGraphics,string cliConsole,string runConsole,bool noMods,bool safeLaunch,bool playNow,bool benchRun,Action onGraphicsWrote,bool autoPrepareAllowed = false,bool demo = false) {
         var plan = new LaunchPrepared { Entry = g };
         plan.Game = Installation.Select(g.path); GameFolder.Apart(plan.Game.Root,prefs);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(plan.Game.Root)));
@@ -49,7 +49,9 @@ internal static class LaunchPrep {
         var command = Product.Command(plan.Game,effective,locale,dark,hardware,launchConsole);
         if (noMods) {
             command.EnvironmentVariables.Remove(Mods.Variable); command.EnvironmentVariables.Remove("COROQ_LOAD_DLLS");
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session: played once without mods or script hooks on the player's request; the lists are kept for the next launch");
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,safeLaunch
+                ? "Session: safe launch mode: played without mods, script hooks or QoL add-ons; the lists are kept"
+                : "Session: played once without mods or script hooks on the player's request; the lists are kept for the next launch");
         }
         plan.NoMods = noMods;
         plan.ModsLoaded = !benchRun && (!String.IsNullOrEmpty(command.EnvironmentVariables[Mods.Variable]) || !String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_LOAD_DLLS"]));

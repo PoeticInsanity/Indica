@@ -1114,8 +1114,10 @@ internal sealed partial class Shell : Window {
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
         if (playNow && ReadThenPlay(g,run)) return;
-        bool noMods = run == null && WithoutModsNow(g);
-        var plan = LaunchPrep.Prepare(home,prefs,locale,dark,CurrentHardware(),Monitors,g,cliGraphics,cliConsole,run != null ? run.Console : null,noMods,playNow,run != null,SharedWritten,AutoPrepareAllowed);
+        bool oneShotNoMods = run == null && WithoutModsNow(g);
+        bool safeLaunch = run == null && prefs.safeLaunch;
+        bool noMods = oneShotNoMods || safeLaunch;
+        var plan = LaunchPrep.Prepare(home,prefs,locale,dark,CurrentHardware(),Monitors,g,cliGraphics,cliConsole,run != null ? run.Console : null,noMods,safeLaunch,playNow,run != null,SharedWritten,AutoPrepareAllowed);
         var game = plan.Game;
         var graphics = plan.Graphics;
         string graphicsProblem = plan.GraphicsProblem, titleHome = plan.TitleHome;

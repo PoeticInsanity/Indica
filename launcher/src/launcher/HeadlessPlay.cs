@@ -80,7 +80,7 @@ internal static class HeadlessPlay {
         while (true) {
             LaunchPrepared plan;
             try {
-                plan = LaunchPrep.Prepare(home,prefs,locale,dark,hardware,monitors,g,null,null,null,false,false,false,null,prefs.preload && Product.PreloadAllowed && Precompile.Available,false);
+                plan = LaunchPrep.Prepare(home,prefs,locale,dark,hardware,monitors,g,null,null,null,prefs.safeLaunch,prefs.safeLaunch,false,false,null,prefs.preload && Product.PreloadAllowed && Precompile.Available,false);
             } catch (Exception e) {
                 if (e is OutOfMemoryException) throw;
                 Log(home,"Headless play: the launch preparation stopped: " + (e is Problem ? locale.Error(e) : e.GetType().Name + ": " + e.Message));
