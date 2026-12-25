@@ -39,7 +39,7 @@ internal sealed partial class Shell {
         if (which == "rtx30") DemoCard("NVIDIA GeForce RTX 3070",0x10de,8);
         if (which == "small") DemoCard("NVIDIA GeForce RTX 4060",0x10de,8);
         if (which == "nodxr") { DemoCard("AMD Radeon RX 5700 XT",0x1002,8); hardware.gpus[0].dxr = 0; }
-        DemoPreset(which == "custom" ? GraphicsPresets.Quality : GraphicsPresets.Balanced);
+        DemoPreset(which == "custom" || which == "list" ? GraphicsPresets.Quality : GraphicsPresets.Balanced);
         if (which == "nodxr") demoGraphics.RayTracingMode = "off";
         if (which.StartsWith(Fsr4Shot,StringComparison.Ordinal)) {
             DemoCard("AMD Radeon RX 6700 XT",0x1002,12); demoGraphics.Upscaler = "fsr";
@@ -81,7 +81,7 @@ internal sealed partial class Shell {
             case "save": AskPresetName(current); break;
             case "help": PickSetting("upscaler_mode"); break;
             case "size": OpenSettingPage("display"); PickSetting("resolution"); break;
-            case "list": PickSetting("upscaler_mode"); ShowList(pane.Rows["upscaler_mode"].Control as ComboBox); break;
+            case "list": OpenSettingPage("graphics"); PickSetting("upscaler_mode"); ShowList(pane.Rows["upscaler_mode"].Control as ComboBox); break;
             case "small": OpenSettingPage("graphics"); break;
             case Fsr4Shot: OpenSettingPage("graphics"); PickSetting("upscaler"); break;
             case Fsr4Shot + "-version": OpenSettingPage("graphics"); PickSetting(Fsr4Fallback.Field); break;

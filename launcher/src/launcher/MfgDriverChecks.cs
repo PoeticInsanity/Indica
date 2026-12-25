@@ -16,7 +16,7 @@ internal sealed partial class Shell {
     }
 
     void CheckMfgCapture() {
-        var message = LogicalAll<TextBlock>(root).Single(t => t.Text == "572.15\n" + T("adviceMfgDriver","572.16"));
+        var message = LogicalAll<TextBlock>(root).Single(t => t.Text == Tied("572.15\n" + Phrase(T("adviceMfgDriver","572.16"))));
         ScrollToShow(message);
         var row = (FrameworkElement)message.Parent;
         if (LogicalAll<Button>(row).Any() || Overflows(row).Any()) throw new InvalidOperationException("Driver row overflow");
