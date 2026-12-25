@@ -264,7 +264,7 @@ fn signature(unlocker: Option<&str>) -> Option<String> {
 }
 
 fn signature_of(card: &str, program: &Path, models: &Path, unlocker: Option<&str>) -> String {
-    let mut said = format!("{}\n{card}\n{}\n{}\n", env!("CARGO_PKG_VERSION"), program.display(), models.display());
+    let mut said = format!("{}\n{card}\n{}\n{}\n", "0.3.2", program.display(), models.display());
     said.extend(models_in(models).into_iter().map(|model| model + "\n"));
     said.extend(unlocker.map(|version| format!("MFG Unlocker {version}\n")));
     blake3::hash(said.as_bytes()).to_hex().to_string()

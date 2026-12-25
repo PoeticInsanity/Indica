@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 const MARK: &str = "pool-pages.next";
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = "0.3.2";
 
 static IN_PAGES: AtomicBool = AtomicBool::new(false);
 

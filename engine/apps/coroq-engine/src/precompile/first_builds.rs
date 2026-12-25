@@ -11,7 +11,7 @@ use coroq_base::logging::PRECOMPILE;
 use coroq_hle::modules::graphics::d3d12x::offline;
 
 const CHILD_VAR: &str = "COROQ_PRECOMPILE_FIRST_BUILDS";
-const ENGINE: &str = concat!(env!("CARGO_PKG_VERSION"), " ", env!("COROQ_COMMIT"));
+const ENGINE: &str = concat!("0.3.2", " ", env!("COROQ_COMMIT"));
 const LIMIT: Duration = Duration::from_secs(120);
 const LOOK: Duration = Duration::from_millis(50);
 const LEAVE: Duration = Duration::from_secs(2);

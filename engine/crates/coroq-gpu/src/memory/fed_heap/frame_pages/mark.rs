@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-const OF: &str = concat!("coroq ", env!("CARGO_PKG_VERSION"), ": ");
+const OF: &str = concat!("coroq ", "0.3.2", ": ");
 
 pub(in super::super) fn leave(mark: &str, what: &str) {
     if let Some(dir) = coroq_base::logging::title_log_dir() {
