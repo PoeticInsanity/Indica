@@ -50,12 +50,14 @@ internal sealed partial class Shell {
         if (!CommitAdvice.Warns(row)) return false;
         AskCommit(row,delegate {
             commitAccepted = true; Launch(g,playNow,run);
+        },delegate {
+            if (QuickPlay.IsPending(g)) QuickPlay.ClearPending();
         });
         return true;
     }
-    void AskCommit(HardwareCheck row,Action proceed) {
-        if (row.Key == CommitAdvice.LargeFile) Ask(T("checkCommit"),row.Value + "\n\n" + row.Advice,T("commitContinue"),proceed);
-        else AskMemory(row,proceed);
+    void AskCommit(HardwareCheck row,Action proceed,Action closed = null) {
+        if (row.Key == CommitAdvice.LargeFile) Ask(T("checkCommit"),row.Value + "\n\n" + row.Advice,T("commitContinue"),proceed,false,closed);
+        else AskMemory(row,proceed,closed);
     }
     Brush StateBrush(CheckState s) {
         return P(s == CheckState.Ok ? "Ok" : s == CheckState.Warn ? "Amber" : s == CheckState.Fail ? "Danger" : "Never");

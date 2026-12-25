@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Ultra 修正后的游戏设置：DLSS Quality、固定 2× 帧生成、Ray Reconstruction 配合原始反射与阴影、完整反射、16× 各向异性过滤及完整纹理，专为 32:9 无边框超宽屏配置（5120×1440；游戏分辨率 2560×1440），并采用游戏的 30 FPS 帧率上限。想要获得预期画面需要 32:9 显示器；其他显示器会以留黑边的方式适配显示。硬件验证待完成。",
   "preset.ultrawidemax.line": "{0}，32:9 超宽屏，Ultra 设置，帧生成 ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "此预设专为 32:9 显示器设计。在其他显示器上，画面会以留黑边的方式适配，但仍以 5120×1440 渲染。"
+  "preset.wideWarning": "此预设专为 32:9 显示器设计。在其他显示器上，画面会以留黑边的方式适配，但仍以 5120×1440 渲染。",
+  "menu.part.qol": "QoL 改进",
+  "menu.part.qol.help": "由 Indica 管理的附加组件，存放在隐藏文件夹中，从不在模组中列出。更改将在下次启动时生效。",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "将 AI 车手限制在你的最高速度内。Scroll Lock 打开模组面板。Fair Races 0.4.1，MIT 许可证。",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "ViceHook 插件，提供菜单、镜头和视觉调整。F4 打开 Kerosene。0.14.1-alpha，MIT 许可证。",
+  "menu.qol.spotify_radio": "Spotify Radio",
+  "menu.qol.spotify_radio.help": "可选的游戏内 Spotify 电台。需要你自己的 Spotify 设置；自动更新保持关闭。0.3.3，MIT 许可证。",
+  "menu.qol.discord_presence": "Discord 状态",
+  "menu.qol.discord_presence.help": "游玩时在 Discord 显示 Playing Grand Theft Auto VI，仅显示会话时间，使用官方游戏应用。关闭后不会连接 Discord。",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "在四家汽车旅馆租用房间，包含游戏睡眠场景、衣柜和地图图标。仅从 sjackp 的官方发布下载；默认关闭。",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "在自由模式中购买、装修和出售房屋与车库；步行时按 H 打开。仅从 svnvs 的官方发布下载；默认关闭。"
 }

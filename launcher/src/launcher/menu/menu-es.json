@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Los ajustes corregidos de Ultra con DLSS Quality, generación de fotogramas fija ×2, Ray Reconstruction con reflejos y sombras brutos, reflejos completos, anisotropía 16× y texturas completas, configurados para una pantalla ultrapanorámica 32:9 sin bordes (5120×1440; resolución del juego 2560×1440) con el límite de 30 FPS del juego. Requiere una pantalla 32:9 para la imagen prevista; otras pantallas la muestran ajustada con barras. Validación de hardware pendiente.",
   "preset.ultrawidemax.line": "{0}, ultrapanorámico 32:9, ajustes Ultra, generación de fotogramas ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "Este ajuste está pensado para una pantalla 32:9. En otras pantallas, la imagen se adapta con barras y se sigue renderizando a 5120×1440."
+  "preset.wideWarning": "Este ajuste está pensado para una pantalla 32:9. En otras pantallas, la imagen se adapta con barras y se sigue renderizando a 5120×1440.",
+  "menu.part.qol": "Mejoras de QoL",
+  "menu.part.qol.help": "Complementos gestionados por Indica en una carpeta oculta, nunca listados en Mods. Los cambios se aplican en el siguiente inicio.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Limita a los corredores de IA a tu velocidad máxima. Bloq Mayús abre el panel del mod. Fair Races 0.4.1, licencia MIT.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "Complemento de ViceHook con menú, cámara y ajustes visuales. F4 abre Kerosene. 0.14.1-alpha, licencia MIT.",
+  "menu.qol.spotify_radio": "Radio de Spotify",
+  "menu.qol.spotify_radio.help": "Radio de Spotify opcional dentro del juego. Requiere tu propia configuración de Spotify; las actualizaciones automáticas permanecen desactivadas. 0.3.3, licencia MIT.",
+  "menu.qol.discord_presence": "Presencia en Discord",
+  "menu.qol.discord_presence.help": "Muestra Playing Grand Theft Auto VI en Discord mientras juegas, solo con el tiempo de sesión, usando la app oficial del juego. Desactivado significa que no hay conexión con Discord.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Habitaciones alquilables en cuatro moteles con la escena de dormir del juego, vestuario e iconos del mapa. Solo se descarga del lanzamiento oficial de sjackp; desactivado por defecto.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Compra, amuebla y vende casas y garajes en el mundo abierto; H lo abre a pie. Solo se descarga del lanzamiento oficial de svnvs; desactivado por defecto."
 }

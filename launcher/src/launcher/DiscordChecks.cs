@@ -162,16 +162,16 @@ internal sealed partial class Shell {
             var visible = new Preferences { language = "en", qolDiscordPresence = true };
             var shell = new Shell(home,visible,true);
             try {
-                var card = new StackPanel();
-                shell.PresenceRows(card);
-                var master = LogicalAll<CheckBox>(card).SingleOrDefault(c => NameOf(c) == shell.T("discordPresence"));
-                RequireDiscordApp(master != null && master.IsChecked == true,"the single presence switch is shown on by default");
-                master.IsChecked = false;
-                master.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                var master = shell.RowNow("qol.discord_presence");
+                RequireDiscordApp(master != null && master.Kind == RowKind.Switch && master.At == 1,"the single presence switch is shown on by default");
+                master.Pick(0);
                 RequireDiscordApp(!shell.prefs.qolDiscordPresence && shell.prefs.discordHidden,"turning the switch off saves the off choice");
-                master.IsChecked = true;
-                master.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                master = shell.RowNow("qol.discord_presence");
+                master.Pick(1);
                 RequireDiscordApp(shell.prefs.qolDiscordPresence && !shell.prefs.discordHidden,"turning the switch on saves the on choice");
+                var privacy = new StackPanel();
+                shell.BuildSection("privacy",privacy);
+                RequireDiscordApp(!LogicalAll<CheckBox>(privacy).Any(c => NameOf(c) == shell.T("discordPresence")),"the old privacy page carries no second presence switch");
             } finally { shell.PresenceStop(); shell.Close(); }
 
             string tree = SourceTree();

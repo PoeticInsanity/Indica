@@ -122,7 +122,52 @@ internal sealed partial class Shell {
             EngineRunningProbe = oldRunning;
             if (probe != null) { probe.working = true; probe.Close(); }
         }
-        Console.WriteLine("quickPlay (window): Overview Quick Play panel and Play menu offer Continue and New game, with notes; deferred launch keeps the pending fresh profile");
+        // CommitGate cancel/close: dismissing the commit warning leaves no fresh profile pending.
+        string gateDir = Path.Combine(home,"quickplay-gate");
+        if (Directory.Exists(gateDir)) Directory.Delete(gateDir,true);
+        Directory.CreateDirectory(gateDir);
+        string gatePath = Path.Combine(gateDir,"game","title.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(gatePath));
+        File.WriteAllText(gatePath,"stand-in");
+        string gateHome = Path.Combine(gateDir,"Roaming");
+        Directory.CreateDirectory(gateHome);
+        var gatePrefs = new Preferences { onboarded = true, language = "en", data = Path.Combine(gateDir,"Local","data"), cache = Path.Combine(gateDir,"Local","cache"),
+            preload = false, lastVersion = Product.Version, whatsNewSeen = Product.Version };
+        var gateGame = new GameEntry { path = gatePath, title = "Title", console = "series-x", shaders = "needed", preload = false, added = DateTime.UtcNow.Ticks };
+        gatePrefs.library.Add(gateGame);
+        Shell gate = null;
+        var oldCommit = CommitRowProbe;
+        try {
+            EngineRunningProbe = () => false;
+            gate = new Shell(gateHome,gatePrefs,false);
+            gate.nvTakeAsked = true;
+            CommitRowProbe = () => new HardwareCheck { Key = "commit", State = CheckState.Warn, Value = "Windows can commit 12 GB", Advice = "Let Windows manage the paging file." };
+            string gateFresh = QuickPlay.CreateNewGame(Shell.TitleKey(gateGame),DateTime.UtcNow);
+            QuickPlay.BeginNewGame(gateGame,gateFresh);
+            need(gate.CommitGate(gateGame,false,null),"CommitGate shows the commit warning instead of launching");
+            need(QuickPlay.IsPending(gateGame),"the pending fresh profile is kept while the commit warning is open");
+            var cancel = LogicalAll<Button>(gate.TopLayer.Face).FirstOrDefault(b => NameOf(b) == gate.T("cancel"));
+            need(cancel != null,"the commit warning offers Cancel");
+            cancel.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Settle();
+            need(gate.TopLayer == null,"Cancel closes the commit warning");
+            need(!QuickPlay.IsPending(gateGame),"CommitGate cancel clears the pending fresh profile");
+            need(!gate.commitAccepted,"cancelling the commit warning leaves the gate unaccepted");
+            CommitRowProbe = () => new HardwareCheck { Key = CommitAdvice.LargeFile, State = CheckState.Warn, Value = "The large file is low", Advice = "Let Windows manage the paging file." };
+            QuickPlay.BeginNewGame(gateGame,QuickPlay.CreateNewGame(Shell.TitleKey(gateGame),DateTime.UtcNow));
+            need(gate.CommitGate(gateGame,false,null),"large-file CommitGate shows its warning");
+            var cancelLarge = LogicalAll<Button>(gate.TopLayer.Face).FirstOrDefault(b => NameOf(b) == gate.T("cancel"));
+            need(cancelLarge != null,"the large-file warning offers Cancel");
+            cancelLarge.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Settle();
+            need(!QuickPlay.IsPending(gateGame),"large-file CommitGate cancel clears the pending fresh profile");
+        } finally {
+            CommitRowProbe = oldCommit;
+            QuickPlay.ClearPending();
+            EngineRunningProbe = oldRunning;
+            if (gate != null) { gate.working = true; gate.Close(); }
+        }
+        Console.WriteLine("quickPlay (window): Overview Quick Play panel and Play menu offer Continue and New game, with notes; deferred launch keeps the pending fresh profile and CommitGate cancel clears it");
     }
 }
 }

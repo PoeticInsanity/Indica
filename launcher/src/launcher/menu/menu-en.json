@@ -1292,5 +1292,19 @@
   "preset.ultrawidemax.help": "Ultra's corrected title settings with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy and full textures, set up for a 32:9 borderless ultrawide screen (5120×1440; title resolution 2560×1440) with the game's 30 FPS frame-rate cap. Requires a 32:9 display for the intended picture; other screens show it fitted with bars. Hardware validation pending.",
   "preset.ultrawidemax.line": "{0}, 32:9 ultrawide, Ultra settings, frame generation ×2",
   "preset.ultrawidemax": "Ultrawide Max",
-  "preset.wideWarning": "This preset is designed for a 32:9 display. On other screens the picture is fitted with bars and still renders at 5120×1440."
+  "preset.wideWarning": "This preset is designed for a 32:9 display. On other screens the picture is fitted with bars and still renders at 5120×1440.",
+  "menu.part.qol": "QoL Improvements",
+  "menu.part.qol.help": "Indica-managed add-ons kept in a hidden folder, never listed in Mods. Changes apply at the next launch.",
+  "menu.qol.fair_races": "Fair Races",
+  "menu.qol.fair_races.help": "Caps AI racers at your top speed. Scroll Lock opens the mod's panel. Fair Races 0.4.1, MIT license.",
+  "menu.qol.kerosene": "Kerosene",
+  "menu.qol.kerosene.help": "ViceHook plugin with menu, camera and visual tweaks. F4 opens Kerosene. 0.14.1-alpha, MIT license.",
+  "menu.qol.spotify_radio": "Spotify Radio",
+  "menu.qol.spotify_radio.help": "Opt-in in-game Spotify radio. Needs your own Spotify setup; automatic updates stay off. 0.3.3, MIT license.",
+  "menu.qol.discord_presence": "Discord presence",
+  "menu.qol.discord_presence.help": "Shows Playing Grand Theft Auto VI in Discord while you play, with session time only, using the official game app. Off means no Discord connection.",
+  "menu.qol.leonida_motels": "Leonida Motels",
+  "menu.qol.leonida_motels.help": "Rentable rooms at four motels with the game's sleep scene, wardrobe and map icons. Downloaded from sjackp's official release only; off by default.",
+  "menu.qol.homestead": "Homestead",
+  "menu.qol.homestead.help": "Buy, furnish and sell homes and garages in free roam; H opens it on foot. Downloaded from svnvs's official release only; off by default."
 }
