@@ -13,7 +13,7 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly string[] SettingsNames = { "general","pc","storage","updates","privacy","agents","about" };
+    static readonly string[] SettingsNames = { "general","pc","controls","safety","storage","updates","privacy","agents","about" };
     static List<string> BrokenWords(FrameworkElement view) {
         return Below<TextBlock>(view).Where(t => t.ActualWidth > 0 && (t.IsVisible || VisibleInLayout(t)))
             .SelectMany(t => WordFit.Cut(t,t.ActualWidth).Select(w => "\u00AB" + w.Key + "\u00BB cut in two (" + Math.Round(w.Value) + " px in " + Math.Round(t.ActualWidth) + ")").Concat(BrokenLines(t))).ToList();
@@ -113,7 +113,8 @@ internal sealed partial class Shell {
                     need(shell.lastPageFailure == null,code + ": " + name + " laid out");
                     NeedFit(shell.sectionHost,code + ": " + name + " at 960 x 620",need);
                     NeedFit(shell.settingsTabs,code + ": the list of pages at 960 x 620",need);
-                    need(!Below<RowGrid>(shell.sectionHost).Any(r => r.Under),code + ": " + name + ": a control under its words where there is room beside them");
+                    var underRows = Below<RowGrid>(shell.sectionHost).Where(r => r.Under).Select(r => String.Join(" / ",LogicalTexts(r).Where(x => !String.IsNullOrEmpty(x)).Take(2))).ToList();
+                    need(underRows.Count == 0,code + ": " + name + ": a control under its words where there is room beside them: " + String.Join(" | ",underRows));
                     NeedStops(shell.sectionHost,code + ": " + name,need);
                     shell.LayPage(new Size(853,485));
                     NeedFit(shell.sectionHost,code + ": " + name + " at 853 x 485",need);

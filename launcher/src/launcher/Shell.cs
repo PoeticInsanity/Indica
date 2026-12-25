@@ -135,11 +135,21 @@ internal sealed partial class Shell : Window {
             if (pageHeld == 0 && OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }
         };
         PreviewMouseWheel += (s,e) => {
+            if (KbCapturing) {
+                e.Handled = true; int wheel = e.Delta > 0 ? 0x0E : 0x0F; Guard(delegate { KbCaptureMouse(wheel); });
+                return;
+            }
             if (!KeyAwaited) return;
             e.Handled = true; int vk = e.Delta > 0 ? 0x0E : 0x0F; Guard(delegate { BindMousePressed(vk); });
         };
         PreviewMouseDown += (s,e) => {
-            if (!KeyAwaited || e.ChangedButton == MouseButton.Left) return;
+            if (e.ChangedButton == MouseButton.Left) return;
+            if (KbCapturing) {
+                int bound = e.ChangedButton == MouseButton.Right ? 0x02 : e.ChangedButton == MouseButton.Middle ? 0x04 : e.ChangedButton == MouseButton.XButton1 ? 0x05 : 0x06;
+                e.Handled = true; Guard(delegate { KbCaptureMouse(bound); });
+                return;
+            }
+            if (!KeyAwaited) return;
             int vk = e.ChangedButton == MouseButton.Right ? 0x02 : e.ChangedButton == MouseButton.Middle ? 0x04 : e.ChangedButton == MouseButton.XButton1 ? 0x05 : 0x06;
             e.Handled = true; Guard(delegate { BindMousePressed(vk); });
         };
@@ -924,6 +934,7 @@ internal sealed partial class Shell : Window {
     void Keys(object sender,KeyEventArgs e) {
         if (escaping || FieldMenu.Holds(e)) return;
         if (TourKeys(e)) { e.Handled = true; return; }
+        if (KbCapturing) { Guard(delegate { KbCaptureKey(e); }); e.Handled = true; return; }
         if (KeyAwaited) { Guard(delegate { BindKeyPressed(e); }); e.Handled = true; return; }
         if (e.Key == Key.Escape && DropdownOpen(Keyboard.FocusedElement as DependencyObject)) return;
         if (pageHeld > 0) { LayerKeys(e); return; }
