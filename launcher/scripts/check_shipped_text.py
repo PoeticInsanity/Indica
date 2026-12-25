@@ -9,6 +9,8 @@ from pathlib import Path
 FORBIDDEN = (("the benchmark tool's name", re.compile("vi" + "rage", re.IGNORECASE)),)
 FILES = ("RELEASE_NOTES.md", "changelog.json")
 FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
+FINAL_VERSION = "0.3.1"
+CHANGELOG_LANGUAGES = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
 CURATED_PRESETS = ("Series S", "Series X", "Ultra", "Ultrawide", "Ultrawide Max")
 PRESET_DOCS = ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md")
 STALE_PRESET_LINE = re.compile(
@@ -75,14 +77,31 @@ def version_findings(root):
     notes = root / "RELEASE_NOTES.md"
     if notes.is_file():
         first = notes.read_text(encoding="utf-8").splitlines()[:1]
-        if first != ["# Indica 0.3.0"]:
-            found.append("RELEASE_NOTES.md:1: the release notes must start with # Indica 0.3.0")
+        if first != [f"# Indica {FINAL_VERSION}"]:
+            found.append(f"RELEASE_NOTES.md:1: the release notes must start with # Indica {FINAL_VERSION}")
     changelog = root / "changelog.json"
     if changelog.is_file():
         doc = json.loads(changelog.read_text(encoding="utf-8"))
         releases = doc.get("releases") or []
-        if not releases or releases[0].get("version") != "0.3.0":
-            found.append("changelog.json: the first release must be 0.3.0")
+        if not releases or releases[0].get("version") != FINAL_VERSION:
+            found.append(f"changelog.json: the first release must be {FINAL_VERSION}")
+        else:
+            first = releases[0]
+            for section in ("notes", "highlights"):
+                languages = first.get(section)
+                if not isinstance(languages, dict):
+                    found.append(f"changelog.json: {FINAL_VERSION} has no {section}")
+                    continue
+                missing = [lang for lang in CHANGELOG_LANGUAGES if lang not in languages]
+                if missing:
+                    found.append(f"changelog.json: {FINAL_VERSION} {section} lacks " + ", ".join(missing))
+            if not (first.get("highlights") or {}).get("en", {}).get("title"):
+                found.append(f"changelog.json: {FINAL_VERSION} has no English highlights title")
+            if len(((first.get("highlights") or {}).get("en", {}) or {}).get("items") or []) < 3:
+                found.append(f"changelog.json: {FINAL_VERSION} needs at least three English highlight items")
+            known = ((first.get("notes") or {}).get("en", {}) or {}).get("known") or []
+            if not known:
+                found.append(f"changelog.json: {FINAL_VERSION} needs known-issues disclosure in English")
     return found
 
 

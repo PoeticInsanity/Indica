@@ -1,10 +1,147 @@
-# Indica 0.3.1 (in development)
+# Indica 0.3.1
 
-In development on the Coroq 1.5.1 base (current stable: Indica 0.3.0). Indica 0.3.1 release notes, version facts and
-package contents are finalized with that release; the signed Indica updater and channel rules remain those documented
-in `docs/releases.md`. Indica 0.3.1 keeps Indica's curated five-preset lineup (Series S, Series X, Ultra, Ultrawide,
-Ultrawide Max); the upstream Coroq 1.5.1 base-change notes, including its own preset list, are preserved below for
-reference.
+Stable release - 25 December 2026 - based on Coroq 1.5.1
+
+Indica 0.3.1 moves Indica to the complete Coroq 1.5.1 base and adds Indica's QoL release: the bundled and
+download-on-toggle QoL add-ons, Discord presence, headless `--play` and GTA VI game shortcuts, the curated
+five-preset lineup with Ultrawide Max and persistent preset history, Shader Prep, Quick Play, settings backups and
+rollback, and the performance and ultrawide overview panels. Coroq 1.5.1's TrueKeys support, 16:10 output, extra
+frame-rate limit steps and other changes are retained. The upstream Coroq 1.5.1 notes are preserved below as a
+historical reference; Indica uses its own curated preset lineup. The installer, uninstall entry, About page, launcher
+rail, CLI and MCP server report `0.3.1` (Windows file version `0.3.1.0`).
+
+## Indica in this release
+
+### QoL Improvements: all nine items
+
+| Item | Status in 0.3.1 |
+| --- | --- |
+| **ViceHook 0.33.0** | Bundled, ON. `ViceHook.dll` with seed `ViceHook.ini` (console and reload keys none, update check off); license in `qol/licenses/`. |
+| **ViceHook Kelvaroq adapter 0.33.0** | Bundled, ON with ViceHook. Signed loader `ViceHookKelvaroq.dll`; license in `qol/licenses/`. |
+| **Fair Races 0.4.1** | Bundled, ON. `FairRaces.asi` and seed `FairRaces.ini`; Scroll Lock opens its panel; MIT notice included. |
+| **Kerosene 0.14.1-alpha** | Bundled, ON. `Kerosene.asi` and `Kerosene/` data folder; seed settings use F4, updates and workshop opt-in off; its bundled ViceHook 0.27.0, XInput proxy, SDL3 and updater scripts are excluded. |
+| **Spotify Radio 0.3.3** | Bundled, OFF (opt-in). `vi_radio.asi` and seed `vi_radio.toml` with automatic updates off; needs the player's own Spotify setup; MIT notice included. |
+| **Leonida Motels 0.8.0** | Download-on-toggle, default OFF, not bundled. sjackp's official release only; `Motels.dll` plus a `Motels.ini` sidecar in the hidden native store; all rights reserved. |
+| **Homestead 0.4.0** | Download-on-toggle, default OFF, not bundled. svnvs's official GTAHub release only; `homestead.dll` plus `Homestead/` (3,428 files) in the hidden native store; personal play and share-links license. |
+| **Garage Homestead Add-on 0.6** | Parked, not included and not offered. No download entry: it requires VISE 0.9.7 + vise-luau + Homestead 0.3.0, which Indica does not include. |
+| **Discord presence** | Launcher-owned, default ON. Built-in official Grand Theft Auto VI Discord app ID `1445160676522856458`; official app gets the minimal `In game` status and session timer only and the activity is cleared when a game ends. |
+
+The **QoL Improvements** fold sits on F10's System page above DLC/add-ons and has six rows: Fair Races, Kerosene,
+Spotify Radio, Discord presence, Leonida Motels and Homestead, in all nine languages. The hidden add-on manager keeps
+bundled files in `%LOCALAPPDATA%\Indica\qol\live` (seeded copy-if-absent, never overwriting user settings), state in
+`state.json`, and optional native downloads in `%LOCALAPPDATA%\Indica\qol\native`. QoL files never appear in the Mods
+tab, the launcher checks the bundled live files and native downloads against the pins in `qol/manifest.json`, and
+changes apply at the next launch. Damaged or missing files are flagged; turning an off row on reuses verified files
+or repairs a damaged install; a user mod or script hook with the same file name is reported as a conflict and blocks
+that QoL row.
+
+Turning Leonida Motels or Homestead on shows credit, license, download and installed size and the official release
+URL, then asks before downloading. Only the exact pinned official release asset is accepted: archive size and
+SHA-256 are checked, extraction rejects unsafe paths, symlinks, reparse points, oversized entries or file count
+overruns, and the runtime DLL and data pins are verified before files are published atomically to the hidden native
+store. Offline and other failures leave the previous install intact and clean temporary staging; turning a row off
+keeps installed files. Neither Mods, Homestead nor the parked Garage add-on is ever bundled in the installer, release
+tree, cache or payload. The bundled `qol/` folder (259 files including `qol/manifest.json`, with all upstream
+license/notice texts in `qol/licenses/`) ships in the release tree, installer and update payload.
+
+On the engine side, the launcher composes the hidden QoL live layer and passes native QoL mods separately through
+`COROQ_QOL_MODS` (basenames only, restricted to the hidden native store, separate from user `COROQ_MODS`); missing or
+invalid entries are logged without failing startup, duplicates and conflicts with user hooks are refused, and load
+order stays user mods, QoL native mods, then host callbacks. QoL rows that clash with a user hook name are suppressed
+from the live layer while their warning stays visible.
+
+### Coroq 1.5.1 base
+
+Indica 0.3.1 includes the complete Coroq 1.5.1 engine, launcher, runtime, docs and upstream fixes on top of Indica's
+identity and QoL work. Retained 1.5.1 features include **TrueKeys** keyboard and mouse support (Controls >
+**Keyboard and mouse handled by**, offering TrueKeys or Indica), 16:10 output that fills the screen, frame-rate limit
+steps 75, 90 and 144 FPS, the **Expand all sections** switch, the under-10-GB VRAM warning with **Switch to Series S**,
+and the upstream engine and launcher performance work described in the historical notes below. Indica's curated
+five-preset lineup replaces the upstream preset list: the upstream "FPS first" and RTX 5090 presets are not offered.
+
+### Presets, Ultra and Ultrawide Max
+
+- **Curated five-preset lineup:** **Series S** (balanced slot), **Series X** (console slot), **Ultra** (quality slot,
+  marked **for this PC** and the default for new games), **Ultrawide** (PS5 Pro slot) and **Ultrawide Max**
+  (ultrawidemax slot), in that order. All five built-in presets cap the frame rate at 30 FPS. Series S and Series X
+  request their console profile and leave console values to the game; Ultra, Ultrawide and Ultrawide Max use the
+  approved 60 Hz title rate. Ultrawide and Ultrawide Max are offered with Series X and stay visible, dimmed with
+  guidance, on Series S.
+- **Ultra corrected defaults:** the approved corrected effective-level tuning (DLSS Quality, fixed 2x frame
+  generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16x anisotropy, full textures,
+  30 FPS cap, 2560x1440 borderless, accurate effective title levels and no-op options at maximum). Setup and VRAM
+  guidance now name Ultra/Series S correctly instead of the removed Performance preset.
+- **Ultrawide Max:** the corrected Ultra profile on a 32:9 borderless 5120x1440 display (title resolution 2560x1440),
+  with the same 2x frame generation and 30 FPS cap. It warns on non-32:9 screens that the picture is fitted with bars
+  while still rendering at 5120x1440. Hardware validation remains pending.
+- **Preset library and history:** Undo now walks back through up to 20 preset changes per game across launcher
+  restarts (settings, console and shader state), as long as `graphics.json` was not edited by hand. Saved presets can
+  carry a cleaned hardware note (GPU, VRAM, screen) that exports and imports with the preset and appears in the
+  picker. A contract-driven one-click Ultrawide action appears beside the game settings pages, with the 32:9 warning
+  when needed.
+
+### Headless --play, shortcuts and the other 0.3.1 additions
+
+- **Headless `--play`:** `--play <game>` runs without a launcher window or tray icon. It adds the game to the
+  library if needed, applies the same question-free launch preparation as the launcher (settings, user mods, script
+  hooks, safe modes, save snapshots), runs through the same session handling, follows restart requests, returns the
+  engine exit code, clears any pending windowed Quick Play profile, and exposes presence start/end hooks for Discord
+  presence.
+- **GTA VI game shortcuts:** desktop, Start menu and Steam shortcuts for a game use the published 76,630-byte GTA VI
+  game icon; the launcher, setup and uninstall entry keep the Indica leaf icon.
+- **Discord presence details:** new installs default ON; existing 0.3.0 settings mirror their previous privacy switch.
+  The built-in official app ID is used unless a valid 17-20 digit custom ID is set on this PC
+  (`INDICA_DISCORD_APP_ID` or saved preference); the official app receives only the minimal `In game` status and
+  session timer. Custom apps may additionally show the optional game title/state and Indica assets. Turning the
+  switch off stops Discord entirely and sends nothing; `COROQ_DISCORD_GAME` remains available to disable game
+  presence separately.
+- **Shader Prep:** a dedicated Shader Prep page shows ready games, prepared shaders, preparing/queued counts and an
+  aggregate progress bar, with Prepare all and Pause actions and per-game cards that reuse the shader pane, live
+  progress, log and intensity controls.
+- **Quick Play:** the game Overview pane and Play menu offer **Continue last save** and **New game**. New game starts
+  with a fresh isolated data profile under `%LOCALAPPDATA%\Indica\quickplay`, keeps the newest five per game, refuses
+  unsafe keys and applies the fresh profile only to that launch's effective preferences; the player's saves and
+  profile are never modified. It waits for shader preparation and clears the pending profile when a confirmation or
+  other launch is cancelled.
+- **Settings backups and rollback:** automatic snapshots before preset changes/undo and key or pad edits, plus manual
+  **Back up now**, **Roll back** and a backup picker in Settings > General > **Settings backups**. Snapshots are
+  zipped under `%APPDATA%\Indica\settings-backups` with a SHA-256 manifest, retain the newest 12, include launcher
+  settings, per-game `graphics.json`/`overlay.toml`, saved presets and small text configuration from the hidden QoL
+  store and mods, and never include saves, caches or payload binaries. Rollback validates the manifest, writes a
+  pre-restore snapshot first and restores atomically.
+- **Performance at a glance:** every Performance tab view now sits below a summary panel showing frame generation
+  state, multiplier and active generator, the active frame-generation route (direct NGX with pixel-scale or legacy
+  normalized motion vectors, MFG Unlocker, unofficial RTX 20/30 DLSS route, FSR, XeSS or off), and the VRAM budget,
+  estimate and last observed peak.
+- **Ultrawide quick controls and preview:** the launcher's Display page starts with a 32:9 quick panel (32:9 or
+  Screen aspect, HUD placement edges or centered, image fit bars or stretched, cutscene bars, and on-foot, vehicle
+  and first-person FOV) and an Indica-drawn preview of the 16:9 safe area, HUD placement, image fit and cutscene
+  bars. Writes are backed up first.
+- **Backend safety modes and stock graphics repair:** persisted `safeLaunch` (default off) makes every normal and
+  headless launch skip user mods, script hooks and QoL add-ons while keeping the stored lists; the existing one-shot
+  **Play once without mods** stays available. The backend also provides stock `graphics.json` repair: it backs up the
+  previous file beside each target (keeping five timestamped backups), writes clean stock defaults with the
+  language preserved for the shared settings or all/one game, and can restore the backup. These two capabilities are
+  backend/preferences support in 0.3.1; a dedicated launcher toggle or repair button is not part of this release.
+
+## Known issues and limits
+
+- **Unsigned packages:** Indica 0.3.1 programs and installer are not code-signed. Windows SmartScreen may ask for
+  confirmation (**More info > Run anyway**), and Windows 11 Smart App Control blocks them with no exception.
+- **Live validation pending:** packaging, hash, store, download-safety and UI tests cover the QoL work, but no live
+  in-game session was run for this release. Live compatibility of ViceHook 0.33.0 and its adapter, Fair Races 0.4.1,
+  Kerosene 0.14.1-alpha, Spotify Radio 0.3.3, and the optional Leonida Motels and Homestead downloads remains a
+  user-approved live test window. TrueKeys in-game behaviour, Ultrawide and Ultrawide Max on RTX 4090 hardware, and
+  real AMD Radeon/Intel Arc hardware remain unvalidated as noted in the upstream base notes.
+- **Keybind editor not included:** the planned dedicated keybind editor is not part of 0.3.1. Key rebinding remains
+  available on the existing Controls page and in F10, together with the opt-in Indica Classic and Indica Modern
+  control presets.
+- **Safe launch / stock repair UI:** persisted safe launch and stock graphics repair are available only through the
+  backend/preferences support described above in this release; no visible launcher control is added yet.
+- **PGO record:** the PGO evaluation recorded in `docs/releases.md` is the Indica 0.3.0 record. No new PGO result is
+  claimed for the 0.3.1 engine in these notes.
+- **Upstream limits:** Coroq 1.5.1's known issues remain as listed in the historical upstream notes below (including
+  the 10 GB RTX 3080 issue and the rare >60 FPS audio-engine crash).
 
 # Upstream base: Coroq 1.5.1
 

@@ -3,8 +3,377 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T03:11:46Z",
+ "generated": "2026-12-25T10:45:00Z",
  "releases": [
+  {
+   "version": "0.3.1",
+   "date": "2026-12-25",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "Stable 0.3.1: 1.5.1 base, QoL add-ons, Discord presence, preset history, Shader Prep and rollback",
+     "items": [
+      "1.5.1 base with TrueKeys support, 16∶10 output, frame-rate limit 75, 90 and 144 FPS, and the Expand all sections switch.",
+      "QoL Improvements fold and hidden manager: bundled ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, plus optional official downloads for Leonida Motels and Homestead.",
+      "Discord presence on by default with the built-in official Grand Theft Auto VI app and minimal session payload; custom app IDs remain optional.",
+      "Curated five presets: Series S, Series X, Ultra with corrected defaults, Ultrawide and Ultrawide Max, with persistent history and hardware notes.",
+      "Headless --play, GTA VI game shortcuts, Shader Prep, Quick Play, settings backups and rollback, and performance and ultrawide overview panels."
+     ]
+    },
+    "fr": {
+     "title": "Version stable 0.3.1 — base 1.5.1, modules QoL, présence Discord, historique des préréglages, Préparation des shaders et retour arrière",
+     "items": [
+      "Base 1.5.1 avec TrueKeys, sortie 16∶10, limite de FPS 75, 90 et 144 et l’option Développer toutes les sections.",
+      "Groupe Améliorations QoL et gestionnaire caché avec ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, plus les téléchargements officiels facultatifs de Leonida Motels et Homestead.",
+      "Présence Discord activée par défaut avec l’application officielle Grand Theft Auto VI intégrée et une charge minimale de session. Les ID d’application personnalisés restent facultatifs.",
+      "Cinq préréglages choisis, Series S, Series X, Ultra aux réglages corrigés, Ultrawide et Ultrawide Max, avec historique persistant et notes matérielles.",
+      "Mode sans interface --play, raccourcis de jeu GTA VI, Préparation des shaders, Quick Play, sauvegardes et retour arrière des paramètres, panneaux de performance et contrôles ultralarges."
+     ]
+    },
+    "es": {
+     "title": "Estable 0.3.1: base 1.5.1, complementos QoL, presencia de Discord, historial de preajustes, Preparación de shaders y reversión",
+     "items": [
+      "Base 1.5.1 con soporte TrueKeys, salida 16∶10, límite de FPS 75, 90 y 144 y la opción Expandir todas las secciones.",
+      "Sección Mejoras QoL y gestor oculto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, más descargas oficiales opcionales de Leonida Motels y Homestead.",
+      "Presencia de Discord activada por defecto con la app oficial integrada de Grand Theft Auto VI y carga mínima de sesión; los ID de app personalizados siguen siendo opcionales.",
+      "Cinco preajustes curados: Series S, Series X, Ultra con valores corregidos, Ultrawide y Ultrawide Max, con historial persistente y notas de hardware.",
+      "Modo sin interfaz --play, accesos directos de juego GTA VI, Preparación de shaders, Quick Play, copias y reversión de ajustes, y paneles de rendimiento y controles ultrawide."
+     ]
+    },
+    "de": {
+     "title": "Stabil 0.3.1: Basis 1.5.1, QoL-Erweiterungen, Discord-Präsenz, Preset-Verlauf, Shader-Vorbereitung und Rollback",
+     "items": [
+      "Basis 1.5.1 mit TrueKeys-Unterstützung, 16∶10-Ausgabe, FPS-Limit 75, 90 und 144 sowie der Option Alle Bereiche aufklappen.",
+      "QoL-Verbesserungen und verborgener Verwalter mit ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionalem Spotify Radio 0.3.3 sowie optionalen offiziellen Downloads für Leonida Motels und Homestead.",
+      "Discord-Präsenz standardmäßig an mit der integrierten offiziellen Grand Theft Auto VI App und minimaler Sitzungsnutzlast; eigene App-IDs bleiben optional.",
+      "Fünf kuratierte Voreinstellungen: Series S, Series X, Ultra mit korrigierten Werten, Ultrawide und Ultrawide Max, mit dauerhaftem Verlauf und Hardware-Notizen.",
+      "Kopfloses --play, GTA VI Spielverknüpfungen, Shader-Vorbereitung, Quick Play, Einstellungssicherungen und Rollback sowie Leistungs- und Ultrawide-Übersichten."
+     ]
+    },
+    "it": {
+     "title": "Stabile 0.3.1: base 1.5.1, componenti QoL, presenza Discord, cronologia preset, Preparazione shader e ripristino",
+     "items": [
+      "Base 1.5.1 con supporto TrueKeys, uscita 16∶10, limite FPS 75, 90 e 144 e opzione Espandi tutte le sezioni.",
+      "Sezione Miglioramenti QoL e gestore nascosto con ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, più download ufficiali opzionali di Leonida Motels e Homestead.",
+      "Presenza Discord attiva per impostazione predefinita con l’app ufficiale integrata di Grand Theft Auto VI e payload minimo di sessione; gli ID app personalizzati restano opzionali.",
+      "Cinque preset curati: Series S, Series X, Ultra con valori corretti, Ultrawide e Ultrawide Max, con cronologia persistente e note hardware.",
+      "Modalità senza interfaccia --play, collegamenti di gioco GTA VI, Preparazione shader, Quick Play, backup e ripristino delle impostazioni, pannelli prestazioni e controlli ultrawide."
+     ]
+    },
+    "pt-BR": {
+     "title": "Estável 0.3.1: base 1.5.1, complementos QoL, presença no Discord, histórico de predefinições, Preparação de shaders e reversão",
+     "items": [
+      "Base 1.5.1 com suporte TrueKeys, saída 16∶10, limite de FPS 75, 90 e 144 e a opção Expandir todas as seções.",
+      "Seção Melhorias QoL e gerenciador oculto com ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, além de downloads oficiais opcionais de Leonida Motels e Homestead.",
+      "Presença no Discord ativada por padrão com o aplicativo oficial integrado do Grand Theft Auto VI e carga mínima de sessão; IDs de aplicativo personalizados continuam opcionais.",
+      "Cinco predefinições selecionadas: Series S, Series X, Ultra com padrões corrigidos, Ultrawide e Ultrawide Max, com histórico persistente e notas de hardware.",
+      "Modo sem interface --play, atalhos de jogo GTA VI, Preparação de shaders, Quick Play, backups e reversão de configurações, e painéis de desempenho e controles ultrawide."
+     ]
+    },
+    "ru": {
+     "title": "Стабильная 0.3.1: база 1.5.1, дополнения QoL, статус Discord, история профилей, подготовка шейдеров и откат",
+     "items": [
+      "База 1.5.1 с поддержкой TrueKeys, выводом 16∶10, лимитом FPS 75, 90 и 144 и параметром Развернуть все разделы.",
+      "Раздел Улучшения QoL и скрытый менеджер с ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональным Spotify Radio 0.3.3, а также необязательные официальные загрузки Leonida Motels и Homestead.",
+      "Статус Discord включён по умолчанию с встроенным официальным приложением Grand Theft Auto VI и минимальным пакетом сеанса; свои ID приложений остаются опциональными.",
+      "Пять отобранных профилей: Series S, Series X, Ultra с исправленными значениями, Ultrawide и Ultrawide Max, с постоянной историей и заметками о железе.",
+      "Режим без окна --play, ярлыки игры GTA VI, подготовка шейдеров, Quick Play, резервные копии и откат настроек, панели производительности и быстрые настройки Ultrawide."
+     ]
+    },
+    "pl": {
+     "title": "Stabilna 0.3.1: baza 1.5.1, dodatki QoL, obecność Discord, historia presetów, Przygotowanie shaderów i wycofanie",
+     "items": [
+      "Baza 1.5.1 z obsługą TrueKeys, wyjściem 16∶10, limitem FPS 75, 90 i 144 oraz opcją Rozwiń wszystkie sekcje.",
+      "Sekcja Ulepszenia QoL i ukryty menedżer z ViceHook 0.33.0, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalnym Spotify Radio 0.3.3 oraz opcjonalnymi oficjalnymi pobraniami Leonida Motels i Homestead.",
+      "Obecność Discord włączona domyślnie z wbudowaną oficjalną aplikacją Grand Theft Auto VI i minimalnym pakietem sesji; własne identyfikatory aplikacji pozostają opcjonalne.",
+      "Pięć wyselekcjonowanych presetów: Series S, Series X, Ultra z poprawionymi wartościami, Ultrawide i Ultrawide Max, z trwałą historią i notatkami sprzętowymi.",
+      "Tryb bez okna --play, skróty gry GTA VI, Przygotowanie shaderów, Quick Play, kopie i wycofanie ustawień oraz panele wydajności i szybkie sterowanie ultrawide."
+     ]
+    },
+    "zh-CN": {
+     "title": "稳定版 0.3.1：1.5.1 基础、QoL 扩展、Discord 状态、预设历史、着色器准备与回滚",
+     "items": [
+      "1.5.1 基础，支持 TrueKeys、16∶10 输出、75、90 和 144 FPS 帧率限制，以及“展开所有分区”选项。",
+      "QoL 改进与隐藏管理器：内置 ViceHook 0.33.0、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，另有 Leonida Motels 与 Homestead 可选官方下载。",
+      "Discord 状态默认开启，使用内置官方 Grand Theft Auto VI 应用和最小会话负载；自定义应用 ID 仍为可选。",
+      "精选五个预设：Series S、Series X、修正默认值的 Ultra、Ultrawide 和 Ultrawide Max，并带来持久历史和硬件备注。",
+      "无界面 --play、GTA VI 游戏快捷方式、着色器准备、Quick Play、设置备份与回滚，以及性能概览和超宽快捷控制。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [
+      "QoL Improvements fold on F10's System page above DLC and add-ons, with rows for Fair Races, Kerosene, Spotify Radio, Discord presence, Leonida Motels and Homestead in all nine languages.",
+      "Hidden QoL manager: bundled files in the Local Indica qol live folder, optional native downloads in the qol native folder, verified against qol manifest.json, never shown in Mods and applied at the next launch.",
+      "Bundled QoL: ViceHook 0.33.0 with its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha and opt-in Spotify Radio 0.3.3, with all upstream notices under qol licenses; update scripts and older ViceHook 0.27 are excluded.",
+      "Optional download-on-toggle Leonida Motels 0.8.0 and Homestead 0.4.0 are off by default and never bundled; only exact official release assets with pinned size and SHA-256 are accepted and verified before atomic install. Garage Homestead Add-on 0.6 is parked and not offered.",
+      "Discord presence defaults on with the built-in official Grand Theft Auto VI Discord app; the official payload is minimal (In game plus session timer), custom app IDs remain optional, and activity clears when the game ends.",
+      "Headless --play runs without a launcher window or tray, shares launch preparation, saves and restart handling, returns the engine exit code and feeds Discord presence; desktop, Start menu and Steam game shortcuts use the GTA VI icon.",
+      "Shader Prep page with live ready, prepared, preparing and queued counts, Prepare all and Pause actions and per-game cards; Quick Play adds Continue last save and New game with a fresh isolated profile under Local Indica quickplay.",
+      "Settings backups and rollback in Settings General: automatic snapshots before preset and key edits, manual backup, manifest validation, newest 12 kept, atomic restore with pre-restore backup; performance at-a-glance and ultrawide quick controls with safe-area preview."
+     ],
+     "improved": [
+      "1.5.1 base brings TrueKeys keyboard and mouse support, 16∶10 output, 75, 90 and 144 FPS limit steps, Expand all sections, VRAM guidance below 10 GB and upstream engine and launcher fixes; Indica's curated five-preset lineup replaces the upstream preset list.",
+      "Curated preset lineup with Series S, Series X, Ultra corrected defaults, Ultrawide and Ultrawide Max; setup and VRAM guidance now name Ultra and Series S correctly.",
+      "Hidden QoL layer composition, conflict detection with user mods and hooks, and separate COROQ_QOL_MODS loading limited to the hidden native store, independent of user COROQ_MODS.",
+      "Version 0.3.1 across engine, launcher, CLI, MCP, installer and docs; release tree, installer and update payload verify and include the pinned qol folder with 259 files; active updater expectations moved to 0.3.1."
+     ],
+     "fixed": [
+      "QoL rows are suppressed when a user hook has the same name, and missing or invalid native QoL mods are logged without failing startup.",
+      "QoL downloads fail closed on offline errors, unsafe archives or mismatched pins, keep the previous install intact and clean temporary staging.",
+      "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile."
+     ],
+     "known": [
+      "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
+      "Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and Ultrawide hardware remains pending.",
+      "A dedicated keybind editor is not included in 0.3.1; key rebinding stays on the Controls page and F10, with Indica Classic and Indica Modern control presets.",
+      "Persisted safe launch (safeLaunch) and stock graphics repair with timestamped backups exist in the backend only; no visible launcher control is added yet.",
+      "The recorded PGO evaluation belongs to Indica 0.3.0; no new PGO result is claimed for the 0.3.1 engine on this page."
+     ]
+    },
+    "fr": {
+     "new": [
+      "Groupe Améliorations QoL sur la page Système de F10 au-dessus des DLC et modules, avec Fair Races, Kerosene, Spotify Radio, présence Discord, Leonida Motels et Homestead dans les neuf langues.",
+      "Gestionnaire QoL caché, fichiers intégrés dans le dossier local Indica qol live, téléchargements natifs facultatifs dans le dossier qol native, vérifiés avec qol manifest.json, jamais affichés dans Mods et appliqués au prochain lancement.",
+      "Modules QoL intégrés, ViceHook 0.33.0 avec son adaptateur, Fair Races 0.4.1, Kerosene 0.14.1-alpha et Spotify Radio 0.3.3 en option, avec les notices d’origine dans qol licenses. Les scripts de mise à jour et l’ancien ViceHook 0.27 sont exclus.",
+      "Téléchargement sur activation facultatif pour Leonida Motels 0.8.0 et Homestead 0.4.0, désactivés par défaut et jamais intégrés. Seules les versions officielles exactes avec taille et SHA-256 épinglés sont acceptées et vérifiées avant installation atomique. Garage Homestead Add-on 0.6 est parqué et non proposé.",
+      "Présence Discord activée par défaut avec l’application officielle Grand Theft Auto VI intégrée. La charge officielle est minimale (In game et minuterie de session), les ID personnalisés restent facultatifs et l’activité s’efface à la fin de la partie.",
+      "Le mode sans interface --play tourne sans fenêtre ni zone de notification, partage la préparation, les sauvegardes et les redémarrages, renvoie le code de sortie du moteur et alimente la présence Discord. Les raccourcis Bureau, menu Démarrer et Steam utilisent l’icône GTA VI.",
+      "Page Préparation des shaders avec compteurs en direct des jeux prêts, shaders préparés, en cours et en attente, actions Tout préparer et Pause et cartes par jeu. Quick Play ajoute Continuer la dernière sauvegarde et Nouvelle partie avec un profil isolé sous Local Indica quickplay.",
+      "Sauvegardes et retour arrière des paramètres dans Paramètres Général, instantanés automatiques avant les préréglages et les touches, sauvegarde manuelle, validation du manifeste, 12 plus récents conservés et restauration atomique avec sauvegarde préalable. Le panneau de performance et les contrôles ultralarges incluent un aperçu de zone sûre."
+     ],
+     "improved": [
+      "La base 1.5.1 apporte TrueKeys clavier et souris, la sortie 16∶10, les limites 75, 90 et 144 FPS, Développer toutes les sections, les conseils VRAM sous 10 Go et les correctifs moteur et lanceur. La sélection Indica de cinq préréglages remplace la liste d’origine.",
+      "Sélection de cinq préréglages, Series S, Series X, Ultra aux réglages corrigés, Ultrawide et Ultrawide Max. Les conseils de configuration et de VRAM nomment correctement Ultra et Series S.",
+      "Composition de la couche QoL cachée, détection des conflits avec les mods et hooks du joueur, chargement séparé COROQ_QOL_MODS limité au magasin natif caché, indépendant de COROQ_MODS.",
+      "Version 0.3.1 dans le moteur, le lanceur, la CLI, MCP, l’installateur et les documents. L’arbre de version, l’installateur et la charge de mise à jour vérifient et incluent le dossier qol épinglé de 259 fichiers. Les attentes du canal stable passent à 0.3.1."
+     ],
+     "fixed": [
+      "Les lignes QoL sont masquées lorsqu’un hook du joueur porte le même nom, et les mods QoL natifs absents ou invalides sont journalisés sans empêcher le démarrage.",
+      "Les téléchargements QoL échouent proprement hors ligne, sur une archive dangereuse ou un écart d’empreinte, conservent l’installation précédente et nettoient la zone temporaire.",
+      "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente."
+     ],
+     "known": [
+      "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
+      "La validation en jeu de ViceHook 0.33.0 et son adaptateur, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys et le matériel Ultrawide reste à faire.",
+      "Aucun éditeur dédié de raccourcis n’est inclus dans 0.3.1. La réaffectation reste sur la page Commandes et dans F10, avec les préréglages Indica Classic et Indica Modern.",
+      "Le mode de lancement sûr persistant (safeLaunch) et la réparation des graphismes d’origine avec sauvegardes horodatées existent uniquement en arrière-plan. Aucun contrôle visible n’est ajouté.",
+      "L’évaluation PGO enregistrée concerne Indica 0.3.0. Aucun nouveau résultat PGO n’est annoncé pour le moteur 0.3.1 sur cette page."
+     ]
+    },
+    "es": {
+     "new": [
+      "Sección Mejoras QoL en la página Sistema de F10 sobre DLC y complementos, con filas para Fair Races, Kerosene, Spotify Radio, presencia de Discord, Leonida Motels y Homestead en los nueve idiomas.",
+      "Gestor QoL oculto: archivos incluidos en la carpeta local Indica qol live, descargas nativas opcionales en la carpeta qol native, verificados con qol manifest.json, nunca mostrados en Mods y aplicados en el siguiente inicio.",
+      "QoL incluidos: ViceHook 0.33.0 con su adaptador, Fair Races 0.4.1, Kerosene 0.14.1-alpha y Spotify Radio 0.3.3 opcional, con todos los avisos originales en qol licenses; se excluyen scripts de actualización y el antiguo ViceHook 0.27.",
+      "Leonida Motels 0.8.0 y Homestead 0.4.0 con descarga al activar, desactivados por defecto y nunca incluidos; solo se aceptan y verifican los activos oficiales exactos con tamaño y SHA-256 fijados antes de la instalación atómica. Garage Homestead Add-on 0.6 queda aparcado y no se ofrece.",
+      "Presencia de Discord activada por defecto con la app oficial integrada de Grand Theft Auto VI; la carga oficial es mínima (In game y temporizador de sesión), los ID personalizados son opcionales y la actividad se borra al terminar la partida.",
+      "El modo sin interfaz --play se ejecuta sin ventana ni bandeja, comparte preparación, guardados y reinicios, devuelve el código de salida del motor y alimenta la presencia de Discord; los accesos de Escritorio, Inicio y Steam usan el icono de GTA VI.",
+      "Página Preparación de shaders con contadores en directo de juegos listos, shaders preparados, en curso y en cola, acciones Preparar todo y Pausar y tarjetas por juego; Quick Play añade Continuar última partida y Nueva partida con un perfil aislado en Local Indica quickplay.",
+      "Copias y reversión de ajustes en Ajustes General, instantáneas automáticas antes de preajustes y teclas, copia manual, validación del manifiesto, 12 más recientes conservadas y restauración atómica con copia previa; panel de rendimiento y controles ultrawide con vista de zona segura."
+     ],
+     "improved": [
+      "La base 1.5.1 aporta TrueKeys de teclado y ratón, salida 16∶10, límites de 75, 90 y 144 FPS, Expandir todas las secciones, avisos de VRAM bajo 10 GB y correcciones del motor y lanzador; la selección curada de cinco preajustes de Indica sustituye la lista original.",
+      "Selección curada de preajustes con Series S, Series X, Ultra con valores corregidos, Ultrawide y Ultrawide Max; las guías de configuración y VRAM ya nombran bien Ultra y Series S.",
+      "Composición de la capa QoL oculta, detección de conflictos con mods y hooks del jugador, y carga separada COROQ_QOL_MODS limitada al almacén nativo oculto, independiente de COROQ_MODS.",
+      "Versión 0.3.1 en motor, lanzador, CLI, MCP, instalador y documentos; el árbol de versión, el instalador y la carga de actualización verifican e incluyen la carpeta qol fijada de 259 archivos; las expectativas del canal estable pasan a 0.3.1."
+     ],
+     "fixed": [
+      "Las filas QoL se ocultan cuando un hook del jugador tiene el mismo nombre, y los mods QoL nativos ausentes o inválidos se registran sin impedir el inicio.",
+      "Las descargas QoL fallan de forma segura sin conexión, con archivos inseguros o huellas distintas, conservan la instalación anterior y limpian el área temporal.",
+      "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente."
+     ],
+     "known": [
+      "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
+      "Sigue pendiente la validación en juego de ViceHook 0.33.0 y su adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys y el hardware Ultrawide.",
+      "No se incluye un editor dedicado de teclas en 0.3.1; la reasignación sigue en la página Controles y en F10, con los preajustes de control Indica Classic e Indica Modern.",
+      "El inicio seguro persistente (safeLaunch) y la reparación de gráficos originales con copias con marca de tiempo existen solo en el backend; no se añade control visible aún.",
+      "La evaluación PGO registrada pertenece a Indica 0.3.0; no se anuncia un nuevo resultado PGO para el motor 0.3.1 en esta página."
+     ]
+    },
+    "de": {
+     "new": [
+      "QoL-Verbesserungen auf der Systemseite von F10 über DLC und Erweiterungen, mit Zeilen für Fair Races, Kerosene, Spotify Radio, Discord-Präsenz, Leonida Motels und Homestead in allen neun Sprachen.",
+      "Verborgener QoL-Verwalter: enthaltene Dateien im lokalen Ordner Indica qol live, optionale native Downloads im Ordner qol native, geprüft gegen qol manifest.json, nie im Mods-Tab sichtbar und beim nächsten Start wirksam.",
+      "Enthaltene QoL: ViceHook 0.33.0 mit Adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha und optionales Spotify Radio 0.3.3, mit allen ursprünglichen Hinweisen unter qol licenses; Update-Skripte und altes ViceHook 0.27 sind ausgeschlossen.",
+      "Optionale Download-beim-Aktivieren Einträge Leonida Motels 0.8.0 und Homestead 0.4.0 sind standardmäßig aus und nie enthalten; nur exakte offizielle Release-Dateien mit festgelegter Größe und SHA-256 werden vor der atomaren Installation akzeptiert und geprüft. Garage Homestead Add-on 0.6 ist geparkt und wird nicht angeboten.",
+      "Discord-Präsenz ist standardmäßig an mit der integrierten offiziellen Grand Theft Auto VI Discord App; die offizielle Nutzlast ist minimal (In game und Sitzungstimer), eigene App-IDs bleiben optional und die Aktivität wird nach Spielende gelöscht.",
+      "Kopfloses --play läuft ohne Launcher-Fenster oder Taskleiste, nutzt dieselbe Startvorbereitung, Speicherungen und Neustartbehandlung, liefert den Engine-Exitcode und speist die Discord-Präsenz; Desktop-, Start- und Steam-Verknüpfungen nutzen das GTA VI Symbol.",
+      "Shader-Vorbereitungsseite mit Live-Zählern für fertige Spiele, vorbereitete, laufende und wartende Shader, Aktionen Alles vorbereiten und Pause sowie Karten je Spiel; Quick Play ergänzt Letzten Spielstand fortsetzen und Neues Spiel mit isoliertem Profil unter Local Indica quickplay.",
+      "Einstellungssicherungen und Rollback unter Einstellungen Allgemein, automatische Sicherungen vor Preset- und Tastenänderungen, manuelle Sicherung, Manifestprüfung, neueste 12 behalten und atomare Wiederherstellung mit Sicherung davor; Leistungsübersicht und Ultrawide-Schnellsteuerung mit Vorschau des sicheren Bereichs."
+     ],
+     "improved": [
+      "Die Basis 1.5.1 bringt TrueKeys für Tastatur und Maus, 16∶10-Ausgabe, Limits 75, 90 und 144 FPS, Alle Bereiche aufklappen, VRAM-Hinweise unter 10 GB und Engine- sowie Launcher-Korrekturen; Indicas kuratierte Auswahl aus fünf Voreinstellungen ersetzt die ursprüngliche Liste.",
+      "Kuratierte Voreinstellungen mit Series S, Series X, Ultra mit korrigierten Werten, Ultrawide und Ultrawide Max; Einrichtungs- und VRAM-Hinweise nennen Ultra und Series S nun korrekt.",
+      "Zusammensetzung der verborgenen QoL-Schicht, Konflikterkennung mit Spieler-Mods und Hooks sowie getrenntes COROQ_QOL_MODS Laden nur aus dem verborgenen nativen Speicher, unabhängig von COROQ_MODS.",
+      "Version 0.3.1 in Engine, Launcher, CLI, MCP, Installer und Dokumenten; Release-Baum, Installer und Update-Paket prüfen und enthalten den festgelegten qol Ordner mit 259 Dateien; die Erwartungen des stabilen Kanals wechseln auf 0.3.1."
+     ],
+     "fixed": [
+      "QoL-Zeilen werden ausgeblendet, wenn ein Spieler-Hook denselben Namen hat, und fehlende oder ungültige native QoL-Mods werden protokolliert, ohne den Start zu verhindern.",
+      "QoL-Downloads scheitern sicher bei Offline-Fehlern, unsicheren Archiven oder falschen Prüfwerten, behalten die vorherige Installation und bereinigen den temporären Bereich.",
+      "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil."
+     ],
+     "known": [
+      "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
+      "Die Live-Prüfung im Spiel von ViceHook 0.33.0 und Adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys und Ultrawide-Hardware steht noch aus.",
+      "Ein eigener Tastenbelegungs-Editor ist in 0.3.1 nicht enthalten; die Belegung bleibt auf der Seite Steuerung und in F10, zusammen mit den Steuerungsvoreinstellungen Indica Classic und Indica Modern.",
+      "Persistenter sicherer Start (safeLaunch) und Reparatur der Originalgrafikeinstellungen mit zeitgestempelten Sicherungen existieren nur im Backend; eine sichtbare Bedienung ist noch nicht hinzugefügt.",
+      "Die aufgeführte PGO-Auswertung gehört zu Indica 0.3.0; für die 0.3.1 Engine wird auf dieser Seite kein neues PGO-Ergebnis genannt."
+     ]
+    },
+    "it": {
+     "new": [
+      "Sezione Miglioramenti QoL nella pagina Sistema di F10 sopra DLC e componenti, con righe per Fair Races, Kerosene, Spotify Radio, presenza Discord, Leonida Motels e Homestead in tutte le nove lingue.",
+      "Gestore QoL nascosto: file inclusi nella cartella locale Indica qol live, download nativi opzionali nella cartella qol native, verificati con qol manifest.json, mai mostrati in Mod e applicati al lancio successivo.",
+      "QoL inclusi: ViceHook 0.33.0 con adattatore, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opzionale, con tutte le note originali in qol licenses; script di aggiornamento e vecchio ViceHook 0.27 sono esclusi.",
+      "Leonida Motels 0.8.0 e Homestead 0.4.0 con download all’attivazione sono disattivati per impostazione predefinita e mai inclusi; sono accettati e verificati solo gli asset ufficiali esatti con dimensione e SHA-256 fissati prima dell’installazione atomica. Garage Homestead Add-on 0.6 è parcheggiato e non offerto.",
+      "Presenza Discord attiva per impostazione predefinita con l’app ufficiale integrata di Grand Theft Auto VI; il payload ufficiale è minimo (In game e timer di sessione), gli ID personalizzati restano opzionali e l’attività si cancella a fine partita.",
+      "La modalità senza interfaccia --play gira senza finestra né area di notifica, condivide preparazione, salvataggi e riavvii, restituisce il codice di uscita del motore e alimenta la presenza Discord; i collegamenti Desktop, Start e Steam usano l’icona GTA VI.",
+      "Pagina Preparazione shader con conteggi live di giochi pronti, shader preparati, in corso e in coda, azioni Prepara tutti e Pausa e schede per gioco; Quick Play aggiunge Continua ultimo salvataggio e Nuova partita con profilo isolato in Local Indica quickplay.",
+      "Backup e ripristino delle impostazioni in Impostazioni Generali, istantanee automatiche prima di preset e tasti, backup manuale, validazione del manifest, ultime 12 conservate e ripristino atomico con backup preventivo; pannello prestazioni e controlli ultrawide con anteprima area sicura."
+     ],
+     "improved": [
+      "La base 1.5.1 porta TrueKeys per tastiera e mouse, uscita 16∶10, limiti 75, 90 e 144 FPS, Espandi tutte le sezioni, avvisi VRAM sotto 10 GB e correzioni di motore e launcher; la selezione curata di cinque preset di Indica sostituisce la lista originale.",
+      "Selezione curata di preset con Series S, Series X, Ultra con valori corretti, Ultrawide e Ultrawide Max; le indicazioni di configurazione e VRAM nominano ora correttamente Ultra e Series S.",
+      "Composizione del livello QoL nascosto, rilevamento conflitti con mod e hook del giocatore e caricamento separato COROQ_QOL_MODS limitato allo store nativo nascosto, indipendente da COROQ_MODS.",
+      "Versione 0.3.1 in motore, launcher, CLI, MCP, installer e documenti; albero di rilascio, installer e payload di aggiornamento verificano e includono la cartella qol fissata di 259 file; le attese del canale stabile passano a 0.3.1."
+     ],
+     "fixed": [
+      "Le righe QoL vengono soppresse quando un hook del giocatore ha lo stesso nome, e i mod QoL nativi mancanti o non validi vengono registrati senza impedire l’avvio.",
+      "I download QoL falliscono in sicurezza offline, con archivi non sicuri o impronte errate, mantengono l’installazione precedente e puliscono l’area temporanea.",
+      "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa."
+     ],
+     "known": [
+      "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
+      "La validazione in gioco di ViceHook 0.33.0 e adattatore, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide resta da fare.",
+      "Un editor dedicato dei tasti non è incluso in 0.3.1; la riassegnazione resta nella pagina Comandi e in F10, con i preset di controllo Indica Classic e Indica Modern.",
+      "Avvio sicuro persistente (safeLaunch) e riparazione della grafica originale con backup con data esistono solo nel backend; nessun controllo visibile è ancora aggiunto.",
+      "La valutazione PGO registrata riguarda Indica 0.3.0; nessun nuovo risultato PGO è dichiarato per il motore 0.3.1 in questa pagina."
+     ]
+    },
+    "pt-BR": {
+     "new": [
+      "Seção Melhorias QoL na página Sistema do F10 acima de DLC e complementos, com linhas para Fair Races, Kerosene, Spotify Radio, presença no Discord, Leonida Motels e Homestead nos nove idiomas.",
+      "Gerenciador QoL oculto: arquivos incluídos na pasta local Indica qol live, downloads nativos opcionais na pasta qol native, verificados com qol manifest.json, nunca exibidos em Mods e aplicados na próxima inicialização.",
+      "QoL incluídos: ViceHook 0.33.0 com adaptador, Fair Races 0.4.1, Kerosene 0.14.1-alpha e Spotify Radio 0.3.3 opcional, com todos os avisos originais em qol licenses; scripts de atualização e ViceHook 0.27 antigo são excluídos.",
+      "Leonida Motels 0.8.0 e Homestead 0.4.0 com download ao ativar ficam desligados por padrão e nunca são incluídos; apenas ativos oficiais exatos com tamanho e SHA-256 fixados são aceitos e verificados antes da instalação atômica. Garage Homestead Add-on 0.6 está estacionado e não é oferecido.",
+      "Presença no Discord fica ativa por padrão com o aplicativo oficial integrado do Grand Theft Auto VI; a carga oficial é mínima (In game e cronômetro de sessão), IDs personalizados permanecem opcionais e a atividade é apagada ao terminar o jogo.",
+      "O modo sem interface --play roda sem janela ou bandeja, compartilha preparação, salvamentos e reinícios, retorna o código de saída do motor e alimenta a presença no Discord; atalhos da Área de Trabalho, Iniciar e Steam usam o ícone GTA VI.",
+      "Página Preparação de shaders com contadores ao vivo de jogos prontos, shaders preparados, em andamento e na fila, ações Preparar tudo e Pausar e cartões por jogo; Quick Play adiciona Continuar último salvamento e Novo jogo com perfil isolado em Local Indica quickplay.",
+      "Backups e reversão de configurações em Configurações Geral, instantâneos automáticos antes de predefinições e teclas, backup manual, validação do manifesto, 12 mais recentes mantidos e restauração atômica com backup anterior; painel de desempenho e controles ultrawide com prévia da área segura."
+     ],
+     "improved": [
+      "A base 1.5.1 traz TrueKeys para teclado e mouse, saída 16∶10, limites de 75, 90 e 144 FPS, Expandir todas as seções, avisos de VRAM abaixo de 10 GB e correções de motor e launcher; a seleção curada de cinco predefinições da Indica substitui a lista original.",
+      "Seleção curada de predefinições com Series S, Series X, Ultra com padrões corrigidos, Ultrawide e Ultrawide Max; as orientações de configuração e VRAM agora nomeiam Ultra e Series S corretamente.",
+      "Composição da camada QoL oculta, detecção de conflitos com mods e hooks do jogador e carregamento separado COROQ_QOL_MODS limitado à loja nativa oculta, independente de COROQ_MODS.",
+      "Versão 0.3.1 em motor, launcher, CLI, MCP, instalador e documentos; árvore de versão, instalador e carga de atualização verificam e incluem a pasta qol fixada de 259 arquivos; as expectativas do canal estável passam para 0.3.1."
+     ],
+     "fixed": [
+      "Linhas QoL são suprimidas quando um hook do jogador tem o mesmo nome, e mods QoL nativos ausentes ou inválidos são registrados sem impedir a inicialização.",
+      "Downloads QoL falham de forma segura offline, com arquivos inseguros ou hashes divergentes, mantêm a instalação anterior e limpam a área temporária.",
+      "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente."
+     ],
+     "known": [
+      "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
+      "A validação em jogo de ViceHook 0.33.0 e adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide ainda está pendente.",
+      "Um editor dedicado de teclas não está incluído na 0.3.1; a remapeação continua na página Controles e no F10, com as predefinições de controle Indica Classic e Indica Modern.",
+      "Início seguro persistente (safeLaunch) e reparo dos gráficos originais com backups datados existem apenas no backend; nenhum controle visível foi adicionado ainda.",
+      "A avaliação PGO registrada pertence ao Indica 0.3.0; nenhum novo resultado PGO é declarado para o motor 0.3.1 nesta página."
+     ]
+    },
+    "ru": {
+     "new": [
+      "Раздел Улучшения QoL на странице Система в F10 выше DLC и дополнений, со строками Fair Races, Kerosene, Spotify Radio, статус Discord, Leonida Motels и Homestead на всех девяти языках.",
+      "Скрытый менеджер QoL: встроенные файлы в локальной папке Indica qol live, необязательные нативные загрузки в папке qol native, проверяются по qol manifest.json, не показываются в Mods и применяются при следующем запуске.",
+      "Встроенные QoL: ViceHook 0.33.0 с адаптером, Fair Races 0.4.1, Kerosene 0.14.1-alpha и опциональный Spotify Radio 0.3.3, со всеми исходными уведомлениями в qol licenses; скрипты обновления и старый ViceHook 0.27 исключены.",
+      "Leonida Motels 0.8.0 и Homestead 0.4.0 с загрузкой при включении отключены по умолчанию и никогда не встраиваются; принимаются и проверяются только точные официальные файлы с закреплённым размером и SHA-256 перед атомарной установкой. Garage Homestead Add-on 0.6 отложен и не предлагается.",
+      "Статус Discord включён по умолчанию со встроенным официальным приложением Grand Theft Auto VI; официальный пакет минимален (In game и таймер сеанса), свои ID приложений опциональны, а активность очищается после игры.",
+      "Режим без окна --play работает без окна и трея, использует общую подготовку, сохранения и перезапуски, возвращает код выхода движка и передаёт статус Discord; ярлыки Рабочего стола, Пуска и Steam используют значок GTA VI.",
+      "Страница подготовки шейдеров с живыми счётчиками готовых игр, подготовленных, активных и ожидающих шейдеров, действиями Подготовить все и Пауза и карточками игр; Quick Play добавляет Продолжить сохранение и Новая игра с изолированным профилем в Local Indica quickplay.",
+      "Резервные копии и откат настроек в разделе Общие, автоматические снимки перед изменением профилей и клавиш, ручная копия, проверка манифеста, хранение 12 последних и атомарное восстановление с предварительной копией; панель производительности и быстрые настройки Ultrawide с предпросмотром безопасной зоны."
+     ],
+     "improved": [
+      "База 1.5.1 приносит TrueKeys для клавиатуры и мыши, вывод 16∶10, лимиты 75, 90 и 144 FPS, Развернуть все разделы, подсказки по VRAM ниже 10 ГБ и исправления движка и лаунчера; отобранная линейка Indica из пяти профилей заменяет исходный список.",
+      "Отобранные профили Series S, Series X, Ultra с исправленными значениями, Ultrawide и Ultrawide Max; подсказки настройки и VRAM теперь верно называют Ultra и Series S.",
+      "Сборка скрытого слоя QoL, обнаружение конфликтов с модами и хуками игрока и отдельная загрузка COROQ_QOL_MODS только из скрытого нативного хранилища независимо от COROQ_MODS.",
+      "Версия 0.3.1 в движке, лаунчере, CLI, MCP, установщике и документации; дерево релиза, установщик и пакет обновления проверяют и включают закреплённую папку qol из 259 файлов; ожидания стабильного канала переведены на 0.3.1."
+     ],
+     "fixed": [
+      "Строки QoL скрываются, если хук игрока имеет то же имя, а отсутствующие или неверные нативные QoL-моды записываются в журнал без остановки запуска.",
+      "Загрузки QoL безопасно завершаются ошибкой офлайн, при опасном архиве или несовпадении хэша, сохраняют прежнюю установку и очищают временную область.",
+      "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль."
+     ],
+     "known": [
+      "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
+      "Проверка в игре ViceHook 0.33.0 и адаптера, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys и оборудования Ultrawide ещё не выполнена.",
+      "Отдельный редактор привязок клавиш не входит в 0.3.1; переназначение остаётся на странице Управление и в F10, вместе с профилями управления Indica Classic и Indica Modern.",
+      "Постоянный безопасный запуск (safeLaunch) и восстановление исходной графики с копиями по времени есть только в бэкенде; видимого элемента управления пока нет.",
+      "Записанная оценка PGO относится к Indica 0.3.0; новый результат PGO для движка 0.3.1 на этой странице не заявлен."
+     ]
+    },
+    "pl": {
+     "new": [
+      "Sekcja Ulepszenia QoL na stronie System w F10 nad DLC i dodatkami, z wierszami Fair Races, Kerosene, Spotify Radio, obecność Discord, Leonida Motels i Homestead we wszystkich dziewięciu językach.",
+      "Ukryty menedżer QoL: pliki dołączone w lokalnym folderze Indica qol live, opcjonalne pobrania natywne w folderze qol native, sprawdzane z qol manifest.json, nigdy niewidoczne w Mods i stosowane przy następnym uruchomieniu.",
+      "Dołączone QoL: ViceHook 0.33.0 z adapterem, Fair Races 0.4.1, Kerosene 0.14.1-alpha i opcjonalny Spotify Radio 0.3.3, ze wszystkimi oryginalnymi uwagami w qol licenses; skrypty aktualizacji i stary ViceHook 0.27 są wykluczone.",
+      "Leonida Motels 0.8.0 i Homestead 0.4.0 z pobieraniem po włączeniu są domyślnie wyłączone i nigdy nie dołączane; tylko dokładne oficjalne pliki wydania z ustalonym rozmiarem i SHA-256 są przyjmowane i sprawdzane przed atomową instalacją. Garage Homestead Add-on 0.6 jest odłożony i nieoferowany.",
+      "Obecność Discord jest domyślnie włączona z wbudowaną oficjalną aplikacją Grand Theft Auto VI; oficjalny pakiet jest minimalny (In game i licznik sesji), własne identyfikatory są opcjonalne, a aktywność jest czyszczona po zakończeniu gry.",
+      "Tryb bez okna --play działa bez okna i zasobnika, współdzieli przygotowanie, zapisy i restarty, zwraca kod wyjścia silnika i zasila obecność Discord; skróty Pulpitu, Start i Steam używają ikony GTA VI.",
+      "Strona Przygotowanie shaderów z licznikami na żywo gotowych gier, przygotowanych, trwających i oczekujących shaderów, akcjami Przygotuj wszystko i Pauza oraz kartami gier; Quick Play dodaje Kontynuuj ostatni zapis i Nowa gra z izolowanym profilem w Local Indica quickplay.",
+      "Kopie i wycofanie ustawień w Ustawieniach Ogólnych, automatyczne migawki przed zmianą presetów i klawiszy, kopia ręczna, sprawdzanie manifestu, zachowywanie 12 najnowszych i atomowe przywracanie z kopią sprzed; panel wydajności i szybkie sterowanie ultrawide z podglądem bezpiecznej strefy."
+     ],
+     "improved": [
+      "Baza 1.5.1 przynosi TrueKeys dla klawiatury i myszy, wyjście 16∶10, limity 75, 90 i 144 FPS, Rozwiń wszystkie sekcje, wskazówki VRAM poniżej 10 GB oraz poprawki silnika i launchera; wyselekcjonowana lista pięciu presetów Indica zastępuje oryginalną listę.",
+      "Wyselekcjonowane presety Series S, Series X, Ultra z poprawionymi wartościami, Ultrawide i Ultrawide Max; wskazówki konfiguracji i VRAM poprawnie nazywają Ultra i Series S.",
+      "Składanie ukrytej warstwy QoL, wykrywanie konfliktów z modami i hookami gracza oraz oddzielne ładowanie COROQ_QOL_MODS ograniczone do ukrytego magazynu natywnego, niezależne od COROQ_MODS.",
+      "Wersja 0.3.1 w silniku, launcherze, CLI, MCP, instalatorze i dokumentacji; drzewo wydania, instalator i pakiet aktualizacji sprawdzają i zawierają ustalony folder qol z 259 plikami; oczekiwania kanału stabilnego zmienione na 0.3.1."
+     ],
+     "fixed": [
+      "Wiersze QoL są ukrywane, gdy hook gracza ma tę samą nazwę, a brakujące lub nieprawidłowe natywne mody QoL są rejestrowane bez blokowania startu.",
+      "Pobieranie QoL bezpiecznie kończy się błędem offline, przy niebezpiecznym archiwum lub niezgodnym skrócie, zachowuje poprzednią instalację i czyści obszar tymczasowy.",
+      "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil."
+     ],
+     "known": [
+      "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
+      "Walidacja w grze ViceHook 0.33.0 i adaptera, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys i sprzętu Ultrawide nadal oczekuje.",
+      "Dedykowany edytor klawiszy nie jest częścią 0.3.1; przypisywanie klawiszy pozostaje na stronie Sterowanie i w F10, wraz z presetami Indica Classic i Indica Modern.",
+      "Trwały bezpieczny start (safeLaunch) i naprawa oryginalnej grafiki z kopiami czasowymi istnieją tylko w backendzie; widoczny element sterowania nie został jeszcze dodany.",
+      "Zapisana ocena PGO dotyczy Indica 0.3.0; na tej stronie nie podano nowego wyniku PGO dla silnika 0.3.1."
+     ]
+    },
+    "zh-CN": {
+     "new": [
+      "F10 系统页在 DLC 与扩展上方新增 QoL 改进分区，包含 Fair Races、Kerosene、Spotify Radio、Discord 状态、Leonida Motels 与 Homestead 六行，支持全部九种语言。",
+      "隐藏 QoL 管理器：内置文件位于本地 Indica qol live 文件夹，可选原生下载位于 qol native 文件夹，按 qol manifest.json 校验，从不在 Mods 中显示，并在下次启动生效。",
+      "内置 QoL：ViceHook 0.33.0 及其适配器、Fair Races 0.4.1、Kerosene 0.14.1-alpha 和可选 Spotify Radio 0.3.3，全部原始声明位于 qol licenses；更新脚本和旧版 ViceHook 0.27 已排除。",
+      "Leonida Motels 0.8.0 与 Homestead 0.4.0 采用开启时下载，默认关闭且永不内置；仅接受并校验来自官方的精确发布文件（固定大小与 SHA-256）后原子安装。Garage Homestead Add-on 0.6 已搁置且不提供。",
+      "Discord 状态默认开启，使用内置官方 Grand Theft Auto VI Discord 应用；官方负载保持最小（In game 与会话计时），自定义应用 ID 仍可选，游戏结束后清除活动。",
+      "无界面 --play 不显示启动器窗口或托盘，共用启动准备、存档与重启处理，返回引擎退出码并驱动 Discord 状态；桌面、开始菜单和 Steam 游戏快捷方式使用 GTA VI 图标。",
+      "着色器准备页面实时显示已就绪游戏数、已准备、进行中和排队着色器数，提供“全部准备”和“暂停”以及各游戏卡片；Quick Play 增加“继续上次存档”和“新游戏”，后者在本地 Indica quickplay 中使用隔离配置。",
+      "设置常规中的设置备份与回滚，在预设和按键修改前自动生成快照，支持手动备份、清单校验、保留最新 12 份，并在还原前再备份后原子恢复；另有性能概览与超宽快捷控制及安全区预览。"
+     ],
+     "improved": [
+      "1.5.1 基础带来 TrueKeys 键盘鼠标支持、16∶10 输出、75、90 和 144 FPS 限制步进、展开所有分区、低于 10 GB 的显存提示以及上游引擎和启动器修复；Indica 的精选五预设阵容替代上游预设列表。",
+      "精选预设阵容包含 Series S、Series X、修正默认值的 Ultra、Ultrawide 和 Ultrawide Max；设置与显存提示现在正确显示 Ultra 和 Series S。",
+      "组合隐藏 QoL 层，检测与用户模组和钩子的冲突，并通过独立的 COROQ_QOL_MODS 仅从隐藏原生存储加载，与用户 COROQ_MODS 分离。",
+      "引擎、启动器、CLI、MCP、安装程序和文档版本统一为 0.3.1；发布树、安装程序和更新负载校验并包含固定 qol 文件夹的 259 个文件；稳定通道版本预期已更新到 0.3.1。"
+     ],
+     "fixed": [
+      "当用户钩子同名时隐藏对应 QoL 行；缺失或无效的原生 QoL 模组只记录日志，不会导致启动失败。",
+      "QoL 下载在离线、危险压缩包或固定哈希不匹配时安全失败，保留原安装并清理临时区域。",
+      "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。"
+     ],
+     "known": [
+      "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
+      "ViceHook 0.33.0 及其适配器、Fair Races、Kerosene、Spotify Radio、Leonida Motels、Homestead、TrueKeys 和超宽硬件的实际游戏验证仍待完成。",
+      "0.3.1 未包含专用按键编辑器；重新绑定仍在“控制”页面和 F10 中提供，并保留 Indica Classic 和 Indica Modern 控制预设。",
+      "持久安全启动（safeLaunch）和带时间戳备份的原始图形修复仅在后台提供；尚未添加可见的启动器控件。",
+      "已记录的 PGO 评估属于 Indica 0.3.0；本页不为 0.3.1 引擎声明新的 PGO 结果。"
+     ]
+    }
+   }
+  },
   {
    "version": "0.3.0",
    "date": "2026-12-24",
