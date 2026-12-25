@@ -338,5 +338,5 @@
   "stockRepairFailed": "Não foi possível reparar as configurações gráficas",
   "stockBackupReady": "Cópias prontas: {0}",
   "kbPresetSlider": "Predefinição de controle",
-  "kbPresetSliderHint": "Escolher Indica Classic aplica na hora as teclas padrão de Jogo de ação com Andar em Alt esquerdo a 40% de velocidade de caminhada; qualquer outra atribuição mostra Personalizado"
+  "kbPresetSliderHint": "Escolher Indica Classic aplica na hora as teclas padrão de Jogo de ação (direcional Baixo também em Z para a roda de mapa/personagem) com Andar em Alt esquerdo a 40% de velocidade de caminhada; qualquer outra atribuição mostra Personalizado"
 }

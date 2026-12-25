@@ -12,20 +12,31 @@ internal sealed class ControlPreset {
 }
 
 /// <summary>Indica Classic is the stock Coroq "Action game" keyboard and mouse
-/// layout (GameMenu.DefaultKeys) applied verbatim, plus only Walk on Left Alt
-/// and on_foot.walk_scale = 0.4. The stock action keys are written for every
-/// context; legacy Indica-only actions such as Dive stay reference metadata.
-/// Old preset-written extras ([keys] Sprint and the aircraft Yaw/Roll/Fire
-/// extras) are removed. Unrelated sections and extra bindings stay untouched;
-/// on_foot.sprint_mode, mouse and prompts are never written or changed. Values
-/// stay off disk until the player picks Indica Classic in the controls page.</summary>
+/// layout (GameMenu.DefaultKeys) applied verbatim, except D-pad Down is Down
+/// plus Z (Z as an alternative for the map/character wheel), plus only Walk on
+/// Left Alt and on_foot.walk_scale = 0.4. The stock action keys are written
+/// for every context; legacy Indica-only actions such as Dive stay reference
+/// metadata. Old preset-written extras ([keys] Sprint and the aircraft
+/// Yaw/Roll/Fire extras) are removed. Unrelated sections and extra bindings
+/// stay untouched; on_foot.sprint_mode, mouse and prompts are never written or
+/// changed. Values stay off disk until the player picks Indica Classic in the
+/// controls page.</summary>
 internal static class ControlPresets {
     internal const string ClassicId = "classic";
-    internal const string WalkKey = "LAlt", WalkScale = "0.4";
+    internal const string WalkKey = "LAlt", DpadDownKey = "Z", WalkScale = "0.4";
     internal static readonly ControlPreset Classic = new ControlPreset {
         Id = ClassicId, Walk = WalkKey, IsDefault = true };
     internal static readonly ControlPreset[] All = { Classic };
     internal static ControlPreset Default { get { return Classic; } }
+
+    /// <summary>The Classic key map for every context: stock DefaultKeys with
+    /// DpadDown = Down, Z (the only approved change to the stock bindings).</summary>
+    static int[][] ClassicKeys() {
+        int[][] keys = GameMenu.DefaultKeys();
+        int down = Array.IndexOf(GameMenu.Actions,"DpadDown");
+        keys[down] = new[]{ keys[down][0], GameMenu.ParseKey(DpadDownKey) };
+        return keys;
+    }
 
     static readonly string[] LegacyAircraftExtras = {"YawLeft","YawRight","RollLeft","RollRight","AircraftFire"};
     const string LegacyAircraftComment = "# Extra flight keys of the selected Indica control preset.";
@@ -68,15 +79,16 @@ internal static class ControlPresets {
     }
 
     /// <summary>Returns the overlay text with Indica Classic applied; it never
-    /// touches the disk. The stock Action game key maps (GameMenu.DefaultKeys)
-    /// are written for every context, the legacy preset extras are removed, and
-    /// only [keys] Walk = LAlt and on_foot.walk_scale = 0.4 are added. Other
-    /// sections, user extras and on_foot.sprint_mode stay as they were.</summary>
+    /// touches the disk. The stock Action game key maps (GameMenu.DefaultKeys,
+    /// plus the approved DpadDown = Down, Z) are written for every context, the
+    /// legacy preset extras are removed, and only [keys] Walk = LAlt and
+    /// on_foot.walk_scale = 0.4 are added. Other sections, user extras and
+    /// on_foot.sprint_mode stay as they were.</summary>
     internal static string Apply(string before,int which) {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
         string text = StripLegacyPresetExtras(before ?? "");
-        int[][] stock = GameMenu.DefaultKeys();
+        int[][] stock = ClassicKeys();
         for (int context = 0; context < GameMenu.Contexts.Length; context++) {
             if (Same(GameMenu.ReadContextKeys(text,context),stock)) continue;
             if (context == GameMenu.Aircraft) {
@@ -99,14 +111,9 @@ internal static class ControlPresets {
     internal static bool Matches(string overlay,ControlPreset preset) {
         if (preset == null) return false;
         string text = overlay ?? "";
-        int[][] stock = GameMenu.DefaultKeys();
-        for (int context = 0; context < GameMenu.Contexts.Length; context++) {
-            int[][] got = GameMenu.ReadContextKeys(text,context);
-            // Stock Action game keys in every context; a clean overlay with no
-            // context overrides still matches because each context's own stock
-            // defaults are stock too.
-            if (!Same(got,stock) && !Same(got,GameMenu.ContextDefaults(context))) return false;
-        }
+        int[][] stock = ClassicKeys();
+        for (int context = 0; context < GameMenu.Contexts.Length; context++)
+            if (!Same(GameMenu.ReadContextKeys(text,context),stock)) return false;
         if (HasLegacyPresetExtras(text)) return false;
         int[] walk = GameMenu.ReadExtraKeys(text,0,"Walk");
         if (walk[0] != GameMenu.ParseKey(preset.Walk) || walk[1] != 0) return false;

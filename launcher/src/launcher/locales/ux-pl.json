@@ -338,5 +338,5 @@
   "stockRepairFailed": "Nie udało się naprawić ustawień graficznych",
   "stockBackupReady": "Gotowe kopie: {0}",
   "kbPresetSlider": "Ustawienie sterowania",
-  "kbPresetSliderHint": "Wybór Indica Classic od razu stosuje domyślne klawisze układu Gra akcji z Chodem na lewym Alt przy 40% prędkości chodu; każdy inny układ pokazuje Własny"
+  "kbPresetSliderHint": "Wybór Indica Classic od razu stosuje domyślne klawisze układu Gra akcji (krzyżak w dół także na Z dla koła mapy/postaci) z Chodem na lewym Alt przy 40% prędkości chodu; każdy inny układ pokazuje Własny"
 }

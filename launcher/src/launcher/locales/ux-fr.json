@@ -338,5 +338,5 @@
   "stockRepairFailed": "Les réglages graphiques n’ont pas pu être réparés",
   "stockBackupReady": "Sauvegardes prêtes : {0}",
   "kbPresetSlider": "Préréglage de contrôle",
-  "kbPresetSliderHint": "Choisir Indica Classic applique immédiatement les commandes par défaut du jeu d’action, avec Marcher sur Alt gauche à 40 % de vitesse de marche ; toute autre affectation affiche Personnalisé"
+  "kbPresetSliderHint": "Choisir Indica Classic applique immédiatement les commandes par défaut du jeu d’action (croix directionnelle Bas aussi sur Z pour la roue carte/personnage), avec Marcher sur Alt gauche à 40 % de vitesse de marche ; toute autre affectation affiche Personnalisé"
 }

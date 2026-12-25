@@ -338,5 +338,5 @@
   "stockRepairFailed": "无法修复图形设置",
   "stockBackupReady": "有 {0} 个备份可恢复",
   "kbPresetSlider": "控制预设",
-  "kbPresetSliderHint": "选择 Indica Classic 会立即应用动作游戏的默认按键，并将 Walk 绑定到左 Alt、步行速度设为 40%；其他任何绑定都会显示“自定义”"
+  "kbPresetSliderHint": "选择 Indica Classic 会立即应用动作游戏的默认按键（十字键下方向同时绑定 Z，用于地图/角色轮盘），并将 Walk 绑定到左 Alt、步行速度设为 40%；其他任何绑定都会显示“自定义”"
 }
