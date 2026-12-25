@@ -122,14 +122,14 @@
      "fixed": [
       "QoL rows are suppressed when a user hook has the same name, and missing or invalid native QoL mods are logged without failing startup.",
       "QoL downloads fail closed on offline errors, unsafe archives or mismatched pins, keep the previous install intact and clean temporary staging.",
-      "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile."
+      "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile.",
+      "Engine PGO profile re-recorded on the frozen 0.3.1 engine with the automated benchmark routes; 0 missing and 0 mismatched functions in the upstream build gate."
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
       "Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and Ultrawide hardware remains pending.",
       "A dedicated keybind editor is not included in 0.3.1; key rebinding stays on the Controls page and F10, with Indica Classic and Indica Modern control presets.",
-      "Persisted safe launch (safeLaunch) and stock graphics repair with timestamped backups exist in the backend only; no visible launcher control is added yet.",
-      "The recorded PGO evaluation belongs to Indica 0.3.0; no new PGO result is claimed for the 0.3.1 engine on this page."
+      "Persisted safe launch (safeLaunch) and stock graphics repair with timestamped backups exist in the backend only; no visible launcher control is added yet."
      ]
     },
     "fr": {
@@ -152,14 +152,14 @@
      "fixed": [
       "Les lignes QoL sont masquées lorsqu’un hook du joueur porte le même nom, et les mods QoL natifs absents ou invalides sont journalisés sans empêcher le démarrage.",
       "Les téléchargements QoL échouent proprement hors ligne, sur une archive dangereuse ou un écart d’empreinte, conservent l’installation précédente et nettoient la zone temporaire.",
-      "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente."
+      "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente.",
+      "Profil PGO du moteur réenregistré sur le moteur 0.3.1 figé avec les parcours de benchmark automatisés ; 0 fonction manquante et 0 fonction désynchronisée à la porte de compilation d’origine."
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
       "La validation en jeu de ViceHook 0.33.0 et son adaptateur, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys et le matériel Ultrawide reste à faire.",
       "Aucun éditeur dédié de raccourcis n’est inclus dans 0.3.1. La réaffectation reste sur la page Commandes et dans F10, avec les préréglages Indica Classic et Indica Modern.",
-      "Le mode de lancement sûr persistant (safeLaunch) et la réparation des graphismes d’origine avec sauvegardes horodatées existent uniquement en arrière-plan. Aucun contrôle visible n’est ajouté.",
-      "L’évaluation PGO enregistrée concerne Indica 0.3.0. Aucun nouveau résultat PGO n’est annoncé pour le moteur 0.3.1 sur cette page."
+      "Le mode de lancement sûr persistant (safeLaunch) et la réparation des graphismes d’origine avec sauvegardes horodatées existent uniquement en arrière-plan. Aucun contrôle visible n’est ajouté."
      ]
     },
     "es": {
@@ -182,14 +182,14 @@
      "fixed": [
       "Las filas QoL se ocultan cuando un hook del jugador tiene el mismo nombre, y los mods QoL nativos ausentes o inválidos se registran sin impedir el inicio.",
       "Las descargas QoL fallan de forma segura sin conexión, con archivos inseguros o huellas distintas, conservan la instalación anterior y limpian el área temporal.",
-      "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente."
+      "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente.",
+      "Perfil PGO del motor regrabado en el motor 0.3.1 congelado con las rutas automatizadas de benchmark; 0 funciones sin datos y 0 desajustadas en la compuerta de compilación."
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
       "Sigue pendiente la validación en juego de ViceHook 0.33.0 y su adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys y el hardware Ultrawide.",
       "No se incluye un editor dedicado de teclas en 0.3.1; la reasignación sigue en la página Controles y en F10, con los preajustes de control Indica Classic e Indica Modern.",
-      "El inicio seguro persistente (safeLaunch) y la reparación de gráficos originales con copias con marca de tiempo existen solo en el backend; no se añade control visible aún.",
-      "La evaluación PGO registrada pertenece a Indica 0.3.0; no se anuncia un nuevo resultado PGO para el motor 0.3.1 en esta página."
+      "El inicio seguro persistente (safeLaunch) y la reparación de gráficos originales con copias con marca de tiempo existen solo en el backend; no se añade control visible aún."
      ]
     },
     "de": {
@@ -212,14 +212,14 @@
      "fixed": [
       "QoL-Zeilen werden ausgeblendet, wenn ein Spieler-Hook denselben Namen hat, und fehlende oder ungültige native QoL-Mods werden protokolliert, ohne den Start zu verhindern.",
       "QoL-Downloads scheitern sicher bei Offline-Fehlern, unsicheren Archiven oder falschen Prüfwerten, behalten die vorherige Installation und bereinigen den temporären Bereich.",
-      "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil."
+      "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil.",
+      "Engine-PGO-Profil auf der eingefrorenen 0.3.1-Engine mit den automatisierten Benchmark-Routen neu aufgezeichnet; 0 fehlende und 0 nicht passende Funktionen im Build-Gate."
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
       "Die Live-Prüfung im Spiel von ViceHook 0.33.0 und Adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys und Ultrawide-Hardware steht noch aus.",
       "Ein eigener Tastenbelegungs-Editor ist in 0.3.1 nicht enthalten; die Belegung bleibt auf der Seite Steuerung und in F10, zusammen mit den Steuerungsvoreinstellungen Indica Classic und Indica Modern.",
-      "Persistenter sicherer Start (safeLaunch) und Reparatur der Originalgrafikeinstellungen mit zeitgestempelten Sicherungen existieren nur im Backend; eine sichtbare Bedienung ist noch nicht hinzugefügt.",
-      "Die aufgeführte PGO-Auswertung gehört zu Indica 0.3.0; für die 0.3.1 Engine wird auf dieser Seite kein neues PGO-Ergebnis genannt."
+      "Persistenter sicherer Start (safeLaunch) und Reparatur der Originalgrafikeinstellungen mit zeitgestempelten Sicherungen existieren nur im Backend; eine sichtbare Bedienung ist noch nicht hinzugefügt."
      ]
     },
     "it": {
@@ -242,14 +242,14 @@
      "fixed": [
       "Le righe QoL vengono soppresse quando un hook del giocatore ha lo stesso nome, e i mod QoL nativi mancanti o non validi vengono registrati senza impedire l’avvio.",
       "I download QoL falliscono in sicurezza offline, con archivi non sicuri o impronte errate, mantengono l’installazione precedente e puliscono l’area temporanea.",
-      "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa."
+      "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa.",
+      "Profilo PGO del motore registrato di nuovo sul motore 0.3.1 congelato con i percorsi automatici di benchmark; 0 funzioni mancanti e 0 non corrispondenti nel gate di compilazione."
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
       "La validazione in gioco di ViceHook 0.33.0 e adattatore, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide resta da fare.",
       "Un editor dedicato dei tasti non è incluso in 0.3.1; la riassegnazione resta nella pagina Comandi e in F10, con i preset di controllo Indica Classic e Indica Modern.",
-      "Avvio sicuro persistente (safeLaunch) e riparazione della grafica originale con backup con data esistono solo nel backend; nessun controllo visibile è ancora aggiunto.",
-      "La valutazione PGO registrata riguarda Indica 0.3.0; nessun nuovo risultato PGO è dichiarato per il motore 0.3.1 in questa pagina."
+      "Avvio sicuro persistente (safeLaunch) e riparazione della grafica originale con backup con data esistono solo nel backend; nessun controllo visibile è ancora aggiunto."
      ]
     },
     "pt-BR": {
@@ -272,14 +272,14 @@
      "fixed": [
       "Linhas QoL são suprimidas quando um hook do jogador tem o mesmo nome, e mods QoL nativos ausentes ou inválidos são registrados sem impedir a inicialização.",
       "Downloads QoL falham de forma segura offline, com arquivos inseguros ou hashes divergentes, mantêm a instalação anterior e limpam a área temporária.",
-      "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente."
+      "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente.",
+      "Perfil PGO do motor regravado no motor 0.3.1 congelado com as rotas automatizadas de benchmark; 0 funções sem dados e 0 incompatíveis no portão de compilação."
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
       "A validação em jogo de ViceHook 0.33.0 e adaptador, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys e hardware Ultrawide ainda está pendente.",
       "Um editor dedicado de teclas não está incluído na 0.3.1; a remapeação continua na página Controles e no F10, com as predefinições de controle Indica Classic e Indica Modern.",
-      "Início seguro persistente (safeLaunch) e reparo dos gráficos originais com backups datados existem apenas no backend; nenhum controle visível foi adicionado ainda.",
-      "A avaliação PGO registrada pertence ao Indica 0.3.0; nenhum novo resultado PGO é declarado para o motor 0.3.1 nesta página."
+      "Início seguro persistente (safeLaunch) e reparo dos gráficos originais com backups datados existem apenas no backend; nenhum controle visível foi adicionado ainda."
      ]
     },
     "ru": {
@@ -302,14 +302,14 @@
      "fixed": [
       "Строки QoL скрываются, если хук игрока имеет то же имя, а отсутствующие или неверные нативные QoL-моды записываются в журнал без остановки запуска.",
       "Загрузки QoL безопасно завершаются ошибкой офлайн, при опасном архиве или несовпадении хэша, сохраняют прежнюю установку и очищают временную область.",
-      "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль."
+      "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль.",
+      "Профиль PGO движка переснят на замороженном движке 0.3.1 с помощью автоматических маршрутов бенчмарка; 0 отсутствующих и 0 несовпадающих функций на этапе сборки."
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
       "Проверка в игре ViceHook 0.33.0 и адаптера, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys и оборудования Ultrawide ещё не выполнена.",
       "Отдельный редактор привязок клавиш не входит в 0.3.1; переназначение остаётся на странице Управление и в F10, вместе с профилями управления Indica Classic и Indica Modern.",
-      "Постоянный безопасный запуск (safeLaunch) и восстановление исходной графики с копиями по времени есть только в бэкенде; видимого элемента управления пока нет.",
-      "Записанная оценка PGO относится к Indica 0.3.0; новый результат PGO для движка 0.3.1 на этой странице не заявлен."
+      "Постоянный безопасный запуск (safeLaunch) и восстановление исходной графики с копиями по времени есть только в бэкенде; видимого элемента управления пока нет."
      ]
     },
     "pl": {
@@ -332,14 +332,14 @@
      "fixed": [
       "Wiersze QoL są ukrywane, gdy hook gracza ma tę samą nazwę, a brakujące lub nieprawidłowe natywne mody QoL są rejestrowane bez blokowania startu.",
       "Pobieranie QoL bezpiecznie kończy się błędem offline, przy niebezpiecznym archiwum lub niezgodnym skrócie, zachowuje poprzednią instalację i czyści obszar tymczasowy.",
-      "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil."
+      "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil.",
+      "Profil PGO silnika nagrany ponownie na zamrożonym silniku 0.3.1 za pomocą automatycznych tras benchmarku; 0 brakujących i 0 niedopasowanych funkcji w bramce kompilacji."
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
       "Walidacja w grze ViceHook 0.33.0 i adaptera, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys i sprzętu Ultrawide nadal oczekuje.",
       "Dedykowany edytor klawiszy nie jest częścią 0.3.1; przypisywanie klawiszy pozostaje na stronie Sterowanie i w F10, wraz z presetami Indica Classic i Indica Modern.",
-      "Trwały bezpieczny start (safeLaunch) i naprawa oryginalnej grafiki z kopiami czasowymi istnieją tylko w backendzie; widoczny element sterowania nie został jeszcze dodany.",
-      "Zapisana ocena PGO dotyczy Indica 0.3.0; na tej stronie nie podano nowego wyniku PGO dla silnika 0.3.1."
+      "Trwały bezpieczny start (safeLaunch) i naprawa oryginalnej grafiki z kopiami czasowymi istnieją tylko w backendzie; widoczny element sterowania nie został jeszcze dodany."
      ]
     },
     "zh-CN": {
@@ -362,14 +362,14 @@
      "fixed": [
       "当用户钩子同名时隐藏对应 QoL 行；缺失或无效的原生 QoL 模组只记录日志，不会导致启动失败。",
       "QoL 下载在离线、危险压缩包或固定哈希不匹配时安全失败，保留原安装并清理临时区域。",
-      "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。"
+      "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。",
+      "使用自动化基准测试路线在冻结的 0.3.1 引擎上重新录制了引擎 PGO 配置文件；上游构建门禁中缺失函数和不匹配函数均为 0。"
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
       "ViceHook 0.33.0 及其适配器、Fair Races、Kerosene、Spotify Radio、Leonida Motels、Homestead、TrueKeys 和超宽硬件的实际游戏验证仍待完成。",
       "0.3.1 未包含专用按键编辑器；重新绑定仍在“控制”页面和 F10 中提供，并保留 Indica Classic 和 Indica Modern 控制预设。",
-      "持久安全启动（safeLaunch）和带时间戳备份的原始图形修复仅在后台提供；尚未添加可见的启动器控件。",
-      "已记录的 PGO 评估属于 Indica 0.3.0；本页不为 0.3.1 引擎声明新的 PGO 结果。"
+      "持久安全启动（safeLaunch）和带时间戳备份的原始图形修复仅在后台提供；尚未添加可见的启动器控件。"
      ]
     }
    }

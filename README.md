@@ -187,11 +187,12 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs. Indica 0.3.0 shipped an engine built with a profile recorded on the frozen final
-Indica 0.3.0 engine and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
-size guard passed); see [PGO evaluation](docs/releases.md#pgo-evaluation-stable). **PGO restoration gate for Indica
-0.3.0: passed** — final profile verified above. The 0.3.1 engine on Coroq 1.5.1 is a new engine line; no new Indica
-PGO evaluation is claimed for 0.3.1.
+it again and which LLVM tools it needs. Indica 0.3.1 ships an engine built with a fresh profile recorded on the frozen
+final 0.3.1 engine (Coroq 1.5.1 base) by the automated benchmark routes and verified with the upstream `build.sh` gates
+(0 functions without profile data, 0 mismatched, freshness passed; the documented 1280 KiB per-function size-limit
+override and its default-limit refusal are disclosed in the evaluation); see
+[PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031). The Indica 0.3.0 record remains in
+[PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
 
 ### Launcher
 

@@ -64,7 +64,14 @@ backup and rollback, and the performance and ultrawide overview panels.
 - `tools/indica-qol` pinned cache, layout, license, download-only separation and fail-closed tests pass; static
   installer checks and update build-tool tests pass. Live in-game validation of the QoL components and download-only
   add-ons, TrueKeys, and Ultrawide hardware validation remain pending.
-- No new Indica PGO evaluation is recorded for the 0.3.1 engine; the recorded PGO evaluation belongs to 0.3.0.
+- The PGO profile was recorded again on the frozen final 0.3.1 engine (Coroq 1.5.1 base, engine code commit
+  `13e12842`) using the automated six-zone `virage-reference` and five-zone `varied-weather-1` benchmark routes.
+  Equal-weight merge: 17768608 bytes, SHA-256 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions, 7366 covered
+  during training. Upstream `build.sh` gates: 0 missing (limit 499), 0 mismatched (limit 5), freshness
+  passed; the default 1024 KiB per-function limit refused at 1066.2 KiB (`bind_all`), and the documented
+  `COROQ_PGO_MAX_FUNCTION_KB=1280` override passed with no function over 1280 KiB. Final engine
+  48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`; watch 233984 bytes, SHA-256
+  `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`.
 - A dedicated keybind editor is not included in 0.3.1; existing Controls/F10 rebinding and the opt-in Indica Classic
   and Indica Modern control presets remain available.
 - Installer and programs are unsigned; Windows SmartScreen may warn and Windows 11 Smart App Control blocks them

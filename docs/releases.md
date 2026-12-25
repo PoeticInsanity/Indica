@@ -7,7 +7,7 @@ stable release. Players need none of this: updates are in the launcher under **S
 Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
+[PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
 [Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
 [Published RC1 audit and RC2 migration](#published-rc1-audit-and-rc2-migration)
@@ -144,7 +144,7 @@ update payload and parity audit preserve every Coroq 1.5.1 file/component alongs
 all engine, launcher, runtime, locale, docs, licence, script-hook/mod/CLI/MCP and save behaviour). Indica's curated
 five-preset lineup (Series S, Series X, Ultra, Ultrawide, Ultrawide Max) replaces the upstream preset list; the
 upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
-0.3.0 release record; no new Indica PGO evaluation is claimed for 0.3.1 on the Coroq 1.5.1 base.
+0.3.0 release record; the 0.3.1 engine's fresh PGO evaluation is recorded in [PGO evaluation (0.3.1)](#pgo-evaluation-031).
 
 ### Bundled QoL payloads (0.3.1)
 
@@ -202,6 +202,32 @@ upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/i
   `mods.rs`. Live validation of ViceHook 0.33.0 and its adapter, Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify
   Radio 0.3.3 under Coroq 1.5.1, and of the download-only Motels/Homestead mods via the native store, was not run in
   game for 0.3.1 and remains a user-approved live test window; see `tools/indica-qol/DOWNLOAD_ONLY.md`.
+
+## PGO evaluation (0.3.1)
+
+**PGO gate: passed for Indica 0.3.1 (with documented size-limit override).** The shipped `engine/pgo/coroq.profdata` was recorded on the frozen final
+Indica 0.3.1 engine (engine code frozen at commit `13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base; no engine code edits
+followed). Two unattended automated benchmark captures were run with the instrumented build: the default six-zone
+`virage-reference` route and the five-zone `varied-weather-1` route. Both completed with zero route errors and were
+merged equal-weight (`--weighted-input=1` for each) into `engine/pgo/coroq.profdata`: 17768608 bytes, SHA-256
+`64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`. The merged profile holds 47035 functions, with 7366 functions covered during training
+(primary 7336, weather 7162; 204 and 30 unique to each route; 7132 shared).
+
+The unchanged `engine/pgo/build.sh` then built the non-instrumented profile-use engine with the upstream gates. Its
+report records **0 functions without profile data** (limit 499), **0 mismatched** (limit 5) and
+freshness gate passed. With the default 1024 KiB per-function size limit, the largest function
+(`coroq_gpu::submission::draw::State::bind_all`, `engine/crates/coroq-gpu/src/submission/draw/bind.rs:213`) measured
+1066.2 KiB and the default size guard refused the build. The upstream build script's documented override
+`COROQ_PGO_MAX_FUNCTION_KB=1280` was used; the size guard then passed with no function over 1280 KiB. The resulting
+non-instrumented engine is 48414208 bytes (46.2 MiB), `.text` 31.06 MiB, 81944 unwind entries,
+largest function 1066.2 KiB. The fresh target folder had no previous build for a `.text` growth comparison. No
+engine code or profile was altered for the size guard; the override is recorded here for audit. Shipped binaries:
+
+- `native/coroq-engine.exe` - 48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`
+- `native/coroq-watch.exe` - 233984 bytes, SHA-256 `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`
+
+No live manual in-game benchmark was run for this release; the profile was recorded by the automated benchmark routes
+above and all engine gates passed (the per-function size-limit override is disclosed above). The Indica 0.3.0 PGO record remains below for the 0.3.0 release.
 
 ## PGO evaluation (stable)
 

@@ -125,6 +125,17 @@ five-preset lineup replaces the upstream preset list: the upstream "FPS first" a
   language preserved for the shared settings or all/one game, and can restore the backup. These two capabilities are
   backend/preferences support in 0.3.1; a dedicated launcher toggle or repair button is not part of this release.
 
+### Engine build and PGO
+
+- **PGO verified (size-limit override disclosed):** the shipped `engine/pgo/coroq.profdata` was recorded on the frozen final 0.3.1 engine (Coroq 1.5.1
+  base) with the automated six-zone primary and five-zone varied-weather benchmark routes; both completed with zero
+  route errors. Equal-weight merge: 17768608 bytes, SHA-256 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, 47035 functions,
+  7366 covered during training. Upstream `build.sh` gates: 0 functions without profile data, 0
+  mismatched, freshness gate passed. The default 1024 KiB single-function limit refused the build at 1066.2 KiB
+  (`coroq_gpu::submission::draw::State::bind_all`); the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override passed
+  with no function over 1280 KiB. Final engine 48414208 bytes, SHA-256 `0fe6918fa02b5bc76348037509df0c7887b560d31a03ec9abea608b643b0fbdd`; watch
+  233984 bytes, SHA-256 `21273628ab0a929a35422f955abf76378bf3c6c375bbdbac153619eb2705823d`. Details are in `docs/releases.md` in the source repository.
+
 ## Known issues and limits
 
 - **Unsigned packages:** Indica 0.3.1 programs and installer are not code-signed. Windows SmartScreen may ask for
@@ -139,8 +150,6 @@ five-preset lineup replaces the upstream preset list: the upstream "FPS first" a
   control presets.
 - **Safe launch / stock repair UI:** persisted safe launch and stock graphics repair are available only through the
   backend/preferences support described above in this release; no visible launcher control is added yet.
-- **PGO record:** the PGO evaluation recorded in `docs/releases.md` is the Indica 0.3.0 record. No new PGO result is
-  claimed for the 0.3.1 engine in these notes.
 - **Upstream limits:** Coroq 1.5.1's known issues remain as listed in the historical upstream notes below (including
   the 10 GB RTX 3080 issue and the rare >60 FPS audio-engine crash).
 
