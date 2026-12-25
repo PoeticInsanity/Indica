@@ -179,8 +179,12 @@ def missing_runtime(tree, names):
             continue
         folder = name.split("/")[0].lower() + "/" if "/" in name else ""
         for needed in imported_names((tree / name).read_bytes()):
-            if VC_RUNTIME.fullmatch(needed) and folder + needed not in present:
-                missing.add(folder + needed)
+            if VC_RUNTIME.fullmatch(needed):
+                # QoL plugins run inside the engine process, whose VC runtime comes from
+                # native/; qol/ itself has a pinned manifest inventory and cannot carry extras.
+                where = "native/" + needed if name.lower().startswith("qol/") else folder + needed
+                if where not in present:
+                    missing.add(where)
     return sorted(missing)
 
 

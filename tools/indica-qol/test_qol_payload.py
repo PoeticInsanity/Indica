@@ -521,6 +521,18 @@ class PackagingIntegrationTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 bundle.check_qol_tree(tree)
 
+    def test_release_tree_qol_plugin_uses_native_vc_runtime(self) -> None:
+        release_tree = load("indica_release_tree_qol_test", RELEASE_TREE)
+        with tempfile.TemporaryDirectory(prefix="indica-qol-release-tree-") as tmp:
+            tree = Path(tmp)
+            (tree / "qol" / "live").mkdir(parents=True)
+            shutil.copyfile(self.cache / "qol" / "live" / "vi_radio.asi", tree / "qol" / "live" / "vi_radio.asi")
+            names = ["qol/live/vi_radio.asi"]
+            self.assertEqual(release_tree.missing_runtime(tree, names), ["native/vcruntime140.dll"])
+            (tree / "native").mkdir()
+            shutil.copyfile(REPO / "bin" / "native" / "vcruntime140.dll", tree / "native" / "vcruntime140.dll")
+            self.assertEqual(release_tree.missing_runtime(tree, names + ["native/vcruntime140.dll"]), [])
+
     def test_build_payload_includes_qol_and_rejects_tamper(self) -> None:
         build_tools = load("indica_test_build_tools", REPO / "tools" / "indica-update" / "test_build_tools.py")
         with tempfile.TemporaryDirectory(prefix="indica-qol-payload-") as tmp:
