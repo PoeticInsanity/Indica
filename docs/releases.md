@@ -5,6 +5,8 @@ update. Current stable is Indica 0.3.0 (Coroq 1.5.0 base); Indica 0.3.1 is in de
 with release-specific details finalized with that release. Players need none of this: updates are in the launcher
 under **Settings > Updates**.
 
+Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
+
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
 [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
