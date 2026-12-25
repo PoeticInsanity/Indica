@@ -719,16 +719,82 @@ internal sealed partial class Shell {
                             need(warned && texts.Contains(warning) && whole.Contains(warning),code + ": Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
                         else need(!warned,code + ": only Ultrawide Max warns in setup look (" + String.Join(" | ",texts) + ")");
                     }
-                    need(new[]{"balanced","console","ps5pronative","quality","ps5pro","ultrawidemax"}.All(id => seen.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id)))),
-                        code + ": six presets in setup look (" + String.Join(" | ",seen) + ")");
+                    need(seen.SequenceEqual(GraphicsPresets.First.Select(id => setupShell.PresetTitle(GraphicsPresets.Find(id)))),
+                        code + ": six curated presets in setup look in the curated order (" + String.Join(" | ",seen) + ")");
+                    var on = choices.Where(r => r.IsChecked == true).ToList();
+                    need(on.Count == 1 && LogicalTexts(on[0]).FirstOrDefault() == setupShell.PresetTitle(GraphicsPresets.Find(setupShell.FirstPreset)),
+                        code + ": the recommended preset for this PC is the default choice in setup look");
+                    string lookNote = GraphicsPresets.NoteOf(GraphicsPresets.Find(setupShell.FirstPreset),setupShell.PcFor(GraphicsSettings.Load(setupShell.home)));
+                    need(lookNote != null && System.Windows.Automation.AutomationProperties.GetName(on[0]).Contains(setupShell.M(lookNote)),code + ": the default setup look choice carries its recommendation note");
+                    string lookText = setupShell.T("setupLookText");
+                    need(GraphicsPresets.First.All(id => lookText.Contains(setupShell.PresetTitle(GraphicsPresets.Find(id))))
+                        && !lookText.Contains("Performance") && !lookText.Contains("{") && !setupShell.T("setupLookTitle").Contains("{") && !setupShell.T("setupLookPlayed").Contains("{"),
+                        code + ": setup look names all six curated presets and keeps placeholders clean (" + lookText + ")");
                 }
             } finally { setupShell.Close(); }
         }
+        string pickParent = Path.Combine(home,"first-run-picker"); Directory.CreateDirectory(pickParent);
+        string pickerHome = Directory.CreateDirectory(Path.Combine(pickParent,"fresh")).FullName;
+        var pickPrefs = new Preferences { language = "en", data = Path.Combine(pickParent,"data"), cache = Path.Combine(pickParent,"cache") };
+        var picker = new Shell(pickerHome,pickPrefs,false) { hardware = Hardware.Sample() };
+        try {
+            picker.Draw();
+            var freshGame = new GameEntry { path = Path.Combine(pickParent,"fresh.exe"), console = "series-x" };
+            string freshDir = picker.TitleHome(freshGame);
+            picker.prefs.library.Add(freshGame);
+            var played = new GameEntry { path = Path.Combine(pickParent,"played.exe"), console = "series-x", lastPlayed = DateTime.UtcNow.Ticks };
+            picker.prefs.library.Add(played);
+            string playedDir = picker.TitleHome(played);
+            var playedG = GraphicsSettings.Load(playedDir); playedG.DrawDistance = 60; playedG.Save(playedDir,"launcher");
+            string playedBefore = File.ReadAllText(GraphicsSettings.PathIn(playedDir));
+            var custom = new GameEntry { path = Path.Combine(pickParent,"custom.exe"), console = "series-x" };
+            picker.prefs.library.Add(custom);
+            string customDir = picker.TitleHome(custom);
+            var customG = GraphicsSettings.Load(customDir); customG.DrawDistance = 70; customG.Save(customDir,"launcher");
+            string customBefore = File.ReadAllText(GraphicsSettings.PathIn(customDir));
+            var minePreset = Presets.Save(pickerHome,"My Evenings",GraphicsPresets.Kept(GraphicsSettings.Load(customDir)),DateTime.UtcNow);
+            picker.Persist();
+            need(!picker.prefs.onboarded && picker.prefs.firstPreset == null,"a fresh first-run profile starts not onboarded with no first preset chosen");
+            picker.ChooseFirstPreset(GraphicsPresets.Ps5ProNative);
+            picker.SettingsSaved.GetAwaiter().GetResult();
+            need(picker.prefs.firstPreset == GraphicsPresets.Ps5ProNative && Preferences.Load(pickerHome).firstPreset == GraphicsPresets.Ps5ProNative,
+                "choosing a curated preset stores it for new games");
+            foreach (string where in new[]{ pickerHome, freshDir }) {
+                var g = GraphicsSettings.Load(where);
+                var state = GraphicsPresets.State(g,GraphicsPresets.BuiltIn,picker.PcFor(g));
+                need(File.Exists(GraphicsSettings.PathIn(where)) && !state.Custom && !state.Preset.Own && state.Preset.Id == GraphicsPresets.Ps5ProNative,
+                    "fresh first-run home gets the chosen curated preset " + where + " (" + state.Preset.Id + " " + String.Join(",",state.Rows) + ")");
+            }
+            need(File.ReadAllText(GraphicsSettings.PathIn(playedDir)) == playedBefore,"a played game home is not rewritten by the first-run preset picker");
+            need(File.ReadAllText(GraphicsSettings.PathIn(customDir)) == customBefore,"an unplayed game with custom settings is not rewritten by the first-run preset picker");
+            need(Presets.List(pickerHome).Any(p => p.Name == minePreset.Name),"a user preset file is kept by the first-run preset picker");
+        } finally { picker.Close(); }
+        string oldHome = Directory.CreateDirectory(Path.Combine(pickParent,"existing")).FullName;
+        var oldPrefs = new Preferences { onboarded = true, language = "en", data = Path.Combine(pickParent,"old-data"), cache = Path.Combine(pickParent,"old-cache") };
+        var existingShell = new Shell(oldHome,oldPrefs,false) { hardware = Hardware.Sample() };
+        try {
+            existingShell.Draw();
+            var oldGame = new GameEntry { path = Path.Combine(pickParent,"existing.exe"), console = "series-x" };
+            existingShell.prefs.library.Add(oldGame); existingShell.Persist();
+            string oldGameDir = existingShell.TitleHome(oldGame);
+            var oldG = GraphicsSettings.Load(oldGameDir); oldG.DrawDistance = 80; oldG.Save(oldGameDir,"launcher");
+            var userPreset = Presets.Save(oldHome,"Existing Evening",GraphicsPresets.Kept(oldG),DateTime.UtcNow);
+            string oldGameBefore = File.ReadAllText(GraphicsSettings.PathIn(oldGameDir));
+            string oldSharedBefore = File.Exists(GraphicsSettings.PathIn(oldHome)) ? File.ReadAllText(GraphicsSettings.PathIn(oldHome)) : null;
+            existingShell.ChooseFirstPreset(GraphicsPresets.Balanced);
+            existingShell.SettingsSaved.GetAwaiter().GetResult();
+            need(existingShell.prefs.firstPreset == GraphicsPresets.Balanced && Preferences.Load(oldHome).firstPreset == GraphicsPresets.Balanced,
+                "an existing user's pick is kept for new games");
+            need(File.ReadAllText(GraphicsSettings.PathIn(oldGameDir)) == oldGameBefore,"an existing user's game settings are untouched by choosing a first preset");
+            string oldSharedAfter = File.Exists(GraphicsSettings.PathIn(oldHome)) ? File.ReadAllText(GraphicsSettings.PathIn(oldHome)) : null;
+            need(oldSharedAfter == oldSharedBefore,"an existing user's shared settings are untouched by choosing a first preset");
+            need(Presets.List(oldHome).Any(p => p.Name == userPreset.Name),"an existing user's saved presets are kept");
+        } finally { existingShell.Close(); }
         var from = new Dictionary<string,object> { {"upscaler","fsr"}, {GraphicsPresets.Record,new Dictionary<string,object> { {"name","Evening"}, {"settings",new Dictionary<string,object>()} }} };
         var renamed = PresetRenamed(from,"evening","Night"); var gone = PresetRenamed(from,"Evening",null);
         need(((Dictionary<string,object>)renamed[GraphicsPresets.Record])["name"] as string == "Night" && renamed["upscaler"] as string == "fsr" && !gone.ContainsKey(GraphicsPresets.Record)
             && ((Dictionary<string,object>)from[GraphicsPresets.Record])["name"] as string == "Evening" && PresetRenamed(from,"Other",null) == null && PresetRenamed(null,"Evening",null) == null,"a preset renamed or deleted: its name follows, also in the settings kept");
-        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, a pick said on the picker, Custom with its count, and its settings back from the list after a preset");
+        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, a pick said on the picker, Custom with its count, and its settings back from the list after a preset; first-run setup look offers the six curated presets in order, recommends and defaults the one for this PC, writes the chosen preset only to fresh/unplayed untouched homes and keeps played/custom/user-preset and existing onboarded profiles untouched");
     }
 }
 }

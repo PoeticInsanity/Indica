@@ -307,15 +307,15 @@ internal sealed partial class Shell {
     bool CardKnown { get { return hardware != null && hardware.Preferred != null; } }
     void AdviseConsole() {
         if (!CardKnown || !prefs.adviceOwed || prefs.onboarded && !Product.Enabled(SkippedAdvice)) return;
-        prefs.adviceOwed = false;
         if (Tuned != null) ApplyTuning(Tuned,false);
-        if (prefs.firstPreset != null) ChooseFirstPreset(prefs.firstPreset);
-        else if (FirstPreset != GraphicsPresets.Balanced) WriteFirstPreset(FirstPreset);
+        if (prefs.firstPreset != null) ChooseFirstPreset(prefs.firstPreset,true);
+        else if (FirstPreset != GraphicsPresets.Balanced) WriteFirstPreset(FirstPreset,true);
         string console = AdvisedConsole();
         if (prefs.console != console) {
             prefs.console = console;
             foreach (var g in prefs.library.Where(g => g.lastPlayed == 0)) if (ShaderPrep.PerConsole) MoveTo(g,console); else g.console = console;
         }
+        prefs.adviceOwed = false;
         Persist();
     }
     IEnumerable<GraphicsSettings> OwnWritings(PresetPc pc) {
