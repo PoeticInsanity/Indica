@@ -4,8 +4,9 @@ How an Indica 0.3.x / Coroq 1.5.0-based release is numbered, built and published
 installs an update. Players need none of this: updates are in the launcher under **Settings > Updates**.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[Update assets and roles](#update-assets-and-roles) · [The signed update feed](#the-signed-update-feed) ·
-[How the launcher updates](#how-the-launcher-updates) · [Repair](#repair) ·
+[PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
+[The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
+[Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
 [Published RC1 audit and RC2 migration](#published-rc1-audit-and-rc2-migration)
 
 ## Versions and channels
@@ -104,6 +105,33 @@ A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JS
 paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
 publish the payload or feed until the user approves; publication is a separate gate.
 
+## PGO evaluation (stable)
+
+**PGO restoration gate: passed for Indica 0.3.0.** The shipped `engine/pgo/coroq.profdata` was recorded on the frozen
+final Indica 0.3.0 engine (engine code and version frozen at commit
+`03c13ba9d795ca3719defb1672dde67924ad3312`; no engine edits followed). Two unattended automated benchmark captures were
+run with the instrumented build: the default six-zone reference route and the five-zone varied-weather route. Both
+completed with zero route errors. Their profiles were merged equal-weight (`--weighted-input=1` for each) into
+`engine/pgo/coroq.profdata`: 17,195,824 bytes, SHA-256
+`1136818A3E3454DD99CC7C28AEB41A86741CE430C052195668D5654873B9C47D`, 45,626 functions, with 7,234 functions covered
+during training. The lower covered-function count than the RC2 handoff's 8,227 is recorded as measured; all route proofs
+and gates passed. Recording raw profiles emitted the same non-fatal padding/bad-magic warnings seen in the accepted RC2
+capture; both per-run profiles merged cleanly and the route logs reported zero errors.
+
+The unchanged `engine/pgo/build.sh` then built the non-instrumented profile-use engine with
+`COROQ_PGO_MAX_TEXT_GROWTH_PCT=0` against the previous profile-use build as baseline. Its report records **0 functions
+without profile data** (limit 499), **0 mismatched** (limit 5), freshness gate passed, and size guard passed: engine
+45,677,056 bytes (43.6 MiB), `.text` 29.15 MiB against the 29.50 MiB baseline (-1.2%), 78,381 unwind entries, largest
+function 274.0 KiB (baseline 470.7 KiB; limit 1024 KiB). Shipped binaries:
+
+- `native/coroq-engine.exe` - 45,677,056 bytes, SHA-256
+  `3fe5e62e902d9b87c8c8e94b390f9163f97abd805ff28f8be7797ec4e7dfa40a`
+- `native/coroq-watch.exe` - 233,984 bytes, SHA-256
+  `6051ebaddd1ba74895d91e4c9c17c76fa460d025e7451d3e37b7a458ad66bf7a`
+
+No live manual in-game benchmark was run for this release; the profile was recorded by the automated benchmark routes
+above and all engine gates passed.
+
 ## PGO evaluation (RC2)
 
 The shipped upstream profile `engine/pgo/coroq.profdata` (SHA-256
@@ -118,15 +146,14 @@ or artifact. Upstream `engine/pgo/README.md` warns that a non-PGO engine may run
 live in-game benchmark was run for this candidate. Engine crates use `0.3.0-rc.2` (`0.3.0 RC.2` display). The refusal
 reports and logs are kept in the RC2 evidence/handoff.
 
-**PGO restoration gate: Stable blocked until PGO restored/verified.** Status for this handoff: restored and verified.
-A matching profile was recorded on the frozen final Indica engine and verified with the unchanged upstream `build.sh`
-gates after merge; the original refusal counts above are kept as the upstream-profile evaluation record. No stable tag
-or release may be made without the restored/verified profile or an explicit user override; final publication remains a
-separate approval gate.
+**PGO restoration gate for RC2: restored and verified.** For the RC2 handoff, a matching profile was recorded on the
+frozen final Indica engine and verified with the unchanged upstream `build.sh` gates after merge; the original refusal
+counts above are kept as the upstream-profile evaluation record. The stable 0.3.0 recapture supersedes this profile and
+is recorded in [PGO evaluation (stable)](#pgo-evaluation-stable).
 
-### Restored profile (final RC2 handoff)
+### Restored profile (RC2 handoff)
 
-The shipped `engine/pgo/coroq.profdata` is now a profile recorded on the frozen final Indica engine (engine code
+For the RC2 handoff, `engine/pgo/coroq.profdata` was a profile recorded on the frozen final Indica engine (engine code
 unchanged from `83212389`) using two automated benchmark routes: the default six-zone reference route and the
 five-zone varied-weather route. The merged profile is 17,211,448 bytes, SHA-256
 `3F2E9A9B5AD55A573AA301F774B528239C7E52ABCB8F5DC2E9944FCC5BBED401`, contains 45,626 functions (748,372 blocks) and
@@ -214,6 +241,40 @@ The previous version is kept beside the installation for **Go back**, checked ag
 The current updater intentionally downloads a full signed payload rather than the old unsigned small-update or mirror
 fallbacks.
 
+## Stable updater gate (0.3.0)
+
+Publication of stable 0.3.0 is gated on strict signed-update separation and verification:
+
+- Stable 0.3.0 builds default to the `stable` channel, read only the exact signed `indica-update-stable` feed and accept
+  only a non-prerelease stable version; an explicit RC choice is preserved. Prerelease builds keep defaulting to `rc`.
+- Signed feeds are parsed only after Ed25519 verification with the embedded Indica public key. Wrong-channel feeds,
+  upstream Coroq 1.x versions, tampered signatures, tampered payloads, wrong size/SHA-256, legacy schema-1 feeds and
+  unsigned feeds fail closed before staging; no test or release path falls back to an upstream Coroq feed, mirror or
+  GitHub API.
+- Automated updater coverage runs on loopback-only fixtures for stable 0.3.0: default channel and UI selection, exact
+  stable feed/payload allowlist, available detection, download progress/size/SHA-256, staging, apply/confirm,
+  current-version no-op, tampered payload/signature refusal and wrong-channel refusal.
+- A production-key signed stable fixture (channel `stable`, version `0.3.0`, final payload size/SHA-256, loopback payload
+  URL) is run against the final stable binary with the production public key embedded in the launcher before
+  publication. The fixture is signed outside the build tree; the private seed is never in the repository, build,
+  launcher or logs.
+- Setup/update simulations cover RC1 -> stable (release page/in-place setup; RC1's automatic updater stays off by
+  design), RC2 -> stable (in-place setup and, once published, the signed stable feed with the stable channel selected),
+  rollback and preservation of user files and decoys.
+
+The final gate results and evidence hashes are recorded in the 0.3.0 release handoff.
+
+### 0.3.0 verification notes
+
+- OpenCode MCP support was verified through isolated configuration install/uninstall/refusal tests and the Rust/C#
+  client and MCP test suites; a live OpenCode handshake or window launch was not executed for this release.
+- The approved GTA VI game artwork is embedded as a 9-size RGBA ICO (16, 20, 24, 32, 40, 48, 64, 128 and 256 px) for
+  the engine, watcher and fallback shortcut icon. Lanczos resampling leaves four corner pixels with alpha 1-4 in the
+  20 px entry (1, 2, 0, 4) and the 24 px entry (3, 4, 0, 1); the other seven entries have zero corner alpha. This was
+  reviewed and accepted as non-blocking; the engine and ICO remained frozen after that review.
+- The user's pre-existing RC2 test staging folder (`indica-coroq-rc2-20261224T1719`) was left untouched; capture, build
+  and tests used separate test-only working packages.
+
 ## Repair
 
 **Repair** uses the same signed feed for the running version. It verifies the feed signature and that the feed offers the
@@ -227,14 +288,19 @@ forge, GitHub API, raw branch or an unsigned mirror.
 `Indica 0.3.0 RC.1` (published `v0.3.0-rc.1`) is based on Coroq 1.4.2 with the old launcher. Its `UpdateSource.Default`
 is the empty string, so its default updater is **off**: RC1 does not check any update feed and cannot reach RC2 by itself.
 The only way RC1's updater could be exercised was the `COROQ_UPDATE_SOURCE` environment override in a test, which allowed
-an arbitrary HTTPS URL (an unacceptable release override and removed in RC2). RC1 users must therefore move to RC2
-manually through the release page/README/site notice, the RC2 installer in-place update, or a fresh portable extract;
-there is no automatic RC1 -> RC2 update path. The old `feed-stable`/`feed-experimental` branches stay untouched for legacy
-0.1.2/0.2.0 launchers.
+an arbitrary HTTPS URL (an unacceptable release override and removed in RC2). RC1 users must therefore move to stable
+0.3.0 (or the RC2 test build) manually through the release page/README/site notice, the in-place installer, or a fresh
+portable extract; there is no automatic RC1 -> RC2 or RC1 -> stable update path. The old
+`feed-stable`/`feed-experimental` branches stay untouched for legacy 0.1.2/0.2.0 launchers.
 
 RC2 upgrades from `0.3.0-rc.1` to `0.3.0-rc.2` when its signed `indica-update-rc` feed is published, using semantic
 prerelease ordering (not numeric `0.3.0.0` equality). Tests simulate that path through the real signed-feed parser,
 staging and transaction code with loopback feeds; actual RC1 client auto-update stays impossible by design.
+
+For stable `0.3.0`, RC2 can move through the in-place setup or, once the signed stable feed is published, through the
+updater with the stable channel selected. RC2's test build defaults to `rc`, so the user selects `stable` for that
+path; tests simulate RC2 (`0.3.0-rc.2`) -> stable `0.3.0` staging, apply, rollback and user-file preservation through
+the real signed-feed parser and transaction code with loopback fixtures.
 
 ## Upstream Coroq
 

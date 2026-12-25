@@ -21,9 +21,10 @@ MCP support and the final-engine PGO profile.
 - **Naming and attribution:** product identity, windows, folders, shortcuts, setup, repair and updates use the Indica name.
   Upstream Coroq 1.5.0 attribution, copyright and GPL notices are preserved; the game icon uses the GTA VI logo supplied
   for the game while the launcher, setup and uninstall entry keep the Indica leaf.
-- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine and verified with the upstream
-  `build.sh` gates (0 functions without profile data, 0 mismatched, size guard passed); details are in `docs/releases.md`.
-  No live manual in-game benchmark was run for this release.
+- **Build note:** the engine uses a profile recorded on the frozen final Indica 0.3.0 engine by the two automated
+  benchmark routes and verified with the upstream `build.sh` gates (0 functions without profile data, 0 mismatched,
+  size guard passed); the merged profile is 17,195,824 bytes and covers 7,234 functions during training. Details are in
+  `docs/releases.md`. No live manual in-game benchmark was run for this release.
 
 ## New
 
@@ -56,6 +57,10 @@ MCP support and the final-engine PGO profile.
 - RC1 (`0.3.0 RC.1`) has its automatic updater off by design and cannot auto-update; moving from RC1 to 0.3.0 uses the
   release page or the in-place setup. The RC2 test build (`0.3.0-rc.2`) can move to 0.3.0 through the in-place setup or,
   once the signed stable feed is published, through the updater with the stable channel selected.
+- OpenCode configuration install, update, uninstall and refusal paths were tested in isolation; connecting from a
+  running OpenCode window (live handshake/window launch) was not executed for this release.
+- The game icon's 20 px and 24 px entries keep four corner pixels with alpha 1-4 from Lanczos resizing; the other seven
+  of nine sizes have fully clear corners. Accepted as non-blocking.
 
 # Indica 0.3.0 RC.2
 

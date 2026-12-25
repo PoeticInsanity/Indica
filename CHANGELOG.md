@@ -34,11 +34,23 @@ fixes, presets, controls and isolated data folders, and adds the stable-release 
 
 ### Release engineering
 
-- The PGO profile was recorded again on the frozen final stable engine after the brand and overlay changes and verified
-  with the upstream `build.sh` gates (0 missing, 0 mismatched, size guard passed).
+- The PGO profile was recorded again on the frozen final stable engine (`03c13ba9`) after the brand and overlay changes
+  using the automated six-zone `virage-reference` and five-zone `varied-weather-1` benchmark routes. Equal-weight merge:
+  17,195,824 bytes, SHA-256 `1136818A3E3454DD99CC7C28AEB41A86741CE430C052195668D5654873B9C47D`, 45,626 functions,
+  7,234 covered in training (lower than RC2's 8,227, recorded as measured). Upstream `build.sh` gates: 0 missing (limit
+  499), 0 mismatched (limit 5), freshness and size guard passed; final non-instrumented engine 45,677,056 bytes, SHA-256
+  `3fe5e62e902d9b87c8c8e94b390f9163f97abd805ff28f8be7797ec4e7dfa40a`; watch 233,984 bytes, SHA-256
+  `6051ebaddd1ba74895d91e4c9c17c76fa460d025e7451d3e37b7a458ad66bf7a`.
 - Stable updater verification covers default stable channel, exact signed stable feed and payload URL, production-key
   stable fixture (update detection, download/size/SHA-256/verify/stage/apply, current-version no-op, tampered and
   wrong-channel refusals), and RC1/RC2 in-place/updater simulations. Live publication remains a separate approval gate.
+- OpenCode MCP configuration install/update/uninstall/refusal paths and Rust/C# tests passed; a live OpenCode handshake
+  or window launch was not executed for this release.
+- Game icon verification: 9-size RGBA ICO (16/20/24/32/40/48/64/128/256). Lanczos downscale leaves corner alpha 1,2,0,4
+  in 20x20 and 3,4,0,1 in 24x24; the other 7 entries have zero corner alpha. Accepted non-blocking; engine and ICO were
+  not edited after freeze.
+- The pre-existing RC2 user-testing staging tree (`indica-coroq-rc2-20261224T1719`) was left untouched; all capture,
+  build and test work used separate test-only working packages.
 
 ## [0.3.0 RC.2] - 2026-12-24
 
