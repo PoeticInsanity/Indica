@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Windows installer from the release tree.
 
-  python installer/build_installer.py --tree TREE --version "0.3.0"
+  python installer/build_installer.py --tree TREE --version "0.3.1"
 
 TREE is the release tree written by scripts/release_tree.py tree, including the
 verified qol/ folder (tools/indica-qol/qol-manifest.json). The setup is unsigned.
 
---version takes the display form ("0.3.0") or semver ("0.3.0"); prerelease forms such as 0.3.0-rc.2 are also accepted. The display form
+--version takes the display form ("0.3.1") or semver ("0.3.1"); prerelease forms such as 0.3.1-rc.1 are also accepted. The display form
 goes into the ARP DisplayName/DisplayVersion and marker, the semver names the output
-Indica-Setup-<semver>.exe, and the numeric form (0.3.0.0) is the Windows FileVersion.
+Indica-Setup-<semver>.exe, and the numeric form (0.3.1.0) is the Windows FileVersion.
 
 Needs Inno Setup 6.5+ (ISCC.exe).
 """
@@ -104,7 +104,7 @@ def find_iscc():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tree", required=True, type=Path)
-    parser.add_argument("--version", required=True, help='display or semver version, e.g. "0.3.0" (prereleases may use 0.3.0-rc.2)')
+    parser.add_argument("--version", required=True, help='display or semver version, e.g. "0.3.1" (prereleases may use 0.3.1-rc.1)')
     parser.add_argument("--out", type=Path, default=ROOT / "target/dist")
     args = parser.parse_args()
     try:

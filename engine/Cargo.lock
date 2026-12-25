@@ -190,7 +190,7 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "coroq-base"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -200,14 +200,14 @@ dependencies = [
 
 [[package]]
 name = "coroq-deflate"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "coroq-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-formats"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "fast-bcpack",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-game"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "coroq-formats",
  "memchr",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-gpu"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-hle"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "coroq-base",
@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-image"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "object",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-loader"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-opus"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "opus-pure",
@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-pipeline"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-shader"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "coroq-telemetry",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-telemetry"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "tracing",
  "tracy-client",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-translator"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "coroq-telemetry",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "coroq-translator-bridge"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "coroq-shader",
  "coroq-translator",
