@@ -252,16 +252,16 @@ fn presets_write_values_the_settings_take() {
         }
         assert_eq!(preset["settings"].get("frame_rate_cap"), Some(&json!(30)), "{id} caps the frame rate at 30");
     }
-    assert_eq!(seen, ["balanced", "console", "quality", "ps5pro", "ultrawidemax"]);
+    assert_eq!(seen, ["balanced", "console", "ps5pronative", "quality", "ps5pro", "ultrawidemax"]);
 }
 
 #[test]
-fn the_final_lineup_has_five_visible_labels() {
+fn the_final_lineup_has_six_visible_labels() {
     let contract = contract();
     let list = contract["presets"]["list"].as_array().unwrap();
     let ids: Vec<&str> = list.iter().map(|p| p["preset"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["balanced", "console", "quality", "ps5pro", "ultrawidemax"]);
-    let expected = [("balanced", "preset.seriess", "Series S"), ("console", "preset.seriesx", "Series X"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide"), ("ultrawidemax", "preset.ultrawidemax", "Ultrawide Max")];
+    assert_eq!(ids, ["balanced", "console", "ps5pronative", "quality", "ps5pro", "ultrawidemax"]);
+    let expected = [("balanced", "preset.seriess", "Series S"), ("console", "preset.seriesx", "Series X"), ("ps5pronative", "preset.ps5pro", "PS5 Pro"), ("quality", "preset.ultra", "Ultra"), ("ps5pro", "preset.ultrawide", "Ultrawide"), ("ultrawidemax", "preset.ultrawidemax", "Ultrawide Max")];
     for preset in list {
         let id = preset["preset"].as_str().unwrap();
         let (_, key, words) = expected.iter().find(|(one, _, _)| *one == id).copied().unwrap();
@@ -308,6 +308,48 @@ fn the_series_presets_request_their_own_console_and_leave_its_values_to_the_game
     assert_eq!(of("console")["settings"]["console_request"], "series-x");
     assert_eq!(of("balanced")["settings"]["console_request"], "series-s");
     assert_ne!(of("console")["settings"], of("balanced")["settings"]);
+}
+
+#[test]
+fn ps5_pro_native_matches_the_upstream_ps5_pro_profile_without_a_display_override() {
+    let contract = contract();
+    let list = contract["presets"]["list"].as_array().unwrap();
+    let preset = list.iter().find(|p| p["preset"] == "ps5pronative").unwrap();
+    assert_eq!(preset["label"], "preset.ps5pro");
+    assert_eq!(preset["line"], "preset.ps5pro.line");
+    assert_eq!(preset["help"], "preset.ps5pro.help");
+    assert_eq!(preset["switch"], "COROQ_PRESET_PS5PRONATIVE");
+    assert_eq!(preset["console"], "series-x");
+    assert_eq!(preset["rest"], "default");
+    assert!(preset.get("cases").is_none() && preset.get("raises").is_none() && preset.get("from").is_none());
+    let expected: Value = serde_json::from_str(
+        r#"{
+            "upscaler": "card", "dlss_mode": "dlaa", "dlss_preset": "default", "render_scale": 99, "sharpen": 0,
+            "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generation_auto": false,
+            "frame_generator": "card", "frame_rate_cap": 30, "reflex": "card", "ray_tracing_mode": "card",
+            "texture_detail": 0, "draw_distance": 100, "crowd_density": 100, "traffic_density": 100,
+            "title_settings": {
+                "frame_rate": "60", "resolution": "2560x1440", "global_illumination_quality": "high",
+                "bvh_quality": "ultra", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "on",
+                "reflection_quality": "high", "mirror_quality": "high", "shadow_alpha_shadow_quality": "high",
+                "directional_shadow_quality": "high", "local_shadow_quality": "high", "shadow_soft_shadows": "high",
+                "directional_screen_space_shadow_quality": "2", "motion_blur": null, "motion_blur_limit": null,
+                "motion_blur_scale": "1.5", "texture_streaming_quality": "high", "ped_max_texture_quality": "ultra",
+                "ped_prop_max_texture_quality": "ultra", "weapon_max_texture_quality": "high", "max_tex_upgrades_per_frame": "20"
+            }
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(preset["settings"], expected);
+    let settings = preset["settings"].as_object().unwrap();
+    assert!(settings.get("display").is_none(), "PS5 Pro has no display override");
+    assert_eq!(settings["title_settings"].as_object().unwrap().len(), 21);
+    for key in ["dlss_rr", "rr_reflections", "rt_tuning", "rr_raw_shadows", "full_reflections", "anisotropic_filtering"] {
+        assert!(settings.get(key).is_none(), "PS5 Pro leaves out {key}");
+    }
+    assert_eq!(list.iter().position(|p| p["preset"] == "ps5pronative"), Some(2), "PS5 Pro sits directly after Series X and before Ultra");
+    let first = &contract["presets"]["first"];
+    assert_eq!(first["preset"], "quality", "Ultra stays the default first preset");
 }
 
 #[test]

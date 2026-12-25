@@ -1077,11 +1077,14 @@ fn the_preset_lines_name_their_console_profile_or_upscaling() {
     assert_eq!(series_x, model::tr("preset.seriesx.line"));
     assert_eq!(series_s, model::tr("preset.seriess.line"));
     assert_ne!(series_x, series_s);
+    let ps5pro = line_of("preset.ps5pro");
+    assert_eq!(ps5pro, model::tr("preset.ps5pro.line"));
+    assert!(ps5pro.contains("1440p") && ps5pro.contains("×2") && !ps5pro.contains("32:9"), "{ps5pro}");
     let ultra = line_of("preset.ultra");
     let ultrawide = line_of("preset.ultrawide");
     assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
     assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
-    assert!(list.iter().all(|one| one.name != "Performance" && one.name != "PS5 Pro"));
+    assert!(list.iter().all(|one| one.name != "Performance" && !one.name.contains("5090")));
 }
 
 #[test]

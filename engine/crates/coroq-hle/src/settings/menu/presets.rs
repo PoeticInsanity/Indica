@@ -976,11 +976,13 @@ mod tests {
         for pc in machines() {
             assert_eq!(ids(&mut Built::elsewhere(&pc)), Vec::<&str>::new());
             let small = Machine { console: "series-s", ..pc };
-            assert_eq!(ids(&mut Built::elsewhere(&small)), vec!["ps5pro", "ultrawidemax"]);
-            assert!(Built::all().filter(|one| one.offered(&small)).all(|one| one.id() != "ps5pro" && one.id() != "ultrawidemax"));
+            assert_eq!(ids(&mut Built::elsewhere(&small)), vec!["ps5pronative", "ps5pro", "ultrawidemax"]);
+            assert!(Built::all().filter(|one| one.offered(&small)).all(|one| one.id() != "ps5pronative" && one.id() != "ps5pro" && one.id() != "ultrawidemax"));
         }
+        let xbox = pc(Tier::Rtx40, 16., 1440);
+        assert!(Built::all().filter(|one| one.offered(&xbox)).any(|one| one.id() == "ps5pronative"), "PS5 Pro is offered on a Series X PC");
         let small = Machine { console: "series-s", ..pc(Tier::Rtx40, 16., 1440) };
-        for id in ["ps5pro", "ultrawidemax"] {
+        for id in ["ps5pronative", "ps5pro", "ultrawidemax"] {
             let why = shown(built(id), &Fields::new(), &small).barred.unwrap();
             assert!(why.contains(&tr("panel.consoles.0")) && why.contains(&tr("panel.console")), "{why}");
         }
@@ -988,7 +990,7 @@ mod tests {
     }
 
     #[test]
-    fn the_five_built_in_slots_and_labels_are_the_final_lineup() {
+    fn the_six_built_in_slots_and_labels_are_the_final_lineup() {
         use crate::settings::lang::Lang;
         use crate::settings::locale;
         let got: Vec<(&str, &str)> = Built::all().map(|b| (b.id(), b.text("label").unwrap())).collect();
@@ -997,6 +999,7 @@ mod tests {
             [
                 ("balanced", "preset.seriess"),
                 ("console", "preset.seriesx"),
+                ("ps5pronative", "preset.ps5pro"),
                 ("quality", "preset.ultra"),
                 ("ps5pro", "preset.ultrawide"),
                 ("ultrawidemax", "preset.ultrawidemax"),
@@ -1005,6 +1008,7 @@ mod tests {
         for (id, words) in [
             ("balanced", "Series S"),
             ("console", "Series X"),
+            ("ps5pronative", "PS5 Pro"),
             ("quality", "Ultra"),
             ("ps5pro", "Ultrawide"),
             ("ultrawidemax", "Ultrawide Max"),
@@ -1018,6 +1022,63 @@ mod tests {
             assert!(Built::all().all(|built| built.id() != gone), "{gone} is still offered");
         }
         assert!(Built::all().all(|b| !matches!(b.id(), "performance" | "5090-dlaa" | "5090-quality")));
+    }
+
+    #[test]
+    fn ps5_pro_native_plays_the_upstream_ps5_pro_profile_at_1440p_on_series_x() {
+        let machine = pc(Tier::Rtx40, 16., 1440);
+        let now = fields(json!({
+            "upscaler": "fsr", "dlss_mode": "quality", "frame_generation": "dynamic", "frame_generation_auto": true,
+            "render_scale": 75, "sharpen": 0.5, "frame_generator": null, "reflex": "off", "ray_tracing_mode": "off",
+            "texture_detail": 2, "draw_distance": 200, "crowd_density": 50, "traffic_density": 50,
+            "dlss_rr": false, "rr_reflections": "off", "rt_tuning": "off", "rr_raw_shadows": "off", "full_reflections": "off",
+            "anisotropic_filtering": "auto", "display": { "mode": "windowed", "width": 3840, "height": 2160 },
+            "title_settings": { "water_quality": "low", "motion_blur": "on" }
+        }));
+        let after = picked("ps5pronative", &now, &machine);
+        for (key, value) in [
+            ("upscaler", json!("dlss")), ("dlss_mode", json!("dlaa")), ("dlss_preset", json!("default")),
+            ("render_scale", json!(99)), ("sharpen", json!(0)), ("frame_generation", json!("2x")),
+            ("frame_generation_multiplier", json!(2)), ("frame_generation_auto", json!(false)),
+            ("frame_rate_cap", json!(30)), ("texture_detail", json!(0)),
+            ("draw_distance", json!(100)), ("crowd_density", json!(100)), ("traffic_density", json!(100)),
+            ("title_settings.frame_rate", json!("60")), ("title_settings.resolution", json!("2560x1440")),
+            ("title_settings.global_illumination_quality", json!("high")), ("title_settings.bvh_quality", json!("ultra")),
+            ("title_settings.rt_lod_light_shadows", json!("on")), ("title_settings.rt_dynamic_shadows", json!("on")),
+            ("title_settings.reflection_quality", json!("high")), ("title_settings.mirror_quality", json!("high")),
+            ("title_settings.shadow_alpha_shadow_quality", json!("high")), ("title_settings.directional_shadow_quality", json!("high")),
+            ("title_settings.local_shadow_quality", json!("high")), ("title_settings.shadow_soft_shadows", json!("high")),
+            ("title_settings.directional_screen_space_shadow_quality", json!("2")),
+            ("title_settings.motion_blur_scale", json!("1.5")),
+            ("title_settings.texture_streaming_quality", json!("high")),
+            ("title_settings.ped_max_texture_quality", json!("ultra")), ("title_settings.ped_prop_max_texture_quality", json!("ultra")),
+            ("title_settings.weapon_max_texture_quality", json!("high")), ("title_settings.max_tex_upgrades_per_frame", json!("20")),
+        ] {
+            let got = after.get(key).unwrap_or_else(|| panic!("PS5 Pro leaves out {key}"));
+            if let Some(number) = value.as_f64() {
+                assert_eq!(got.as_f64(), Some(number), "PS5 Pro: {key}");
+            } else {
+                assert_eq!(got, &value, "PS5 Pro: {key}");
+            }
+        }
+        for key in ["dlss_rr", "rr_reflections", "rt_tuning", "rr_raw_shadows", "full_reflections", "anisotropic_filtering", "title_settings.water_quality"] {
+            assert_eq!(after.get(key), None, "PS5 Pro restores {key} to its default");
+        }
+        assert_eq!(after.get("display.mode"), Some(&json!("windowed")), "PS5 Pro has no display override");
+        assert_eq!(after.get("display.width"), None, "PS5 Pro drops another preset's display width override");
+        assert_eq!(after.get("display.height"), None, "PS5 Pro drops another preset's display height override");
+        assert_eq!(in_use_of(&after, &machine, &[]), InUse { from: Name::Built("ps5pronative"), changed: 0 });
+        let raw = built("ps5pronative");
+        assert_eq!(raw.text("label"), Some("preset.ps5pro"));
+        assert_eq!(raw.text("line"), Some("preset.ps5pro.line"));
+        assert_eq!(raw.text("help"), Some("preset.ps5pro.help"));
+        assert_eq!(raw.text("switch"), Some("COROQ_PRESET_PS5PRONATIVE"));
+        assert_eq!(raw.text("console"), Some("series-x"));
+        assert!(raw.named().all(|key| !key.starts_with("display.") && key != "dlss_rr" && key != "rr_reflections" && key != "rt_tuning" && key != "rr_raw_shadows" && key != "full_reflections" && key != "anisotropic_filtering"), "PS5 Pro names only its profile rows");
+        assert!(raw.offered(&machine) && !raw.offered(&Machine { console: "series-s", ..pc(Tier::Rtx40, 16., 1440) }));
+        let no_dxr = Machine { traces: false, ..pc(Tier::Rtx40, 16., 1440) };
+        let safe = written(raw, &Fields::new(), &no_dxr);
+        assert!(safe.get("ray_tracing_mode").is_none_or(Value::is_null), "card placeholder left out without DXR");
     }
 
     #[test]
@@ -1199,9 +1260,9 @@ mod tests {
     }
 
     #[test]
-    fn all_five_presets_cap_at_30_and_the_title_rate_follows_the_slot() {
+    fn all_six_presets_cap_at_30_and_the_title_rate_follows_the_slot() {
         for pc in machines() {
-            for id in ["console", "balanced", "quality", "ps5pro", "ultrawidemax"] {
+            for id in ["console", "balanced", "ps5pronative", "quality", "ps5pro", "ultrawidemax"] {
                 let written = written(built(id), &fields(json!({ "frame_rate_cap": 60, "title_settings": { "frame_rate": "40" } })), &pc);
                 assert_eq!(written.get("frame_rate_cap"), Some(&json!(30)), "{id}");
                 match id {
@@ -1332,20 +1393,24 @@ mod tests {
     }
 
     #[test]
-    fn the_five_preset_lines_name_their_console_or_upscaling_distinctly() {
+    fn the_six_preset_lines_name_their_console_or_upscaling_distinctly() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let now = Fields::new();
         let series_x = line(built("console"), &now, &pc);
         let series_s = line(built("balanced"), &now, &pc);
+        let ps5pro = line(built("ps5pronative"), &now, &pc);
         let ultra = line(built("quality"), &now, &pc);
         let ultrawide = line(built("ps5pro"), &now, &pc);
         let ultrawidemax = line(built("ultrawidemax"), &now, &pc);
         assert_eq!(series_x, tr("preset.seriesx.line"));
         assert_eq!(series_s, tr("preset.seriess.line"));
+        assert_eq!(ps5pro, tr("preset.ps5pro.line"));
         assert_ne!(series_x, series_s);
+        assert!(ps5pro.contains("1440p") && ps5pro.contains("×2") && !ps5pro.contains("32:9"), "{ps5pro}");
         assert!(ultra.contains("DLSS Quality") && ultra.contains("×2"), "{ultra}");
         assert!(ultrawide.contains("DLSS Quality") && ultrawide.contains("32:9") && ultrawide.contains("×2"), "{ultrawide}");
         assert!(ultrawidemax.contains("DLSS Quality") && ultrawidemax.contains("32:9") && ultrawidemax.contains("×2"), "{ultrawidemax}");
+        assert_ne!(ps5pro, ultra);
         assert_ne!(ultra, ultrawide);
         assert_ne!(ultrawide, ultrawidemax);
         assert_ne!(series_x, ultra);
