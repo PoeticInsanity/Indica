@@ -89,6 +89,10 @@ internal static class Qol {
         try { return Path.GetFileName((path ?? "").Trim().Trim('"')); }
         catch (Exception e) { if (e is OutOfMemoryException) throw; return path ?? ""; }
     }
+    static bool SamePath(string a,string b) {
+        try { return String.Equals(Path.GetFullPath(a),Path.GetFullPath(b),StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) { if (e is OutOfMemoryException) throw; return false; }
+    }
     static List<string> SplitList(string value) {
         return (value ?? "").Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
     }
@@ -262,6 +266,7 @@ internal static class Qol {
                 enabled = manifest.Defaults.TryGetValue(id,out fallback) && fallback;
             }
             if (!enabled) continue;
+            if (userHooks.Any(h => WithinStore(h) || Files.Names.Equals(BaseName(h),file))) { LogLine(selection,home,id + " is not loaded: a user script hook conflicts with " + file); continue; }
             string why;
             if (!CheckLive(manifest,file,out why)) { LogLine(selection,home,id + " is not loaded: " + why); continue; }
             if (id == KeroseneId && !Directory.Exists(Path.Combine(LiveFolder,KeroseneFolder))) { LogLine(selection,home,"kerosene is not loaded: Kerosene\\ is missing from the hidden live folder"); continue; }
@@ -276,7 +281,7 @@ internal static class Qol {
             else {
                 string why;
                 if (!CheckLive(manifest,LoaderFile,out why) || !CheckLive(manifest,AdapterFile,out why)) LogLine(selection,home,"the live layer is not loaded: " + why);
-                else if (userHooks.Any(h => String.Equals(Path.GetFullPath(h),Path.GetFullPath(adapterPath),StringComparison.OrdinalIgnoreCase))) LogLine(selection,home,"the adapter is already listed as a user script hook: not added twice");
+                else if (userHooks.Any(h => SamePath(h,adapterPath))) LogLine(selection,home,"the adapter is already listed as a user script hook: not added twice");
                 else {
                     string existing = env["COROQ_LOAD_DLLS"];
                     env["COROQ_LOAD_DLLS"] = String.IsNullOrEmpty(existing) ? adapterPath : existing + ";" + adapterPath;

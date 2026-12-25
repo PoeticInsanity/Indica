@@ -121,6 +121,25 @@ internal static class QolChecks {
             sel = Qol.Apply(env,prefs,true,home);
             Need(sel.AdapterHook == null && env["COROQ_LOAD_DLLS"] == adapter,"the adapter is never added twice");
 
+            // 4b. live-plugin basename conflicts and malformed hook paths
+            foreach (var row in new[]{ new KeyValuePair<string,string>(Qol.FairRacesId,Qol.FairRacesFile), new KeyValuePair<string,string>(Qol.KeroseneId,Qol.KeroseneFile), new KeyValuePair<string,string>(Qol.SpotifyId,Qol.SpotifyFile) }) {
+                string id = row.Key, file = row.Value;
+                State(store,Item(Qol.FairRacesId,true),Item(Qol.KeroseneId,true),Item(Qol.SpotifyId,true));
+                env = Env(null,@"C:\Other\" + file);
+                sel = Qol.Apply(env,prefs,true,home);
+                Need(!sel.LivePlugins.Contains(id) && sel.LivePlugins.Count == 2 && sel.AdapterHook == adapter && env["COROQ_LOAD_DLLS"] == @"C:\Other\" + file + ";" + adapter
+                    && sel.Log.Any(l => l.Contains(id) && l.Contains("conflicts with " + file)),id + ": an outside-store hook named " + file + " suppresses only its row");
+                env = Env(null,Path.Combine(store,"live",file));
+                sel = Qol.Apply(env,prefs,true,home);
+                Need(!sel.LivePlugins.Contains(id) && sel.LivePlugins.Count == 0 && sel.AdapterHook == null && env["COROQ_LOAD_DLLS"] == Path.Combine(store,"live",file)
+                    && sel.Log.Any(l => l.Contains(id) && l.Contains("conflicts with " + file)),
+                    id + ": an inside-store hook suppresses its row and the live adapter (plugins=" + String.Join(",",sel.LivePlugins) + " adapter=" + sel.AdapterHook + " env=" + env["COROQ_LOAD_DLLS"] + " logs=" + String.Join(" / ",sel.Log) + ")");
+            }
+            State(store,Item("fairraces",true),Item("kerosene",true));
+            env = Env(null,"bad\0hook.dll");
+            sel = Qol.Apply(env,prefs,true,home);
+            Need(sel.AdapterHook == adapter && env["COROQ_LOAD_DLLS"] == "bad\0hook.dll;" + adapter,"a malformed user hook path does not break the adapter duplicate guard");
+
             // 5. native rows: default OFF; enabled healthy verified files become COROQ_QOL_MODS basenames
             Directory.CreateDirectory(Path.Combine(store,"native","Homestead"));
             File.WriteAllBytes(Path.Combine(store,"native","Motels.dll"),motels);
