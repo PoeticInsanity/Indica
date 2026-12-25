@@ -116,7 +116,7 @@ internal sealed partial class Shell {
     }
     FrameworkElement SettingsPages(GameEntry g) {
         var pages = MenuMap.Pages;
-        var column = new DockPanel { Margin = new Thickness(ContentColumn.Side - 12,TabTop - 4,8,18), LastChildFill = false };
+        var column = new DockPanel { Margin = new Thickness(ContentColumn.Side - 12,TabTop - 4,8,0), LastChildFill = false };
         var search = SideSearch();
         settingsSearch.PreviewKeyDown += SearchToFirst;
         DockPanel.SetDock(search,Dock.Top); column.Children.Add(search);
@@ -126,7 +126,7 @@ internal sealed partial class Shell {
         var body = new ScrollViewer { Style = S("PageScroll"), Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
             Margin = new Thickness(0,0,-8,0) };
         list.Margin = new Thickness(0,0,8,0); ScrollFade.SetSoft(body,true);
-        var foot = new StackPanel { Margin = new Thickness(0,10,0,0) };
+        var foot = new StackPanel { Margin = new Thickness(0,0,0,0) };
         try {
             var settingsNow = GraphicsFor(g);
             var state = PresetStateOf(settingsNow);
@@ -156,7 +156,7 @@ internal sealed partial class Shell {
         var mark = Icons.Draw(icon,16,null); mark.Margin = new Thickness(0,1,13,0); mark.VerticalAlignment = VerticalAlignment.Top;
         DockPanel.SetDock(mark,Dock.Left); row.Children.Add(mark);
         var words = Words(label,13,18,P("Muted"),400,true); row.Children.Add(words);
-        var link = new Button { Style = S("SheetItem"), Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 34, Padding = new Thickness(13,6,8,6) };
+        var link = new Button { Style = S("SheetItem"), Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 22, Padding = new Thickness(13,1,8,1) };
         Icons.Follow(mark,words,TextBlock.ForegroundProperty);
         link.MouseEnter += delegate { words.Foreground = P("Ink"); };
         link.MouseLeave += delegate { words.Foreground = P("Muted"); };
