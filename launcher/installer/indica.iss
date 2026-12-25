@@ -447,6 +447,15 @@ begin
             RegKeyExists(HKLM32, EntriesKey + '\' + Name) or RegKeyExists(HKLM64, EntriesKey + '\' + Name);
 end;
 
+{ On 64-bit Windows the WOW64 registry redirector does not split HKCU\Software (only
+  Classes and HKLM\Software), so HKCU32 and HKCU64 name the same physical HKCU Uninstall
+  key. HKLM32 and HKLM64 stay distinct physical views. }
+function SameRootView(A, B: Integer): Boolean;
+begin
+  Result := (A = B) or
+    (((A = HKCU32) or (A = HKCU64)) and ((B = HKCU32) or (B = HKCU64)));
+end;
+
 function CleanEntriesAt(Root: Integer; Folder: String; KeepRoot: Integer; ProtectOwn: Boolean): Integer;
 var
   Names: TArrayOfString;
@@ -459,7 +468,7 @@ begin
   begin
     Skip := False;
     if not ProductEntryHere(Root, Names[I], Folder) then Skip := True
-    else if (CompareText(Names[I], OwnEntry) = 0) and (ProtectOwn or (Root = KeepRoot)) then Skip := True;
+    else if (CompareText(Names[I], OwnEntry) = 0) and (ProtectOwn or SameRootView(Root, KeepRoot)) then Skip := True;
     if not Skip then
       if RegDeleteKeyIncludingSubkeys(Root, EntriesKey + '\' + Names[I]) then
       begin
