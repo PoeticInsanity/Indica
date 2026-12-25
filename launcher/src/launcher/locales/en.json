@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "Restore {0}? Your current settings, keys, presets and add-on choices are saved first so you can roll back again.",
   "backupRestored": "Settings restored",
   "backupNow": "Back up now",
-  "backupCreated": "Settings backup saved"
+  "backupCreated": "Settings backup saved",
+  "presetHardware": "Saved on {0}"
 }

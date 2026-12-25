@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "¿Restaurar {0}? Tus ajustes, teclas, preajustes y opciones de complementos actuales se guardan antes para poder volver atrás de nuevo.",
   "backupRestored": "Ajustes restaurados",
   "backupNow": "Crear copia ahora",
-  "backupCreated": "Copia de ajustes guardada"
+  "backupCreated": "Copia de ajustes guardada",
+  "presetHardware": "Guardado en {0}"
 }

@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "Ripristinare {0}? Le impostazioni, i tasti, i preset e le scelte dei componenti aggiuntivi attuali vengono salvati prima, così puoi ripristinare di nuovo.",
   "backupRestored": "Impostazioni ripristinate",
   "backupNow": "Esegui backup ora",
-  "backupCreated": "Backup delle impostazioni salvato"
+  "backupCreated": "Backup delle impostazioni salvato",
+  "presetHardware": "Salvato su {0}"
 }

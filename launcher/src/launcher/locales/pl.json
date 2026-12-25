@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "Przywrócić {0}? Bieżące ustawienia, klawisze, presety i wybory dodatków zostaną najpierw zapisane, aby można było przywrócić ponownie.",
   "backupRestored": "Ustawienia przywrócone",
   "backupNow": "Utwórz kopię",
-  "backupCreated": "Kopia ustawień zapisana"
+  "backupCreated": "Kopia ustawień zapisana",
+  "presetHardware": "Zapisano na {0}"
 }

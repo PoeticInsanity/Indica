@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "Restaurer {0} ? Vos réglages, touches, préréglages et choix de modules actuels sont d'abord sauvegardés pour pouvoir revenir encore en arrière.",
   "backupRestored": "Réglages restaurés",
   "backupNow": "Sauvegarder maintenant",
-  "backupCreated": "Sauvegarde des réglages enregistrée"
+  "backupCreated": "Sauvegarde des réglages enregistrée",
+  "presetHardware": "Enregistré sur {0}"
 }

@@ -1830,5 +1830,6 @@
   "backupRestoreBody": "恢复 {0}？当前的设置、按键、预设和插件选择会先被保存，方便你再次回滚。",
   "backupRestored": "设置已恢复",
   "backupNow": "立即备份",
-  "backupCreated": "设置备份已保存"
+  "backupCreated": "设置备份已保存",
+  "presetHardware": "保存于 {0}"
 }
