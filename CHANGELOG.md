@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.2] - 2026-12-25
+
+Hotfix release on the complete Coroq 1.5.1 base that supersedes 0.3.1, which was live briefly. It keeps the complete
+0.3.1 feature set and fixes the Keybind editor so presets and edits reach the selected game and match the intended
+Classic and Modern layouts. Release title is `Indica 0.3.2` only.
+
+### Fixed
+
+- Keybind editor overlay path: the editor now reads and writes the selected game's controls overlay at
+  `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
+  `overlay.toml` is used only when no game is selected.
+- Corrected Indica Classic and Indica Modern maps: both presets map A (jump/confirm) to Space and Enter, X to X,
+  Sprint to LShift and Walk to Left Alt at 40% walk speed (`on_foot.walk_scale = 0.4`). Space is no longer mapped to X
+  and Shift no longer jumps. Indica Classic holds Shift to sprint (`holda`); Indica Modern taps Shift to sprint
+  (`tap`).
+- Control preset selector: the Control preset row is the original Coroq-style segmented pill slider with Indica
+  Classic and Indica Modern stops. Choosing a stop applies it immediately, the row shows Custom when the overlay
+  matches neither, and the Current layout hint remains. My Keybinds apply and save remain separate action rows, not a
+  third slider stop; the old separate Apply Indica Classic and Apply Indica Modern plain buttons are gone.
+
+### Retained and release engineering
+
+- Keeps the 0.3.1 base and features: Kerosene F4-only seed (all other hotkeys and pad bindings off; updates, Workshop
+  and network off), visible Settings > Safety UI (Safe launch toggle, Stock graphics repair/restore backups),
+  six-preset lineup Series S, Series X, PS5 Pro, Ultra, Ultrawide, Ultrawide Max, QoL Improvements group (six rows),
+  hidden add-on manager, Discord presence, optional download-on-toggle Leonida Motels and Homestead default OFF, all
+  nine approved QoL items, and the documented PGO 1280 KiB override.
+- 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`)
+  with no recapture and rebuilds under the existing-profile gate (`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0`,
+  documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override after the original default-1024 KiB refusal at 1066.2 KiB). The
+  complete 0.3.1 PGO record remains in `docs/releases.md`; final 0.3.2 engine/watch sizes and SHA-256 values and
+  `PGO-REPORT.txt` hash are added from the final rebuild handoff before release.
+- Active version 0.3.2 across product, launcher, CLI, MCP, installer and docs (`0.3.2.0` Windows file version), with
+  release title `Indica 0.3.2` only and scope details in the release body; descriptions of 0.3.1 and 0.3.0 remain as
+  history.
+
 ## [0.3.1] - 2026-12-25
 
 Stable release based on the complete Coroq 1.5.1 engine and launcher, adding the QoL add-on layer, Discord
@@ -40,12 +77,17 @@ the performance and ultrawide overview panels.
 - Shader Prep page, Quick Play (Continue last save / New game with an isolated profile under `%LOCALAPPDATA%\Indica\quickplay`),
   settings backups and atomic rollback in Settings General, performance-at-a-glance summary and ultrawide quick
   controls with safe-area preview.
-- Dedicated Keybind editor in Settings > Controls with separate keyboard and mouse and controller sections, key and
-  controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern
-  preset mechanism with distinct Apply Indica Classic and Apply Indica Modern actions and hints that they set Walk on
-  Left Alt (40% walk speed) and the sprint mode (holda for Classic, tap for Modern), Current layout reflecting Classic,
-  Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset,
-  automatic keys backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+- Dedicated Keybind editor in Settings > Controls reads and writes the selected game's controls overlay at
+  `games\<hash>\overlay.toml` (root `overlay.toml` only when no game is selected), with separate keyboard and mouse and
+  controller sections, key and controller conflict detection (including D-pad and pad labels), My Keybinds,
+  per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save, apply and delete, reset, automatic keys
+  backups and TrueKeys and KeysHeld locks; labels in all nine languages.
+- Coroq-style segmented Control preset pill slider with stops Indica Classic and Indica Modern, applying on selection
+  and showing Custom when neither matches; My Keybinds apply and save stay separate action rows. Both presets map A
+  (jump/confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed
+  (`on_foot.walk_scale = 0.4`); Space is no longer mapped to X and Shift no longer jumps. Sprint mode differs: Indica
+  Classic holds Shift (`holda`), Indica Modern taps Shift (`tap`); Current layout reflects Classic, Modern or Custom
+  and hints describe these settings.
 - Visible Safety page in Settings with persisted Safe launch toggle (default off; skips user mods, script hooks and
   QoL add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
   games or one game with timestamped backups and confirmation, and Restore backup for one target or Shared and all
@@ -71,9 +113,11 @@ the performance and ultrawide overview panels.
   intact and clean temporary staging.
 - Setup and VRAM guidance no longer mention the removed Performance preset; a cancelled Quick Play launch clears its
   pending fresh profile.
-- Keybind editor now uses one preset mechanism: Indica Classic and Indica Modern with separate Apply Indica Classic and
-  Apply Indica Modern actions, hints for Walk on Left Alt at 40% walk speed and the sprint mode (holda for Classic, tap
-  for Modern), Current layout showing Classic, Modern or Custom, and the visible Walk row refreshing to Left Alt.
+- Keybind editor overlay path fix: the editor now reads and writes the selected game's overlay.toml under
+  `games\<hash>`, so presets and edits reach the game; the root overlay.toml is used only when no game is selected.
+- Keybind editor Control preset is now the segmented Indica Classic or Indica Modern pill slider applying on selection
+  with Custom when neither matches; corrected maps set A/jump/confirm to Space and Enter, X to X, Sprint to LShift and
+  Walk to Left Alt at 40% walk speed, with holda sprint for Classic and tap sprint for Modern.
 
 ### Release engineering and limits
 
