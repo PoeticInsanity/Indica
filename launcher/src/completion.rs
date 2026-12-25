@@ -221,7 +221,7 @@ mod tests {
             for name in NATIVE.iter().chain(LAUNCHER.iter().map(|c| &c.name)) {
                 assert!(s.contains(*name), "{shell} {name}");
             }
-            for word in ["catalogue", "snapshot", "captures", "--format", "series-s", "claude-desktop", "lmstudio", "start.engine-missing", "stop-game"] {
+            for word in ["catalogue", "snapshot", "captures", "--format", "series-s", "claude-desktop", "lmstudio", "opencode", "start.engine-missing", "stop-game"] {
                 assert!(s.contains(word), "{shell} {word}");
             }
             assert!(!s.contains("'send'") && !s.contains(" send ") && !s.contains("send)"), "{shell}");
@@ -229,7 +229,7 @@ mod tests {
         assert!(!script("bash", false).unwrap().contains("changelog"));
         let ps = script("powershell", true).unwrap();
         assert!(ps.contains("'settings' = @('catalogue', 'get', 'validate', 'apply', 'restore', 'set', 'reset')"));
-        assert!(ps.contains("'--install' = @('claude-desktop', 'claude-code', 'cursor', 'vscode', 'windsurf', 'codex', 'gemini', 'lmstudio')"));
+        assert!(ps.contains("'--install' = @('claude-desktop', 'claude-code', 'cursor', 'vscode', 'windsurf', 'codex', 'gemini', 'lmstudio', 'opencode')"));
         assert!(ps.contains("'mods' = @('list', 'enable', 'disable')"));
     }
 }

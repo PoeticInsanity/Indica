@@ -16,10 +16,11 @@ enum Entry {
     Plain,
     Stdio,
     Code,
+    Local,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
-    Json(&'static str, Entry),
+    Json(&'static [&'static str], Entry),
     Toml,
     Print,
 }
@@ -39,14 +40,15 @@ pub struct Client {
 }
 
 pub const CLIENTS: &[Client] = &[
-    Client { id: "claude-desktop", name: "Claude Desktop", base: Base::AppData, path: "Claude\\claude_desktop_config.json", form: Form::Json("mcpServers", Entry::Plain) },
-    Client { id: "claude-code", name: "Claude Code", base: Base::Profile, path: ".claude.json", form: Form::Json("mcpServers", Entry::Code) },
-    Client { id: "cursor", name: "Cursor", base: Base::Profile, path: ".cursor\\mcp.json", form: Form::Json("mcpServers", Entry::Plain) },
-    Client { id: "vscode", name: "VS Code", base: Base::AppData, path: "Code\\User\\mcp.json", form: Form::Json("servers", Entry::Stdio) },
-    Client { id: "windsurf", name: "Windsurf", base: Base::Profile, path: ".codeium\\windsurf\\mcp_config.json", form: Form::Json("mcpServers", Entry::Plain) },
+    Client { id: "claude-desktop", name: "Claude Desktop", base: Base::AppData, path: "Claude\\claude_desktop_config.json", form: Form::Json(&["mcpServers"], Entry::Plain) },
+    Client { id: "claude-code", name: "Claude Code", base: Base::Profile, path: ".claude.json", form: Form::Json(&["mcpServers"], Entry::Code) },
+    Client { id: "cursor", name: "Cursor", base: Base::Profile, path: ".cursor\\mcp.json", form: Form::Json(&["mcpServers"], Entry::Plain) },
+    Client { id: "vscode", name: "VS Code", base: Base::AppData, path: "Code\\User\\mcp.json", form: Form::Json(&["servers"], Entry::Stdio) },
+    Client { id: "windsurf", name: "Windsurf", base: Base::Profile, path: ".codeium\\windsurf\\mcp_config.json", form: Form::Json(&["mcpServers"], Entry::Plain) },
     Client { id: "codex", name: "Codex", base: Base::Codex, path: "config.toml", form: Form::Toml },
-    Client { id: "gemini", name: "Gemini CLI", base: Base::Profile, path: ".gemini\\settings.json", form: Form::Json("mcpServers", Entry::Plain) },
-    Client { id: "lmstudio", name: "LM Studio", base: Base::Profile, path: ".lmstudio\\mcp.json", form: Form::Json("mcpServers", Entry::Plain) },
+    Client { id: "gemini", name: "Gemini CLI", base: Base::Profile, path: ".gemini\\settings.json", form: Form::Json(&["mcpServers"], Entry::Plain) },
+    Client { id: "lmstudio", name: "LM Studio", base: Base::Profile, path: ".lmstudio\\mcp.json", form: Form::Json(&["mcpServers"], Entry::Plain) },
+    Client { id: "opencode", name: "OpenCode", base: Base::Profile, path: ".config\\opencode\\opencode.json", form: Form::Json(&["mcp", "servers"], Entry::Local) },
     Client { id: "zed", name: "Zed", base: Base::AppData, path: "Zed\\settings.json", form: Form::Print },
     Client { id: "continue", name: "Continue", base: Base::Profile, path: ".continue\\config.yaml", form: Form::Print },
     Client { id: "generic", name: "Other client", base: Base::Profile, path: "", form: Form::Print },
@@ -126,6 +128,7 @@ fn entry_json(e: Entry, exe: &str) -> String {
         Entry::Plain => format!(r#"{{"command":{exe},"args":["mcp"]}}"#),
         Entry::Stdio => format!(r#"{{"type":"stdio","command":{exe},"args":["mcp"]}}"#),
         Entry::Code => format!(r#"{{"type":"stdio","command":{exe},"args":["mcp"],"env":{{}}}}"#),
+        Entry::Local => format!(r#"{{"type":"local","command":[{exe},"mcp"]}}"#),
     }
 }
 fn toml_string(s: &str) -> String {
@@ -168,7 +171,17 @@ pub(crate) fn config_text(kind: &str, exe: &str) -> Option<String> {
             yaml_string(exe)
         ),
         other => match find(other)?.form {
-            Form::Json(key, e) => pretty(json!({key: {"indica": serde_json::from_str::<Value>(&entry_json(e, exe)).ok()?}})),
+            Form::Json(path, e) => {
+                let mut map = serde_json::Map::new();
+                map.insert(SERVER.to_string(), serde_json::from_str::<Value>(&entry_json(e, exe)).ok()?);
+                let mut value = Value::Object(map);
+                for key in path.iter().rev() {
+                    let mut parent = serde_json::Map::new();
+                    parent.insert((*key).to_string(), value);
+                    value = Value::Object(parent);
+                }
+                pretty(value)
+            }
             _ => return None,
         },
     })
@@ -336,7 +349,67 @@ enum Plan {
 fn split_bom(text: &str) -> (&'static str, &str) {
     text.strip_prefix('\u{feff}').map_or(("", text), |body| ("\u{feff}", body))
 }
-fn plan_json(existing: Option<&str>, key: &str, entry: &str, remove: bool) -> Result<Plan, String> {
+fn nested_object(path: &[&str], wanted: &Node) -> Node {
+    let mut node = Node::Obj(vec![Member::new(SERVER, wanted.clone())]);
+    for key in path.iter().rev() {
+        node = Node::Obj(vec![Member::new(key, node)]);
+    }
+    node
+}
+fn plan_into(members: &mut Vec<Member>, path: &[&str], prefix: &str, wanted: &Node, entry: &str, remove: bool) -> Result<Option<&'static str>, String> {
+    let Some((head, rest)) = path.split_first() else { return Err("empty configuration path".into()) };
+    let label = format!("{prefix}{head}");
+    let found = members.iter().position(|m| m.name == *head);
+    if rest.is_empty() {
+        let Some(i) = found else {
+            if remove {
+                return Ok(None);
+            }
+            members.push(Member::new(head, nested_object(&[], wanted)));
+            return Ok(Some("installed"));
+        };
+        let Node::Obj(servers) = &mut members[i].value else { return Err(format!("\"{label}\" is not an object")) };
+        let ours: Vec<usize> = servers.iter().enumerate().filter(|(_, m)| ours_named(&m.name)).map(|(n, _)| n).collect();
+        if remove {
+            if ours.is_empty() {
+                return Ok(None);
+            }
+            servers.retain(|m| !ours_named(&m.name));
+            return Ok(Some("removed"));
+        }
+        if ours.is_empty() {
+            servers.push(Member::new(SERVER, wanted.clone()));
+            return Ok(Some("installed"));
+        }
+        if ours.len() == 1
+            && servers[ours[0]].name == SERVER
+            && serde_json::from_str::<Value>(&servers[ours[0]].value.pretty()).ok() == serde_json::from_str::<Value>(entry).ok()
+        {
+            return Ok(Some("unchanged"));
+        }
+        servers[ours[0]] = Member::new(SERVER, wanted.clone());
+        let mut seen = false;
+        servers.retain(|m| {
+            if !ours_named(&m.name) {
+                return true;
+            }
+            let keep = !seen;
+            seen = true;
+            keep
+        });
+        return Ok(Some("updated"));
+    }
+    let Some(i) = found else {
+        if remove {
+            return Ok(None);
+        }
+        members.push(Member::new(head, nested_object(rest, wanted)));
+        return Ok(Some("installed"));
+    };
+    let Node::Obj(children) = &mut members[i].value else { return Err(format!("\"{label}\" is not an object")) };
+    plan_into(children, rest, &format!("{label}."), wanted, entry, remove)
+}
+fn plan_json(existing: Option<&str>, path: &[&str], entry: &str, remove: bool) -> Result<Plan, String> {
     let wanted = Node::parse(entry).ok_or("the entry is not JSON")?;
     let (bom, mut doc) = match existing {
         None if remove => return Ok(Plan::Keep("absent")),
@@ -356,45 +429,11 @@ fn plan_json(existing: Option<&str>, key: &str, entry: &str, remove: bool) -> Re
         }
     };
     let Node::Obj(top) = &mut doc else { return Err("not a JSON object".into()) };
-    let status = match top.iter().position(|m| m.name == key) {
-        None if remove => return Ok(Plan::Keep("absent")),
-        None => {
-            top.push(Member::new(key, Node::Obj(vec![Member::new(SERVER, wanted)])));
-            "installed"
-        }
-        Some(i) => {
-            let Node::Obj(servers) = &mut top[i].value else { return Err(format!("\"{key}\" is not an object")) };
-            let ours: Vec<usize> = servers.iter().enumerate().filter(|(_, m)| ours_named(&m.name)).map(|(n, _)| n).collect();
-            if remove {
-                if ours.is_empty() {
-                    return Ok(Plan::Keep("absent"));
-                }
-                servers.retain(|m| !ours_named(&m.name));
-                "removed"
-            } else if ours.is_empty() {
-                servers.push(Member::new(SERVER, wanted));
-                "installed"
-            } else if ours.len() == 1
-                && servers[ours[0]].name == SERVER
-                && serde_json::from_str::<Value>(&servers[ours[0]].value.pretty()).ok() == serde_json::from_str::<Value>(entry).ok()
-            {
-                return Ok(Plan::Keep("unchanged"));
-            } else {
-                servers[ours[0]] = Member::new(SERVER, wanted);
-                let mut seen = false;
-                servers.retain(|m| {
-                    if !ours_named(&m.name) {
-                        return true;
-                    }
-                    let keep = !seen;
-                    seen = true;
-                    keep
-                });
-                "updated"
-            }
-        }
-    };
-    Ok(Plan::Write(format!("{bom}{}\n", doc.pretty()), status))
+    match plan_into(top, path, "", &wanted, entry, remove)? {
+        None => Ok(Plan::Keep("absent")),
+        Some("unchanged") => Ok(Plan::Keep("unchanged")),
+        Some(status) => Ok(Plan::Write(format!("{bom}{}\n", doc.pretty()), status)),
+    }
 }
 
 struct Line {
@@ -691,6 +730,12 @@ pub(crate) fn apply(c: &Client, homes: &Homes, exe: &str, remove: bool, ask: &mu
         return Err(fail("missing.client", 3, format!("the client is not installed here: {} missing", homes.shown(&homes.marker(c)))));
     }
     let refused = |why: &str| fail("refused.client-config", 6, format!("{}: {why}; nothing was written", homes.shown(&file)));
+    if c.id == "opencode" && !remove {
+        let jsonc = file.with_extension("jsonc");
+        if std::fs::symlink_metadata(&jsonc).is_ok() {
+            return Err(refused(&format!("{} is beside it; edit that file by hand or use the OpenCode command line", homes.shown(&jsonc))));
+        }
+    }
     if std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refused("a link, not a file"));
     }
@@ -700,10 +745,15 @@ pub(crate) fn apply(c: &Client, homes: &Homes, exe: &str, remove: bool, ask: &mu
         Err(e) => return Err(fail("failed.run", 1, format!("{}: {e}", homes.shown(&file)))),
     };
     let (plan, shown) = match c.form {
-        Form::Json(key, e) => {
+        Form::Json(path, e) => {
             let entry = entry_json(e, exe);
-            let shown = Node::parse(&entry).map(|n| format!("\"{key}\" > \"indica\": {}", n.pretty())).unwrap_or_default();
-            (plan_json(existing.as_deref(), key, &entry, remove), shown)
+            let shown = Node::parse(&entry)
+                .map(|n| {
+                    let keys = path.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(" > ");
+                    format!("{keys} > \"{SERVER}\": {}", n.pretty())
+                })
+                .unwrap_or_default();
+            (plan_json(existing.as_deref(), path, &entry, remove), shown)
         }
         Form::Toml => (plan_toml(existing.as_deref(), exe, remove), toml_block(exe, "\n")),
         Form::Print => return Err(print_only(c)),
@@ -796,7 +846,14 @@ fn installed(c: &Client, homes: &Homes) -> bool {
     let Ok(text) = std::fs::read_to_string(homes.file(c)) else { return false };
     let (_, body) = split_bom(&text);
     match c.form {
-        Form::Json(key, _) => serde_json::from_str::<Value>(body).is_ok_and(|v| v[key].get(SERVER).is_some()),
+        Form::Json(path, _) => serde_json::from_str::<Value>(body).is_ok_and(|v| {
+            let mut current = &v;
+            for key in path {
+                let Some(next) = current.get(*key) else { return false };
+                current = next;
+            }
+            current.get(SERVER).is_some()
+        }),
         Form::Toml => toml_ranges(body).is_ok_and(|(lines, r)| {
             r.iter().any(|&(a, _)| lines[a].head.as_deref().is_some_and(|head| head.get(1).is_some_and(|name| name == SERVER)))
         }),
@@ -976,6 +1033,114 @@ mod tests {
     }
 
     #[test]
+    fn opencode_uses_nested_mcp_servers_and_local_entry() {
+        let h = home("opencode");
+        let folder = h.root.join(".config").join("opencode");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("opencode.json");
+        let listed = rows(&h.homes);
+        let row = listed.iter().find(|r| r.client.id == "opencode").unwrap();
+        assert!(row.found && !row.installed);
+        assert_eq!(h.homes.shown(&row.file.clone().unwrap()), "%USERPROFILE%\\.config\\opencode\\opencode.json");
+        let mut shown = String::new();
+        let done = apply(find("opencode").unwrap(), &h.homes, EXE, false, &mut |a| {
+            shown = a.entry.to_string();
+            assert!(a.new_file);
+            Ok(())
+        })
+        .ok()
+        .unwrap();
+        assert_eq!(done.status, "installed");
+        assert!(done.backup.is_none());
+        assert!(shown.starts_with("\"mcp\" > \"servers\" > \"indica\": {") && shown.contains("\"type\": \"local\"") && shown.contains("coroq-cli.exe"), "{shown}");
+        let text = read(&file);
+        assert_eq!(
+            text,
+            "{\n  \"mcp\": {\n    \"servers\": {\n      \"indica\": {\n        \"type\": \"local\",\n        \"command\": [\n          \"C:\\\\Program Files\\\\Indica\\\\coroq-cli.exe\",\n          \"mcp\"\n        ]\n      }\n    }\n  }\n}\n"
+        );
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["mcp"]["servers"]["indica"], json!({"type": "local", "command": [EXE, "mcp"]}));
+        assert!(rows(&h.homes).into_iter().any(|r| r.client.id == "opencode" && r.found && r.installed));
+        assert_eq!(run(&h, "opencode", false).ok().unwrap().status, "unchanged");
+        assert_eq!(run(&h, "opencode", true).ok().unwrap().status, "removed");
+        let v: Value = serde_json::from_str(&read(&file)).unwrap();
+        assert!(v["mcp"]["servers"].get("indica").is_none());
+        assert_eq!(run(&h, "opencode", true).ok().unwrap().status, "absent");
+    }
+
+    #[test]
+    fn opencode_keeps_other_keys_servers_and_order() {
+        let h = home("opencode-keep");
+        let folder = h.root.join(".config").join("opencode");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("opencode.json");
+        let before = "{\n  \"$schema\": \"test-schema\",\n  \"mcp\": {\n    \"theme\": \"x\",\n    \"servers\": {\n      \"other\": {\"type\": \"local\", \"command\": [\"o.exe\"]}\n    }\n  },\n  \"alpha\": true\n}\n";
+        std::fs::write(&file, before).unwrap();
+        let done = run(&h, "opencode", false).ok().unwrap();
+        assert_eq!(done.status, "installed");
+        assert!(done.backup.as_deref().is_some_and(Path::is_file));
+        let text = read(&file);
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["$schema"], "test-schema");
+        assert_eq!(v["mcp"]["theme"], "x");
+        assert_eq!(v["mcp"]["servers"]["other"], json!({"type": "local", "command": ["o.exe"]}));
+        assert_eq!(v["mcp"]["servers"]["indica"], json!({"type": "local", "command": [EXE, "mcp"]}));
+        assert_eq!(v["alpha"], true);
+        assert!(text.find("\"$schema\"") < text.find("\"mcp\"") && text.find("\"mcp\"") < text.find("\"alpha\""));
+        assert!(text.find("\"theme\"") < text.find("\"servers\""));
+        assert!(text.find("\"other\"") < text.find("\"indica\""));
+        assert!(text.contains("\"o.exe\"") && !text.contains("\"args\""));
+        std::fs::write(&file, read(&file).replace("Indica\\\\coroq-cli.exe", "Old\\\\coroq-cli.exe")).unwrap();
+        let updated = run(&h, "opencode", false).ok().unwrap();
+        assert_eq!(updated.status, "updated");
+        assert_eq!(serde_json::from_str::<Value>(&read(&file)).unwrap()["mcp"]["servers"]["indica"], json!({"type": "local", "command": [EXE, "mcp"]}));
+        let removed = run(&h, "opencode", true).ok().unwrap();
+        assert_eq!(removed.status, "removed");
+        let v: Value = serde_json::from_str(&read(&file)).unwrap();
+        assert!(v["mcp"]["servers"].get("indica").is_none());
+        assert_eq!(v["mcp"]["servers"]["other"], json!({"type": "local", "command": ["o.exe"]}));
+        assert_eq!(v["mcp"]["theme"], "x");
+        assert_eq!(v["$schema"], "test-schema");
+        assert_eq!(v["alpha"], true);
+    }
+
+    #[test]
+    fn opencode_refuses_jsonc_sibling_bad_types_and_jsonc_comments() {
+        let h = home("opencode-refuse");
+        let folder = h.root.join(".config").join("opencode");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("opencode.json");
+        let row = rows(&h.homes).into_iter().find(|r| r.client.id == "opencode").unwrap();
+        assert!(row.found && !row.installed);
+        std::fs::write(folder.join("opencode.jsonc"), "{}\n").unwrap();
+        let asked = std::cell::Cell::new(false);
+        let f = apply(find("opencode").unwrap(), &h.homes, EXE, false, &mut |_| { asked.set(true); Ok(()) }).err().unwrap();
+        assert_eq!((f.code, f.exit), ("refused.client-config", 6));
+        assert!(f.message.contains("opencode.jsonc"), "{}", f.message);
+        assert!(!asked.get() && !file.exists());
+        assert!(backups(&folder).is_empty());
+        std::fs::remove_file(folder.join("opencode.jsonc")).unwrap();
+        let before = "{\n  // mine\n  \"mcp\": {\"servers\": {\"indica\": {\"type\": \"local\", \"command\": [\"x\", \"mcp\"]},},},\n}\n";
+        std::fs::write(&file, before).unwrap();
+        for remove in [false, true] {
+            let asked = std::cell::Cell::new(false);
+            let f = apply(find("opencode").unwrap(), &h.homes, EXE, remove, &mut |_| { asked.set(true); Ok(()) }).err().unwrap();
+            assert_eq!((f.code, f.exit), ("refused.client-config", 6));
+            assert!(!asked.get());
+        }
+        assert_eq!(read(&file), before);
+        assert!(backups(&folder).is_empty());
+        for bad in ["{\"mcp\": []}", "{\"mcp\": {\"servers\": \"x\"}}", "[]"] {
+            std::fs::write(&file, bad).unwrap();
+            for remove in [false, true] {
+                assert_eq!(run(&h, "opencode", remove).err().unwrap().code, "refused.client-config", "{bad} remove={remove}");
+            }
+            assert_eq!(read(&file), bad);
+            assert!(backups(&folder).is_empty());
+        }
+    }
+
+    #[test]
     fn a_file_with_comments_is_left_alone() {
         let h = home("jsonc");
         let folder = h.root.join(".gemini");
@@ -1024,7 +1189,7 @@ mod tests {
         }
         let f = writable("notepad", "--uninstall").err().unwrap();
         assert_eq!((f.code, f.exit), ("usage.bad-argument", 2));
-        assert_eq!(f.message, "--uninstall: claude-desktop, claude-code, cursor, vscode, windsurf, codex, gemini or lmstudio, not notepad");
+        assert_eq!(f.message, "--uninstall: claude-desktop, claude-code, cursor, vscode, windsurf, codex, gemini, lmstudio or opencode, not notepad");
         assert!(writable("windsurf", "--install").is_ok());
     }
 
@@ -1109,6 +1274,9 @@ mod tests {
         assert!(config_text("zed", EXE).unwrap().contains("\"context_servers\""));
         assert!(config_text("continue", "C:\\it's\\coroq-cli.exe").unwrap().contains("command: 'C:\\it''s\\coroq-cli.exe'"));
         assert!(config_text("vscode", EXE).unwrap().contains("\"servers\""));
+        let opencode: Value = serde_json::from_str(&config_text("opencode", EXE).unwrap()).unwrap();
+        assert_eq!(opencode["mcp"]["servers"]["indica"], json!({"type": "local", "command": [EXE, "mcp"]}));
+        assert!(config_text("opencode", EXE).unwrap().starts_with("{\n  \"mcp\":"));
         assert!(config_text("notepad", EXE).is_none());
         for c in CLIENTS {
             assert!(config_text(c.id, EXE).is_some(), "{}", c.id);

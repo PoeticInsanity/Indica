@@ -13,7 +13,7 @@ internal static class McpClients {
         internal string Id, Name, Mode, File;
         internal bool Found, Installed;
     }
-    internal static readonly string[] Ids = {"claude-desktop","claude-code","cursor","vscode","windsurf","codex","gemini","lmstudio","zed","continue","generic"};
+    internal static readonly string[] Ids = {"claude-desktop","claude-code","cursor","vscode","windsurf","codex","gemini","lmstudio","opencode","zed","continue","generic"};
     static List<Client> known;
     static bool reading;
     internal static List<Client> Known { get { return known; } }
@@ -93,6 +93,7 @@ internal static class McpClients {
             new Client { Id = "cursor", Name = "Cursor", Mode = "install", Found = false, File = @"%USERPROFILE%\.cursor\mcp.json" },
             new Client { Id = "vscode", Name = "VS Code (Copilot)", Mode = "install", Found = true, File = @"%APPDATA%\Code\User\mcp.json" },
             new Client { Id = "codex", Name = "Codex CLI", Mode = "install", Found = false, File = @"%USERPROFILE%\.codex\config.toml" },
+            new Client { Id = "opencode", Name = "OpenCode", Mode = "install", Found = true, File = @"%USERPROFILE%\.config\opencode\opencode.json" },
             new Client { Id = "zed", Name = "Zed", Mode = "print" },
             new Client { Id = "generic", Mode = "print" } };
     }

@@ -100,7 +100,7 @@ impl<'a> Server<'a> {
         json!({
             "protocolVersion": self.version,
             "capabilities": {"tools": {"listChanged": false}, "resources": {"subscribe": false, "listChanged": false}, "prompts": {"listChanged": false}, "logging": {}},
-            "serverInfo": {"name": "indica", "title": "Indica", "version": "0.3.0 RC.2"},
+            "serverInfo": {"name": "indica", "title": "Indica", "version": "0.3.0"},
             "instructions": INSTRUCTIONS
         })
     }
@@ -785,7 +785,7 @@ mod tests {
         let sink = Sink::default();
         let mut s = server(&fake, &sink);
         assert_eq!(VERSIONS[0], "2025-11-25");
-        for (asked, given) in [("2025-11-25", "2025-11-25"), ("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"), ("2099-01-01", "2025-11-25")] {
+        for (asked, given) in [("2025-11-25", "2025-11-25"), ("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"), ("2099-01-01", "2025-11-25"), ("2026-07-28", "2025-11-25"), ("2026-07-28-probe", "2025-11-25")] {
             let r = ask(&mut s, "initialize", json!({"protocolVersion": asked}));
             assert_eq!(r["result"]["protocolVersion"], given);
             assert!(r["result"]["instructions"].as_str().unwrap().contains("permission_off"));

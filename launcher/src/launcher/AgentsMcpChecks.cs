@@ -442,11 +442,12 @@ internal static partial class AgentsMcpChecks {
             && ((List<string>)schema["reasons"]).Contains("permission_off"),"the schema lists the new events and reasons");
         McpClients.CoroqProbe = args => args.Contains("--clients")
             ? Tuple.Create(0,"{\"event\":\"client\",\"id\":\"cursor\",\"name\":\"Cursor\",\"mode\":\"install\",\"file\":\"%USERPROFILE%\\\\.cursor\\\\mcp.json\",\"found\":true,\"installed\":false}\n"
-                + "{\"event\":\"client\",\"id\":\"zed\",\"name\":\"Zed\",\"mode\":\"print\",\"file\":null,\"found\":false,\"installed\":false}\n{\"event\":\"result\",\"clients\":2}\n","")
+                + "{\"event\":\"client\",\"id\":\"opencode\",\"name\":\"OpenCode\",\"mode\":\"install\",\"file\":\"%USERPROFILE%\\\\.config\\\\opencode\\\\opencode.json\",\"found\":true,\"installed\":false}\n"
+                + "{\"event\":\"client\",\"id\":\"zed\",\"name\":\"Zed\",\"mode\":\"print\",\"file\":null,\"found\":false,\"installed\":false}\n{\"event\":\"result\",\"clients\":3}\n","")
             : args.Contains("--install") ? Tuple.Create(6,"","{\"event\":\"error\",\"message\":\"not plain JSON\",\"error_code\":\"refused.client-config\"}")
             : Tuple.Create(0,"{\"mcpServers\":{}}\n","");
         var clients = McpClients.Read();
-        Need(clients.Count == 2 && clients[0].Id == "cursor" && clients[0].Found && !clients[0].Installed && clients[1].Mode == "print","the clients read from coroq-cli.exe");
+        Need(clients.Count == 3 && clients[0].Id == "cursor" && clients[0].Found && !clients[0].Installed && clients[1].Id == "opencode" && clients[1].Mode == "install" && clients[1].Found && !clients[1].Installed && clients[1].File.EndsWith("opencode.json",StringComparison.Ordinal) && clients[2].Mode == "print","the clients read from coroq-cli.exe, including opencode");
         Need(McpClients.Change("cursor",true) == "not plain JSON" && McpClients.PrintConfig("zed") == "{\"mcpServers\":{}}","install failures and printed configurations");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var hung = McpClients.Answer(Path.Combine(Environment.SystemDirectory,"ping.exe"),"-n 30 127.0.0.1",400);

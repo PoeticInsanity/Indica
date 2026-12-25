@@ -150,6 +150,7 @@ internal sealed partial class Shell {
         string quoted = Files.Json.Serialize(cli);
         if (kind == "claude-code") return "claude mcp add indica -- \"" + cli + "\" mcp";
         if (kind == "claude-desktop") return "{\n  \"mcpServers\": {\n    \"indica\": {\n      \"command\": " + quoted + ",\n      \"args\": [\"mcp\"]\n    }\n  }\n}";
+        if (kind == "opencode") return "{\n  \"mcp\": {\n    \"servers\": {\n      \"indica\": {\n        \"type\": \"local\",\n        \"command\": [\n          " + quoted + ",\n          \"mcp\"\n        ]\n      }\n    }\n  }\n}";
         return "{\n  \"name\": \"indica\",\n  \"transport\": \"stdio\",\n  \"command\": " + quoted + ",\n  \"args\": [\"mcp\"]\n}";
     }
 

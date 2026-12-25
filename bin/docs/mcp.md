@@ -23,7 +23,7 @@ coroq-cli mcp --print-config cursor
 | `--uninstall <client> [--yes] [--json]` | Takes Indica out of that file, after a backup; nothing else in it changes. |
 | `--clients [--json]` | Each client: whether it can be installed or only printed, its file, whether it is on this PC and whether Indica is in it. |
 
-Clients: `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `zed`,
+Clients: `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `opencode`, `zed`,
 `continue`, `generic` (see [Install](#install)).
 
 The server answers in JSON-RPC on standard output (see [What it is](#what-it-is)). A failed tool gives the launcher's
@@ -75,6 +75,7 @@ The command line behind each tool is documented in [cli.md](cli.md).
 | Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, else `%USERPROFILE%\.codex\config.toml` | the `[mcp_servers.indica]` table |
 | Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.indica` |
 | LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.indica` |
+| OpenCode | `opencode` | `%USERPROFILE%\.config\opencode\opencode.json` | `mcp.servers.indica`: `type: "local"`, `command` array `[coroq-cli.exe, "mcp"]` |
 | Zed | `zed` | none: printed only | `context_servers.indica` (`source: "custom"`), to merge into Zed's `settings.json` |
 | Continue | `continue` | none: printed only | a `mcpServers:` YAML block for `config.yaml` |
 | Another client | `generic` | none: printed only | `name`, `transport: "stdio"`, `command`, `args` |
@@ -82,6 +83,13 @@ The command line behind each tool is documented in [cli.md](cli.md).
 - Indica writes a client's file only when the client's own folder exists (otherwise code 3, `missing.client`). It
   changes its own `indica` entry and nothing else; a file that is not plain JSON (comments, trailing commas) is left as
   it is and refused (code 6, `refused.client-config`): add the entry by hand from `--print-config`.
+- OpenCode counts as found when `%USERPROFILE%\.config\opencode` exists. Indica writes `opencode.json` there with the
+  nested `mcp.servers.indica` entry (`type: "local"`, `command` array), keeping every other key and server in order; a
+  backup of an existing plain file stays beside it (`.indica-<date>.bak`, the three newest). An `opencode.json` with
+  comments or trailing commas is refused like any JSONC file: edit it by hand or run
+  `opencode mcp add indica --global -- "<coroq-cli.exe>" mcp`. If `opencode.jsonc` sits beside `opencode.json`, Indica
+  refuses instead of creating a competing file: edit `opencode.jsonc` by hand or use the OpenCode command line. OpenCode
+  reloads its configuration when the file changes; restart it if Indica does not appear in its tools list.
 - Zed's `settings.json` holds comments and its format for context servers changed in 2025, and Continue's
   configuration is YAML: Indica prints them and never writes them (`refused.print-only`).
 - Without `--yes`, `--install` and `--uninstall` ask in the terminal; without a terminal they refuse (code 7,
@@ -132,6 +140,30 @@ args = ["mcp"]
   "name": "indica",
   "transport": "stdio"
 }
+```
+
+`opencode`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "indica": {
+        "type": "local",
+        "command": [
+          "C:\\Program Files\\Indica\\coroq-cli.exe",
+          "mcp"
+        ]
+      }
+    }
+  }
+}
+```
+
+Or with the OpenCode command line:
+
+```powershell
+opencode mcp add indica --global -- "C:\Program Files\Indica\coroq-cli.exe" mcp
 ```
 
 ## What the player keeps

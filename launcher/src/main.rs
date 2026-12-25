@@ -32,9 +32,9 @@ use std::{
 #[derive(Parser)]
 #[command(
     name = "coroq-cli",
-    version = "0.3.0 RC.2",
+    version = "0.3.0",
     about = concat!(
-        "Indica 0.3.0 RC.2",
+        "Indica 0.3.0",
         " · ",
         env!("COROQ_CHANNEL"),
         "\nConsole compatibility runtime for Windows.\nRuns a game you own, from your own files."
@@ -260,11 +260,11 @@ enum Action {
     #[command(about = "Start the local MCP server for AI agents, on the standard input and output only (docs/mcp.md).")]
     Mcp {
         #[arg(help = "Print the configuration to copy into a client instead: claude-desktop, claude-code, cursor, \
-            vscode, windsurf, codex, gemini, lmstudio, zed, continue or generic.")]
+            vscode, windsurf, codex, gemini, lmstudio, opencode, zed, continue or generic.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         print_config: Option<String>,
         #[arg(help = "Add Indica to the client's own configuration, after a backup of it: claude-desktop, claude-code, \
-            cursor, vscode, windsurf, codex, gemini or lmstudio.")]
+            cursor, vscode, windsurf, codex, gemini, lmstudio or opencode.")]
         #[arg(long, value_name = "CLIENT", group = "act")]
         install: Option<String>,
         #[arg(help = "Remove Indica from the client's configuration, after a backup of it.")]
