@@ -98,7 +98,7 @@ internal sealed partial class Shell {
         TrueKeys.ForTests = new TrueKeys { Version = "0.6.2", LoaderKept = true };
         page = "details"; detailsTab = "settings";
         var row = RowNow(TrueKeys.Key);
-        need(row != null && row.Kind == RowKind.Drop && row.Free && row.At == 0 && row.When == SettingRow.Next && row.Labels.SequenceEqual(new[]{ "TrueKeys","Coroq" }) && RowsShown("controls").Contains(TrueKeys.Key),
+        need(row != null && row.Kind == RowKind.Drop && row.Free && row.At == 0 && row.When == SettingRow.Next && row.Labels.SequenceEqual(new[]{ "TrueKeys","Indica" }) && RowsShown("controls").Contains(TrueKeys.Key),
             "there: its row in Controls, a list, TrueKeys chosen");
         need(FoundSettings("truekeys",RowsFor(current)).First().Key.Id == TrueKeys.Key,"there: the search finds it by its name");
         need(ours.All(id => RowNow(id).Lock == its) && RowNow("pad.bumper_yaw").Lock == aside && new[]{ "sticks.left_sensitivity","pad.menu_open","keys.files" }.All(id => RowNow(id).Lock == null),
