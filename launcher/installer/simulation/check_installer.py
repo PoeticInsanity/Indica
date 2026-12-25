@@ -24,6 +24,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 INSTALLER = HERE.parent
 LAUNCHER = INSTALLER.parent
 ROOT = LAUNCHER.parent
+QOL_PAYLOAD = ROOT / "tools" / "indica-qol" / "qol_payload.py"
 
 
 def load(name, path):
@@ -233,12 +234,29 @@ def live_arp_check():
     try:
         tree, out = root / "tree", root / "out"
         (tree / "native").mkdir(parents=True)
-        (tree / "Indica.exe").write_bytes(b"MZ indica dummy launcher\n")
-        (tree / "coroq-desktop.exe").write_bytes(b"MZ dummy desktop\n")
-        (tree / "native" / "coroq-engine.exe").write_bytes(b"MZ dummy engine\n")
-        (tree / "IndicaSetup.exe").write_bytes(b"MZ dummy setup front-end\n")
-        (tree / "LICENSE.txt").write_text("dummy license\n", encoding="utf-8")
-        listed = ["Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "IndicaSetup.exe", "indica-files.json", "LICENSE.txt"]
+        tree_files = [
+            "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+            "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+            "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
+            "IndicaSetup.exe",
+            "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+            "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+            "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+            "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+            "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+        ]
+        for rel in tree_files:
+            path = tree / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if rel in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+                path.write_text("Coroq 1.5.1 TrueKeys documentation\n", encoding="utf-8")
+            elif rel.endswith(".exe") or rel.endswith(".dll"):
+                path.write_bytes(b"MZ dummy " + rel.encode("ascii") + b"\n")
+            else:
+                path.write_text("dummy " + rel + "\n", encoding="utf-8")
+        qol = load("indica_qol_payload", QOL_PAYLOAD)
+        qol.stage_tree(qol.default_cache_root(), tree)
+        listed = sorted(p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()) + ["indica-files.json"]
         (tree / "indica-files.json").write_text(json.dumps({"format": 1, "files": listed}), encoding="utf-8")
         env = dict(os.environ)
         env["COROQ_ISCC"] = str(iscc)
@@ -410,12 +428,27 @@ def main(argv=None):
             pass
     build_installer = (INSTALLER / "build_installer.py").read_text(encoding="utf-8")
     need('str(HERE / "indica.iss")' in build_installer and "Indica-Setup-{semver}.exe" in build_installer, "build_installer Indica script/output")
-    for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe", "indica-files.json", "LICENSE.txt"):
+    for required in ("Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "native/coroq-engine.exe",
+                     "native/coroq-watch.exe", "native/engine-switches.txt", "native/manifest/pipelines-series-s.cqm",
+                     "native/manifest/pipelines-series-x.cqm", "indica-files.json", "LICENSE.txt", "docs/f10-controls.md",
+                     "docs/f10-controls.fr.md", "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+                     "qol/manifest.json"):
         need(f'"{required}"' in build_installer, f"build_installer tree requirement {required}")
+    need("check_qol_tree" in build_installer and "module.verify_tree" in build_installer,
+         "build_installer must verify qol/ before running ISCC")
+    need("check_151_tree" in build_installer and "TrueKeys" in build_installer,
+         "build_installer must verify Coroq 1.5.1 TrueKeys docs")
     build_bundle = (INSTALLER / "build_bundle.py").read_text(encoding="utf-8")
     for token in ['"IndicaSetup.exe"', "Indica-Setup-{semver}.exe", '"version": display', 'HERE / "build_installer.py"']:
         need(token in build_bundle, f"build_bundle.py is missing {token}")
+    need("check_qol_tree(tree)" in build_bundle, "build_bundle.py must verify qol/ before building")
     need("CoroqSetup" not in build_bundle and "Coroq-Setup" not in build_bundle and "CoroqSetup" not in build_installer, "old setup names gone from build helpers")
+    package_windows = (LAUNCHER / "scripts" / "package_windows.py").read_text(encoding="utf-8")
+    need('CLI_DOC = "docs/cli.md"' in package_windows and "def check_coroq_151(" in package_windows,
+         "package_windows.py must define CLI_DOC and validate the Coroq 1.5.1 contracts")
+    release_tree = (LAUNCHER / "scripts" / "release_tree.py").read_text(encoding="utf-8")
+    need("native/manifest/pipelines-series-s.cqm" in release_tree and "native/engine-switches.txt" in release_tree,
+         "release_tree.py must require the Coroq 1.5.1 engine manifests")
 
     art = load("indica_check_art", HERE / "check_art.py")
     art.main()

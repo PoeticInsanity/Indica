@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="engine/assets/brand/indica-icon.svg" width="128" alt="Indica">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="engine/assets/brand/indica-lockup-dark.svg">
+    <img src="engine/assets/brand/indica-lockup-light.svg" width="520" alt="Indica — violet leaf cluster above the drawn INDICA wordmark">
+  </picture>
 </p>
 
 <p align="center">
@@ -17,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/PoeticInsanity/Indica/releases/latest">Indica releases</a> ·
-  <a href="https://git.gtahub.st/PoeticInsanity/Indica/releases/latest">GTAHub mirror</a> ·
+  <a href="https://git.gtahub.st/PoeticInsanity/Indica/releases">GTAHub mirror</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -77,7 +80,7 @@ work, always with the player's consent.
 </p>
 
 <p align="center">
-  <sub>The games and figures in these pictures are samples.</sub>
+  <sub>These screenshots are from Indica 0.3.0. The games, backdrops and figures in these pictures are samples.</sub>
 </p>
 
 What each version changes is in the [release notes](launcher/RELEASE_NOTES.md), with the measured figures and the
@@ -108,12 +111,12 @@ you have one, [tell us how it runs](#help-and-community).
    settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
-**Slow download?** The same files are on the [GTAHub mirror](https://git.gtahub.st/PoeticInsanity/Indica/releases/latest).
-
 **Without an installer:** the same version is in
 [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip).
 Extract the whole archive into a folder of its own, for example `D:\Games\Indica`, and start `Indica.exe`. Keep the folder
 complete: the engine is in `native\`, next to `Indica.exe`.
+
+Release downloads are also mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases).
 
 Indica keeps its settings, logs and reports in `%APPDATA%\Indica`, and its saves, shader caches and mods in
 `%LOCALAPPDATA%\Indica`.

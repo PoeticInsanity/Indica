@@ -5,6 +5,8 @@ update. Current stable is Indica 0.3.0 (Coroq 1.5.0 base); Indica 0.3.1 is in de
 with release-specific details finalized with that release. Players need none of this: updates are in the launcher
 under **Settings > Updates**.
 
+Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
+
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
 [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
@@ -39,14 +41,19 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
    and update the notes.
 2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
-   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it).
+   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). For 0.3.1 the
+   portable package must carry the pinned `qol/` folder from the external payload cache (see
+   [Bundled QoL payloads (0.3.1)](#bundled-qol-payloads-031)); packaging fails closed when the cache is absent or any
+   pinned byte differs.
 3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 stable uses the Coroq 1.5.0 base;
    the 0.3.1 line uses the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
    SHA-256, and the manifest listing every file including itself. The tree must contain every pinned
    NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
    `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
-   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`); `scripts/release_tree.py` and
-   `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file is missing or changed.
+   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`), and (for 0.3.1) the verified `qol/` folder
+   (`qol/manifest.json` plus 258 files, 27,694,512 bytes before the manifest). `scripts/release_tree.py` and
+   `scripts/package_windows.py` refuse to list or package a tree when a pinned Streamline file or any pinned QoL file
+   is missing or changed.
 4. **Signed update payload.** Build the full update payload from that complete release tree, with a parity report
    for the A1 parity audit/PGO evaluation:
 
@@ -61,9 +68,10 @@ only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from th
    (launcher binaries, engine/watch, `changelog.json`, `RELEASE_NOTES.md`, `LICENSE.txt`, `NOTICE`,
    `THIRD_PARTY.md`, docs incl. mods/script-hooks/CLI/MCP, licenses, runtime, D3D12, shader-replace, FSR, XeSS,
    Streamline including every pinned runtime file such as `native/streamline/nvngx_dlssnr.dll`, manifest, benchmark and
-   MFG-unlocker groups), private/user-data paths, or a manifest that does not list exactly the tree files with matching
-   SHA-256 values. It fails closed if a pinned Streamline runtime file is missing or differs. The optional `--parity-out` manifest lists every
-   path/size/SHA-256 plus the payload and manifest hashes for A1's parity audit.
+   MFG-unlocker groups), private/user-data paths, a missing/tampered `qol/` folder, or a manifest that does not list
+   exactly the tree files with matching SHA-256 values. It fails closed if a pinned Streamline runtime file or QoL
+   payload file is missing or differs. The optional `--parity-out` manifest lists every path/size/SHA-256 plus the
+   payload, tree and QoL manifest hashes, group counts (including `groups.qol`) and a `qol` summary for A1's parity audit.
 5. **Release assets.** Publish the release at user-approved time with these assets:
 
    | Asset | Role |
@@ -136,6 +144,53 @@ update payload and parity audit preserve every Coroq 1.5.1 file/component alongs
 (including TrueKeys support, the FPS-first preset, 16:10 output and all engine, launcher, runtime, locale, docs,
 licence, script-hook/mod/CLI/MCP and save behaviour). The 0.3.0 details and PGO records in this page remain the
 stable-release record; 0.3.1-specific parity and PGO results are finalized with that release.
+
+### Bundled QoL payloads (0.3.1)
+
+Indica 0.3.1 bundles the approved QoL components offline in the release tree under `qol/` (`{app}\qol` after
+install): ViceHook 0.33.0 (`ViceHook.dll`), its signed 0.33.0 Kelvaroq adapter (`ViceHookKelvaroq.dll`, 193,808 B,
+SHA-256 `16735793...`), Fair Races 0.4.1 (`FairRaces.asi`/`FairRaces.ini`), Kerosene 0.14.1-alpha (`Kerosene.asi` +
+`Kerosene/`) and Spotify Radio 0.3.3 (`vi_radio.asi`, default OFF). `qol/live/` is one flat runtime folder (ViceHook,
+adapter, plugins and Kerosene data side by side; no split `bin`/`plugins` folders). `qol/licenses/` carries all
+upstream license/notice texts; `qol/manifest.json` is byte-identical to `tools/indica-qol/qol-manifest.json`.
+
+- **Pinned cache:** binaries are not committed to git. They live in
+  `D:\VodkaMod\payload-cache\indica-0.3.1-qol\` (`raw/` archives, `qol/` extracted tree, `manifest.json`,
+  `retrieval.json`), overridable with `INDICA_QOL_CACHE`. Official Kerosene 0.14.1-alpha, Spotify Radio 0.3.3,
+  ViceHook 0.33.0 zip and the 0.33.0 loader zip were re-fetched and verified against the discovery pins; Fair Races
+  0.4.1 is the accepted local zip (173,138 B, SHA-256 `17dc19b2...`). `python tools/indica-qol/qol_payload.py
+  verify-cache` (or `fetch`, `build-cache`, `summary`) checks every pinned byte and refuses missing/mismatched files.
+- **Layout/pins:** 258 files/27,694,512 bytes before the manifest (246 live, 12 license/notice files), plus
+  `qol/manifest.json`, so 259 files in the release tree. Seeds: `ViceHook.ini` (`console_key=none`, `reload_key=none`,
+  `[updates] check=0`), `Kerosene/settings.ini` (`menu_key=F4`, `update_check=0`, `workshop_consent=0`; upstream would
+  default to F7 on `coroq-engine.exe` and check updates), `vi_radio.toml` (`auto_update=false`,
+  `auto_update_rc=false`, `controller_skip=false`, `album_art=true`). Excluded: Kerosene's bundled ViceHook 0.27.0,
+  its XInput proxy loader, SDL3.dll, update/install scripts; old 0.27 Kelvaroq adapter. `qol_payload.py` hard-refuses
+  those hashes and any script/executable in `qol/live/`.
+- **Packaging/installer:** `launcher/scripts/package_windows.py` requires the pinned cache (`--qol-cache`) and puts
+  `qol/` into the portable package; `launcher/scripts/release_tree.py` and the installer build helpers verify `qol/`
+  before writing `indica-files.json` or invoking ISCC. Inno's recursive `[Files]` copies `qol/` to `{app}\qol`; the
+  manifest-driven uninstall/update handles it. Raw payload is 27.69 MB; compressed estimate is ~8.1 MB (LZMA
+  per-file) to ~10.36 MB (deflate-9), so the installer/backend/payload grows roughly 8-10 MB (exact size measured in
+  the release build).
+- **Launcher/A2 contract:** `qol/manifest.json` records `tree_root`/`install_root` `qol`, `install_path`
+  `{app}\qol`, `live_root` `qol/live`, `launcher_seed.target` `%LOCALAPPDATA%\Indica\qol\live`, seed-if-absent policy,
+  `defaults` (Fair Races/Kerosene/Discord ON, Spotify OFF), component/license metadata and every file hash. The
+  launcher seeds the hidden store without overwriting user settings and composes the flat live folder as the managed
+  QoL layer; the QoL files never appear in the Mods tab.
+- **Download-on-toggle catalog (not bundled):** `qol/manifest.json` also carries text-only `download_only` entries
+  for **Leonida Motels 0.8.0** and **Homestead 0.4.0** (default OFF; official asset URLs, sizes, pinned SHA-256,
+  license/credit terms, and UI/offline/error requirements) and `native_store`
+  `%LOCALAPPDATA%\Indica\qol\native` (Option (a) approved in principle; `Motels.dll` + `Motels.ini` sidecar;
+  `homestead.dll` + `Homestead\`; `qol\live` stays bundled-only). Both are all-rights-reserved/no-mirror licenses:
+  download only from the exact official releases, never bundle, mirror, cache or rehost. **Garage Homestead Add-on
+  0.6** is parked in `parked_addons` (not included, not offered, not an approved download entry). Engine `mods.rs`
+  support and its batched end-of-cycle PGO gate are A1/Lead scope; see `tools/indica-qol/DOWNLOAD_ONLY.md`.
+- **Validation:** `tools/indica-qol/test_qol_payload.py` covers pinned cache/layout/seeds/licenses, no-0.27/script
+  refusals, package/installer/payload integration (including `groups.qol` and manifest hash) and asserts download-only
+  and parked artifacts never enter the bundled manifest, cache, portable package, release tree, installer or payload.
+  Live validation of Kerosene 0.14.1-alpha and Spotify Radio 0.3.3 under Coroq 1.5.1 + ViceHook 0.33.0, and of the
+  download-only mods via the native store, remains a user test window before release.
 
 ## PGO evaluation (stable)
 

@@ -529,24 +529,7 @@ internal sealed partial class Shell : Window {
     internal const double PageTitleSize = 28, SectionTitleSize = 20, CardTitleSize = 17;
     string BuildId { get { return build.patched_tree ?? "unknown"; } }
     string BuildText(string id) { return id == "unknown" ? T("unknown") : id.Substring(0,Math.Min(12,id.Length)); }
-    string EngineVersion {
-        get {
-            if (demo) return "a8639551";
-            try {
-                string note = Path.Combine(Engine.Folder,"COMMIT.txt");
-                if (File.Exists(note)) {
-                    var words = File.ReadAllText(note).Split(new[]{' ','\t','\r','\n'},StringSplitOptions.RemoveEmptyEntries);
-                    if (words.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(words[0],"^[0-9a-f]{7,40}$")) {
-                        string commit = words[0].Substring(0,Math.Min(8,words[0].Length));
-                        return words.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(words[1],"^kv[0-9]+[a-z]?$") ? words[1] + ", " + commit : commit;
-                    }
-                }
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
-            if (!String.IsNullOrEmpty(build.revision)) return (String.IsNullOrEmpty(build.name) ? "" : build.name + ", ") + build.revision.Substring(0,Math.Min(8,build.revision.Length));
-            string version = BuildId == "unknown" ? ProgramVersion(EnginePath) : null;
-            return String.IsNullOrEmpty(version) ? BuildText(BuildId) : version;
-        }
-    }
+    string EngineVersion { get { return SessionFollowUp.EngineVersion(build,demo,T("unknown")); } }
     Tuning Tuned { get { return LaunchDefaults.Tuned(home,prefs,hardware,Monitors(),demo); } }
     FrameGen HeedEngineCard() { return LaunchDefaults.HeedEngineCard(hardware,LatestHome,demo); }
     internal static int EngineSeriesFor(Gpu gpu,FrameGen engine) {

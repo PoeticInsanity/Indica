@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="leaf" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#e2b8ff"/>
+      <stop offset="0.45" stop-color="#b45cff"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="vein" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6ffb0"/>
+      <stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+  </defs>
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0" stop-color="#b45cff" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#6d28d9" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#120a1c"/>
+      <stop offset="1" stop-color="#05030a"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="none" stroke="#8b5cf6" stroke-opacity="0.5" stroke-width="1.5"/>
+  <circle cx="64" cy="62" r="58" fill="url(#glow)"/>
+  <g transform="translate(64 104) scale(0.86)">
+    <g transform="rotate(-64) translate(0 -14)">
+      <path d="M 0 2 C -3.15 -3.36 -6.93 -6.72 -6.55 -10.92 C -11.97 -14.28 -11.97 -16.80 -7.31 -18.48 C -12.85 -23.10 -11.59 -26.04 -5.80 -28.56 C -6.93 -33.60 -2.77 -38.64 0.00 -42.00 C 2.77 -38.64 6.93 -33.60 5.80 -28.56 C 11.59 -26.04 12.85 -23.10 7.31 -18.48 C 11.97 -16.80 11.97 -14.28 6.55 -10.92 C 6.93 -6.72 3.15 -3.36 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -36.96 M 0 -0.20 L -6.93 -19.32 M 0 -0.20 L 6.93 -19.32 M 0 -0.40 L -5.80 -27.72 M 0 -0.40 L 5.80 -27.72 " fill="none" stroke="url(#vein)" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(-43) translate(0 -14)">
+      <path d="M 0 2 C -4.35 -4.64 -9.57 -9.28 -9.05 -15.08 C -16.53 -19.72 -16.53 -23.20 -10.09 -25.52 C -17.75 -31.90 -16.01 -35.96 -8.00 -39.44 C -9.57 -46.40 -3.83 -53.36 0.00 -58.00 C 3.83 -53.36 9.57 -46.40 8.00 -39.44 C 16.01 -35.96 17.75 -31.90 10.09 -25.52 C 16.53 -23.20 16.53 -19.72 9.05 -15.08 C 9.57 -9.28 4.35 -4.64 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -51.04 M 0 -0.20 L -9.57 -26.68 M 0 -0.20 L 9.57 -26.68 M 0 -0.40 L -8.00 -38.28 M 0 -0.40 L 8.00 -38.28 " fill="none" stroke="url(#vein)" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(-22) translate(0 -14)">
+      <path d="M 0 2 C -5.55 -5.92 -12.21 -11.84 -11.54 -19.24 C -21.09 -25.16 -21.09 -29.60 -12.88 -32.56 C -22.64 -40.70 -20.42 -45.88 -10.21 -50.32 C -12.21 -59.20 -4.88 -68.08 0.00 -74.00 C 4.88 -68.08 12.21 -59.20 10.21 -50.32 C 20.42 -45.88 22.64 -40.70 12.88 -32.56 C 21.09 -29.60 21.09 -25.16 11.54 -19.24 C 12.21 -11.84 5.55 -5.92 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -65.12 M 0 -0.20 L -12.21 -34.04 M 0 -0.20 L 12.21 -34.04 M 0 -0.40 L -10.21 -48.84 M 0 -0.40 L 10.21 -48.84 " fill="none" stroke="url(#vein)" stroke-width="1.33" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(0) translate(0 -14)">
+      <path d="M 0 2 C -6.45 -6.88 -14.19 -13.76 -13.42 -22.36 C -24.51 -29.24 -24.51 -34.40 -14.96 -37.84 C -26.32 -47.30 -23.74 -53.32 -11.87 -58.48 C -14.19 -68.80 -5.68 -79.12 0.00 -86.00 C 5.68 -79.12 14.19 -68.80 11.87 -58.48 C 23.74 -53.32 26.32 -47.30 14.96 -37.84 C 24.51 -34.40 24.51 -29.24 13.42 -22.36 C 14.19 -13.76 6.45 -6.88 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -75.68 M 0 -0.20 L -14.19 -39.56 M 0 -0.20 L 14.19 -39.56 M 0 -0.40 L -11.87 -56.76 M 0 -0.40 L 11.87 -56.76 " fill="none" stroke="url(#vein)" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(22) translate(0 -14)">
+      <path d="M 0 2 C -5.55 -5.92 -12.21 -11.84 -11.54 -19.24 C -21.09 -25.16 -21.09 -29.60 -12.88 -32.56 C -22.64 -40.70 -20.42 -45.88 -10.21 -50.32 C -12.21 -59.20 -4.88 -68.08 0.00 -74.00 C 4.88 -68.08 12.21 -59.20 10.21 -50.32 C 20.42 -45.88 22.64 -40.70 12.88 -32.56 C 21.09 -29.60 21.09 -25.16 11.54 -19.24 C 12.21 -11.84 5.55 -5.92 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -65.12 M 0 -0.20 L -12.21 -34.04 M 0 -0.20 L 12.21 -34.04 M 0 -0.40 L -10.21 -48.84 M 0 -0.40 L 10.21 -48.84 " fill="none" stroke="url(#vein)" stroke-width="1.33" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(43) translate(0 -14)">
+      <path d="M 0 2 C -4.35 -4.64 -9.57 -9.28 -9.05 -15.08 C -16.53 -19.72 -16.53 -23.20 -10.09 -25.52 C -17.75 -31.90 -16.01 -35.96 -8.00 -39.44 C -9.57 -46.40 -3.83 -53.36 0.00 -58.00 C 3.83 -53.36 9.57 -46.40 8.00 -39.44 C 16.01 -35.96 17.75 -31.90 10.09 -25.52 C 16.53 -23.20 16.53 -19.72 9.05 -15.08 C 9.57 -9.28 4.35 -4.64 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -51.04 M 0 -0.20 L -9.57 -26.68 M 0 -0.20 L 9.57 -26.68 M 0 -0.40 L -8.00 -38.28 M 0 -0.40 L 8.00 -38.28 " fill="none" stroke="url(#vein)" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <g transform="rotate(64) translate(0 -14)">
+      <path d="M 0 2 C -3.15 -3.36 -6.93 -6.72 -6.55 -10.92 C -11.97 -14.28 -11.97 -16.80 -7.31 -18.48 C -12.85 -23.10 -11.59 -26.04 -5.80 -28.56 C -6.93 -33.60 -2.77 -38.64 0.00 -42.00 C 2.77 -38.64 6.93 -33.60 5.80 -28.56 C 11.59 -26.04 12.85 -23.10 7.31 -18.48 C 11.97 -16.80 11.97 -14.28 6.55 -10.92 C 6.93 -6.72 3.15 -3.36 0.00 -0.00 Z" fill="url(#leaf)"/>
+      <path d="M 0 -0.02 L 0 -36.96 M 0 -0.20 L -6.93 -19.32 M 0 -0.20 L 6.93 -19.32 M 0 -0.40 L -5.80 -27.72 M 0 -0.40 L 5.80 -27.72 " fill="none" stroke="url(#vein)" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+    </g>
+    <path d="M 0 0 C -2 10 2 18 0 28" fill="none" stroke="url(#vein)" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -11,7 +11,8 @@ installer (installer/indica.iss) as a resource, which it runs silently.
      target/dist/IndicaSetup.exe, unsigned. Every release publishes it under that one name
      beside the backend Indica-Setup-<semver>.exe.
 
-TREE is the release tree written by scripts/release_tree.py tree.
+TREE is the release tree written by scripts/release_tree.py tree. Both commands verify
+the pinned qol/ payload folder (tools/indica-qol/qol-manifest.json) before building.
 """
 
 import argparse
@@ -27,6 +28,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+QOL_PAYLOAD = ROOT.parent / "tools" / "indica-qol" / "qol_payload.py"
+
+
+def check_qol_tree(tree):
+    import importlib.util
+
+    if not QOL_PAYLOAD.is_file():
+        raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+    spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.verify_tree(Path(tree))
 
 
 def version_parts(version):
@@ -69,6 +82,7 @@ def sha256(path):
 
 def cmd_light(args):
     tree = Path(args.tree)
+    check_qol_tree(tree)
     with tempfile.TemporaryDirectory(prefix="indica-setup-light-") as work:
         exe = front_end(work, args.version)
         shutil.copyfile(exe, tree / "IndicaSetup.exe")
@@ -78,6 +92,7 @@ def cmd_light(args):
 
 def cmd_full(args):
     tree, out = Path(args.tree), Path(args.out)
+    check_qol_tree(tree)
     if not (tree / "IndicaSetup.exe").is_file():
         sys.exit("error: run `light` first: the release tree has no IndicaSetup.exe")
     out.mkdir(parents=True, exist_ok=True)

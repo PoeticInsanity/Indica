@@ -5,8 +5,10 @@
     python scripts/release_tree.py tree --package ZIP --out DIR
     python scripts/release_tree.py list --tree DIR
 
-`list` writes the file list of a folder that is already complete. Neither goes through when a program of the tree
-needs a file of Microsoft's Visual C++ runtime that does not come with it.
+`list` writes the file list of a folder that is already complete. A release tree must
+carry the pinned QoL payload folder qol/ (verified against tools/indica-qol/qol-manifest.json)
+and every pinned NVIDIA Streamline runtime file. Neither command goes through when a program
+of the tree needs a file of Microsoft's Visual C++ runtime that does not come with it.
 """
 
 import argparse
@@ -22,6 +24,43 @@ from pathlib import Path, PurePosixPath
 FILE_LIST = "indica-files.json"
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
 PACKAGE_WINDOWS = Path(__file__).resolve().with_name("package_windows.py")
+QOL_PAYLOAD = Path(__file__).resolve().parents[2] / "tools" / "indica-qol" / "qol_payload.py"
+REQUIRED_FILES = (
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+    "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+    "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
+    "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+    "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+    "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+    "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+    "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+)
+
+
+def check_required(tree):
+    """Require the complete Coroq 1.5.1 base binaries, docs and 1.5.1 TrueKeys docs."""
+    tree = Path(tree)
+    missing = [name for name in REQUIRED_FILES if not (tree / name).is_file()]
+    if missing:
+        fail("release tree is incomplete (missing Coroq 1.5.1/Indica files): " + ", ".join(missing))
+    for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+        if "TrueKeys" not in (tree / name).read_text(encoding="utf-8", errors="replace"):
+            fail(f"release tree {name} does not document Coroq 1.5.1 TrueKeys")
+
+
+def check_qol(tree):
+    """Every 0.3.1 release tree carries the pinned QoL payload folder."""
+    try:
+        import importlib.util
+
+        if not QOL_PAYLOAD.is_file():
+            raise ValueError(f"QoL payload helper is missing: {QOL_PAYLOAD}")
+        spec = importlib.util.spec_from_file_location("indica_qol_payload", QOL_PAYLOAD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.verify_tree(Path(tree))
+    except Exception as exc:
+        fail(f"QoL payload invalid or missing in release tree ({Path(tree) / 'qol'}): {exc}")
 
 
 def pinned_streamline():
@@ -100,6 +139,7 @@ def cmd_tree(args):
     for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
         if not (out / required).is_file():
             fail(f"the package has no {required}")
+    check_required(out)
     write_file_list(out)
     match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-rc\.\d+)?)-(?:windows-x64|portable)\.zip$", Path(args.package).name)
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
@@ -147,6 +187,8 @@ def missing_runtime(tree, names):
 def write_file_list(tree):
     tree = Path(tree)
     check_pinned_streamline(tree)
+    check_required(tree)
+    check_qol(tree)
     names = [n for n in tree_files(tree) if n != FILE_LIST]
     missing = missing_runtime(tree, names)
     if missing:
