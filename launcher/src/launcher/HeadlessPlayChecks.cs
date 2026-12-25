@@ -124,6 +124,13 @@ internal static class HeadlessPlayChecks {
             var nenv = Env(calls[0]);
             Need(code == 0 && nenv["COROQ_MODS"] == "loose.dll" && nenv["COROQ_LOAD_DLLS"] == hook + ";" + qadapter && nenv[Qol.NativeVariable] == "Motels.dll",
                 "leaving safe launch mode restores mods, hooks and QoL add-ons");
+
+            string pendingDir = Directory.CreateDirectory(Path.Combine(root,"pending-profile")).FullName;
+            QuickPlay.BeginNewGame(prefs.library[0],pendingDir);
+            exits = new[]{ 0 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            Need(code == 0 && calls.Count == 1 && !QuickPlay.IsPending(prefs.library[0]) && Env(calls[0])["COROQ_DATA_DIR"] == data,
+                "a headless --play launch ignores and clears any in-process Quick Play pending profile");
         } finally {
             HeadlessPlay.EngineProbe = null; HeadlessPlay.PresenceStarted = null; HeadlessPlay.PresenceEnded = null;
         }

@@ -28,16 +28,11 @@ internal sealed partial class Shell {
     void UpdateDiscordActivity() {
         if (discord == null || !prefs.qolDiscordPresence) return;
         if (!playing || playGame == null) { discord.Show(null); return; }
-        string title = prefs.discordGameTitle ? SharedTitle(playGame,sessionDisplayName) : null;
-        var activity = new Dictionary<string,object> {
-            {"details","In game"},
-            {"timestamps",SessionTime(playStarted)}
-        };
-        if (title != null) activity["state"] = title;
-        discord.Show(activity);
-    }
-    static Dictionary<string,object> SessionTime(DateTime since) {
-        return new Dictionary<string,object> { {"start",new DateTimeOffset(since).ToUnixTimeSeconds()} };
+        // The built-in official game app takes a strictly minimal payload;
+        // assets and the optional state are only for a valid custom app override.
+        string id = PresenceConfig.Resolve(prefs.discordAppId);
+        string customState = !PresenceConfig.IsOfficial(id) && prefs.discordGameTitle ? SharedTitle(playGame,sessionDisplayName) : null;
+        discord.Show(DiscordPayload.InGame(id,customState,playStarted));
     }
     static string SharedTitle(GameEntry game,string declared) {
         if (String.IsNullOrWhiteSpace(declared) || declared != game.title || declared.Length < 2 || declared.Length > 120 ||

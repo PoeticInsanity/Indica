@@ -294,7 +294,7 @@
   "seriesX": "Series X",
   "sessionLog": "Session log",
   "sessionLogHint": "Keeps the last two, for crash reports",
-  "nothingSent": "Nothing is sent, except your Discord activity when a Discord application ID is configured on this PC (INDICA_DISCORD_APP_ID) and the switch below is on. The launcher connects only to {0} and its download servers, to update or repair itself.",
+  "nothingSent": "Nothing is sent, except your Discord activity while the switch below is on. Indica uses its built-in official Discord app by default, or a valid Discord application ID you configure yourself on this PC (INDICA_DISCORD_APP_ID). The launcher connects only to {0} and its download servers, to update or repair itself.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders of every game",
   "deleteShadersOf": "Delete the {0} shaders…",

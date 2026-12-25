@@ -294,7 +294,7 @@
   "seriesX": "Series X",
   "sessionLog": "Dziennik sesji",
   "sessionLogHint": "Zachowuje dwa ostatnie do raportów awarii",
-  "nothingSent": "Nic nie jest wysyłane poza Twoją aktywnością na Discordzie, jeśli na tym komputerze skonfigurowano identyfikator aplikacji Discord (INDICA_DISCORD_APP_ID), a przełącznik poniżej jest włączony. Program łączy się tylko z {0} i jego serwerami pobierania, aby się zaktualizować lub naprawić.",
+  "nothingSent": "Nic nie jest wysyłane poza Twoją aktywnością na Discordzie, gdy przełącznik poniżej jest włączony. Indica domyślnie używa wbudowanej oficjalnej aplikacji Discord lub prawidłowego identyfikatora aplikacji Discord skonfigurowanego przez Ciebie na tym komputerze (INDICA_DISCORD_APP_ID). Program łączy się tylko z {0} i jego serwerami pobierania, aby się zaktualizować lub naprawić.",
   "shaders": "Shadery",
   "shadersEveryGame": "Shadery wszystkich gier",
   "deleteShadersOf": "Usuń shadery {0}…",

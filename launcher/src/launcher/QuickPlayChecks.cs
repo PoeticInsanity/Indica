@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -83,7 +84,45 @@ internal sealed partial class Shell {
             // In preview mode the buttons are inert; preferences stay as they are.
             need(shell.prefs.ActiveData == before && shell.prefs.profile == profile && shell.prefs.data == dur,"showing Quick Play changes no preference");
         } finally { shell.Close(); }
-        Console.WriteLine("quickPlay (window): Overview Quick Play panel and Play menu offer Continue and New game, with notes");
+        // Deferred launch: a New game that parks in a wait/gate must keep its
+        // pending fresh profile until the deferred Launch consumes it.
+        string dir = Path.Combine(home,"quickplay-deferred");
+        if (Directory.Exists(dir)) Directory.Delete(dir,true);
+        Directory.CreateDirectory(dir);
+        string gamePath = Path.Combine(dir,"game","title.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(gamePath));
+        File.WriteAllText(gamePath,"stand-in");
+        string shellHome = Path.Combine(dir,"Roaming");
+        Directory.CreateDirectory(shellHome);
+        var prefs = new Preferences { onboarded = true, language = "en", data = Path.Combine(dir,"Local","data"), cache = Path.Combine(dir,"Local","cache"),
+            preload = false, lastVersion = Product.Version, whatsNewSeen = Product.Version };
+        var game = new GameEntry { path = gamePath, title = "Title", console = "series-x", shaders = "needed", preload = false, added = DateTime.UtcNow.Ticks };
+        prefs.library.Add(game);
+        var oldRunning = EngineRunningProbe;
+        Shell probe = null;
+        try {
+            EngineRunningProbe = () => false;
+            probe = new Shell(shellHome,prefs,false);
+            probe.commitAccepted = true; probe.nvTakeAsked = true;
+            var tcs = new TaskCompletionSource<Hardware>();
+            probe.detecting = tcs.Task; probe.hardwareWaited = false;
+            string before = probe.prefs.ActiveData, profileBefore = probe.prefs.profile;
+            probe.StartNewGame(game);
+            need(QuickPlay.IsPending(game),"hardware-wait deferral keeps the pending fresh profile");
+            string fresh = QuickPlay.Pending == null ? null : QuickPlay.Pending.DataDir;
+            need(fresh != null && Directory.Exists(fresh),"the fresh profile folder was created");
+            need(probe.prefs.ActiveData == before && probe.prefs.profile == profileBefore && probe.prefs.data == prefs.data,"deferred launch did not mutate the real profile");
+            if (probe.prefs.library.Contains(game)) { /* retained */ }
+            probe.working = true;
+            tcs.SetResult(Hardware.Sample());
+            QuickPlay.ClearPending();
+            need(!QuickPlay.IsPending(game),"pending can be cleared after a deferred launch is abandoned");
+        } finally {
+            QuickPlay.ClearPending();
+            EngineRunningProbe = oldRunning;
+            if (probe != null) { probe.working = true; probe.Close(); }
+        }
+        Console.WriteLine("quickPlay (window): Overview Quick Play panel and Play menu offer Continue and New game, with notes; deferred launch keeps the pending fresh profile");
     }
 }
 }

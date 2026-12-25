@@ -24,11 +24,12 @@ internal sealed partial class Shell {
         }
         QuickPlay.BeginNewGame(g,dir);
         try { Launch(g); }
-        finally {
-            if (QuickPlay.IsPending(g)) {
-                QuickPlay.ClearPending();
-                Toast(T("quickNewGameNotReady"),null,"info");
-            }
+        catch {
+            // A thrown launch is a definitive failure; deferred launches (hardware wait,
+            // shader gate, warm-up hand-off or engine ending) return normally and keep
+            // the pending fresh profile until LaunchPrep consumes it.
+            if (QuickPlay.IsPending(g)) QuickPlay.ClearPending();
+            throw;
         }
     }
 

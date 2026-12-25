@@ -56,8 +56,14 @@ internal sealed partial class Shell {
             foreach (string key in new[]{"discordIdle","journalRunning","discordGameTitle","discordGameHint"})
                 foreach (string code in Locale.Codes)
                     RequireDiscord(!String.IsNullOrWhiteSpace(new Locale(code).T(key)),key + " " + code);
+            foreach (string code in Locale.Codes) {
+                var l = new Locale(code); string copy = l.T("nothingSent","indica.example");
+                RequireDiscord(copy.Contains("indica.example") && copy.Contains("INDICA_DISCORD_APP_ID") && !copy.Contains("{0}"),code + ": nothingSent names the optional app ID and keeps {0}");
+                RequireDiscord(copy.IndexOf("GitHub",StringComparison.OrdinalIgnoreCase) < 0,code + ": nothingSent keeps the upstream GitHub removal");
+            }
+            RequireDiscord(new Locale("en").T("nothingSent","indica.example").Contains("built-in official Discord app"),"nothingSent says the official app is built in and on");
 
-            var on = new Preferences { language = "en", qolDiscordPresence = true };
+            var on = new Preferences { language = "en", qolDiscordPresence = true, discordGameTitle = true };
             var shell = new Shell(home,on,true);
             try {
                 string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
@@ -74,14 +80,15 @@ internal sealed partial class Shell {
                     RequireDiscord(activity != null && (string)activity["details"] == "In game","activity says In game");
                     var times = activity["timestamps"] as JsonMap;
                     RequireDiscord(times != null && Convert.ToInt64(times["start"]) == 1767225600L,"elapsed timer starts at the session start");
-                    RequireDiscord(!activity.ContainsKey("assets") && !activity.ContainsKey("buttons") && activity.Count == 2,"official activity stays minimal: " + String.Join(",",activity.Keys));
+                    RequireDiscord(!activity.ContainsKey("assets") && !activity.ContainsKey("buttons") && !activity.ContainsKey("state") && activity.Count == 2,
+                        "official activity stays strictly minimal even with legacy game-title setting: " + String.Join(",",activity.Keys));
                     shell.PresenceIdle();
                     RequireDiscord(DiscordActivityNullable(pipe) == null,"the activity is cleared when the game ends");
                     RequireDiscord(!shell.prefs.discordHidden && shell.prefs.qolDiscordPresence,"enabled state before toggling off");
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,"1234567890123456789");
-            var custom = new Preferences { language = "en", qolDiscordPresence = true, discordAppId = "1585909274608013455" };
+            var custom = new Preferences { language = "en", qolDiscordPresence = true, discordAppId = "1585909274608013455", discordGameTitle = true };
             var cshell = new Shell(home,custom,true);
             try {
                 string prefix = "indica-test-" + Guid.NewGuid().ToString("N") + "-";
@@ -91,6 +98,19 @@ internal sealed partial class Shell {
                     RequireDiscord(connected.Wait(5000),"override local pipe");
                     var hello = DiscordFrame(pipe,0);
                     RequireDiscord((string)hello["client_id"] == "1234567890123456789","environment override has priority over the configured fallback");
+                    var start = new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+                    cshell.playing = true; cshell.playGame = new GameEntry { title = "Grand Theft Auto VI" }; cshell.playStarted = start;
+                    cshell.PresencePlaying("Grand Theft Auto VI");
+                    var rich = DiscordActivityNullable(pipe);
+                    var state = rich == null ? null : rich["state"] as string;
+                    var assets = rich == null ? null : rich["assets"] as JsonMap;
+                    RequireDiscord(rich != null && (string)rich["details"] == "In game" && state == "Grand Theft Auto VI"
+                        && assets != null && (string)assets["large_image"] == PresenceConfig.LogoAsset,"valid custom override may carry its state and assets: " + (rich == null ? "none" : String.Join(",",rich.Keys)));
+                    cshell.prefs.discordGameTitle = false; cshell.UpdateDiscordActivity();
+                    var lean = DiscordActivityNullable(pipe);
+                    RequireDiscord(lean != null && !lean.ContainsKey("state") && lean["assets"] is JsonMap && lean.Count == 3,"custom override omits state when the title option is off: " + (lean == null ? "none" : String.Join(",",lean.Keys)));
+                    cshell.PresenceIdle();
+                    RequireDiscord(DiscordActivityNullable(pipe) == null,"custom override is cleared when the game ends");
                 }
             } finally { cshell.PresenceStop(); cshell.Close(); }
             Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);

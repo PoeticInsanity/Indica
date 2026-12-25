@@ -294,7 +294,7 @@
   "seriesX": "Series X",
   "sessionLog": "Registro sessione",
   "sessionLogHint": "Conserva gli ultimi due, per i rapporti sui crash",
-  "nothingSent": "Non viene inviato nulla, tranne la tua attività su Discord se su questo PC è configurato un ID applicazione Discord (INDICA_DISCORD_APP_ID) e l’interruttore qui sotto è attivo. Il launcher si connette solo a {0} e ai suoi server di download, per aggiornarsi o ripararsi.",
+  "nothingSent": "Non viene inviato nulla, tranne la tua attività su Discord mentre l’interruttore qui sotto è attivo. Indica usa per impostazione predefinita la propria app Discord ufficiale integrata, oppure un ID applicazione Discord valido configurato da te su questo PC (INDICA_DISCORD_APP_ID). Il launcher si connette solo a {0} e ai suoi server di download, per aggiornarsi o ripararsi.",
   "shaders": "Shader",
   "shadersEveryGame": "Shader di tutti i giochi",
   "deleteShadersOf": "Elimina gli shader {0}…",

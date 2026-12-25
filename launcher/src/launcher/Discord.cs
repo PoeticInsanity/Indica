@@ -31,6 +31,29 @@ internal static class PresenceConfig {
     internal static bool GameEnabled { get { return Product.Enabled("COROQ_DISCORD_GAME"); } }
 }
 
+/// <summary>One place for the Discord activity payload. The built-in official
+/// game app always receives the strictly minimal In game details and timer;
+/// assets and an optional state are only for a valid custom app override.</summary>
+internal static class DiscordPayload {
+    internal static Dictionary<string,object> Start(DateTime started) {
+        return new Dictionary<string,object> { {"start",new DateTimeOffset(started.ToUniversalTime()).ToUnixTimeSeconds()} };
+    }
+    internal static Dictionary<string,object> InGame(string appId,string customState,DateTime started) {
+        var activity = new Dictionary<string,object> {
+            {"details","In game"},
+            {"timestamps",Start(started)}
+        };
+        if (!String.IsNullOrEmpty(appId) && PresenceConfig.ValidId(appId) && !PresenceConfig.IsOfficial(appId)) {
+            activity["assets"] = new Dictionary<string,object> {
+                {"large_image",PresenceConfig.LogoAsset},
+                {"large_text",ProductNames.Product}
+            };
+            if (!String.IsNullOrWhiteSpace(customState)) activity["state"] = customState;
+        }
+        return activity;
+    }
+}
+
 internal sealed class DiscordPresence {
     readonly string clientId, pipePrefix;
     readonly object gate = new object();
@@ -87,7 +110,7 @@ internal sealed class DiscordPresence {
             wake.WaitOne(pipe == null ? 30000 : 15000);
         }
         if (pipe != null) {
-            try { Write(pipe,2,"{}"); } catch (Exception e) { if (!(e is IOException || e is ObjectDisposedException || e is InvalidOperationException)) throw; }
+            try { Write(pipe,2,"{}"); } catch (Exception e) { if (!(e is IOException || e is ObjectDisposedException || e is InvalidOperationException || e is AggregateException)) throw; }
             pipe.Dispose();
         }
     }

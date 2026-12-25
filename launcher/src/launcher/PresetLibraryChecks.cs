@@ -109,7 +109,21 @@ internal sealed partial class Shell {
         var texts = LogicalTexts(Logical(shell.TopLayer.Face).OfType<StackPanel>().First(p => System.Windows.Automation.AutomationProperties.GetName(p) == shell.M("preset.name")));
         shell.CloseTop();
         need(texts.Contains(shell.T("presetHardware","Demo GPU · 16 GB")),"the preset list shows the hardware note");
-        Console.WriteLine("presetLibrary (window): one-click Ultrawide applies 32:9, disables when in use, hardware note shown on picker and in list");
+        shell.displays = new System.Collections.Generic.List<Display> { new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
+        shell.RenderPage(false);
+        string wideName = shell.M("preset.ultrawidemax");
+        var maxLink = LogicalAll<Button>((DependencyObject)shell.pane.Guide.Parent).FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == wideName + ", 32:9");
+        need(maxLink != null && maxLink.ToolTip is string && ((string)maxLink.ToolTip).Contains(shell.M("preset.wideWarning")),
+            "Ultrawide Max side link carries the non-32:9 display warning");
+        string keptName = shell.PresetName(shell.current);
+        click(maxLink);
+        need(shell.PresetName(shell.current) == keptName,"a warned side link asks first and does not apply immediately");
+        need(shell.TopLayer != null && LogicalTexts(shell.TopLayer.Face).Any(t => t.Contains(shell.M("preset.wideWarning"))),"the confirmation shows the display warning: " + String.Join(" | ",LogicalTexts(shell.TopLayer.Face)));
+        var confirm = LogicalAll<Button>(shell.TopLayer.Face).FirstOrDefault(b => NameOf(b) == shell.T("goalApply"));
+        need(confirm != null,"the warning confirmation offers Apply");
+        click(confirm);
+        need(shell.PresetName(shell.current) == wideName && !shell.PresetCustom(shell.current),"confirming applies Ultrawide Max (got " + shell.PresetName(shell.current) + ")");
+        Console.WriteLine("presetLibrary (window): one-click Ultrawide applies 32:9, disables when in use, hardware note shown on picker and in list, Ultrawide Max side link warns on non-32:9 displays and asks first");
     }
 }
 }

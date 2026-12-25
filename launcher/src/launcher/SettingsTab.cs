@@ -128,12 +128,18 @@ internal sealed partial class Shell {
         list.Margin = new Thickness(0,0,8,0); ScrollFade.SetSoft(body,true);
         var foot = new StackPanel { Margin = new Thickness(0,10,0,0) };
         try {
-            var state = PresetStateOf(GraphicsFor(g));
+            var settingsNow = GraphicsFor(g);
+            var state = PresetStateOf(settingsNow);
             foreach (var wide in QuickWidePresets()) {
                 var chosen = wide;
-                string label = PresetTitle(chosen);
-                var link = SideLink(label,"monitor",delegate { PickPreset(g,chosen); });
-                link.ToolTip = PresetLineOf(chosen,GraphicsFor(g),PcFor(GraphicsFor(g)));
+                string label = PresetTitle(chosen), line = PresetLineOf(chosen,settingsNow,PcFor(settingsNow));
+                string warning = PresetDisplayWarning(chosen,settingsNow);
+                var link = SideLink(label,"monitor",delegate {
+                    if (warning != null) Ask(label,warning + "\n" + line,T("goalApply"),delegate { PickPreset(g,chosen); });
+                    else PickPreset(g,chosen);
+                });
+                link.ToolTip = warning == null ? line : line + "\n" + warning;
+                AutomationProperties.SetHelpText(link,link.ToolTip as string ?? "");
                 AutomationProperties.SetName(link,label + ", 32:9");
                 link.IsEnabled = !state.Preset.Is(chosen) || state.Custom;
                 foot.Children.Add(link);

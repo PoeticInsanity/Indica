@@ -5640,6 +5640,7 @@ internal static class Checks {
                 QuickPlayChecks.Run(root);
                 Shell.QuickPlayWindowChecks(home);
                 break;
+            case "headlessPresence": Shell.HeadlessPresenceChecks(home); break;
             default: throw new ArgumentException(suite);
         }
     }
