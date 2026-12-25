@@ -815,7 +815,8 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         put(archive, "native/streamline/" + name, data)
         if name in STREAMLINE_LICENCES:
             licence(STREAMLINE_LICENCES[name], data)
-    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_docs()), **mods_docs(names=MIGRATION_DOCS)}.items():
+    guide_shipped = tuple(n for n in guide_docs() if n not in (CLI_DOC, *MCP_DOCS))
+    for name, data in {**mods_docs(), **mods_docs(names=SETTINGS_DOCS), **mods_docs(names=guide_shipped), **mods_docs(names=MIGRATION_DOCS)}.items():
         put(archive, name, data)
     put(archive, "LICENSE.txt", (ROOT / "LICENSE").read_bytes())
     put(archive, "NOTICE", (ROOT / "NOTICE").read_bytes())
