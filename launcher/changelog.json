@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T20:51:02Z",
+ "generated": "2026-12-25T21:03:45Z",
  "releases": [
   {
    "version": "0.3.2",
@@ -130,7 +130,7 @@
      ],
      "fixed": [
       "Keybind editor now reads and writes the selected game's controls overlay at overlay.toml in that game's own games hash folder, so presets and edits reach the game; the root overlay.toml is used only when no game is selected.",
-      "Indica Classic and Indica Modern presets now map A (jump and confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed; Space no longer maps to X and Shift no longer jumps. Classic holds Shift to sprint (holda); Modern taps Shift (tap)."
+      "Indica Classic and Indica Modern map A (jump and confirm) to Space and Enter, X to X, Sprint to LShift and Walk to Left Alt at 40% walk speed; Space and Enter jump, Space no longer maps to X and Shift no longer jumps. Classic uses hold mode on Left Shift (holds the left stick), Modern uses click mode on Left Shift (clicks the left stick once); neither sends A or jumps."
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
@@ -147,7 +147,7 @@
      ],
      "fixed": [
       "L’éditeur de raccourcis lit et écrit désormais l’overlay des commandes du jeu sélectionné dans overlay.toml, dans le dossier de ce jeu rangé par hachage sous games, afin que les préréglages et modifications atteignent le jeu ; overlay.toml à la racine n’est utilisé que sans jeu sélectionné.",
-      "Les préréglages Indica Classic et Indica Modern associent maintenant A (saut et validation) à Espace et Entrée, X à X, Sprint à LShift et Marcher à Alt gauche à 40 % de vitesse de marche ; Espace n’est plus associé à X et Maj ne saute plus. Classic maintient Maj pour sprinter (holda) ; Modern tape Maj (tap)."
+      "Les préréglages Indica Classic et Indica Modern associent A (saut et validation) à Espace et Entrée, X à X, Sprint à LShift et Marcher à Alt gauche à 40 % de vitesse ; Espace et Entrée sautent, Espace n’est plus X et Maj ne saute plus. Classic utilise le mode hold (Maj gauche maintient le stick gauche), Modern le mode click (Maj gauche clique le stick gauche une fois) ; aucun n’envoie A."
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
@@ -164,7 +164,7 @@
      ],
      "fixed": [
       "El editor de teclas ahora lee y escribe el overlay de controles del juego seleccionado en overlay.toml dentro de la carpeta del juego bajo games y su hash, para que los preajustes y cambios lleguen al juego; el overlay.toml raíz solo se usa cuando no hay juego seleccionado.",
-      "Los preajustes Indica Classic e Indica Modern ahora asignan A (saltar y confirmar) a Espacio y Entrar, X a X, Sprint a LShift y Caminar a Alt izquierdo al 40% de velocidad de caminar; Espacio ya no se asigna a X y Mayús ya no salta. Classic mantiene Mayús para esprintar (holda); Modern pulsa Mayús (tap)."
+      "Los preajustes Indica Classic e Indica Modern asignan A (saltar y confirmar) a Espacio y Entrar, X a X, Sprint a LShift y Caminar a Alt izquierdo al 40% de velocidad; Espacio y Entrar saltan, Espacio ya no es X y Mayús ya no salta. Classic usa el modo hold (Mayús izquierdo mantiene el stick izquierdo), Modern el modo click (Mayús izquierdo hace clic una vez en el stick izquierdo); ninguno envía A."
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
@@ -181,7 +181,7 @@
      ],
      "fixed": [
       "Der Tasten-Editor liest und schreibt jetzt das Steuerungs-Overlay des ausgewählten Spiels in overlay.toml im eigenen Spielordner unter games nach Hash, sodass Voreinstellungen und Änderungen das Spiel erreichen; das Wurzel-overlay.toml wird nur ohne ausgewähltes Spiel verwendet.",
-      "Die Voreinstellungen Indica Classic und Indica Modern ordnen A (Springen und Bestätigen) jetzt Leertaste und Eingabe zu, X bleibt X, Sprint ist LShift und Gehen ist linker Alt bei 40 % Gehgeschwindigkeit; Leertaste ist nicht mehr X und Umschalt springt nicht mehr. Classic hält Umschalt zum Sprinten (holda); Modern tippt Umschalt (tap)."
+      "Indica Classic und Indica Modern ordnen A (Springen und Bestätigen) Leertaste und Eingabe zu, X bleibt X, Sprint ist LShift und Gehen ist linker Alt bei 40 %; Leertaste und Eingabe springen, Leertaste ist nicht mehr X und Umschalt springt nicht mehr. Classic nutzt hold (linke Umschalttaste hält linken Stick), Modern nutzt click (linke Umschalttaste klickt linken Stick einmal); keiner sendet A."
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
@@ -198,7 +198,7 @@
      ],
      "fixed": [
       "L’editor dei tasti ora legge e scrive l’overlay dei comandi del gioco selezionato in overlay.toml nella cartella del gioco sotto games e il suo hash, così preset e modifiche raggiungono il gioco; l’overlay.toml radice si usa solo senza gioco selezionato.",
-      "I preset Indica Classic e Indica Modern ora assegnano A (salto e conferma) a Spazio e Invio, X a X, Sprint a LShift e Cammina ad Alt sinistro al 40% di velocità di cammino; Spazio non è più assegnato a X e Maiusc non salta più. Classic tiene Maiusc per lo scatto (holda); Modern tocca Maiusc (tap)."
+      "I preset Indica Classic e Indica Modern assegnano A (salto e conferma) a Spazio e Invio, X a X, Sprint a LShift e Cammina ad Alt sinistro al 40%; Spazio e Invio saltano, Spazio non è più X e Maiusc non salta più. Classic usa la modalità hold (Maiusc sinistro tiene lo stick sinistro), Modern la modalità click (Maiusc sinistro clicca lo stick sinistro una volta); nessuno invia A."
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
@@ -215,7 +215,7 @@
      ],
      "fixed": [
       "O editor de teclas agora lê e grava o overlay de controles do jogo selecionado em overlay.toml na pasta do jogo sob games e seu hash, para que predefinições e edições cheguem ao jogo; o overlay.toml raiz só é usado quando nenhum jogo está selecionado.",
-      "Os presets Indica Classic e Indica Modern agora mapeiam A (pular e confirmar) para Espaço e Enter, X para X, Sprint para LShift e Andar para Alt esquerdo a 40% de velocidade de caminhada; Espaço não mapeia mais para X e Shift não pula mais. Classic segura Shift para correr (holda); Modern toca Shift (tap)."
+      "Os presets Indica Classic e Indica Modern mapeiam A (pular e confirmar) para Espaço e Enter, X para X, Sprint para LShift e Andar para Alt esquerdo a 40%; Espaço e Enter pulam, Espaço não é mais X e Shift não pula mais. Classic usa o modo hold (Shift esquerdo segura o stick esquerdo), Modern o modo click (Shift esquerdo clica o stick esquerdo uma vez); nenhum envia A."
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
@@ -232,7 +232,7 @@
      ],
      "fixed": [
       "Редактор привязок теперь читает и записывает оверлей управления выбранной игры в overlay.toml в папке этой игры под games с её хешем, чтобы профили и правки доходили до игры; корневой overlay.toml используется только без выбранной игры.",
-      "Пресеты Indica Classic и Indica Modern теперь назначают A (прыжок и подтверждение) на Пробел и Enter, X на X, Sprint на LShift и Ходьбу на левый Alt со скоростью 40%; Пробел больше не назначен на X, а Shift больше не прыгает. Classic удерживает Shift для бега (holda); Modern нажимает Shift (tap)."
+      "Пресеты Indica Classic и Indica Modern назначают A (прыжок и подтверждение) на Пробел и Enter, X на X, Sprint на LShift и Ходьбу на левый Alt со скоростью 40%; Пробел и Enter прыгают, Пробел больше не X и Shift больше не прыгает. Classic использует режим hold (левый Shift удерживает левый стик), Modern режим click (левый Shift нажимает левый стик один раз); ни один не отправляет A."
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
@@ -249,7 +249,7 @@
      ],
      "fixed": [
       "Edytor klawiszy czyta i zapisuje teraz nakładkę sterowania wybranej gry w overlay.toml w folderze tej gry pod games i jej skrótem, aby presety i zmiany docierały do gry; główny overlay.toml jest używany tylko bez wybranej gry.",
-      "Presety Indica Classic i Indica Modern mapują teraz A (skok i potwierdzenie) na Spację i Enter, X na X, Sprint na LShift i Chód na lewy Alt przy 40% prędkości chodu; Spacja nie jest już mapowana na X, a Shift nie skacze. Classic przytrzymuje Shift do sprintu (holda); Modern stuka Shift (tap)."
+      "Presety Indica Classic i Indica Modern mapują A (skok i potwierdzenie) na Spację i Enter, X na X, Sprint na LShift i Chód na lewy Alt przy 40%; Spacja i Enter skaczą, Spacja nie jest już X, a Shift nie skacze. Classic używa trybu hold (lewy Shift przytrzymuje lewy drążek), Modern trybu click (lewy Shift klika lewy drążek raz); żaden nie wysyła A."
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
@@ -266,7 +266,7 @@
      ],
      "fixed": [
       "按键编辑器现在读写所选游戏的控制叠加配置 overlay.toml，位于 games 下按哈希区分的该游戏文件夹中，使预设和修改能作用于该游戏；根目录 overlay.toml 仅在未选择游戏时使用。",
-      "Indica Classic 和 Indica Modern 预设现将 A（跳跃与确认）映射到空格和 Enter，X 映射到 X，Sprint 映射到 LShift，Walk 映射到左 Alt 且行走速度为 40%；空格不再映射到 X，Shift 不再跳跃。Classic 按住 Shift 冲刺（holda），Modern 点按 Shift 冲刺（tap）。"
+      "Indica Classic 和 Indica Modern 将 A（跳跃与确认）映射到空格和 Enter，X 映射到 X，Sprint 映射到 LShift，Walk 映射到左 Alt 且行走速度为 40%；空格和 Enter 跳跃，空格不再映射到 X，Shift 不再跳跃。Classic 在左 Shift 上使用 hold 模式（保持左摇杆），Modern 在左 Shift 上使用 click 模式（单击左摇杆一次）；两者都不发送 A 或跳跃。"
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",

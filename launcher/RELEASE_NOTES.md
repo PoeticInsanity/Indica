@@ -15,8 +15,9 @@ and upstream Coroq 1.5.1 reference remain below.
   `overlay.toml` is used only when no game is selected.
 - **Corrected Indica Classic and Indica Modern preset maps:** both presets map A (jump/confirm) to **Space** and
   **Enter**, **X** to **X**, **Sprint** to **LShift**, and **Walk** to **Left Alt** at 40% walk speed
-  (`on_foot.walk_scale = 0.4`). Space is no longer mapped to X and Shift no longer jumps. The defined difference is
-  sprint mode: Indica Classic holds Shift to sprint (`holda`); Indica Modern taps Shift to sprint (`tap`).
+  (`on_foot.walk_scale = 0.4`). Space and Enter jump, Space is no longer mapped to X and Shift no longer jumps.
+  Indica Classic uses `hold` sprint mode on Left Shift (holding Left Shift holds the left stick); Indica Modern uses
+  `click` sprint mode on Left Shift (tapping Left Shift clicks the left stick once); neither sends A or jumps.
 - **Control preset selector:** the **Control preset** row is the original Coroq-style segmented pill slider with
   **Indica Classic** and **Indica Modern** stops. Choosing a stop applies it immediately and shows **Custom** when the
   overlay matches neither; the **Current layout** hint stays. **My Keybinds** apply and save remain separate action
