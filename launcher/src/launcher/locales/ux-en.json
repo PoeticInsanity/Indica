@@ -338,5 +338,5 @@
   "stockRepairFailed": "Graphics settings could not be repaired",
   "stockBackupReady": "{0} backup(s) ready",
   "kbPresetSlider": "Control preset",
-  "kbPresetSliderHint": "Selecting Indica Classic or Indica Modern applies immediately: A on Space and Enter (jump and confirm), X on X, Sprint on Left Shift with holda sprint mode for Classic or tap sprint mode for Modern, aim Mouse2, shoot Mouse1 and Walk on Left Alt at 40% walk speed; other settings stay"
+  "kbPresetSliderHint": "Selecting Indica Classic or Indica Modern applies immediately: A on Space and Enter (jump and confirm), X on X, Sprint on Left Shift; Indica Classic sprints holding Left Shift (hold left stick) and Indica Modern sprints tapping Left Shift (click left stick), never gamepad A; aim Mouse2, shoot Mouse1 and Walk on Left Alt at 40% walk speed; other settings stay"
 }

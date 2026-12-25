@@ -338,5 +338,5 @@
   "stockRepairFailed": "No se pudieron reparar los ajustes gráficos",
   "stockBackupReady": "Copias listas: {0}",
   "kbPresetSlider": "Ajuste de control",
-  "kbPresetSliderHint": "Elegir Indica Classic o Indica Modern se aplica al instante: A en Espacio e Intro (saltar y confirmar), X en X, Sprint en Mayús izquierdo con modo de sprint holda para Classic o tap para Modern, apuntar en Mouse2, disparar en Mouse1 y Walk en Alt izquierdo al 40 % de velocidad de caminata; los demás ajustes quedan igual"
+  "kbPresetSliderHint": "Elegir Indica Classic o Indica Modern se aplica al instante: A en Espacio e Intro (saltar y confirmar), X en X, Sprint en Mayús izquierdo; Indica Classic esprinta manteniendo Mayús izquierdo (mantener el stick izquierdo) e Indica Modern esprinta tocando Mayús izquierdo (pulsar el stick izquierdo), nunca A del mando; apuntar en Mouse2, disparar en Mouse1 y Walk en Alt izquierdo al 40 % de velocidad de caminata; los demás ajustes quedan igual"
 }

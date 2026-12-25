@@ -338,5 +338,5 @@
   "stockRepairFailed": "Grafikeinstellungen konnten nicht repariert werden",
   "stockBackupReady": "Sicherungen bereit: {0}",
   "kbPresetSlider": "Steuerungsvorgabe",
-  "kbPresetSliderHint": "Die Wahl von Indica Classic oder Indica Modern wird sofort angewendet: A auf Leertaste und Eingabe (Springen und Bestätigen), X auf X, Sprint auf linker Umschalttaste mit holda-Sprintmodus für Classic oder tap-Sprintmodus für Modern, Zielen auf Mouse2, Schießen auf Mouse1 und Walk auf linkem Alt bei 40 % Gehgeschwindigkeit; andere Einstellungen bleiben"
+  "kbPresetSliderHint": "Die Wahl von Indica Classic oder Indica Modern wird sofort angewendet: A auf Leertaste und Eingabe (Springen und Bestätigen), X auf X, Sprint auf linker Umschalttaste; Indica Classic sprintet durch Halten der linken Umschalttaste (linken Stick halten), Indica Modern durch Tippen der linken Umschalttaste (linken Stick klicken), niemals Gamepad-A; Zielen auf Mouse2, Schießen auf Mouse1 und Walk auf linkem Alt bei 40 % Gehgeschwindigkeit; andere Einstellungen bleiben"
 }
