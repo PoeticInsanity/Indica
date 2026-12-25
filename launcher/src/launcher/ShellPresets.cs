@@ -117,6 +117,7 @@ internal sealed partial class Shell {
     void ChangePreset(GameEntry game,string said,Action<GraphicsSettings> change) {
         var now = GraphicsFor(game);
         if (now.ReadOnly) return;
+        AutoBackup("preset");
         var back = new PresetBack { Game = TitleKey(game), Before = GraphicsText(game), Console = game.console, Shaders = game.shaders, Prepared = game.prepared };
         change(now);
         SaveFor(game,now);
@@ -133,6 +134,7 @@ internal sealed partial class Shell {
     }
     void UndoPreset(GameEntry game) {
         if (!PresetUndoOffered(game)) return;
+        AutoBackup("presetUndo");
         var back = presetBack;
         presetBack = null;
         if (demo) demoGraphics = GraphicsSettings.FromText(back.Before);

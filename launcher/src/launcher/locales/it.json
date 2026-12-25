@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Tutto per primo, bug compresi",
   "licenceIndica": "GPL-3.0-or-later, © i contributori di Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Candidati di rilascio e versioni preliminari"
+  "updateChannelHint.rc": "Candidati di rilascio e versioni preliminari",
+  "settingsBackup": "Backup delle impostazioni",
+  "settingsBackupHint": "Indica conserva copie delle impostazioni, dei tasti, dei preset e delle scelte dei componenti aggiuntivi prima delle modifiche, così puoi ripristinarle qui. Salvataggi e cache non sono mai inclusi.",
+  "backupChoose": "Scegli un backup",
+  "backupNone": "Nessun backup",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "salvato a mano",
+  "backupReason.beforeRestore": "prima di un ripristino",
+  "backupReason.preset": "prima di cambiare un preset",
+  "backupReason.presetUndo": "prima di annullare un preset",
+  "backupReason.click": "prima di una modifica",
+  "backupRestore": "Ripristina",
+  "backupRestoreTitle": "Ripristina le impostazioni",
+  "backupRestoreBody": "Ripristinare {0}? Le impostazioni, i tasti, i preset e le scelte dei componenti aggiuntivi attuali vengono salvati prima, così puoi ripristinare di nuovo.",
+  "backupRestored": "Impostazioni ripristinate",
+  "backupNow": "Esegui backup ora",
+  "backupCreated": "Backup delle impostazioni salvato"
 }

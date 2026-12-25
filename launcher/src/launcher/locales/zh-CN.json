@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "最先收到所有改动，也会最先遇到问题",
   "licenceIndica": "GPL-3.0-or-later，© Coroq 贡献者。{0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "候选版本和其他预发布版本"
+  "updateChannelHint.rc": "候选版本和其他预发布版本",
+  "settingsBackup": "设置备份",
+  "settingsBackupHint": "Indica 会在更改前备份设置、按键、预设和插件选择，方便你在这里恢复。存档和缓存不会包含在内。",
+  "backupChoose": "选择备份",
+  "backupNone": "还没有备份",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "手动保存",
+  "backupReason.beforeRestore": "恢复之前",
+  "backupReason.preset": "切换预设之前",
+  "backupReason.presetUndo": "撤销预设之前",
+  "backupReason.click": "更改之前",
+  "backupRestore": "回滚",
+  "backupRestoreTitle": "回滚设置",
+  "backupRestoreBody": "恢复 {0}？当前的设置、按键、预设和插件选择会先被保存，方便你再次回滚。",
+  "backupRestored": "设置已恢复",
+  "backupNow": "立即备份",
+  "backupCreated": "设置备份已保存"
 }

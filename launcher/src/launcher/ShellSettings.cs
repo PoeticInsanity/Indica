@@ -108,6 +108,7 @@ internal sealed partial class Shell {
         SettingLine(start,T("minimizeWhilePlaying"),Switch(T("minimizeWhilePlaying"),!prefs.stayOpenWhilePlaying,true,on => { prefs.stayOpenWhilePlaying = !on; if (!demo) Persist(); }));
         SettingLine(start,T("consoleNewGames"),Segmented(T("consoleNewGames"),new[]{ T("seriesX"), T("seriesS") },prefs.console == "series-s" ? 1 : 0,
             i => { prefs.console = GameEntry.Consoles[i]; StreamLog(Tuning.RaiseToFloor(prefs)); Persist(); UpdateStatus(); }));
+        BackupRows(panel);
     }
 
     GraphicsSettings demoGraphics;

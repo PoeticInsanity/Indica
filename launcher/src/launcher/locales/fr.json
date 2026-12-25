@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Tout en premier, bugs compris",
   "licenceIndica": "GPL-3.0-or-later, © les contributeurs de Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Versions candidates et préversions"
+  "updateChannelHint.rc": "Versions candidates et préversions",
+  "settingsBackup": "Sauvegardes des réglages",
+  "settingsBackupHint": "Indica conserve des sauvegardes de vos réglages, touches, préréglages et choix de modules avant les changements pour que vous puissiez revenir en arrière ici. Les sauvegardes de jeu et caches ne sont jamais inclus.",
+  "backupChoose": "Choisir une sauvegarde",
+  "backupNone": "Aucune sauvegarde",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "enregistrée à la main",
+  "backupReason.beforeRestore": "avant un retour en arrière",
+  "backupReason.preset": "avant de changer de préréglage",
+  "backupReason.presetUndo": "avant d'annuler un préréglage",
+  "backupReason.click": "avant un changement",
+  "backupRestore": "Revenir",
+  "backupRestoreTitle": "Revenir aux réglages",
+  "backupRestoreBody": "Restaurer {0} ? Vos réglages, touches, préréglages et choix de modules actuels sont d'abord sauvegardés pour pouvoir revenir encore en arrière.",
+  "backupRestored": "Réglages restaurés",
+  "backupNow": "Sauvegarder maintenant",
+  "backupCreated": "Sauvegarde des réglages enregistrée"
 }

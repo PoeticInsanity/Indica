@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Everything first, bugs included",
   "licenceIndica": "GPL-3.0-or-later, © the Coroq contributors. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Release candidates and other prereleases"
+  "updateChannelHint.rc": "Release candidates and other prereleases",
+  "settingsBackup": "Settings backups",
+  "settingsBackupHint": "Indica keeps backups of your settings, keys, presets and add-on choices before changes so you can roll them back here. Saves and caches are never included.",
+  "backupChoose": "Choose a backup",
+  "backupNone": "No backups yet",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "saved by hand",
+  "backupReason.beforeRestore": "before a rollback",
+  "backupReason.preset": "before changing a preset",
+  "backupReason.presetUndo": "before undoing a preset",
+  "backupReason.click": "before a change",
+  "backupRestore": "Roll back",
+  "backupRestoreTitle": "Roll back settings",
+  "backupRestoreBody": "Restore {0}? Your current settings, keys, presets and add-on choices are saved first so you can roll back again.",
+  "backupRestored": "Settings restored",
+  "backupNow": "Back up now",
+  "backupCreated": "Settings backup saved"
 }

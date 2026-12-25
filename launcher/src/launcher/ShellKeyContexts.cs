@@ -22,6 +22,7 @@ internal sealed partial class Shell {
             demoContextKeys[context] = keys;
             return;
         }
+        AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithContextKeys(before,keys,context,yaw)); } finally { KeyWritten(); }
     }
     int padContext;
@@ -44,6 +45,7 @@ internal sealed partial class Shell {
             demoContextPads[context] = map.SequenceEqual(PadMap(0)) ? null : map;
             return;
         }
+        AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPad(before,map,context)); } finally { KeyWritten(); }
     }
     void ResetContextKeys() { SaveContextKeys(GameMenu.ContextDefaults(KeyContextNow),GameMenu.YawDefaults()); }

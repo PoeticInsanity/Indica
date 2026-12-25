@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Tudo primeiro, inclusive os bugs",
   "licenceIndica": "GPL-3.0-or-later, © os colaboradores do Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Candidatos de versão e pré-lançamentos"
+  "updateChannelHint.rc": "Candidatos de versão e pré-lançamentos",
+  "settingsBackup": "Backups das configurações",
+  "settingsBackupHint": "O Indica mantém backups das suas configurações, teclas, predefinições e escolhas de complementos antes de alterações para você restaurar aqui. Saves e caches nunca são incluídos.",
+  "backupChoose": "Escolher um backup",
+  "backupNone": "Ainda sem backups",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "salvo à mão",
+  "backupReason.beforeRestore": "antes de restaurar",
+  "backupReason.preset": "antes de mudar uma predefinição",
+  "backupReason.presetUndo": "antes de desfazer uma predefinição",
+  "backupReason.click": "antes de uma mudança",
+  "backupRestore": "Restaurar",
+  "backupRestoreTitle": "Restaurar configurações",
+  "backupRestoreBody": "Restaurar {0}? Suas configurações, teclas, predefinições e escolhas de complementos atuais são salvas antes para você restaurar de novo.",
+  "backupRestored": "Configurações restauradas",
+  "backupNow": "Fazer backup agora",
+  "backupCreated": "Backup das configurações salvo"
 }

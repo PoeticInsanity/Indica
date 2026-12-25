@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Wszystko najpierw, także błędy",
   "licenceIndica": "GPL-3.0-or-later, © współtwórcy Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Kandydaci do wydania i wersje wstępne"
+  "updateChannelHint.rc": "Kandydaci do wydania i wersje wstępne",
+  "settingsBackup": "Kopie zapasowe ustawień",
+  "settingsBackupHint": "Indica zachowuje kopie ustawień, klawiszy, presetów i wyborów dodatków przed zmianami, aby można je było tu przywrócić. Zapisy gry i pamięci podręczne nigdy nie są dołączane.",
+  "backupChoose": "Wybierz kopię",
+  "backupNone": "Brak kopii",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "zapisana ręcznie",
+  "backupReason.beforeRestore": "przed przywróceniem",
+  "backupReason.preset": "przed zmianą presetu",
+  "backupReason.presetUndo": "przed cofnięciem presetu",
+  "backupReason.click": "przed zmianą",
+  "backupRestore": "Przywróć",
+  "backupRestoreTitle": "Przywróć ustawienia",
+  "backupRestoreBody": "Przywrócić {0}? Bieżące ustawienia, klawisze, presety i wybory dodatków zostaną najpierw zapisane, aby można było przywrócić ponownie.",
+  "backupRestored": "Ustawienia przywrócone",
+  "backupNow": "Utwórz kopię",
+  "backupCreated": "Kopia ustawień zapisana"
 }

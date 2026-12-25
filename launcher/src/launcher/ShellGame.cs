@@ -132,6 +132,7 @@ internal sealed partial class Shell {
     }
     void SavePadKeys(int[][] keys) {
         if (demo) { demoKeys = keys; return; }
+        AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithKeys(before,keys)); } finally { KeyWritten(); }
     }
     void SaveLayout(int layout) {
@@ -140,6 +141,7 @@ internal sealed partial class Shell {
             if (layout == 1) demoMouse = GameMenu.WithSectionField(demoMouse,"mouse","enabled","true");
             return;
         }
+        AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithLayout(before,layout)); } finally { KeyWritten(); }
     }
     void ExportKeys() {

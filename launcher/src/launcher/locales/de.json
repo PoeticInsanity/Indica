@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Alles zuerst, auch die Fehler",
   "licenceIndica": "GPL-3.0-or-later, © die Coroq-Mitwirkenden. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Release-Kandidaten und Vorabversionen"
+  "updateChannelHint.rc": "Release-Kandidaten und Vorabversionen",
+  "settingsBackup": "Einstellungssicherungen",
+  "settingsBackupHint": "Indica sichert deine Einstellungen, Tasten, Voreinstellungen und Add-on-Auswahlen vor Änderungen, damit du sie hier zurücksetzen kannst. Spielstände und Caches sind nie enthalten.",
+  "backupChoose": "Sicherung wählen",
+  "backupNone": "Noch keine Sicherungen",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "von Hand gesichert",
+  "backupReason.beforeRestore": "vor einem Zurücksetzen",
+  "backupReason.preset": "vor einem Voreinstellungswechsel",
+  "backupReason.presetUndo": "vor dem Rückgängigmachen",
+  "backupReason.click": "vor einer Änderung",
+  "backupRestore": "Zurücksetzen",
+  "backupRestoreTitle": "Einstellungen zurücksetzen",
+  "backupRestoreBody": "Sicherung {0} wiederherstellen? Deine aktuellen Einstellungen, Tasten, Voreinstellungen und Add-on-Auswahlen werden zuerst gesichert, damit du erneut zurücksetzen kannst.",
+  "backupRestored": "Einstellungen wiederhergestellt",
+  "backupNow": "Jetzt sichern",
+  "backupCreated": "Einstellungssicherung gespeichert"
 }

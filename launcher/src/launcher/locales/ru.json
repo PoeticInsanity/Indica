@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Всё первым, включая ошибки",
   "licenceIndica": "GPL-3.0-or-later, © участники проекта Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Кандидаты на выпуск и предварительные версии"
+  "updateChannelHint.rc": "Кандидаты на выпуск и предварительные версии",
+  "settingsBackup": "Резервные копии настроек",
+  "settingsBackupHint": "Indica сохраняет резервные копии настроек, клавиш, пресетов и выбранных дополнений перед изменениями, чтобы вы могли вернуть их здесь. Сохранения и кэш никогда не включаются.",
+  "backupChoose": "Выбрать копию",
+  "backupNone": "Копий пока нет",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "сохранено вручную",
+  "backupReason.beforeRestore": "перед откатом",
+  "backupReason.preset": "перед сменой пресета",
+  "backupReason.presetUndo": "перед отменой пресета",
+  "backupReason.click": "перед изменением",
+  "backupRestore": "Откатить",
+  "backupRestoreTitle": "Откатить настройки",
+  "backupRestoreBody": "Восстановить {0}? Текущие настройки, клавиши, пресеты и выбранные дополнения сначала сохраняются, чтобы вы могли вернуть всё обратно.",
+  "backupRestored": "Настройки восстановлены",
+  "backupNow": "Создать копию",
+  "backupCreated": "Копия настроек сохранена"
 }

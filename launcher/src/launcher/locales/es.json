@@ -1814,5 +1814,21 @@
   "updateChannelHint.testers": "Todo antes que nadie, errores incluidos",
   "licenceIndica": "GPL-3.0-or-later, © los colaboradores de Coroq. {0}",
   "updateChannel.rc": "RC",
-  "updateChannelHint.rc": "Candidatos de versión y versiones preliminares"
+  "updateChannelHint.rc": "Candidatos de versión y versiones preliminares",
+  "settingsBackup": "Copias de seguridad de ajustes",
+  "settingsBackupHint": "Indica guarda copias de tus ajustes, teclas, preajustes y opciones de complementos antes de los cambios para que puedas volver atrás aquí. Las partidas y cachés nunca se incluyen.",
+  "backupChoose": "Elegir una copia",
+  "backupNone": "Aún no hay copias",
+  "backupLine": "{0} · {1}",
+  "backupReason.manual": "guardada a mano",
+  "backupReason.beforeRestore": "antes de volver atrás",
+  "backupReason.preset": "antes de cambiar un preajuste",
+  "backupReason.presetUndo": "antes de deshacer un preajuste",
+  "backupReason.click": "antes de un cambio",
+  "backupRestore": "Volver atrás",
+  "backupRestoreTitle": "Volver a los ajustes",
+  "backupRestoreBody": "¿Restaurar {0}? Tus ajustes, teclas, preajustes y opciones de complementos actuales se guardan antes para poder volver atrás de nuevo.",
+  "backupRestored": "Ajustes restaurados",
+  "backupNow": "Crear copia ahora",
+  "backupCreated": "Copia de ajustes guardada"
 }
