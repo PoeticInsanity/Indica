@@ -251,7 +251,6 @@
   "kbControllerOption": "Controller option: {0}",
   "kbStickRow": "Stick: {0}",
   "kbDualSenseRow": "DualSense: {0}",
-  "kbLayoutRow": "Keyboard layout",
   "kbContext": "{0} context",
   "kbContextHint": "Per-situation bindings",
   "kbEditingKeys": "Editing bindings",
@@ -274,11 +273,10 @@
   "kbDelete": "Delete",
   "kbMySaved": "Saved the current layout as My Keybinds",
   "kbMyApplied": "Applied My Keybinds",
-  "kbPresetClassicRow": "Indica Classic preset",
-  "kbPresetClassicHint": "Default shared layout; written only when applied",
-  "kbPresetModernRow": "Indica Modern preset",
-  "kbPresetModernHint": "Tap sprint shared layout; written only when applied",
-  "kbPresetApply": "Apply preset",
+  "kbPresetClassicRow": "Indica Classic",
+  "kbPresetClassicHint": "Writes shared keyboard and mouse bindings, Walk on Left Alt at 40% walk speed and holda sprint mode, leaves other settings alone and applies immediately",
+  "kbPresetModernRow": "Indica Modern",
+  "kbPresetModernHint": "Writes shared keyboard and mouse bindings, Walk on Left Alt at 40% walk speed and tap sprint mode, leaves other settings alone and applies immediately",
   "kbPresetApplied": "Applied {0}",
   "kbProfileCurrent": "Current {0} profile",
   "kbProfileName": "Name ({0})",
@@ -342,5 +340,7 @@
   "stockRestoreCount": "Restored {0} graphics backup(s)",
   "stockRestorePartial": "{0} restored, {1} failed",
   "stockRepairFailed": "Graphics settings could not be repaired",
-  "stockBackupReady": "{0} backup(s) ready"
+  "stockBackupReady": "{0} backup(s) ready",
+  "kbPresetApplyClassic": "Apply Indica Classic",
+  "kbPresetApplyModern": "Apply Indica Modern"
 }

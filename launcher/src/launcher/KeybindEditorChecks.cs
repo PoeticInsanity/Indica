@@ -227,8 +227,15 @@ internal sealed partial class Shell {
             need(texts.Contains(shell.T("kbPresetsGroup")) && texts.Contains(shell.T("kbKeyboardGroup")) && texts.Contains(shell.T("kbGamepadGroup")),"the presets and both device groups are visible");
             var buttons = LogicalAll<Button>(shell.sectionHost).ToList();
             need(buttons.Any(b => NameOf(b) == shell.T("kbMyApply") && !b.IsEnabled) && texts.Contains(shell.T("kbMyNone")),"My Keybinds is shown disabled with a hint until saved");
-            need(buttons.Any(b => NameOf(b) == shell.T("kbPresetApply")) && buttons.Count(b => NameOf(b) == shell.T("kbPresetApply")) >= 2,"Classic and Modern preset apply buttons are visible");
-            need(LogicalAll<ComboBox>(shell.sectionHost).Count() >= 2,"context and controller choice controls are visible");
+            need(buttons.Count(b => NameOf(b) == shell.T("kbPresetApplyClassic")) == 1 && buttons.Count(b => NameOf(b) == shell.T("kbPresetApplyModern")) == 1
+                && shell.T("kbPresetApplyClassic") != shell.T("kbPresetApplyModern"),"the two preset apply buttons have distinct explicit accessible names");
+            need(texts.Contains(shell.T("kbPresetClassicRow")) && texts.Contains(shell.T("kbPresetModernRow")) && texts.Contains(shell.T("kbPresetClassicHint")) && texts.Contains(shell.T("kbPresetModernHint")),
+                "the Indica Classic and Indica Modern preset rows and hints are visible");
+            var initialCombos = LogicalAll<ComboBox>(shell.sectionHost).ToList();
+            need(initialCombos.Count >= 2,"context and controller choice controls are visible");
+            need(!initialCombos.Any(c => c.Items.Cast<object>().Any(item => Convert.ToString(item is ComboBoxItem ? ((ComboBoxItem)item).Content : item) == shell.M("menu.keys.layout.action")))
+                && !texts.Contains(shell.M("menu.keys.layout.action")) && !texts.Any(t => t == "Keyboard layout"),
+                "the editor has no legacy Keyboard layout / Classic / Action game dropdown");
             need(!File.Exists(overlayFile) && !File.Exists(storeFile) && SettingsBackup.List(dir).Count == 0,"opening the fresh editor writes neither overlay.toml, profile store nor a backup");
             var myButton = buttons.FirstOrDefault(b => NameOf(b) == shell.T("kbMyApply"));
             if (!myButton.IsEnabled) myButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -296,25 +303,56 @@ internal sealed partial class Shell {
             string reset = File.ReadAllText(overlayFile);
             need(KeybindEditor.MatchesKeyboard(reset,KeybindEditor.SnapshotKeyboard(null)) && KeybindProfiles.LoadStrict(dir).profiles.Count == 1,"confirming Reset resets keyboard bindings and keeps saved profiles");
 
-            // layout dropdown offers only Classic and Action; Custom is display-only and never overwrites custom keys
+            // one preset mechanism: distinct Indica Classic/Modern apply buttons write real presets and refresh visible Walk/current rows
             string customOverlay = "[keys]\nA = \"Z\"\n\n[mouse]\nenabled = false\n";
             shell.KbWrite(text => customOverlay);
             shell.kbContext = 0; shell.kbPadContext = 0;
             shell.RefreshSection(); shell.LayPage(new Size(1280,800));
             need(GameMenu.LayoutOf(GameMenu.ReadKeys(File.ReadAllText(overlayFile))) == -1,"the test overlay is a custom layout");
-            var layoutBox = LogicalAll<ComboBox>(shell.sectionHost).FirstOrDefault(b => NameOf(b) == shell.T("kbLayoutRow"));
-            need(layoutBox != null && layoutBox.Items.Count == 2,"the layout dropdown offers exactly two choices");
-            string[] layoutNames = layoutBox.Items.Cast<ComboBoxItem>().Select(i => Convert.ToString(i.Content)).ToArray();
-            need(layoutNames.SequenceEqual(new[]{ shell.M("menu.keys.layout.classic"),shell.M("menu.keys.layout.action") })
-                && !layoutNames.Contains(shell.M("menu.keys.layout.custom")),"the layout dropdown never offers Custom (" + String.Join(" | ",layoutNames) + ")");
-            need(layoutBox.SelectedIndex == -1,"a custom layout has no selected layout choice");
-            DependencyObject host = System.Windows.Media.VisualTreeHelper.GetParent(layoutBox);
-            host = host == null ? null : System.Windows.Media.VisualTreeHelper.GetParent(host);
-            need(host != null && LogicalTexts(host).Contains(shell.M("menu.keys.layout.custom")),"Custom is shown only as status in the layout row");
-            string customBefore = File.ReadAllText(overlayFile);
-            shell.KbApplyLayout(2); shell.KbApplyLayout(-1);
-            need(File.ReadAllText(overlayFile) == customBefore && GameMenu.LayoutOf(GameMenu.ReadKeys(File.ReadAllText(overlayFile))) == -1,
-                "a Custom or out-of-range layout pick is a strict no-op and never overwrites custom keys");
+            Func<string,List<string>> rowTexts = label => {
+                var caption = LogicalAll<TextBlock>(shell.sectionHost).FirstOrDefault(t => t.Text == label);
+                if (caption == null) return new List<string>();
+                DependencyObject host = System.Windows.Media.VisualTreeHelper.GetParent(caption);
+                host = host == null ? null : System.Windows.Media.VisualTreeHelper.GetParent(host);
+                return host == null ? new List<string>() : LogicalTexts(host).ToList();
+            };
+            Func<string,int,Button> slotButton = (label,slot) => {
+                string prefix = label + ", " + slot.ToString(shell.locale.Culture) + ",";
+                return LogicalAll<Button>(shell.sectionHost).FirstOrDefault(b => NameOf(b) != null && NameOf(b).StartsWith(prefix,StringComparison.Ordinal));
+            };
+            need(rowTexts(shell.T("kbPresetCurrent")).Contains(shell.M("menu.keys.preset.custom")),"the current layout row shows Custom for a custom overlay");
+            need(shell.T("kbPresetClassicHint").Contains("Left Alt") && shell.T("kbPresetClassicHint").Contains("40%") && shell.T("kbPresetClassicHint").Contains("holda") && shell.T("kbPresetClassicHint").Contains("immediately")
+                && shell.T("kbPresetModernHint").Contains("Left Alt") && shell.T("kbPresetModernHint").Contains("40%") && shell.T("kbPresetModernHint").Contains("tap") && shell.T("kbPresetModernHint").Contains("immediately"),
+                "the preset hints state Walk Left Alt at 40%, the sprint mode (holda/tap) and immediate application");
+            var classicButton = LogicalAll<Button>(shell.sectionHost).FirstOrDefault(b => NameOf(b) == shell.T("kbPresetApplyClassic"));
+            var modernButton = LogicalAll<Button>(shell.sectionHost).FirstOrDefault(b => NameOf(b) == shell.T("kbPresetApplyModern"));
+            need(classicButton != null && modernButton != null && NameOf(classicButton) != NameOf(modernButton) && classicButton.IsEnabled && modernButton.IsEnabled,
+                "exactly one Indica Classic and one Indica Modern apply button are visible with distinct labels");
+            string walkLabel = shell.T("kbKeyRow",shell.M("bind.Walk").TrimEnd('.','。'));
+            string leftAlt = GameMenu.KeyLabel(shell.locale.Code,KeybindEditorChecks.Vk("LAlt"));
+            var classicBackups = new HashSet<string>(SettingsBackup.List(dir).Where(i => i.Reason == "keys" && i.Valid).Select(i => i.File));
+            classicButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            shell.LayPage(new Size(1280,800));
+            string afterClassic = File.ReadAllText(overlayFile);
+            need(GameMenu.SectionField(afterClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterClassic,"on_foot","sprint_mode") == "holda" && GameMenu.SectionField(afterClassic,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(afterClassic) == 0,"Apply Indica Classic writes Indica Classic with Walk Left Alt, 40% walk speed and holda sprint");
+            need(SettingsBackup.List(dir).Any(i => i.Reason == "keys" && i.Valid && !classicBackups.Contains(i.File)),"applying Indica Classic takes a new keys backup first");
+            var walkAfterClassic = slotButton(walkLabel,1);
+            need(walkAfterClassic != null && NameOf(walkAfterClassic) == walkLabel + ", 1, " + leftAlt,
+                "the visible Walk row refreshes to Left Alt after Apply Indica Classic (" + (walkAfterClassic == null ? "missing" : NameOf(walkAfterClassic)) + ")");
+            need(rowTexts(shell.T("kbPresetCurrent")).Contains(shell.M("menu.keys.preset.classic")),"the current layout row shows Indica Classic after applying it");
+            modernButton = LogicalAll<Button>(shell.sectionHost).FirstOrDefault(b => NameOf(b) == shell.T("kbPresetApplyModern"));
+            var modernBackups = new HashSet<string>(SettingsBackup.List(dir).Where(i => i.Reason == "keys" && i.Valid).Select(i => i.File));
+            modernButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            shell.LayPage(new Size(1280,800));
+            string afterModern = File.ReadAllText(overlayFile);
+            need(GameMenu.SectionField(afterModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(afterModern,"on_foot","sprint_mode") == "tap" && GameMenu.SectionField(afterModern,"on_foot","walk_scale") == "0.4"
+                && ControlPresets.Selected(afterModern) == 1,"Apply Indica Modern writes Indica Modern with Walk Left Alt, 40% walk speed and tap sprint");
+            need(SettingsBackup.List(dir).Any(i => i.Reason == "keys" && i.Valid && !modernBackups.Contains(i.File)),"applying Indica Modern takes a new keys backup first");
+            var walkAfterModern = slotButton(walkLabel,1);
+            need(walkAfterModern != null && NameOf(walkAfterModern) == walkLabel + ", 1, " + leftAlt,
+                "the visible Walk row refreshes to Left Alt after Apply Indica Modern (" + (walkAfterModern == null ? "missing" : NameOf(walkAfterModern)) + ")");
+            need(rowTexts(shell.T("kbPresetCurrent")).Contains(shell.M("menu.keys.preset.modern")),"the current layout row shows Indica Modern after applying it");
 
             // duplicate controller bindings including D-pad: localized physical button label + inline warnings on D-pad/Y rows
             var dupPad = GameMenu.OwnPad();
@@ -349,8 +387,9 @@ internal sealed partial class Shell {
             string aLabel = lockShell.T("kbKeyRow",lockShell.M("bind.A").TrimEnd('.','。'));
             var lockedButtons = LogicalAll<Button>(lockShell.sectionHost).Where(b => NameOf(b) != null).ToList();
             need(lockedButtons.Any(b => NameOf(b).StartsWith(aLabel + ",",StringComparison.Ordinal) && !b.IsEnabled),"TrueKeys disables the keyboard binding slot buttons");
-            need(lockedButtons.Where(b => NameOf(b) == lockShell.T("kbPresetApply")).All(b => !b.IsEnabled) && lockedButtons.Any(b => NameOf(b) == lockShell.T("kbPresetApply")),
-                "TrueKeys disables the preset apply buttons");
+            need(lockedButtons.Where(b => NameOf(b) == lockShell.T("kbPresetApplyClassic") || NameOf(b) == lockShell.T("kbPresetApplyModern")).All(b => !b.IsEnabled)
+                && lockedButtons.Any(b => NameOf(b) == lockShell.T("kbPresetApplyClassic")) && lockedButtons.Any(b => NameOf(b) == lockShell.T("kbPresetApplyModern")),
+                "TrueKeys disables the Indica Classic and Indica Modern apply buttons");
             string lockOverlay = OverlayKey.PathIn(lockDir);
             lockShell.KbBeginCapture(0,0); lockShell.KbCaptureKeyForTests(Key.Z);
             need(!File.Exists(lockOverlay) && lockShell.kbCaptureNote == lockShell.M("menu.sw.truekeys.has_it"),"TrueKeys refuses capture without writing");

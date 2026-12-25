@@ -177,20 +177,18 @@ internal sealed partial class Shell {
     void KbPresetGroup(Panel panel,KeybindStoreData store,string overlay) {
         var group = RowGroup(panel,T("kbPresetsGroup"));
         PlainLine(group,T("kbPresetsScope"));
-        string current;
-        if (store.my != null && KeybindEditor.MatchesFull(overlay,store.my)) current = T("kbMyKeybinds");
-        else {
-            int at = ControlPresets.Selected(overlay);
-            current = at >= 0 ? M("menu.keys.preset." + ControlPresets.All[at].Id) : M("menu.keys.preset.custom");
-        }
+        int at = ControlPresets.Selected(overlay);
+        string current = at >= 0 ? M("menu.keys.preset." + ControlPresets.All[at].Id) : M("menu.keys.preset.custom");
         KbLine(group,T("kbPresetCurrent"),Words(current,14,20,P("Ink"),500),null);
         bool held = KeysHeld != null || PadHeld != null || KbTrueKeysLock() != null;
-        var classic = RowButton(T("kbPresetApply"),delegate { KbApplyPreset(0); });
+        var classic = RowButton(T("kbPresetApplyClassic"),delegate { KbApplyPreset(0); });
         classic.IsEnabled = !held;
-        KbLine(group,T("kbPresetClassicRow"),classic,T("kbPresetClassicHint"));
-        var modern = RowButton(T("kbPresetApply"),delegate { KbApplyPreset(1); });
+        KbLine(group,T("kbPresetClassicRow"),classic,null);
+        PlainLine(group,T("kbPresetClassicHint"));
+        var modern = RowButton(T("kbPresetApplyModern"),delegate { KbApplyPreset(1); });
         modern.IsEnabled = !held;
-        KbLine(group,T("kbPresetModernRow"),modern,T("kbPresetModernHint"));
+        KbLine(group,T("kbPresetModernRow"),modern,null);
+        PlainLine(group,T("kbPresetModernHint"));
         bool hasMy = store.my != null && (store.my.keys != null || store.my.pad != null);
         var mine = RowButton(T("kbMyApply"),delegate { KbApplyMy(); });
         mine.IsEnabled = hasMy && !held;
@@ -266,10 +264,6 @@ internal sealed partial class Shell {
         var resetPad = RowButton(T("kbResetDo"),delegate { KbAskReset(KeybindProfiles.Gamepad); });
         resetPad.IsEnabled = PadHeld == null;
         KbLine(padGroup,T("kbResetPad"),resetPad,T("kbResetPadHint"));
-        int layout = GameMenu.LayoutOf(GameMenu.ReadKeys(overlay));
-        string[] layoutLabels = new[]{ M("menu.keys.layout.classic"),M("menu.keys.layout.action") };
-        var layoutBox = Dropdown(T("kbLayoutRow"),layoutLabels,layout == 1 ? 1 : layout == 0 ? 0 : -1,i => Guard(delegate { KbApplyLayout(i); }),232,kbLock == null,null,null);
-        KbLine(padGroup,T("kbLayoutRow"),layoutBox,kbLock ?? (layout < 0 ? M("menu.keys.layout.custom") : null));
         string[] menuOpen = PadMenuChoices();
         var menuBox = Dropdown(T("kbControllerOption",M("menu.pad.open")),menuOpen,GameMenu.ReadPadMenuOpen(overlay),i => Guard(delegate { KbSetPadMenuOpen(i); }),232,PadHeld == null,null,null);
         KbLine(padGroup,T("kbControllerOption",M("menu.pad.open")),menuBox,PadHeld);
@@ -398,12 +392,6 @@ internal sealed partial class Shell {
     void KbApplyPad(int padContext,int console,int physical) {
         if (PadHeld != null) return;
         KbWrite(text => KeybindEditor.ApplyPadSelection(text,padContext,console,physical));
-        RefreshSection();
-    }
-    void KbApplyLayout(int layout) {
-        if (layout < 0 || layout > 1 || KeysHeld != null || KbTrueKeysLock() != null) return;
-        KbCancelCapture();
-        KbWrite(text => GameMenu.WithLayout(text,layout));
         RefreshSection();
     }
     void KbSetPadMenuOpen(int way) {
