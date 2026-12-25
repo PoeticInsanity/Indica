@@ -18,8 +18,9 @@ PAYLOAD = HERE / "build-payload.py"
 FEED = HERE / "build-feed.py"
 QOL_PAYLOAD = HERE.parent / "indica-qol" / "qol_payload.py"
 REQUIRED_FILES = [
-    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
-    "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll", "IndicaSetup.exe",
+    "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+    "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
     "native/streamline/nvngx_dlss.dll", "native/streamline/nvngx_dlss.license.txt",
     "native/streamline/nvngx_dlssd.dll", "native/streamline/nvngx_dlssnr.dll",
     "native/streamline/nvngx_dlssg.dll", "native/streamline/nvngx_latewarp.dll",
@@ -28,7 +29,10 @@ REQUIRED_FILES = [
     "native/streamline/sl.pcl.dll", "native/streamline/sl.reflex.dll",
     "native/streamline/streamline.license.txt",
     "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
-    "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
+    "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+    "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+    "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+    "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
 ]
 REQUIRED_GROUPS = [
     "docs/", "licenses/", "runtime/", "native/D3D12/", "native/shader-replace/",
@@ -47,7 +51,10 @@ def qol_tool():
 def write_tree(root: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for i, name in enumerate(REQUIRED_FILES):
-        files[name] = (f"component {i} {name}\n").encode()
+        if name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+            files[name] = b"Coroq 1.5.1 TrueKeys documentation\n"
+        else:
+            files[name] = (f"component {i} {name}\n").encode()
     for i, prefix in enumerate(REQUIRED_GROUPS):
         name = prefix + f"sample-{i}.bin"
         if name not in files:
@@ -86,7 +93,7 @@ class BuildToolsTest(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def payload(self, version: str = "0.3.0", parity: bool = True) -> subprocess.CompletedProcess[str]:
+    def payload(self, version: str = "0.3.1", parity: bool = True) -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, str(PAYLOAD), "--tree", str(self.tree), "--version", version, "--out", str(self.tmp / "indica-payload.zip")]
         if parity:
             cmd += ["--parity-out", str(self.tmp / "parity.json")]
@@ -100,6 +107,12 @@ class BuildToolsTest(unittest.TestCase):
             self.assertEqual(sorted(zf.namelist()), sorted(self.files))
             self.assertIn("docs/script-hooks.md", zf.namelist())
             self.assertIn("docs/mods.md", zf.namelist())
+            self.assertIn("docs/f10-controls.md", zf.namelist())
+            self.assertIn("docs/f10-controls.fr.md", zf.namelist())
+            self.assertIn("docs/f10-quick.md", zf.namelist())
+            self.assertIn("IndicaSetup.exe", zf.namelist())
+            self.assertIn("native/engine-switches.txt", zf.namelist())
+            self.assertIn("native/manifest/pipelines-series-s.cqm", zf.namelist())
             self.assertIn("licenses/sample-1.bin", zf.namelist())
             self.assertIn("runtime/sample-2.bin", zf.namelist())
             self.assertIn("native/shader-replace/sample-4.bin", zf.namelist())
@@ -113,8 +126,9 @@ class BuildToolsTest(unittest.TestCase):
             self.assertNotIn("qol/live/Kerosene/update.bat", zf.namelist())
         parity = json.loads((self.tmp / "parity.json").read_text(encoding="utf-8"))
         self.assertTrue(parity["complete_tree"])
-        self.assertEqual(parity["version"], "0.3.0")
+        self.assertEqual(parity["version"], "0.3.1")
         self.assertEqual(parity["channel"], "stable")
+        self.assertEqual(parity["coroq_base"], "1.5.1")
         self.assertEqual(parity["payload_sha256"], hashlib.sha256(zip_path.read_bytes()).hexdigest())
         self.assertEqual(parity["payload_size"], zip_path.stat().st_size)
         self.assertEqual(parity["file_count"], len(self.files))
@@ -153,11 +167,31 @@ class BuildToolsTest(unittest.TestCase):
         (self.tree / "indica-files.json").write_text(json.dumps(manifest), encoding="utf-8")
         self.assertNotEqual(self.payload(parity=False).returncode, 0, "manifest that omits a tree file must fail")
 
+    def test_rejects_missing_coroq_151_components(self) -> None:
+        for name, message in [
+            ("native/engine-switches.txt", "missing engine switches must fail"),
+            ("native/manifest/pipelines-series-s.cqm", "missing pipeline manifest must fail"),
+            ("docs/f10-controls.fr.md", "missing 1.5.1 TrueKeys docs must fail"),
+            ("IndicaSetup.exe", "missing setup front-end must fail"),
+        ]:
+            path = self.tree / name
+            saved = path.read_bytes()
+            path.unlink()
+            self.assertNotEqual(self.payload(parity=False).returncode, 0, message)
+            path.write_bytes(saved)
+        controls = self.tree / "docs" / "f10-controls.md"
+        saved = controls.read_bytes()
+        controls.write_bytes(b"Coroq 1.5.0 controls\n")
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "controls doc without TrueKeys must fail")
+        controls.write_bytes(saved)
+
     def test_version_rules_for_tools(self) -> None:
-        for version in ("0.3.0-beta.1", "0.3.0-test.1", "0.3.0-rc.0", "1.5.0", "v0.3.0-rc.2"):
+        for version in ("0.3.0-beta.1", "0.3.0-test.1", "0.3.0-rc.0", "1.5.0", "1.5.1", "v0.3.0-rc.2"):
             self.assertNotEqual(self.payload(version, parity=False).returncode, 0, version)
             self.assertNotEqual(self.feed(version).returncode, 0, version)
         self.assertNotEqual(self.feed("0.3.0").returncode, 0, "stable version on rc feed must be refused")
+        self.assertEqual(self.payload("0.3.1", parity=False).returncode, 0)
+        self.assertEqual(self.payload("0.3.1-rc.1", parity=False).returncode, 0, "prerelease payloads remain supported")
         self.assertEqual(self.payload("0.3.0", parity=False).returncode, 0)
         self.assertEqual(self.payload("0.3.0-rc.2", parity=False).returncode, 0, "prerelease payloads remain supported")
 

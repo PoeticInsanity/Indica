@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Build and sign an Indica 1.5.0 update feed (schema 2, local tool, never shipped).
+"""Build and sign an Indica update feed (schema 2, local tool, never shipped).
 
+Targets Indica 0.3.x on the Coroq 1.5.1 base (0.3.0 stable remains on Coroq 1.5.0).
 Publish the signed file as latest.json on the matching dedicated branch:
   rc     -> indica-update-rc
   stable -> indica-update-stable
 
 Example:
-  python tools/indica-update/build-feed.py --channel stable --version 0.3.0 \
-    --build-id 1310262253fb-20261224120000 --payload indica-payload.zip \
+  python tools/indica-update/build-feed.py --channel stable --version 0.3.1 \
+    --build-id <build-id> --payload indica-payload.zip \
     --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
 
 The private signing seed must stay outside the repository. The signer public
@@ -44,9 +45,9 @@ def fail(message: str) -> "None":
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--channel", required=True, choices=CHANNELS)
-    parser.add_argument("--version", required=True, help="version such as 0.3.0 or 0.3.0-rc.2 (no leading v)")
+    parser.add_argument("--version", required=True, help="version such as 0.3.1 or 0.3.1-rc.1 (no leading v)")
     parser.add_argument("--build-id", required=True)
-    parser.add_argument("--payload", required=True, help="indica-payload.zip built from the 1.5.0 release tree")
+    parser.add_argument("--payload", required=True, help="indica-payload.zip built from the complete Coroq 1.5.1-based Indica release tree")
     parser.add_argument("--payload-url", default="", help="must be the matching Indica release download URL")
     parser.add_argument("--notes", default="")
     parser.add_argument("--notes-file", default="")

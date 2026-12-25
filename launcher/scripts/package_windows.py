@@ -197,6 +197,52 @@ STREAMLINE_LICENCES = {
 MODS_DOCS = ("docs/mods.md", "docs/mods.fr.md")
 SETTINGS_DOCS = ("docs/settings.md", "docs/settings.fr.md")
 MIGRATION_DOCS = ("docs/manual-migration.md",)
+CLI_DOC = "docs/cli.md"
+COROQ_151_FILES = (
+    "src/launcher/TrueKeys.cs",
+    "src/launcher/EmptiedCache.cs",
+    "src/launcher/contract/graphics-contract.json",
+    "src/launcher/contract/vram-model.json",
+    "docs/f10-controls.md",
+    "docs/f10-controls.fr.md",
+    "docs/f10-quick.md",
+    "docs/f10-quick.fr.md",
+)
+
+
+def check_coroq_151(root=ROOT):
+    """Require the Coroq 1.5.1 binaries' source assets/contracts and TrueKeys docs."""
+    root = Path(root)
+    for name in COROQ_151_FILES:
+        if not (root / name).is_file():
+            raise ValueError(f"Coroq 1.5.1 base file is missing: {name}")
+    contract = json.loads((root / "src/launcher/contract/graphics-contract.json").read_text(encoding="utf-8"))
+    if contract.get("format") != "coroq-graphics-contract":
+        raise ValueError("graphics-contract.json is not the Coroq graphics contract")
+    keys = contract.get("keys")
+    truekeys = keys.get("truekeys") if isinstance(keys, dict) else None
+    if not isinstance(truekeys, dict) or "truekeys" not in (truekeys.get("values") or []):
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys setting")
+    cap = keys.get("frame_rate_cap") if isinstance(keys, dict) else None
+    if not isinstance(cap, dict) or not {75, 90, 144}.issubset(set(cap.get("values") or [])):
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 frame-rate limit values (75/90/144)")
+    pages = (contract.get("menu") or {}).get("pages") if isinstance(contract.get("menu"), dict) else None
+    rows = [row for page in pages or [] if isinstance(page, dict) and page.get("page") == "controls"
+            for group in page.get("groups") or [] if isinstance(group, dict) for row in group.get("rows") or []]
+    if "truekeys" not in rows:
+        raise ValueError("graphics-contract.json has no Coroq 1.5.1 truekeys Controls row")
+    for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+        if "TrueKeys" not in (root / name).read_text(encoding="utf-8"):
+            raise ValueError(f"{name} does not document Coroq 1.5.1 TrueKeys")
+    launcher_vram = (root / "src/launcher/contract/vram-model.json").read_bytes()
+    engine_vram = root.parent / "engine/assets/vram-model.json"
+    if not engine_vram.is_file():
+        raise ValueError("Coroq 1.5.1 base file is missing: engine/assets/vram-model.json")
+    if engine_vram.read_bytes() != launcher_vram:
+        raise ValueError("launcher and engine vram-model.json copies differ (Coroq 1.5.1 contract)")
+    vram = json.loads(launcher_vram)
+    if vram.get("series_s") != [6400, 6150] or vram.get("series_x") != [7300, 7200]:
+        raise ValueError("vram-model.json is not the Coroq 1.5.1 model")
 
 
 def guide_docs(root=ROOT):
@@ -702,6 +748,7 @@ def qol_package_files(cache=None):
 def package(archive, release, cache, metadata, native, streamline, engine=None, virage=None, qol=None):
     import importlib.util
 
+    check_coroq_151(ROOT)
     spec = importlib.util.spec_from_file_location("check_shipped_text", Path(__file__).resolve().with_name("check_shipped_text.py"))
     checker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(checker)
@@ -868,6 +915,9 @@ def verify(path):
         for name in MODS_DOCS + SETTINGS_DOCS + guide_docs():
             if not (copied / name).is_file():
                 raise ValueError(f"the package has no {name}")
+        for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+            if b"TrueKeys" not in (copied / name).read_bytes():
+                raise ValueError(f"the package's {name} does not document Coroq 1.5.1 TrueKeys")
         subprocess.run(
             [str(copied / "native/coroq-engine.exe"), "run", "--help"],
             check=True,
@@ -929,6 +979,7 @@ def main():
     if sys.platform != "win32":
         parser.error("the package build and portable smoke test require Windows")
     try:
+        check_coroq_151(ROOT)
         qol = qol_package_files(args.qol_cache)
     except Exception as exc:
         parser.error(str(exc))

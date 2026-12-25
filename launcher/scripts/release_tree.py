@@ -25,6 +25,27 @@ FILE_LIST = "indica-files.json"
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
 PACKAGE_WINDOWS = Path(__file__).resolve().with_name("package_windows.py")
 QOL_PAYLOAD = Path(__file__).resolve().parents[2] / "tools" / "indica-qol" / "qol_payload.py"
+REQUIRED_FILES = (
+    "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
+    "native/coroq-engine.exe", "native/coroq-watch.exe", "native/engine-switches.txt",
+    "native/manifest/pipelines-series-s.cqm", "native/manifest/pipelines-series-x.cqm",
+    "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
+    "docs/overview.md", "docs/overview.fr.md", "docs/mods.md", "docs/mods.fr.md",
+    "docs/script-hooks.md", "docs/script-hooks.fr.md", "docs/cli.md", "docs/cli.fr.md",
+    "docs/mcp.md", "docs/mcp.fr.md", "docs/f10-controls.md", "docs/f10-controls.fr.md",
+    "docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/manual-migration.md",
+)
+
+
+def check_required(tree):
+    """Require the complete Coroq 1.5.1 base binaries, docs and 1.5.1 TrueKeys docs."""
+    tree = Path(tree)
+    missing = [name for name in REQUIRED_FILES if not (tree / name).is_file()]
+    if missing:
+        fail("release tree is incomplete (missing Coroq 1.5.1/Indica files): " + ", ".join(missing))
+    for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
+        if "TrueKeys" not in (tree / name).read_text(encoding="utf-8", errors="replace"):
+            fail(f"release tree {name} does not document Coroq 1.5.1 TrueKeys")
 
 
 def check_qol(tree):
@@ -118,6 +139,7 @@ def cmd_tree(args):
     for required in ("Indica.exe", "coroq-desktop.exe", "native/coroq-engine.exe"):
         if not (out / required).is_file():
             fail(f"the package has no {required}")
+    check_required(out)
     write_file_list(out)
     match = re.search(r"Indica-(\d+\.\d+\.\d+(?:-rc\.\d+)?)-(?:windows-x64|portable)\.zip$", Path(args.package).name)
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
@@ -165,6 +187,7 @@ def missing_runtime(tree, names):
 def write_file_list(tree):
     tree = Path(tree)
     check_pinned_streamline(tree)
+    check_required(tree)
     check_qol(tree)
     names = [n for n in tree_files(tree) if n != FILE_LIST]
     missing = missing_runtime(tree, names)
