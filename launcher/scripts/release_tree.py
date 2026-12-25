@@ -10,6 +10,7 @@ needs a file of Microsoft's Visual C++ runtime that does not come with it.
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -20,6 +21,38 @@ from pathlib import Path, PurePosixPath
 
 FILE_LIST = "indica-files.json"
 VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
+PACKAGE_WINDOWS = Path(__file__).resolve().with_name("package_windows.py")
+
+
+def pinned_streamline():
+    """Read the pinned NVIDIA Streamline runtime hashes from package_windows.py."""
+    try:
+        module = ast.parse(PACKAGE_WINDOWS.read_text(encoding="utf-8"))
+    except OSError as exc:
+        fail(f"cannot read pinned Streamline list {PACKAGE_WINDOWS}: {exc}")
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "STREAMLINE" for t in node.targets):
+            pins = ast.literal_eval(node.value)
+            if isinstance(pins, dict) and pins and all(isinstance(k, str) and isinstance(v, str) for k, v in pins.items()):
+                return pins
+            break
+    fail(f"{PACKAGE_WINDOWS} has no pinned STREAMLINE map")
+
+
+def check_pinned_streamline(tree):
+    tree = Path(tree)
+    folder = tree / "native" / "streamline"
+    missing, mismatched = [], []
+    for name, expected in sorted(pinned_streamline().items()):
+        path = folder / name
+        if not path.is_file():
+            missing.append(name)
+        elif sha256(path) != expected.lower():
+            mismatched.append(name)
+    if missing:
+        fail("pinned NVIDIA Streamline runtime missing from the release tree (native/streamline/): " + ", ".join(missing))
+    if mismatched:
+        fail("pinned NVIDIA Streamline runtime changed in the release tree (native/streamline/): " + ", ".join(mismatched))
 
 
 def fail(message):
@@ -113,6 +146,7 @@ def missing_runtime(tree, names):
 
 def write_file_list(tree):
     tree = Path(tree)
+    check_pinned_streamline(tree)
     names = [n for n in tree_files(tree) if n != FILE_LIST]
     missing = missing_runtime(tree, names)
     if missing:

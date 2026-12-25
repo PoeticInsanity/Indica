@@ -18,6 +18,13 @@ FEED = HERE / "build-feed.py"
 REQUIRED_FILES = [
     "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
     "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "native/streamline/nvngx_dlss.dll", "native/streamline/nvngx_dlss.license.txt",
+    "native/streamline/nvngx_dlssd.dll", "native/streamline/nvngx_dlssnr.dll",
+    "native/streamline/nvngx_dlssg.dll", "native/streamline/nvngx_latewarp.dll",
+    "native/streamline/reflex.license.txt", "native/streamline/sl.common.dll",
+    "native/streamline/sl.dlss_g.dll", "native/streamline/sl.interposer.dll",
+    "native/streamline/sl.pcl.dll", "native/streamline/sl.reflex.dll",
+    "native/streamline/streamline.license.txt",
     "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
     "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
 ]
@@ -107,6 +114,11 @@ class BuildToolsTest(unittest.TestCase):
         group.unlink()
         self.assertNotEqual(self.payload(parity=False).returncode, 0, "missing required component group must fail")
         group.write_bytes(saved_group)
+        dlssnr = self.tree / "native" / "streamline" / "nvngx_dlssnr.dll"
+        saved_dlssnr = dlssnr.read_bytes()
+        dlssnr.unlink()
+        self.assertNotEqual(self.payload(parity=False).returncode, 0, "missing pinned NVIDIA DLSS 5 NR runtime must fail")
+        dlssnr.write_bytes(saved_dlssnr)
         (self.tree / "cache").mkdir()
         (self.tree / "cache" / "user.dat").write_bytes(b"private")
         self.assertNotEqual(self.payload(parity=False).returncode, 0, "private user path must fail")

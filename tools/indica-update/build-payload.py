@@ -16,6 +16,7 @@ Never reads saves, user settings, caches, logs, keys or private files.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -31,6 +32,7 @@ MAX_ENTRIES = 20000
 REQUIRED_FILES = (
     "Indica.exe", "coroq-desktop.exe", "coroq-cli.exe", "coroq-nvprofile.exe", "coroq_simd.dll",
     "native/coroq-engine.exe", "native/coroq-watch.exe",
+    "native/streamline/nvngx_dlssnr.dll",
     "changelog.json", "RELEASE_NOTES.md", "LICENSE.txt", "NOTICE", "THIRD_PARTY.md",
     "docs/overview.md", "docs/mods.md", "docs/script-hooks.md", "docs/cli.md", "docs/mcp.md",
 )
@@ -41,11 +43,26 @@ REQUIRED_GROUPS = (
 )
 PRIVATE_PREFIXES = ("data/", "cache/", "logs/", "backups/", "secrets/", ".git/")
 PRIVATE_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
+PACKAGE_WINDOWS = Path(__file__).resolve().parents[2] / "launcher" / "scripts" / "package_windows.py"
 
 
 def fail(message: str) -> "None":
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+def pinned_streamline_names() -> list[str]:
+    try:
+        module = ast.parse(PACKAGE_WINDOWS.read_text(encoding="utf-8"))
+    except OSError as exc:
+        fail(f"cannot read pinned Streamline list {PACKAGE_WINDOWS}: {exc}")
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "STREAMLINE" for t in node.targets):
+            pins = ast.literal_eval(node.value)
+            if isinstance(pins, dict) and pins and all(isinstance(k, str) for k in pins):
+                return sorted(pins)
+            break
+    fail(f"{PACKAGE_WINDOWS} has no pinned STREAMLINE map")
 
 
 def safe_path(name: str) -> bool:
@@ -117,6 +134,10 @@ def main() -> int:
     for required in REQUIRED_FILES:
         if required not in names:
             fail(f"release tree is incomplete (missing required 1.5.0 component): {required}")
+    for streamline in pinned_streamline_names():
+        required = "native/streamline/" + streamline
+        if required not in names:
+            fail(f"release tree is incomplete (missing pinned NVIDIA Streamline runtime file): {required}")
     lower_names = [name.lower() for name in names]
     for prefix in REQUIRED_GROUPS:
         if not any(name.startswith(prefix.lower()) for name in lower_names):

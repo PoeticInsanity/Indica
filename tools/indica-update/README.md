@@ -41,6 +41,10 @@ feed, the update fails closed and says so.
 
 1. Build the complete 1.5.0 Indica release tree and its `indica-files.json`
    manifest (every release file plus the manifest itself, SHA-256 of each file).
+   The tree must include every pinned NVIDIA Streamline runtime file from
+   `launcher/scripts/package_windows.py`, including the external
+   `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
+   `2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f`).
 2. Build the payload (complete 1.5.0 release tree only; never a subset/stripped tree):
 
    ```powershell
@@ -50,9 +54,11 @@ feed, the update fails closed and says so.
    ```
 
    The tool requires every 1.5.0 component/group (launcher, engine/watch, runtime, docs,
-   licenses, D3D12, shader-replace, FSR, XeSS, Streamline, manifest, benchmark,
-   MFG-unlocker), refuses private/user-data paths, and verifies that `indica-files.json`
-   lists exactly every file with matching SHA-256. `--parity-out` writes the complete
+   licenses, D3D12, shader-replace, FSR, XeSS, Streamline including every pinned runtime
+   file such as `native/streamline/nvngx_dlssnr.dll`, manifest, benchmark, MFG-unlocker),
+   refuses private/user-data paths, and verifies that `indica-files.json` lists exactly
+   every file with matching SHA-256. A tree missing a pinned Streamline runtime file fails
+   closed and no payload is written. `--parity-out` writes the complete
    per-file manifest/hash report for A1's parity audit/PGO evaluation. `indica-payload.zip`
    is the full release tree (no filtering by updater allowlists); staging and FileRepair
    preserve the same manifest parity.
