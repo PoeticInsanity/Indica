@@ -35,8 +35,9 @@ internal sealed class QolSelection {
 //               kerosene ON, spotify_radio OFF) and stays OFF for download-only native rows. installed/healthy
 //               default true when absent; false excludes the row. Files are always re-verified against the pinned
 //               manifest size/SHA-256 (and Homestead\ presence), so a stale healthy flag never loads a missing or
-//               changed file. A2 should write state.json atomically (temp + replace) and keep parked/disabled files
-//               out of loading: core only passes the adapter hook and enabled native basenames to the engine.
+//               changed file. A partial-publish marker (.partial-<id>) fails closed for that row even when
+//               state.json still says healthy. A2 should write state.json atomically (temp + replace) and keep
+//               parked/disabled files out of loading: core only passes the adapter hook and enabled native basenames to the engine.
 //
 // Launch composition: live plugins are loaded by the single managed ViceHookKelvaroq.dll adapter (ViceHook.dll is
 // never passed as a mod/hook); the adapter path is appended to COROQ_LOAD_DLLS after user script hooks. Native rows
@@ -99,6 +100,14 @@ internal static class Qol {
     static void LogLine(QolSelection selection,string home,string text) {
         selection.Log.Add(text);
         if (home != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"QoL: " + text);
+    }
+    static bool BlockedByPartialMarker(QolSelection selection,string home,string id) {
+        bool present;
+        try { present = File.Exists(QolStore.PartialMarker(id)); }
+        catch (Exception e) { if (e is OutOfMemoryException) throw; present = true; }
+        if (!present) return false;
+        LogLine(selection,home,id + " is not loaded: a partial install marker (.partial-" + id + ") is present");
+        return true;
     }
 
     static Manifest ReadManifest(string path,QolSelection selection,string home) {
@@ -259,13 +268,14 @@ internal static class Qol {
             bool enabled;
             if (state.TryGetValue(id,out item)) {
                 if (!item.Enabled) continue;
-                if (!item.Installed || !item.Healthy) { LogLine(selection,home,id + " is not loaded: not installed or reported unhealthy"); continue; }
                 enabled = true;
             } else {
                 bool fallback;
                 enabled = manifest.Defaults.TryGetValue(id,out fallback) && fallback;
             }
             if (!enabled) continue;
+            if (BlockedByPartialMarker(selection,home,id)) continue;
+            if (item != null && (!item.Installed || !item.Healthy)) { LogLine(selection,home,id + " is not loaded: not installed or reported unhealthy"); continue; }
             if (userHooks.Any(h => WithinStore(h) || Files.Names.Equals(BaseName(h),file))) { LogLine(selection,home,id + " is not loaded: a user script hook conflicts with " + file); continue; }
             string why;
             if (!CheckLive(manifest,file,out why)) { LogLine(selection,home,id + " is not loaded: " + why); continue; }
@@ -294,6 +304,7 @@ internal static class Qol {
             string id = row.Key, expected = row.Value;
             QolItem item;
             if (!state.TryGetValue(id,out item) || !item.Enabled) continue;
+            if (BlockedByPartialMarker(selection,home,id)) continue;
             if (!item.Installed || !item.Healthy) { LogLine(selection,home,id + " is not loaded: not installed or reported unhealthy"); continue; }
             NativeSpec spec;
             if (!manifest.Native.TryGetValue(id,out spec) || !String.Equals(spec.Dll,expected,StringComparison.OrdinalIgnoreCase) || String.IsNullOrEmpty(spec.Sha256)) {

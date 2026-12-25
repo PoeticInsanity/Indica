@@ -793,16 +793,31 @@ internal sealed partial class Shell {
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorWrite" && outcome.Detail != null && outcome.Detail.Contains("partial install marker retained"),
                 "failed rollback keeps the partial marker (" + outcome.ErrorKey + ", " + (outcome.Detail ?? "") + ")");
             QolNeed(File.Exists(markerHom),"partial install marker exists after rollback failure");
+            // Hard-death model: the marker exists while state.json still says healthy; a launch without a QolStore refresh must fail closed.
+            var staleDoc = QolStateDoc();
+            foreach (Dictionary<string,object> staleItem in (ArrayList)staleDoc["items"])
+                if (String.Equals(Convert.ToString(staleItem["id"]),Qol.HomesteadId,StringComparison.OrdinalIgnoreCase)) {
+                    staleItem["enabled"] = true; staleItem["installed"] = true; staleItem["healthy"] = true;
+                }
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(staleDoc));
+            var partialPrefs = new Preferences { onboarded = true, language = "en", mods = new List<string> { "loose.dll" }, scriptHooks = new List<string> { @"C:\Tools\hook\scripthook.dll" } };
+            var staleEnv = new StringDictionary(); staleEnv[Mods.Variable] = "loose.dll"; staleEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var staleSel = Qol.Apply(staleEnv,partialPrefs,true,home);
+            QolNeed(!staleSel.NativeMods.Contains(Qol.HomesteadDll) && (!staleEnv.ContainsKey(Qol.NativeVariable) || !staleEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll))
+                && staleSel.Log.Any(l => l.Contains("homestead") && l.Contains("partial")),"core refuses a partial Homestead with stale healthy state and no QolStore refresh");
             var partialSnap = QolStore.Refresh(true,home);
             QolNeed(!partialSnap.Get(Qol.HomesteadId).Healthy && partialSnap.Get(Qol.HomesteadId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem(Qol.HomesteadId),"healthy"),
                 "health refuses a partial install while marker exists");
             var partialEnv = new StringDictionary(); partialEnv[Mods.Variable] = "loose.dll"; partialEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
-            var partialPrefs = new Preferences { onboarded = true, language = "en", mods = new List<string> { "loose.dll" }, scriptHooks = new List<string> { @"C:\Tools\hook\scripthook.dll" } };
             Qol.Apply(partialEnv,partialPrefs,true,home);
             QolNeed(!partialEnv.ContainsKey(Qol.NativeVariable) || !partialEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll),"core refuses partial Homestead");
             outcome = QolDownload.Install(homesteadReal,null);
             QolNeed(outcome.Ok && !File.Exists(markerHom) && QolCleanStore(store),"reinstall clears partial marker and staging: " + (outcome.Detail ?? ""));
             QolNeed(QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,"Homestead healthy after reinstall clears marker");
+            var clearedEnv = new StringDictionary(); clearedEnv[Mods.Variable] = "loose.dll"; clearedEnv["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var clearedSel = Qol.Apply(clearedEnv,partialPrefs,true,home);
+            QolNeed(clearedSel.NativeMods.Contains(Qol.HomesteadDll) && clearedEnv[Qol.NativeVariable] != null && clearedEnv[Qol.NativeVariable].Contains(Qol.HomesteadDll),
+                "core loads Homestead again once the reinstall clears the partial marker");
 
             // Folder completeness check catches a missing Homestead file even without a marker.
             File.Delete(Path.Combine(homDir,"README.md"));
