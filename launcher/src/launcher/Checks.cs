@@ -5622,6 +5622,7 @@ internal static class Checks {
                 break;
             case "settingsBackup": SettingsBackupChecks.Run(root); break;
             case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
+            case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
             default: throw new ArgumentException(suite);
         }
     }

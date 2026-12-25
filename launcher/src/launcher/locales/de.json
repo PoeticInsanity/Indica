@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "{0} von {1} Shadern vorbereitet",
   "shaderPrepBusy": "{0} in Vorbereitung, {1} in Warteschlange",
   "shaderPrepNone": "Noch keine Spiele. Füge zuerst ein Spiel hinzu, um seine Shader vorzubereiten.",
-  "shaderPrepCount": "{0} von {1} Shadern"
+  "shaderPrepCount": "{0} von {1} Shadern",
+  "ultraQuickTitle": "Ultrawide-Schnellsteuerung",
+  "ultraQuickHint": "Schnelle 32:9-Steuerung mit den vorhandenen Anzeige-, Sichtfeld- und Zwischensequenz-Einstellungen. Das Bild ist eine von Indica gezeichnete Vorschau.",
+  "ultraQuickPreview": "32:9-Vorschau: Format {0}, Oberfläche {1}, Film-Balken {2}, Sichtfeld zu Fuß {3}",
+  "ultraQuickSafe": "Gestrichelte Linie: sicherer 16:9-Bereich"
 }

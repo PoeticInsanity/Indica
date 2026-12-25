@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "{0} de {1} shaders preparados",
   "shaderPrepBusy": "{0} em preparação, {1} na fila",
   "shaderPrepNone": "Ainda não há jogos. Adicione um jogo para preparar os shaders dele.",
-  "shaderPrepCount": "{0} de {1} shaders"
+  "shaderPrepCount": "{0} de {1} shaders",
+  "ultraQuickTitle": "Controles rápidos ultrawide",
+  "ultraQuickHint": "Controles rápidos 32:9 usando as configurações atuais de tela, campo de visão e cinemáticas. A imagem é uma prévia desenhada pelo Indica.",
+  "ultraQuickPreview": "Prévia 32:9: formato {0}, interface {1}, barras de cinemática {2}, campo de visão a pé {3}",
+  "ultraQuickSafe": "Linha tracejada: área segura 16:9"
 }

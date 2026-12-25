@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "{0} of {1} shaders prepared",
   "shaderPrepBusy": "{0} preparing, {1} queued",
   "shaderPrepNone": "No games yet. Add a game first to prepare its shaders.",
-  "shaderPrepCount": "{0} of {1} shaders"
+  "shaderPrepCount": "{0} of {1} shaders",
+  "ultraQuickTitle": "Ultrawide quick controls",
+  "ultraQuickHint": "Quick 32:9 controls using the existing display, field of view and cutscene settings. The picture is a preview drawn by Indica.",
+  "ultraQuickPreview": "32:9 preview: aspect {0}, interface {1}, cutscene bars {2}, field of view on foot {3}",
+  "ultraQuickSafe": "Dashed line: 16:9 safe area"
 }

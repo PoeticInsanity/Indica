@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "Przygotowane shadery: {0} z {1}",
   "shaderPrepBusy": "W przygotowaniu: {0}, w kolejce: {1}",
   "shaderPrepNone": "Brak gier. Dodaj grę, aby przygotować jej shadery.",
-  "shaderPrepCount": "Shadery: {0} z {1}"
+  "shaderPrepCount": "Shadery: {0} z {1}",
+  "ultraQuickTitle": "Szybkie sterowanie ultrawide",
+  "ultraQuickHint": "Szybkie ustawienia 32:9 z użyciem istniejących opcji ekranu, pola widzenia i przerywników. Obraz to podgląd rysowany przez Indica.",
+  "ultraQuickPreview": "Podgląd 32:9: format {0}, interfejs {1}, pasy w przerywnikach {2}, pole widzenia pieszo {3}",
+  "ultraQuickSafe": "Linia przerywana: bezpieczny obszar 16:9"
 }

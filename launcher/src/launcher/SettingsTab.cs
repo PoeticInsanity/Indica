@@ -42,6 +42,7 @@ internal sealed partial class Shell {
         internal ScrollViewer Help;
         internal Border Bar, Notice, Beside;
         internal Panel Pages;
+        internal FrameworkElement Wide;
         internal Button Defaults, Guide;
         internal readonly List<ShownPart> Parts = new List<ShownPart>();
         internal readonly Dictionary<string,ShownRow> Rows = new Dictionary<string,ShownRow>();
@@ -244,6 +245,7 @@ internal sealed partial class Shell {
         ShowNotice();
         ShowBar();
         ShowHelp();
+        FillWide();
     }
     List<SettingRow> ModelsOf(MenuPart part,RowsNow n) {
         var rows = new List<SettingRow>();

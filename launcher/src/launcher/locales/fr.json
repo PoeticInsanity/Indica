@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "{0} shaders préparés sur {1}",
   "shaderPrepBusy": "{0} en préparation, {1} en attente",
   "shaderPrepNone": "Aucun jeu pour le moment. Ajoutez un jeu pour préparer ses shaders.",
-  "shaderPrepCount": "{0} shaders sur {1}"
+  "shaderPrepCount": "{0} shaders sur {1}",
+  "ultraQuickTitle": "Contrôles rapides ultralarge",
+  "ultraQuickHint": "Réglages rapides 32:9 avec les réglages existants d’affichage, de champ de vision et de cinématiques. L’image est un aperçu dessiné par Indica.",
+  "ultraQuickPreview": "Aperçu 32:9, format {0}, interface {1}, barres de cinématique {2}, champ de vision à pied {3}",
+  "ultraQuickSafe": "Ligne pointillée, zone sûre 16:9"
 }

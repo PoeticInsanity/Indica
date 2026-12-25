@@ -1837,5 +1837,9 @@
   "shaderPrepShaders": "已准备 {0} / {1} 个着色器",
   "shaderPrepBusy": "正在准备 {0} 个，排队 {1} 个",
   "shaderPrepNone": "还没有游戏。请先添加游戏再准备其着色器。",
-  "shaderPrepCount": "{0} / {1} 个着色器"
+  "shaderPrepCount": "{0} / {1} 个着色器",
+  "ultraQuickTitle": "超宽屏快捷控制",
+  "ultraQuickHint": "使用现有显示、视野和过场动画设置快速控制 32:9。画面为 Indica 绘制的预览。",
+  "ultraQuickPreview": "32:9 预览：比例 {0}，界面 {1}，过场黑边 {2}，步行视野 {3}",
+  "ultraQuickSafe": "虚线：16:9 安全区域"
 }
