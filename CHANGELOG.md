@@ -36,6 +36,18 @@ gate and user approval. Release title is `Indica 0.3.3` only.
   `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. Migration preserves 0.3.2 stores; damaged or
   missing parked files fail closed, and backups and health state are preserved.
 
+- Launcher taskbar identity regression (present in 0.3.2): on 0.3.2 the running launcher's taskbar button took the
+  Grand Theft Auto VI game shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game
+  shortcut (the only shortcut targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3
+  `coroq-desktop.exe` sets an explicit taskbar AppUserModelID (`PoeticInsanity.Indica.Launcher`) so its taskbar button
+  and window show the Indica title and leaf icon, not the game shortcut identity. The GTA VI icon remains on the actual
+  game window (`coroq-engine.exe` executable and window resource) and on GTA VI game shortcuts: desktop, Start menu and
+  Steam shortcuts, embedded `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed
+  game shortcuts and the cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity
+  stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher
+  shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is embedded in launcher
+  executables or resources. Current 0.3.2 installs keep the old taskbar behavior; the fix lands in 0.3.3.
+
 ### Retained and release status
 
 - Retains the complete 0.3.2 base on Coroq 1.5.1, including the curated six graphics presets, QoL payload set, and

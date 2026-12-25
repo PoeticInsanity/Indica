@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T23:16:38Z",
+ "generated": "2026-12-25T23:32:40Z",
  "releases": [
   {
    "version": "0.3.3",
@@ -18,7 +18,8 @@
       "Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicle and boat while Mouse1 remains; Z is the second D-pad Down key while the stock Down arrow stays.",
       "QoL OFF means not loaded: disabled plugins are parked outside the QoL live folder, helpers load only when needed, seeds and repair respect toggles, native mods and Discord presence run only when enabled and healthy, and nothing downloads while OFF.",
       "First-run graphics preset picker offers the curated six: Series S, Series X, PS5 Pro, Ultra, Ultrawide and Ultrawide Max. Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow uses the new layout.",
-      "Retains the complete 0.3.2 base on 1.5.1, the QoL payload set and the documented 0.3.2 Option A PGO record."
+      "Retains the complete 0.3.2 base on 1.5.1, the QoL payload set and the documented 0.3.2 Option A PGO record.",
+      "Launcher taskbar identity fix: on 0.3.2 the launcher taskbar button took the GTA VI game shortcut identity and icon; 0.3.3 sets explicit AppUserModelID PoeticInsanity.Indica.Launcher for the Indica title and leaf icon, while game shortcuts and the game window keep the GTA VI icon."
      ]
     },
     "fr": {
@@ -29,7 +30,8 @@
       "Verr. Maj sur LS et RS forme le raccourci L3 + R3 (visée au ralenti et scan à pied) ; Q sélectionne la station suivante sur RB en véhicule et bateau tandis que Mouse1 reste ; Z est la seconde touche de croix directionnelle bas tandis que la flèche Bas d’origine reste.",
       "QoL désactivé signifie non chargé : les plugins désactivés sont garés hors du dossier live QoL, les assistants ne se chargent qu’au besoin, les seeds et la réparation respectent les interrupteurs, les mods natifs et Discord ne tournent que si activés et sains, et rien ne se télécharge lorsque désactivé.",
       "Le sélecteur de préréglage graphique du premier démarrage propose les six préréglages sélectionnés : Series S, Series X, PS5 Pro, Ultra, Ultrawide et Ultrawide Max. Les overlays des utilisateurs existants ne sont pas réécrits en silence ; appliquer Indica Classic ou le flux de premier lancement utilise la nouvelle disposition.",
-      "Conserve toute la base 0.3.2 sur 1.5.1, le jeu de charges QoL et le relevé PGO Option A documenté de 0.3.2."
+      "Conserve toute la base 0.3.2 sur 1.5.1, le jeu de charges QoL et le relevé PGO Option A documenté de 0.3.2.",
+      "Correctif d’identité de barre des tâches du lanceur : sur 0.3.2, le bouton de barre des tâches du lanceur prenait l’identité et l’icône du raccourci de jeu GTA VI ; 0.3.3 définit l’AppUserModelID explicite PoeticInsanity.Indica.Launcher pour le titre et l’icône feuille Indica, tandis que les raccourcis de jeu et la fenêtre de jeu gardent l’icône GTA VI."
      ]
     },
     "es": {
@@ -40,7 +42,8 @@
       "Bloq Mayús en LS y RS forma la combinación L3 + R3 (apuntado a cámara lenta y escaneo a pie); Q elige la siguiente emisora en RB en vehículo y barco mientras Mouse1 permanece; Z es la segunda tecla de cruz direccional abajo mientras la flecha Abajo nativa permanece.",
       "QoL desactivado significa no cargado: los plugins desactivados se aparcan fuera de la carpeta live de QoL, los ayudantes solo se cargan cuando hacen falta, las semillas y la reparación respetan los interruptores, los mods nativos y Discord solo se ejecutan si están activados y sanos, y nada se descarga estando desactivado.",
       "El selector de preajuste gráfico del primer inicio ofrece los seis seleccionados: Series S, Series X, PS5 Pro, Ultra, Ultrawide y Ultrawide Max. Los overlays de usuarios existentes no se reescriben en silencio; aplicar Indica Classic o el flujo de primer inicio usa el nuevo diseño.",
-      "Conserva la base completa 0.3.2 sobre 1.5.1, el conjunto de carga QoL y el registro PGO Opción A documentado de 0.3.2."
+      "Conserva la base completa 0.3.2 sobre 1.5.1, el conjunto de carga QoL y el registro PGO Opción A documentado de 0.3.2.",
+      "Corrección de identidad de barra de tareas del lanzador: en 0.3.2 el botón de barra de tareas del lanzador tomaba la identidad e icono del atajo de juego GTA VI; 0.3.3 establece el AppUserModelID explícito PoeticInsanity.Indica.Launcher para el título y la hoja Indica, mientras los atajos de juego y la ventana del juego mantienen el icono GTA VI."
      ]
     },
     "de": {
@@ -51,7 +54,8 @@
       "Caps Lock auf LS und RS bildet den L3 + R3 Akkord (Zeitlupen-Zielen und Scan zu Fuß); Q wählt in Fahrzeug und Boot auf RB den nächsten Sender, während Mouse1 bleibt; Z bleibt die zweite Steuerkreuz-unten-Taste, während der native Pfeil unten bleibt.",
       "QoL aus bedeutet nicht geladen: deaktivierte Plugins werden außerhalb des QoL-Live-Ordners geparkt, Helfer nur bei Bedarf geladen, Seeds und Reparatur beachten Schalter, native Mods und Discord laufen nur aktiviert und gesund, und bei aus wird nichts heruntergeladen.",
       "Die Grafik-Voreinstellungsauswahl beim ersten Start bietet die sechs kuratierten Voreinstellungen: Series S, Series X, PS5 Pro, Ultra, Ultrawide und Ultrawide Max. Bestehende Overlays werden nicht still überschrieben; Indica Classic anwenden oder der Erststart-Ablauf nutzt das neue Layout.",
-      "Behält die vollständige Basis 0.3.2 auf 1.5.1, den QoL-Payloadsatz und den dokumentierten Option-A-PGO-Nachweis von 0.3.2."
+      "Behält die vollständige Basis 0.3.2 auf 1.5.1, den QoL-Payloadsatz und den dokumentierten Option-A-PGO-Nachweis von 0.3.2.",
+      "Korrektur der Taskleisten-Identität des Launchers: Unter 0.3.2 nahm die Taskleistenschaltfläche des Launchers die Identität und das Symbol der GTA-VI-Spielverknüpfung an; 0.3.3 setzt die ausdrückliche AppUserModelID PoeticInsanity.Indica.Launcher für Indica-Titel und Blattsymbol, während Spielverknüpfungen und Spielfenster das GTA-VI-Symbol behalten."
      ]
     },
     "it": {
@@ -62,7 +66,8 @@
       "Bloc Maiusc su LS e RS forma la combinazione L3 + R3 (mira al rallentatore e scansione a piedi); Q sceglie la stazione successiva su RB in veicolo e barca mentre Mouse1 resta; Z è il secondo tasto croce direzionale giù mentre la freccia Giù nativa resta.",
       "QoL spento significa non caricato: i plugin disattivati sono parcheggiati fuori dalla cartella live QoL, gli helper si caricano solo al bisogno, seed e riparazione rispettano gli interruttori, mod nativi e Discord girano solo se attivi e sani, e nulla viene scaricato da spento.",
       "Il selettore del preset grafico al primo avvio offre i sei curati: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max. Gli overlay degli utenti esistenti non sono riscritti in silenzio; applicare Indica Classic o il flusso di primo avvio usa il nuovo layout.",
-      "Mantiene l’intera base 0.3.2 su 1.5.1, il set di payload QoL e il record PGO Opzione A documentato di 0.3.2."
+      "Mantiene l’intera base 0.3.2 su 1.5.1, il set di payload QoL e il record PGO Opzione A documentato di 0.3.2.",
+      "Correzione dell’identità in barra delle applicazioni del launcher: su 0.3.2 il pulsante del launcher in barra prendeva identità e icona del collegamento di gioco GTA VI; 0.3.3 imposta l’AppUserModelID esplicito PoeticInsanity.Indica.Launcher per titolo e foglia Indica, mentre collegamenti di gioco e finestra di gioco mantengono l’icona GTA VI."
      ]
     },
     "pt-BR": {
@@ -73,7 +78,8 @@
       "Caps Lock em LS e RS forma a combinação L3 + R3 (mira em câmera lenta e varredura a pé); Q seleciona a próxima estação em RB em veículo e barco enquanto Mouse1 permanece; Z é a segunda tecla direcional para baixo enquanto a seta Baixo nativa permanece.",
       "QoL desligado significa não carregado: plugins desativados ficam estacionados fora da pasta live de QoL, auxiliares só carregam quando necessário, seeds e reparo respeitam as chaves, mods nativos e Discord só rodam se ativados e saudáveis, e nada baixa enquanto desligado.",
       "O seletor de predefinição gráfica da primeira execução oferece as seis selecionadas: Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max. Overlays de usuários existentes não são reescritos em silêncio; aplicar Indica Classic ou o fluxo de primeira execução usa o novo layout.",
-      "Mantém a base completa 0.3.2 em 1.5.1, o conjunto de carga QoL e o registro PGO Opção A documentado de 0.3.2."
+      "Mantém a base completa 0.3.2 em 1.5.1, o conjunto de carga QoL e o registro PGO Opção A documentado de 0.3.2.",
+      "Correção de identidade na barra de tarefas do launcher: no 0.3.2 o botão do launcher na barra de tarefas assumia a identidade e o ícone do atalho do jogo GTA VI; 0.3.3 define o AppUserModelID explícito PoeticInsanity.Indica.Launcher para título e folha Indica, enquanto atalhos de jogo e janela do jogo mantêm o ícone GTA VI."
      ]
     },
     "ru": {
@@ -84,7 +90,8 @@
       "Caps Lock на LS и RS образует сочетание L3 + R3 (замедленное прицеливание и сканирование пешком); Q выбирает следующую станцию на RB в транспорте и лодке, пока Mouse1 остаётся; Z — вторая клавиша крестовины вниз, а штатная стрелка вниз остаётся.",
       "QoL выкл. означает не загружено: отключённые плагины паркуются вне live-папки QoL, помощники загружаются только при необходимости, seed и восстановление учитывают переключатели, нативные моды и Discord работают только включёнными и исправными, а при выключенном ничего не скачивается.",
       "Выбор графического пресета при первом запуске предлагает шесть отобранных: Series S, Series X, PS5 Pro, Ultra, Ultrawide и Ultrawide Max. Оверлеи существующих пользователей не перезаписываются молча; применение Indica Classic или первый запуск использует новую раскладку.",
-      "Сохраняет полную базу 0.3.2 на 1.5.1, набор QoL payload и документированную запись PGO Option A для 0.3.2."
+      "Сохраняет полную базу 0.3.2 на 1.5.1, набор QoL payload и документированную запись PGO Option A для 0.3.2.",
+      "Исправление идентичности панели задач лаунчера: в 0.3.2 кнопка лаунчера на панели задач получала идентичность и значок ярлыка игры GTA VI; 0.3.3 задаёт явный AppUserModelID PoeticInsanity.Indica.Launcher для заголовка и листа Indica, тогда как ярлыки игры и игровое окно сохраняют значок GTA VI."
      ]
     },
     "pl": {
@@ -95,7 +102,8 @@
       "Caps Lock na LS i RS tworzy kombinację L3 + R3 (celowanie w zwolnionym tempie i skanowanie pieszo); Q wybiera następną stację na RB w pojeździe i łodzi, gdy Mouse1 zostaje; Z jest drugim klawiszem krzyżaka w dół, a natywna strzałka w dół zostaje.",
       "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki są parkowane poza folderem live QoL, pomocnicy ładują się tylko w razie potrzeby, seed i naprawa respektują przełączniki, natywne mody i Discord działają tylko włączone i zdrowe, a przy wyłączeniu nic się nie pobiera.",
       "Wybór presetu graficznego przy pierwszym uruchomieniu oferuje sześć wyselekcjonowanych: Series S, Series X, PS5 Pro, Ultra, Ultrawide i Ultrawide Max. Overlaye istniejących użytkowników nie są po cichu nadpisywane; zastosowanie Indica Classic lub pierwsze uruchomienie używa nowego układu.",
-      "Zachowuje pełną bazę 0.3.2 na 1.5.1, zestaw payloadów QoL oraz udokumentowany zapis PGO Option A dla 0.3.2."
+      "Zachowuje pełną bazę 0.3.2 na 1.5.1, zestaw payloadów QoL oraz udokumentowany zapis PGO Option A dla 0.3.2.",
+      "Poprawka tożsamości paska zadań launchera: w 0.3.2 przycisk launchera na pasku zadań przyjmował tożsamość i ikonę skrótu gry GTA VI; 0.3.3 ustawia jawny AppUserModelID PoeticInsanity.Indica.Launcher dla tytułu i liścia Indica, a skróty gry i okno gry zachowują ikonę GTA VI."
      ]
     },
     "zh-CN": {
@@ -106,7 +114,8 @@
       "LS 和 RS 上的 Caps Lock 组成 L3 + R3 组合键（慢动作瞄准和步行扫描）；在载具和船只中 Q 通过 RB 选择下一电台，Mouse1 保留；Z 仍是方向键下的第二按键，原生下方向键保留。",
       "QoL 关闭即不加载：禁用的插件停放在 QoL live 文件夹之外，辅助组件仅在需要时加载，初始配置和修复遵守开关，原生模组与 Discord 仅在启用且健康时运行，关闭时绝不下载。",
       "首次运行的图形预设选择器提供六个精选预设：Series S、Series X、PS5 Pro、Ultra、Ultrawide 和 Ultrawide Max。现有用户的叠加配置不会被静默改写；应用 Indica Classic 或首次运行流程会使用新布局。",
-      "保留 1.5.1 上完整的 0.3.2 基础、QoL 载荷集以及有文档记录的 0.3.2 Option A PGO 记录。"
+      "保留 1.5.1 上完整的 0.3.2 基础、QoL 载荷集以及有文档记录的 0.3.2 Option A PGO 记录。",
+      "启动器任务栏身份修复：0.3.2 中启动器任务栏按钮采用 GTA VI 游戏快捷方式身份和图标；0.3.3 为 Indica 标题和叶子图标设置显式 AppUserModelID PoeticInsanity.Indica.Launcher，而游戏快捷方式和游戏窗口保留 GTA VI 图标。"
      ]
     }
    },
@@ -125,7 +134,11 @@
       "QoL OFF means not loaded: disabled live plugins (Fair Races, Kerosene, Spotify Radio including .asi, config and data) are parked outside the QoL live folder and restored only when toggled ON; only enabled plugin files stay in that folder.",
       "ViceHook and its adapter are loaded only when an enabled live plugin needs them; seed and repair respect toggles and never re-seed or restore disabled files; download-on-toggle never downloads while OFF.",
       "Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed; COROQ_QOL_MODS and COROQ_LOAD_DLLS include only enabled entries.",
-      "Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are preserved."
+      "Migration preserves 0.3.2 stores; damaged or missing parked files fail closed, and backups and health state are preserved.",
+      "Launcher taskbar identity bug fixed for 0.3.3: on 0.3.2 the running launcher taskbar button took the GTA VI game shortcut identity and icon because Windows associated coroq-desktop.exe with the game shortcut. Current 0.3.2 installs keep the old behavior; the fix lands in 0.3.3.",
+      "In 0.3.3 coroq-desktop.exe sets explicit taskbar AppUserModelID PoeticInsanity.Indica.Launcher so its taskbar button and window show the Indica title and leaf icon, not the game shortcut identity.",
+      "The GTA VI icon remains on the actual game window (coroq-engine.exe) and GTA VI game shortcuts (desktop, Start menu and Steam shortcuts, embedded game.ico and the Indica shortcuts icon cache); existing game shortcuts and cache keep the GTA VI icon on update or launch.",
+      "Only the Indica launcher identity stays the Indica leaf: Indica.exe, coroq-desktop.exe executable, window, tray and taskbar button, launcher shortcuts, coroq-cli.exe, coroq-nvprofile.exe, setup and uninstaller; no GTA VI icon is embedded in launcher executables or resources."
      ],
      "known": [
       "Upcoming and unreleased: 0.3.3 has no final build, release date, binary hashes or PGO values yet; final values follow the verified release gate and user approval, and live in-game validation remains pending."
@@ -145,7 +158,11 @@
       "QoL désactivé signifie non chargé : les plugins live désactivés (Fair Races, Kerosene, Spotify Radio avec .asi, configuration et données) sont garés hors du dossier live QoL et restaurés seulement lorsqu’on les active ; seuls les fichiers de plugins activés restent dans ce dossier.",
       "ViceHook et son adaptateur ne sont chargés que lorsqu’un plugin live activé en a besoin ; les seeds et la réparation respectent les interrupteurs et ne réamorcent ni ne restaurent jamais les fichiers désactivés ; le téléchargement à l’activation ne télécharge jamais lorsque désactivé.",
       "Les mods natifs (Leonida Motels, Homestead) et la présence Discord ne tournent que s’ils sont activés, sains et installés ; COROQ_QOL_MODS et COROQ_LOAD_DLLS n’incluent que les entrées activées.",
-      "La migration préserve les magasins 0.3.2 ; les fichiers garés endommagés ou manquants échouent en mode fermé, et les sauvegardes et l’état de santé sont préservés."
+      "La migration préserve les magasins 0.3.2 ; les fichiers garés endommagés ou manquants échouent en mode fermé, et les sauvegardes et l’état de santé sont préservés.",
+      "Bogue d’identité de barre des tâches du lanceur corrigé pour 0.3.3 : sur 0.3.2, le bouton de barre des tâches du lanceur en cours prenait l’identité et l’icône du raccourci de jeu GTA VI parce que Windows associait coroq-desktop.exe au raccourci de jeu. Les installations 0.3.2 actuelles gardent l’ancien comportement ; le correctif arrive dans 0.3.3.",
+      "En 0.3.3, coroq-desktop.exe définit l’AppUserModelID explicite de barre des tâches PoeticInsanity.Indica.Launcher pour que son bouton et sa fenêtre affichent le titre et l’icône feuille Indica, et non l’identité du raccourci de jeu.",
+      "L’icône GTA VI reste sur la vraie fenêtre de jeu (coroq-engine.exe) et les raccourcis de jeu GTA VI (raccourcis Bureau, menu Démarrer et Steam, game.ico intégré et cache d’icônes des raccourcis Indica) ; les raccourcis de jeu et le cache existants gardent l’icône GTA VI à la mise à jour ou au lancement.",
+      "Seule l’identité du lanceur Indica reste la feuille Indica : Indica.exe, l’exécutable coroq-desktop.exe, sa fenêtre, la zone de notification et le bouton de barre des tâches, les raccourcis du lanceur, coroq-cli.exe, coroq-nvprofile.exe, l’installateur et le désinstallateur ; aucune icône GTA VI n’est intégrée aux exécutables ou ressources du lanceur."
      ],
      "known": [
       "À venir et non publiée : 0.3.3 n’a pas encore de compilation finale, de date de publication, d’empreintes binaires ni de valeurs PGO ; les valeurs finales suivent la porte vérifiée et l’accord de l’utilisateur, et la validation en jeu reste à faire."
@@ -165,7 +182,11 @@
       "QoL desactivado significa no cargado: los plugins live desactivados (Fair Races, Kerosene, Spotify Radio incluidos .asi, configuración y datos) se aparcan fuera de la carpeta live de QoL y se restauran solo al activarlos; solo los archivos de plugins activados permanecen en esa carpeta.",
       "ViceHook y su adaptador solo se cargan cuando un plugin live activado los necesita; las semillas y la reparación respetan los interruptores y nunca resembrar ni restauran archivos desactivados; la descarga al activar nunca descarga estando desactivado.",
       "Los mods nativos (Leonida Motels, Homestead) y la presencia de Discord solo se ejecutan si están activados, sanos e instalados; COROQ_QOL_MODS y COROQ_LOAD_DLLS incluyen solo las entradas activadas.",
-      "La migración conserva los almacenes 0.3.2; los archivos aparcados dañados o ausentes fallan de forma cerrada, y las copias de seguridad y el estado de salud se conservan."
+      "La migración conserva los almacenes 0.3.2; los archivos aparcados dañados o ausentes fallan de forma cerrada, y las copias de seguridad y el estado de salud se conservan.",
+      "Error de identidad de barra de tareas del lanzador corregido para 0.3.3: en 0.3.2 el botón de barra de tareas del lanzador en ejecución tomaba la identidad e icono del atajo de juego GTA VI porque Windows asociaba coroq-desktop.exe con el atajo del juego. Las instalaciones 0.3.2 actuales mantienen el comportamiento antiguo; la corrección llega en 0.3.3.",
+      "En 0.3.3 coroq-desktop.exe establece el AppUserModelID explícito de barra de tareas PoeticInsanity.Indica.Launcher para que su botón y ventana muestren el título y la hoja Indica, no la identidad del atajo del juego.",
+      "El icono GTA VI permanece en la ventana real del juego (coroq-engine.exe) y en los atajos de juego GTA VI (atajos de Escritorio, menú Inicio y Steam, game.ico integrado y caché de iconos de atajos de Indica); los atajos de juego y la caché existentes mantienen el icono GTA VI al actualizar o iniciar.",
+      "Solo la identidad del lanzador Indica permanece como la hoja Indica: Indica.exe, el ejecutable coroq-desktop.exe, su ventana, bandeja y botón de barra de tareas, atajos del lanzador, coroq-cli.exe, coroq-nvprofile.exe, instalador y desinstalador; no se integra ningún icono GTA VI en los ejecutables o recursos del lanzador."
      ],
      "known": [
       "Próxima y sin publicar: 0.3.3 aún no tiene compilación final, fecha de lanzamiento, hashes binarios ni valores PGO; los valores finales siguen a la puerta verificada y la aprobación del usuario, y la validación en juego sigue pendiente."
@@ -185,7 +206,11 @@
       "QoL aus bedeutet nicht geladen: deaktivierte Live-Plugins (Fair Races, Kerosene, Spotify Radio samt .asi, Konfiguration und Daten) werden außerhalb des QoL-Live-Ordners geparkt und nur beim Einschalten wiederhergestellt; nur Dateien aktivierter Plugins bleiben in diesem Ordner.",
       "ViceHook und sein Adapter werden nur geladen, wenn ein aktiviertes Live-Plugin sie braucht; Seeds und Reparatur beachten Schalter und setzen deaktivierte Dateien nie neu oder wieder her; Download-beim-Einschalten lädt nie, solange aus.",
       "Native Mods (Leonida Motels, Homestead) und Discord-Präsenz laufen nur aktiviert, gesund und installiert; COROQ_QOL_MODS und COROQ_LOAD_DLLS enthalten nur aktivierte Einträge.",
-      "Die Migration erhält 0.3.2-Speicher; beschädigte oder fehlende geparkte Dateien schlagen geschlossen fehl, und Sicherungen sowie Gesundheitszustand bleiben erhalten."
+      "Die Migration erhält 0.3.2-Speicher; beschädigte oder fehlende geparkte Dateien schlagen geschlossen fehl, und Sicherungen sowie Gesundheitszustand bleiben erhalten.",
+      "Taskleisten-Identitätsfehler des Launchers für 0.3.3 behoben: Unter 0.3.2 nahm die Taskleistenschaltfläche des laufenden Launchers die Identität und das Symbol der GTA-VI-Spielverknüpfung an, weil Windows coroq-desktop.exe der Spielverknüpfung zuordnete. Aktuelle 0.3.2-Installationen behalten das alte Verhalten; der Fix kommt in 0.3.3.",
+      "In 0.3.3 setzt coroq-desktop.exe die ausdrückliche Taskleisten-AppUserModelID PoeticInsanity.Indica.Launcher, sodass Schaltfläche und Fenster Indica-Titel und Blattsymbol zeigen, nicht die Identität der Spielverknüpfung.",
+      "Das GTA-VI-Symbol bleibt am eigentlichen Spielfenster (coroq-engine.exe) und an GTA-VI-Spielverknüpfungen (Desktop-, Startmenü- und Steam-Verknüpfungen, eingebettetes game.ico und Indica-Verknüpfungssymbol-Cache); vorhandene Spielverknüpfungen und Cache behalten das GTA-VI-Symbol bei Update oder Start.",
+      "Nur die Launcher-Identität von Indica bleibt das Indica-Blatt: Indica.exe, coroq-desktop.exe als Exe, Fenster, Infobereich und Taskleistenschaltfläche, Launcher-Verknüpfungen, coroq-cli.exe, coroq-nvprofile.exe, Setup und Deinstaller; kein GTA-VI-Symbol ist in Launcher-Exes oder -Ressourcen eingebettet."
      ],
      "known": [
       "Kommend und unveröffentlicht: 0.3.3 hat noch keinen finalen Build, kein Erscheinungsdatum, keine Binär-Hashes und keine PGO-Werte; finale Werte folgen dem verifizierten Gate und der Benutzerfreigabe, und die Live-Prüfung im Spiel bleibt ausstehend."
@@ -205,7 +230,11 @@
       "QoL spento significa non caricato: i plugin live disattivati (Fair Races, Kerosene, Spotify Radio inclusi .asi, configurazione e dati) sono parcheggiati fuori dalla cartella live QoL e ripristinati solo quando riattivati; solo i file dei plugin attivi restano in quella cartella.",
       "ViceHook e il suo adattatore sono caricati solo quando un plugin live attivo ne ha bisogno; seed e riparazione rispettano gli interruttori e non riseminano né ripristinano mai file disattivati; il download all’attivazione non scarica mai da spento.",
       "I mod nativi (Leonida Motels, Homestead) e la presenza Discord girano solo se attivi, sani e installati; COROQ_QOL_MODS e COROQ_LOAD_DLLS includono solo le voci attive.",
-      "La migrazione preserva gli archivi 0.3.2; i file parcheggiati danneggiati o mancanti falliscono in modo chiuso, e backup e stato di salute sono preservati."
+      "La migrazione preserva gli archivi 0.3.2; i file parcheggiati danneggiati o mancanti falliscono in modo chiuso, e backup e stato di salute sono preservati.",
+      "Bug dell’identità in barra delle applicazioni del launcher corretto per 0.3.3: su 0.3.2 il pulsante del launcher in esecuzione prendeva identità e icona del collegamento di gioco GTA VI perché Windows associava coroq-desktop.exe al collegamento del gioco. Le installazioni 0.3.2 attuali mantengono il vecchio comportamento; la correzione arriva in 0.3.3.",
+      "Su 0.3.3 coroq-desktop.exe imposta l’AppUserModelID esplicito di barra delle applicazioni PoeticInsanity.Indica.Launcher, così pulsante e finestra mostrano titolo e foglia Indica, non l’identità del collegamento di gioco.",
+      "L’icona GTA VI resta sulla finestra di gioco reale (coroq-engine.exe) e sui collegamenti di gioco GTA VI (collegamenti Desktop, menu Start e Steam, game.ico incorporato e cache icone dei collegamenti Indica); i collegamenti di gioco e la cache esistenti mantengono l’icona GTA VI ad aggiornamento o avvio.",
+      "Solo l’identità del launcher Indica resta la foglia Indica: Indica.exe, eseguibile coroq-desktop.exe, finestra, tray e pulsante in barra delle applicazioni, collegamenti del launcher, coroq-cli.exe, coroq-nvprofile.exe, installer e disinstallatore; nessuna icona GTA VI è incorporata negli eseguibili o risorse del launcher."
      ],
      "known": [
       "Prossima e non pubblicata: 0.3.3 non ha ancora build finale, data di rilascio, hash binari o valori PGO; i valori finali seguono il gate verificato e l’approvazione dell’utente, e la validazione in gioco resta da fare."
@@ -225,7 +254,11 @@
       "QoL desligado significa não carregado: plugins live desativados (Fair Races, Kerosene, Spotify Radio incluindo .asi, configuração e dados) ficam estacionados fora da pasta live de QoL e são restaurados só ao ativar; apenas arquivos de plugins ativados ficam nessa pasta.",
       "ViceHook e seu adaptador só são carregados quando um plugin live ativado precisa deles; seeds e reparo respeitam as chaves e nunca re-semeiam nem restauram arquivos desativados; o download ao ativar nunca baixa enquanto desligado.",
       "Mods nativos (Leonida Motels, Homestead) e presença no Discord só rodam se ativados, saudáveis e instalados; COROQ_QOL_MODS e COROQ_LOAD_DLLS incluem apenas entradas ativadas.",
-      "A migração preserva os armazenamentos 0.3.2; arquivos estacionados danificados ou ausentes falham de forma fechada, e backups e estado de saúde são preservados."
+      "A migração preserva os armazenamentos 0.3.2; arquivos estacionados danificados ou ausentes falham de forma fechada, e backups e estado de saúde são preservados.",
+      "Bug de identidade na barra de tarefas do launcher corrigido para 0.3.3: no 0.3.2 o botão do launcher em execução na barra assumia a identidade e o ícone do atalho do jogo GTA VI porque o Windows associava coroq-desktop.exe ao atalho do jogo. Instalações 0.3.2 atuais mantêm o comportamento antigo; a correção chega no 0.3.3.",
+      "No 0.3.3 coroq-desktop.exe define o AppUserModelID explícito de barra de tarefas PoeticInsanity.Indica.Launcher para que botão e janela mostrem título e folha Indica, não a identidade do atalho do jogo.",
+      "O ícone GTA VI permanece na janela real do jogo (coroq-engine.exe) e nos atalhos de jogo GTA VI (atalhos da Área de Trabalho, menu Iniciar e Steam, game.ico incorporado e cache de ícones de atalhos Indica); atalhos de jogo e cache existentes mantêm o ícone GTA VI na atualização ou inicialização.",
+      "Só a identidade do launcher Indica permanece a folha Indica: Indica.exe, executável coroq-desktop.exe, janela, bandeja e botão da barra de tarefas, atalhos do launcher, coroq-cli.exe, coroq-nvprofile.exe, instalador e desinstalador; nenhum ícone GTA VI é incorporado aos executáveis ou recursos do launcher."
      ],
      "known": [
       "Próxima e não publicada: 0.3.3 ainda não tem build final, data de lançamento, hashes binários ou valores PGO; os valores finais seguem o gate verificado e a aprovação do usuário, e a validação em jogo continua pendente."
@@ -245,7 +278,11 @@
       "QoL выкл. означает не загружено: отключённые live-плагины (Fair Races, Kerosene, Spotify Radio включая .asi, конфиг и данные) паркуются вне live-папки QoL и восстанавливаются только при включении; в этой папке остаются только файлы включённых плагинов.",
       "ViceHook и его адаптер загружаются только когда они нужны включённому live-плагину; seed и восстановление учитывают переключатели и никогда не пересеивают и не восстанавливают отключённые файлы; загрузка при включении никогда не качает при выключенном.",
       "Нативные моды (Leonida Motels, Homestead) и статус Discord работают только включёнными, исправными и установленными; COROQ_QOL_MODS и COROQ_LOAD_DLLS включают только включённые записи.",
-      "Миграция сохраняет хранилища 0.3.2; повреждённые или отсутствующие припаркованные файлы закрывают отказом, а резервные копии и состояние здоровья сохраняются."
+      "Миграция сохраняет хранилища 0.3.2; повреждённые или отсутствующие припаркованные файлы закрывают отказом, а резервные копии и состояние здоровья сохраняются.",
+      "Ошибка идентичности панели задач лаунчера исправлена для 0.3.3: в 0.3.2 кнопка запущенного лаунчера на панели задач получала идентичность и значок игрового ярлыка GTA VI, потому что Windows связывала coroq-desktop.exe с игровым ярлыком. Текущие установки 0.3.2 сохраняют старое поведение; исправление входит в 0.3.3.",
+      "В 0.3.3 coroq-desktop.exe задаёт явный AppUserModelID панели задач PoeticInsanity.Indica.Launcher, чтобы кнопка и окно показывали заголовок и лист Indica, а не идентичность игрового ярлыка.",
+      "Значок GTA VI остаётся на настоящем игровом окне (coroq-engine.exe) и ярлыках игры GTA VI (ярлыки рабочего стола, меню Пуск и Steam, встроенный game.ico и кэш значков ярлыков Indica); существующие игровые ярлыки и кэш сохраняют значок GTA VI при обновлении или запуске.",
+      "Только идентичность лаунчера Indica остаётся листом Indica: Indica.exe, исполняемый файл coroq-desktop.exe, окно, трей и кнопка панели задач, ярлыки лаунчера, coroq-cli.exe, coroq-nvprofile.exe, установщик и деинсталлятор; значок GTA VI не встроен в исполняемые файлы или ресурсы лаунчера."
      ],
      "known": [
       "Предстоящая и невыпущенная: у 0.3.3 ещё нет финальной сборки, даты релиза, бинарных хешей и значений PGO; финальные значения следуют проверенному гейту и одобрению пользователя, а игровая проверка остаётся незавершённой."
@@ -265,7 +302,11 @@
       "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki live (Fair Races, Kerosene, Spotify Radio wraz z .asi, konfiguracją i danymi) są parkowane poza folderem live QoL i przywracane tylko po włączeniu; w tym folderze zostają tylko pliki włączonych wtyczek.",
       "ViceHook i jego adapter ładują się tylko wtedy, gdy potrzebuje ich włączona wtyczka live; seed i naprawa respektują przełączniki i nigdy nie odtwarzają ani nie przywracają wyłączonych plików; pobieranie przy włączaniu nigdy nie pobiera, gdy wyłączone.",
       "Natywne mody (Leonida Motels, Homestead) i obecność Discord działają tylko włączone, zdrowe i zainstalowane; COROQ_QOL_MODS i COROQ_LOAD_DLLS zawierają tylko włączone wpisy.",
-      "Migracja zachowuje magazyny 0.3.2; uszkodzone lub brakujące zaparkowane pliki kończą się bezpieczną odmową, a kopie zapasowe i stan zdrowia są zachowane."
+      "Migracja zachowuje magazyny 0.3.2; uszkodzone lub brakujące zaparkowane pliki kończą się bezpieczną odmową, a kopie zapasowe i stan zdrowia są zachowane.",
+      "Błąd tożsamości paska zadań launchera poprawiony w 0.3.3: w 0.3.2 przycisk działającego launchera na pasku zadań przyjmował tożsamość i ikonę skrótu gry GTA VI, bo Windows kojarzył coroq-desktop.exe ze skrótem gry. Obecne instalacje 0.3.2 zachowują stare zachowanie; poprawka trafia w 0.3.3.",
+      "W 0.3.3 coroq-desktop.exe ustawia jawny AppUserModelID paska zadań PoeticInsanity.Indica.Launcher, aby przycisk i okno pokazywały tytuł i liść Indica, a nie tożsamość skrótu gry.",
+      "Ikona GTA VI pozostaje w rzeczywistym oknie gry (coroq-engine.exe) i w skrótach gry GTA VI (skróty pulpitu, menu Start i Steam, wbudowany game.ico oraz pamięć ikon skrótów Indica); istniejące skróty gry i pamięć zachowują ikonę GTA VI przy aktualizacji lub uruchomieniu.",
+      "Tylko tożsamość launchera Indica pozostaje liściem Indica: Indica.exe, plik wykonywalny coroq-desktop.exe, okno, zasobnik i przycisk paska zadań, skróty launchera, coroq-cli.exe, coroq-nvprofile.exe, instalator i deinstalator; żadna ikona GTA VI nie jest osadzona w plikach wykonywalnych ani zasobach launchera."
      ],
      "known": [
       "Nadchodzące i niewydane: 0.3.3 nie ma jeszcze końcowej kompilacji, daty wydania, skrótów binarnych ani wartości PGO; końcowe wartości następują po zweryfikowanej bramce i zatwierdzeniu użytkownika, a walidacja w grze pozostaje otwarta."
@@ -285,7 +326,11 @@
       "QoL 关闭即不加载：禁用的 live 插件（Fair Races、Kerosene、Spotify Radio，包括 .asi、配置和数据）停放在 QoL live 文件夹之外，仅切换为开启时恢复；该文件夹只保留已启用插件的文件。",
       "ViceHook 及其适配器仅在已启用的 live 插件需要时加载；初始配置和修复遵守开关，绝不为禁用文件重新播种或恢复；关闭时切换下载绝不下载。",
       "原生模组（Leonida Motels、Homestead）与 Discord 状态仅在启用、健康且已安装时运行；COROQ_QOL_MODS 和 COROQ_LOAD_DLLS 只包含已启用的条目。",
-      "迁移保留 0.3.2 存储；停放文件损坏或缺失时安全失败，备份和健康状态予以保留。"
+      "迁移保留 0.3.2 存储；停放文件损坏或缺失时安全失败，备份和健康状态予以保留。",
+      "0.3.3 修复启动器任务栏身份问题：0.3.2 中运行中的启动器任务栏按钮采用 GTA VI 游戏快捷方式身份和图标，因为 Windows 将 coroq-desktop.exe 与该游戏快捷方式关联。当前 0.3.2 安装仍保留旧行为；修复将在 0.3.3 中提供。",
+      "0.3.3 中 coroq-desktop.exe 设置显式任务栏 AppUserModelID PoeticInsanity.Indica.Launcher，使其任务栏按钮和窗口显示 Indica 标题与叶子图标，而不是游戏快捷方式身份。",
+      "GTA VI 图标保留在真正的游戏窗口（coroq-engine.exe）和 GTA VI 游戏快捷方式（桌面、开始菜单和 Steam 快捷方式、内嵌 game.ico 以及 Indica 快捷方式图标缓存）上；现有游戏快捷方式和缓存在更新或启动时保留 GTA VI 图标。",
+      "仅 Indica 启动器自身身份保持 Indica 叶子：Indica.exe、coroq-desktop.exe 可执行文件、窗口、托盘和任务栏按钮、启动器快捷方式、coroq-cli.exe、coroq-nvprofile.exe、安装程序和卸载程序；启动器可执行文件或资源中不嵌入 GTA VI 图标。"
      ],
      "known": [
       "即将发布且尚未发布：0.3.3 尚无最终构建、发布日期、二进制哈希或 PGO 数值；最终数值待验证门槛和用户批准后补充，实际游戏验证仍待完成。"

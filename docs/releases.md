@@ -82,6 +82,22 @@ The first-run graphics step offers Indica's curated six presets in order: Series
 Ultrawide and Ultrawide Max. These are the same values as Game settings and F10; skipping keeps Ultra, marked for this
 PC.
 
+### Launcher taskbar identity (0.3.3)
+
+On 0.3.2 the running launcher's taskbar button took the Grand Theft Auto VI game shortcut identity and icon because
+Windows associated `coroq-desktop.exe` with the game shortcut (the only shortcut targeting `coroq-desktop.exe` was the
+game shortcut with the VI icon). In 0.3.3 `coroq-desktop.exe` sets an explicit taskbar AppUserModelID
+(`PoeticInsanity.Indica.Launcher`) so its taskbar button and window show the Indica title and leaf icon, not the game
+shortcut identity.
+
+The GTA VI icon remains on the actual game window (`coroq-engine.exe` executable and window resource) and on GTA VI
+game shortcuts: desktop, Start menu and Steam shortcuts, embedded `game.ico` and the shortcut icon cache
+(`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the cache keep the GTA VI game icon on update or
+launch. Only the Indica launcher's own identity stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable,
+window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no
+GTA VI icon is embedded in launcher executables or resources. Current 0.3.2 installs keep the old taskbar behavior;
+the fix lands in 0.3.3.
+
 ## Making a release
 
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
