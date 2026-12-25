@@ -20,6 +20,11 @@ internal static class KeybindEditorChecks {
         return pair != null && pair[0] == Vk(a) && pair[1] == (b == null ? 0 : Vk(b));
     }
     static int[] Pair(int[][] table,string action) { return table[Array.IndexOf(GameMenu.Actions,action)]; }
+    internal static int[][] ClassicKeys() {
+        var keys = GameMenu.DefaultKeys();
+        keys[Array.IndexOf(GameMenu.Actions,"DpadDown")] = new[]{ Vk("Down"), Vk("Z") };
+        return keys;
+    }
     static bool HasConflict(List<BindConflict> list,string a,string b) {
         return list.Any(c => c.Names.Contains(a) && c.Names.Contains(b));
     }
@@ -177,7 +182,7 @@ internal static class KeybindEditorChecks {
             "Indica Classic keeps controller maps and unrelated settings");
         Need(KeybindEditor.MatchesGamepad(presetApplied,KeybindEditor.SnapshotGamepad(presetSource)),"Indica Classic keeps every controller context unchanged");
         Need(ControlPresets.Selected(null) == 0 && KeybindProfiles.LoadStrict(home).my != null,"Indica Classic is the shown default without writing and My Keybinds stays saved");
-        Need(KeyContextChecks.Same(GameMenu.ReadContextKeys(presetApplied,0),GameMenu.DefaultKeys()) && GameMenu.SectionField(presetApplied,"keys","Walk") == "LAlt"
+        Need(KeyContextChecks.Same(GameMenu.ReadContextKeys(presetApplied,0),ClassicKeys()) && GameMenu.SectionField(presetApplied,"keys","Walk") == "LAlt"
             && GameMenu.SectionField(presetApplied,"on_foot","walk_scale") == "0.4" && GameMenu.SectionField(presetApplied,"keys","Sprint") == null
             && GameMenu.SectionField(presetApplied,"on_foot","sprint_mode") == null,
             "Indica Classic writes stock Action keys, Walk Left Alt and 40% walk speed without Sprint or sprint_mode");
@@ -351,14 +356,14 @@ internal sealed partial class Shell {
             string afterClassic = File.ReadAllText(overlayFile);
             var classicFoot = GameMenu.ReadContextKeys(afterClassic,0);
             need(KbPair(classicFoot,"A","Enter","Space") && KbPair(classicFoot,"B","Backspace","LCtrl") && KbPair(classicFoot,"X","R")
-                && KbPair(classicFoot,"Y","F") && KbPair(classicFoot,"LS","LShift")
+                && KbPair(classicFoot,"Y","F") && KbPair(classicFoot,"LS","LShift") && KbPair(classicFoot,"DpadDown","Down","Z")
                 && GameMenu.SectionField(afterClassic,"keys","Walk") == "LAlt" && GameMenu.ReadExtraKeys(afterClassic,0,"Walk")[0] == KeybindEditorChecks.Vk("LAlt") && GameMenu.ReadExtraKeys(afterClassic,0,"Walk")[1] == 0
                 && GameMenu.SectionField(afterClassic,"on_foot","walk_scale") == "0.4"
                 && GameMenu.SectionField(afterClassic,"keys","Sprint") == null && GameMenu.SectionField(afterClassic,"on_foot","sprint_mode") == null
                 && GameMenu.SectionField(afterClassic,"mouse","enabled") == "false" && GameMenu.SectionField(afterClassic,"mouse","vehicle_camera") == null
                 && ControlPresets.Selected(afterClassic) == 0
-                && Enumerable.Range(0,GameMenu.Contexts.Length).All(c => KeyContextChecks.Same(GameMenu.ReadContextKeys(afterClassic,c),GameMenu.DefaultKeys()) && KeybindEditor.KeyboardConflicts(afterClassic,c).Count == 0),
-                "Apply Indica Classic writes stock Action keys (A Enter/Space, B Backspace/LCtrl, X R, Y F, LS LShift) in every context, Walk Left Alt, 40% walk speed, no Sprint/sprint_mode, and keeps mouse.enabled=false");
+                && Enumerable.Range(0,GameMenu.Contexts.Length).All(c => KeyContextChecks.Same(GameMenu.ReadContextKeys(afterClassic,c),KeybindEditorChecks.ClassicKeys()) && KeybindEditor.KeyboardConflicts(afterClassic,c).Count == 0),
+                "Apply Indica Classic writes stock Action keys except DpadDown Down, Z (A Enter/Space, B Backspace/LCtrl, X R, Y F, LS LShift) in every context, Walk Left Alt, 40% walk speed, no Sprint/sprint_mode, and keeps mouse.enabled=false");
             need(SettingsBackup.List(dir).Any(i => i.Reason == "keys" && i.Valid && !classicBackups.Contains(i.File)),"applying Indica Classic takes a new keys backup first");
             var walkAfterClassic = slotButton(walkLabel,1);
             need(walkAfterClassic != null && NameOf(walkAfterClassic) == walkLabel + ", 1, " + leftAlt,
@@ -420,13 +425,13 @@ internal sealed partial class Shell {
             string titleClassic = File.ReadAllText(titleOverlay);
             var titleClassicFoot = GameMenu.ReadContextKeys(titleClassic,0);
             need(KbPair(titleClassicFoot,"A","Enter","Space") && KbPair(titleClassicFoot,"B","Backspace","LCtrl") && KbPair(titleClassicFoot,"X","R")
-                && KbPair(titleClassicFoot,"Y","F") && KbPair(titleClassicFoot,"LS","LShift")
+                && KbPair(titleClassicFoot,"Y","F") && KbPair(titleClassicFoot,"LS","LShift") && KbPair(titleClassicFoot,"DpadDown","Down","Z")
                 && GameMenu.SectionField(titleClassic,"keys","Walk") == "LAlt" && GameMenu.ReadExtraKeys(titleClassic,0,"Walk")[0] == KeybindEditorChecks.Vk("LAlt") && GameMenu.ReadExtraKeys(titleClassic,0,"Walk")[1] == 0
                 && GameMenu.SectionField(titleClassic,"on_foot","walk_scale") == "0.4"
                 && GameMenu.SectionField(titleClassic,"keys","Sprint") == null && GameMenu.SectionField(titleClassic,"on_foot","sprint_mode") == null
                 && ControlPresets.Selected(titleClassic) == 0
-                && Enumerable.Range(0,GameMenu.Contexts.Length).All(c => KeyContextChecks.Same(GameMenu.ReadContextKeys(titleClassic,c),GameMenu.DefaultKeys()) && KeybindEditor.KeyboardConflicts(titleClassic,c).Count == 0),
-                "Apply Indica Classic writes stock Action keys in every context, Walk Left Alt and 40% walk speed to the selected game's title overlay without Sprint or sprint_mode");
+                && Enumerable.Range(0,GameMenu.Contexts.Length).All(c => KeyContextChecks.Same(GameMenu.ReadContextKeys(titleClassic,c),KeybindEditorChecks.ClassicKeys()) && KeybindEditor.KeyboardConflicts(titleClassic,c).Count == 0),
+                "Apply Indica Classic writes stock Action keys except DpadDown Down, Z in every context, Walk Left Alt and 40% walk speed to the selected game's title overlay without Sprint or sprint_mode");
             need(File.ReadAllText(rootOverlay) == rootBefore,"Apply Indica Classic with a selected game leaves the root overlay untouched");
             string prepSettings = LaunchPrep.SettingsPath(selectedTitleHome);
             need(prepSettings == titleOverlay && prepSettings == OverlayKey.PathIn(selectedTitleHome) && Path.GetDirectoryName(GraphicsSettings.PathIn(selectedTitleHome)) == selectedTitleHome,

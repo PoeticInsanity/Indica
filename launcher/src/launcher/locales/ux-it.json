@@ -338,5 +338,5 @@
   "stockRepairFailed": "Non è stato possibile riparare le impostazioni grafiche",
   "stockBackupReady": "Backup pronti: {0}",
   "kbPresetSlider": "Preimpostazione di controllo",
-  "kbPresetSliderHint": "Scegliere Indica Classic applica subito i tasti predefiniti di Gioco d’azione con Cammina su Alt sinistro al 40% di velocità di camminata; qualsiasi altra assegnazione mostra Personalizzato"
+  "kbPresetSliderHint": "Scegliere Indica Classic applica subito i tasti predefiniti di Gioco d’azione (croce direzionale Giù anche su Z per la ruota mappa/personaggio) con Cammina su Alt sinistro al 40% di velocità di camminata; qualsiasi altra assegnazione mostra Personalizzato"
 }
