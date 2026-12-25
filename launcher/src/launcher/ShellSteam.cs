@@ -35,10 +35,8 @@ internal sealed partial class Shell {
         string program = SteamProgram, title = g.Title;
         bool desktop = where == GameShortcut.Desktop;
         if (add) {
-            GamePackage package = null;
-            try { package = GamePackage.Read(Installation.Select(g.path).Root); } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
             string icon = null;
-            try { icon = GameShortcut.Icon(package,Path.Combine(home,"shortcuts"),GameShortcut.Key(g.path)); }
+            try { icon = GameShortcut.EmbeddedIcon(Path.Combine(home,"shortcuts"),GameShortcut.Key(g.path)); }
             catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
             bool written = false;
             Files.Into(GameShortcut.Folder(where),() => { written = GameShortcut.Write(where,title,program,g.path,icon); });
@@ -57,11 +55,14 @@ internal sealed partial class Shell {
             int done = 0; bool closed = true;
             GamePackage package = null;
             try { package = GamePackage.Read(Installation.Select(g.path).Root); } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
-            string program = SteamProgram, name = g.Title;
+            string program = SteamProgram, name = g.Title, icon = null;
+            if (add) try { icon = GameShortcut.EmbeddedIcon(Path.Combine(home,"shortcuts"),GameShortcut.Key(g.path)); }
+                catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            string gameIcon = icon;
             Work(() => Task.Run(delegate {
                 closed = Steam.Shutdown(root);
                 if (!closed) return;
-                done = add ? Steam.Add(root,program,g.path,name,package) : Steam.Remove(root,program,g.path,name);
+                done = add ? Steam.Add(root,program,g.path,name,package,gameIcon) : Steam.Remove(root,program,g.path,name);
             }),T("busy"),null,delegate {
                 if (!closed) Toast(T("steamCloseFailed"),null,"error");
                 else if (add) Toast(done > 1 ? T("steamAddedMany",done) : T("steamAdded"),T("steamAddedBody"),"success");
@@ -73,11 +74,6 @@ internal sealed partial class Shell {
         else change();
     }
 
-    bool closeAfterPlay;
-    internal void PlayFromSteam(string path) {
-        closeAfterPlay = true;
-        OpenArgument(path);
-    }
     void SteamRequested() {
         string request = Path.Combine(home,Product.SteamRequest);
         if (!File.Exists(request)) return;

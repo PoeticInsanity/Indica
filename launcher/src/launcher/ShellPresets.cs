@@ -35,6 +35,7 @@ internal sealed partial class Shell {
         var gpu = SettingsGpu;
         return new PresetPc { Tuned = Tuned, Hardware = hardware, Lines = output == null ? 0 : output[1], Dxr = gpu == null || gpu.Dxr11 };
     }
+    PresetPc PcForLaunch(GraphicsSettings g) { return LaunchDefaults.PcFor(g,prefs,hardware,Monitors(),Tuned,current != null ? current.console : null); }
     List<Presets.Preset> PresetFiles() {
         if (demo) return DemoPresets();
         try { return Presets.List(home).Take(Presets.Most).ToList(); }
@@ -279,9 +280,7 @@ internal sealed partial class Shell {
     }
 
     string PlayerNow { get { return PlayerProfiles.IdOf(PlayerProfiles.InUse(prefs)); } }
-    string FirstPreset {
-        get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.StartsWith(new PresetPc { Tuned = Tuned, Hardware = hardware }); }
-    }
+    string FirstPreset { get { return LaunchDefaults.FirstPreset(prefs,Tuned,hardware); } }
     List<PresetChoice> FirstPresets() {
         var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
         var pc = PcFor(g);

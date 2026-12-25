@@ -547,23 +547,8 @@ internal sealed partial class Shell : Window {
             return String.IsNullOrEmpty(version) ? BuildText(BuildId) : version;
         }
     }
-    Tuning Tuned {
-        get {
-            var engine = HeedEngineCard();
-            var t = Tuning.For(hardware,demo || Engine.HasFsr(Engine.Folder),demo || Engine.HasXess(Engine.Folder));
-            if (t != null && engine != null && (engine.VideoMemoryGiB == 0 || Math.Abs(engine.VideoMemoryGiB - Hardware.GiB(hardware.Preferred.vram)) <= 1))
-                t.AfterGame(engine);
-            var screen = t == null ? null : Monitors().FirstOrDefault(m => m.Primary) ?? Monitors().FirstOrDefault();
-            if (screen != null) t.FitOutput(screen.Width,screen.Height);
-            return t;
-        }
-    }
-    FrameGen HeedEngineCard() {
-        var engine = demo ? null : FrameGen.FromFile(Path.Combine(Path.GetDirectoryName(GraphicsSettings.PathIn(LatestHome)),"capabilities.json"));
-        var gpu = hardware == null ? null : hardware.Preferred;
-        if (gpu != null) gpu.EngineSeries = EngineSeriesFor(gpu,engine);
-        return engine;
-    }
+    Tuning Tuned { get { return LaunchDefaults.Tuned(home,prefs,hardware,Monitors(),demo); } }
+    FrameGen HeedEngineCard() { return LaunchDefaults.HeedEngineCard(hardware,LatestHome,demo); }
     internal static int EngineSeriesFor(Gpu gpu,FrameGen engine) {
         return engine != null && gpu != null && gpu.Nvidia && engine.RtxSeries >= 20
             && (engine.VideoMemoryGiB == 0 || Math.Abs(engine.VideoMemoryGiB - Hardware.GiB(gpu.vram)) <= 1) ? engine.RtxSeries : 0;
@@ -1129,67 +1114,29 @@ internal sealed partial class Shell : Window {
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
         if (playNow && ReadThenPlay(g,run)) return;
-        var game = Installation.Select(g.path); GameFolder.Apart(game.Root,prefs);
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(game.Root)));
-        Files.Probe(prefs.ActiveCache,"cacheUnwritable");
-        Files.Probe(prefs.ActiveData,"dataUnwritable");
-        GraphicsSettings graphics;
-        string graphicsProblem = null;
-        string titleHome = TitleHome(g);
-        try {
-            graphics = GraphicsSettings.ForLaunch(titleHome,prefs.language);
-            if (KnowMonitor(graphics,Displays.Read)) graphics.Save(titleHome,"launcher");
-        }
-        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; graphicsProblem = locale.Error(e); graphics = GraphicsSettings.Load(titleHome); }
-        string preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? g.console : null;
-        try { if (graphics.TakeConsoleRequest(g,titleHome)) { ConsoleMoved(g); Persist(); } }
-        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (graphicsProblem == null) graphicsProblem = locale.Error(e); }
+        bool noMods = run == null && WithoutModsNow(g);
+        var plan = LaunchPrep.Prepare(home,prefs,locale,dark,CurrentHardware(),Monitors,g,cliGraphics,cliConsole,run != null ? run.Console : null,noMods,playNow,run != null,SharedWritten,AutoPrepareAllowed);
+        var game = plan.Game;
+        var graphics = plan.Graphics;
+        string graphicsProblem = plan.GraphicsProblem, titleHome = plan.TitleHome;
+        if (plan.ConsoleMoved) { ConsoleMoved(g); Persist(); }
         SharedWritten();
         var effective = prefs.For(g);
-        string launchConsole = run != null && run.Console != null ? run.Console : cliConsole ?? g.console;
-        if (ShaderPrep.PerConsole) g.On(launchConsole,delegate { preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? launchConsole : null; });
-        var command = Product.Command(game,effective,locale,dark,CurrentHardware(),launchConsole);
-        bool noMods = run == null && WithoutModsNow(g);
-        if (noMods) {
-            command.EnvironmentVariables.Remove(Mods.Variable); command.EnvironmentVariables.Remove("COROQ_LOAD_DLLS");
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session: played once without mods or script hooks on the player's request; the lists are kept for the next launch");
-        }
-        bool modsLoaded = run == null && (!String.IsNullOrEmpty(command.EnvironmentVariables[Mods.Variable]) || !String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_LOAD_DLLS"]));
-        Product.ApplyMarkersAfterLoss(command,MarkersAfterLoss(home));
-        int runStream = Tuning.Floored(effective.streamBudget,launchConsole);
-        if (runStream != effective.streamBudget)
-            StreamLog("Streaming budget " + Tuning.Megabytes(effective.streamBudget) + " raised to " + Tuning.Megabytes(runStream) + " for this Series S run: the Series S floor");
+        string launchConsole = plan.LaunchConsole;
+        var command = plan.Command;
+        bool modsLoaded = plan.ModsLoaded;
         if (run != null) try { Benchmark.RecordConsole(run.Folder,launchConsole); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        Precompile.ConfigurePlay(command,preparedConsole != null && preparedConsole == launchConsole,playNow,run != null);
-        if (run == null && command.EnvironmentVariables[Precompile.ScopeVariable] == Precompile.Needed && AutoPrepareAllowed && g.preload && !g.prepPaused) { g.autoPrepare = true; Guard(Persist); }
-        graphics.Apply(command,GraphicsSettings.PathIn(titleHome));
-        var latencyCard = CurrentHardware() == null ? null : CurrentHardware().Preferred;
-        LowLatency.ApplyLaunch(command.EnvironmentVariables,latencyCard,graphics.VendorLatency && run == null && cliGraphics == null);
-        if (cliGraphics != null && run == null) {
-            command.EnvironmentVariables["COROQ_GRAPHICS_FILE"] = cliGraphics;
-            try { GraphicsSettings.FillDefaults(cliGraphics); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_SETTINGS"])) command.EnvironmentVariables["COROQ_SETTINGS"] = Path.Combine(titleHome,OverlayKey.FileName);
-        }
-        bool mfgOn = MfgUnlocker.On(graphics), mfgForced = MfgUnlocker.Forced(command.EnvironmentVariables[MfgUnlocker.Env]) != null;
-        try { MfgUnlocker.Prepare(command,titleHome,graphics); }
-        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker settings not written: " + e.Message); }
-        if (!mfgForced && MfgUnlocker.ByDefault(graphics) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,MfgUnlocker.DefaultOnLine);
-        bool routeOn = DlssFgRtx2030.On(graphics), routeForced = MfgUnlocker.Forced(command.EnvironmentVariables[DlssFgRtx2030.Env]) != null;
-        bool fsr4On = Fsr4Fallback.On(graphics);
-        var routeMark = DlssFgRtx2030.Prepare(command,g,graphics);
-        if (routeMark != null && Diagnostics.Enabled)
-            Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 kept off by the launcher's guard: " + DlssFgRtx2030.FallbackVariable + "=" + routeMark.cause);
-        if (Diagnostics.Enabled && DlssFgRtx2030.ThirdParty(null,Engine.Folder))
-            Diagnostics.LauncherLog(home,"A " + DlssFgRtx2030.ThirdPartyFile + " beside the engine (a third-party package) takes NGX: DLSS frame generation on an RTX 20 or 30 is not taken with it");
+        if (plan.AutoPrepare) { g.autoPrepare = true; Guard(Persist); }
+        bool mfgOn = plan.MfgOn, mfgForced = plan.MfgForced, routeOn = plan.RouteOn, routeForced = plan.RouteForced, fsr4On = plan.Fsr4On;
+        MfgFallback routeMark = plan.RouteMark;
         bench = run;
-        command.EnvironmentVariables["COROQ_PIPELINE_SHARE"] = "0";
         ApplyBench(command);
         command.EnvironmentVariables[SessionEnd.RelaunchEnv] = "1";
         sessionFolder = null;
         cliUnmarked = false;
         if (run == null && !ApplySession(command)) { cliUnmarked = true; return; }
         if (Diagnostics.Enabled) Diagnostics.RecordLaunch(home,command);
-        if (Product.SpendCardDiagnostics(prefs)) {
+        if (plan.SpentCardDiagnostics) {
             Persist();
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Detailed card diagnostics given to this game; back to off for the next one");
         }
@@ -1296,7 +1243,6 @@ internal sealed partial class Shell : Window {
                 Diagnostics.LauncherLog(home,"Session: restart asked in game " + SessionEnd.QuickMost + " times within " + (int)SessionEnd.Quick.TotalSeconds + " s each: not started again");
             if (CliRun == null) Guard(delegate { StartAutoWarm(g); });
             Guard(delegate { GoOnPreparing(); });
-            if (closeAfterPlay && crash == null && autoWarm == null) { closeAfterPlay = false; Close(); }
             if (FinishBench(g)) crash = null;
             sessionFolder = null;
             if (crash != null) {

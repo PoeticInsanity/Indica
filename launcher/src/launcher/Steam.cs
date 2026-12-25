@@ -60,9 +60,9 @@ internal static class Steam {
         }
         return n;
     }
-    internal static int Add(string root,string program,string game,string name,GamePackage package) {
+    internal static int Add(string root,string program,string game,string name,GamePackage package,string icon = null) {
         int done = 0;
-        string exe = Quote(program);
+        string exe = Quote(program), iconPath = !String.IsNullOrEmpty(icon) && File.Exists(icon) ? icon : program;
         uint id = AppId(exe,name);
         foreach (var user in Users(root)) {
             string config = Path.Combine(user,"config"), file = Path.Combine(config,"shortcuts.vdf");
@@ -75,7 +75,7 @@ internal static class Steam {
             entry.Children.Add(Str("AppName",name));
             entry.Children.Add(Str("Exe",exe));
             entry.Children.Add(Str("StartDir",Quote(Path.GetDirectoryName(program))));
-            entry.Children.Add(Str("icon",program));
+            entry.Children.Add(Str("icon",iconPath));
             entry.Children.Add(Str("ShortcutPath",""));
             entry.Children.Add(Str("LaunchOptions",Options(game)));
             entry.Children.Add(Int("IsHidden",0));
