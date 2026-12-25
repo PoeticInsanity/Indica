@@ -43,8 +43,8 @@ the performance and ultrawide overview panels.
 - Dedicated Keybind editor in Settings > Controls with separate keyboard and mouse and controller sections, key and
   controller conflict detection (including D-pad and pad labels), My Keybinds, single Indica Classic and Indica Modern
   preset mechanism with distinct Apply Indica Classic and Apply Indica Modern actions and hints that they set Walk on
-  Left Alt (40% walk speed) and the sprint mode, Current layout reflecting Classic, Modern or Custom, visible Walk and
-  Sprint row updates, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset,
+  Left Alt (40% walk speed) and the sprint mode (holda for Classic, tap for Modern), Current layout reflecting Classic,
+  Modern or Custom, the visible Walk row refreshing to Left Alt, per-device profiles in `%APPDATA%\Indica\keybinds\profiles.json`, save/apply/delete, reset,
   automatic keys backups and TrueKeys and KeysHeld locks; labels in all nine languages.
 - Visible Safety page in Settings with persisted Safe launch toggle (default off; skips user mods, script hooks and
   QoL add-ons while keeping lists; one-shot Play once without mods remains), Stock graphics repair for Shared and all
@@ -72,8 +72,8 @@ the performance and ultrawide overview panels.
 - Setup and VRAM guidance no longer mention the removed Performance preset; a cancelled Quick Play launch clears its
   pending fresh profile.
 - Keybind editor now uses one preset mechanism: Indica Classic and Indica Modern with separate Apply Indica Classic and
-  Apply Indica Modern actions, hints for Walk on Left Alt at 40% walk speed and sprint mode, Current layout showing
-  Classic, Modern or Custom, and visible Walk and Sprint row updates.
+  Apply Indica Modern actions, hints for Walk on Left Alt at 40% walk speed and the sprint mode (holda for Classic, tap
+  for Modern), Current layout showing Classic, Modern or Custom, and the visible Walk row refreshing to Left Alt.
 
 ### Release engineering and limits
 

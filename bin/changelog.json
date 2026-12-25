@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T16:45:03Z",
+ "generated": "2026-12-25T16:50:51Z",
  "releases": [
   {
    "version": "0.3.1",
@@ -136,7 +136,7 @@
       "QoL downloads fail closed on offline errors, unsafe archives or mismatched pins, keep the previous install intact and clean temporary staging.",
       "Setup and VRAM guidance no longer mention the removed Performance preset, and a cancelled Quick Play launch clears its pending fresh profile.",
       "0.3.1 PGO profile passed with 0 missing and 0 mismatched functions; the default 1024 KiB per-function size gate refused at 1066.2 KiB, accepted via the documented 1280 KiB COROQ_PGO_MAX_FUNCTION_KB override.",
-      "Keybind editor now uses one preset mechanism — Indica Classic and Indica Modern — with distinct Apply Indica Classic and Apply Indica Modern actions, hints that they set Walk to Left Alt (40% walk speed) and the sprint mode, Current layout showing Classic, Modern or Custom, and visible Walk and Sprint row updates."
+      "Keybind editor now uses one preset mechanism — Indica Classic and Indica Modern — with distinct Apply Indica Classic and Apply Indica Modern actions, hints that they set Walk to Left Alt (40% walk speed) and the holda or tap sprint mode, Current layout showing Classic, Modern or Custom, and the visible Walk row refreshing to Left Alt."
      ],
      "known": [
       "The installer and programs carry no code certificate; Windows SmartScreen may show a warning and Windows 11 Smart App Control blocks them with no exception.",
@@ -168,7 +168,7 @@
       "Les téléchargements QoL échouent proprement hors ligne, sur une archive dangereuse ou un écart d’empreinte, conservent l’installation précédente et nettoient la zone temporaire.",
       "Les conseils de configuration et de VRAM ne mentionnent plus le préréglage Performance supprimé, et une partie Quick Play annulée efface son profil temporaire en attente.",
       "Profil PGO 0.3.1 validé avec 0 fonction manquante et 0 fonction désynchronisée ; la limite par défaut de 1024 KiB par fonction a échoué à 1066,2 KiB, puis a été acceptée via la dérogation documentée COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "L’éditeur de raccourcis utilise un seul mécanisme de préréglage — Indica Classic et Indica Modern — avec les actions distinctes Appliquer Indica Classic et Appliquer Indica Modern, des astuces pour Marcher sur Alt gauche (40 % de vitesse de marche) et le mode sprint, Disposition actuelle affichant Classic, Modern ou Personnalisé, et des lignes Marcher et Sprint mises à jour visiblement."
+      "L’éditeur de raccourcis a un seul mécanisme de préréglage — Indica Classic et Indica Modern — avec les actions distinctes Appliquer Indica Classic et Appliquer Indica Modern, des astuces indiquant Marcher sur Alt gauche (40 % de vitesse de marche) et le mode sprint holda ou tap, Disposition actuelle affichant Classic, Modern ou Personnalisé, et la ligne Marcher visible actualisée sur Alt gauche."
      ],
      "known": [
       "L’installateur et les programmes n’ont pas de certificat de code. Windows SmartScreen peut afficher un avertissement et Smart App Control sous Windows 11 les bloque sans exception.",
@@ -200,7 +200,7 @@
       "Las descargas QoL fallan de forma segura sin conexión, con archivos inseguros o huellas distintas, conservan la instalación anterior y limpian el área temporal.",
       "Las guías de configuración y VRAM ya no mencionan el preajuste Performance eliminado, y una partida Quick Play cancelada borra su perfil temporal pendiente.",
       "Perfil PGO 0.3.1 aprobado con 0 funciones sin datos y 0 desajustadas; la puerta predeterminada de 1024 KiB por función rechazó a 1066,2 KiB, aceptada mediante la excepción documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "El editor de teclas ahora usa un solo mecanismo de preajuste — Indica Classic e Indica Modern — con acciones distintas Aplicar Indica Classic y Aplicar Indica Modern, indicaciones de que fijan Caminar en Alt izquierdo (40% de velocidad de caminar) y el modo de esprint, estado actual mostrando Classic, Modern o Personalizado, y filas Caminar y Esprint que se actualizan visiblemente."
+      "El editor de teclas ahora usa un solo mecanismo de preajuste — Indica Classic e Indica Modern — con acciones distintas Aplicar Indica Classic y Aplicar Indica Modern, indicaciones de que fijan Caminar en Alt izquierdo (40% de velocidad de caminar) y el modo de esprint holda o tap, estado actual mostrando Classic, Modern o Personalizado, y la fila visible Caminar actualizada a Alt izquierdo."
      ],
      "known": [
       "El instalador y los programas no tienen certificado de código; Windows SmartScreen puede pedir confirmación y Smart App Control de Windows 11 los bloquea sin excepción.",
@@ -232,7 +232,7 @@
       "QoL-Downloads scheitern sicher bei Offline-Fehlern, unsicheren Archiven oder falschen Prüfwerten, behalten die vorherige Installation und bereinigen den temporären Bereich.",
       "Einrichtungs- und VRAM-Hinweise nennen nicht mehr die entfernte Performance-Voreinstellung, und ein abgebrochener Quick-Play-Start löscht sein wartendes frisches Profil.",
       "0.3.1-PGO-Profil bestanden mit 0 fehlenden und 0 nicht passenden Funktionen; das standardmäßige 1024-KiB-Limit pro Funktion lehnte bei 1066,2 KiB ab, akzeptiert über die dokumentierte COROQ_PGO_MAX_FUNCTION_KB-Ausnahme von 1280 KiB.",
-      "Der Tasten-Editor nutzt jetzt nur noch einen Voreinstellungsmechanismus — Indica Classic und Indica Modern — mit getrennten Aktionen Indica Classic anwenden und Indica Modern anwenden, Hinweisen auf Gehen auf linkem Alt (40 % Gehgeschwindigkeit) und Sprintmodus, aktueller Anzeige Classic, Modern oder Benutzerdefiniert und sichtbar aktualisierten Gehen- und Sprint-Zeilen."
+      "Der Tasten-Editor nutzt jetzt einen Voreinstellungsmechanismus — Indica Classic und Indica Modern — mit getrennten Aktionen Indica Classic anwenden und Indica Modern anwenden, Hinweisen auf Gehen auf linkem Alt (40 % Gehgeschwindigkeit) und den Sprintmodus holda oder tap, aktueller Anzeige Classic, Modern oder Benutzerdefiniert und der sichtbaren Gehen-Zeile auf linkem Alt."
      ],
      "known": [
       "Installer und Programme haben kein Code-Zertifikat; Windows SmartScreen kann nachfragen und Smart App Control unter Windows 11 blockiert sie ohne Ausnahme.",
@@ -264,7 +264,7 @@
       "I download QoL falliscono in sicurezza offline, con archivi non sicuri o impronte errate, mantengono l’installazione precedente e puliscono l’area temporanea.",
       "Le indicazioni di configurazione e VRAM non citano più il preset Performance rimosso, e una partita Quick Play annullata cancella il profilo temporaneo in attesa.",
       "Profilo PGO 0.3.1 superato con 0 funzioni mancanti e 0 non corrispondenti; il limite predefinito di 1024 KiB per funzione ha rifiutato a 1066,2 KiB, accettato tramite l’eccezione documentata COROQ_PGO_MAX_FUNCTION_KB di 1280 KiB.",
-      "L’editor dei tasti ora usa un solo meccanismo di preset — Indica Classic e Indica Modern — con azioni distinte Applica Indica Classic e Applica Indica Modern, suggerimenti su Cammina su Alt sinistro (40% di velocità di cammino) e modalità sprint, stato attuale che mostra Classic, Modern o Personalizzato, e righe Cammina e Sprint aggiornate visibilmente."
+      "L’editor dei tasti ora usa un solo meccanismo di preset — Indica Classic e Indica Modern — con azioni distinte Applica Indica Classic e Applica Indica Modern, suggerimenti su Cammina su Alt sinistro (40% di velocità di cammino) e modalità sprint holda o tap, stato attuale che mostra Classic, Modern o Personalizzato, e la riga visibile Cammina aggiornata su Alt sinistro."
      ],
      "known": [
       "Installer e programmi non hanno certificato di codice; Windows SmartScreen può chiedere conferma e Smart App Control su Windows 11 li blocca senza eccezioni.",
@@ -296,7 +296,7 @@
       "Downloads QoL falham de forma segura offline, com arquivos inseguros ou hashes divergentes, mantêm a instalação anterior e limpam a área temporária.",
       "As orientações de configuração e VRAM não mencionam mais a predefinição Performance removida, e uma partida Quick Play cancelada limpa seu perfil temporário pendente.",
       "Perfil PGO 0.3.1 aprovado com 0 funções sem dados e 0 incompatíveis; o limite padrão de 1024 KiB por função recusou em 1066,2 KiB, aceito pela exceção documentada COROQ_PGO_MAX_FUNCTION_KB de 1280 KiB.",
-      "O editor de teclas agora usa um único mecanismo de predefinição — Indica Classic e Indica Modern — com ações distintas Aplicar Indica Classic e Aplicar Indica Modern, dicas de que definem Andar em Alt esquerdo (40% de velocidade de caminhada) e o modo de corrida, estado atual mostrando Classic, Modern ou Personalizado, e linhas Andar e Corrida atualizadas visivelmente."
+      "O editor de teclas agora usa um único mecanismo de predefinição — Indica Classic e Indica Modern — com ações distintas Aplicar Indica Classic e Aplicar Indica Modern, dicas de que definem Andar em Alt esquerdo (40% de velocidade de caminhada) e o modo de corrida holda ou tap, estado atual mostrando Classic, Modern ou Personalizado, e a linha visível Andar atualizada para Alt esquerdo."
      ],
      "known": [
       "Instalador e programas não têm certificado de código; o Windows SmartScreen pode pedir confirmação e o Smart App Control do Windows 11 os bloqueia sem exceção.",
@@ -328,7 +328,7 @@
       "Загрузки QoL безопасно завершаются ошибкой офлайн, при опасном архиве или несовпадении хэша, сохраняют прежнюю установку и очищают временную область.",
       "Подсказки настройки и VRAM больше не упоминают удалённый профиль Performance, а отменённый запуск Quick Play очищает ожидающий новый профиль.",
       "Профиль PGO 0.3.1 прошёл с 0 отсутствующих и 0 несовпадающих функций; стандартный предел 1024 KiB на функцию отказал на 1066,2 KiB, принят через документированное переопределение COROQ_PGO_MAX_FUNCTION_KB 1280 KiB.",
-      "Редактор привязок теперь использует один механизм профилей — Indica Classic и Indica Modern — с отдельными действиями Применить Indica Classic и Применить Indica Modern, подсказками о назначении Ходьбы на левый Alt (40% скорости ходьбы) и режима бега, текущем состоянии Classic, Modern или Пользовательский и видимом обновлении строк Ходьба и Бег."
+      "Редактор привязок теперь использует один механизм профилей — Indica Classic и Indica Modern — с отдельными действиями Применить Indica Classic и Применить Indica Modern, подсказками о назначении Ходьбы на левый Alt (40% скорости ходьбы) и режима бега holda или tap, текущем состоянии Classic, Modern или Пользовательский и видимой строке Ходьба, обновляемой на левый Alt."
      ],
      "known": [
       "Установщик и программы не имеют сертификата кода; Windows SmartScreen может запросить подтверждение, а Smart App Control в Windows 11 блокирует их без исключений.",
@@ -360,7 +360,7 @@
       "Pobieranie QoL bezpiecznie kończy się błędem offline, przy niebezpiecznym archiwum lub niezgodnym skrócie, zachowuje poprzednią instalację i czyści obszar tymczasowy.",
       "Wskazówki konfiguracji i VRAM nie wspominają już usuniętego presetu Performance, a anulowany start Quick Play usuwa oczekujący świeży profil.",
       "Profil PGO 0.3.1 przeszedł z 0 brakującymi i 0 niedopasowanymi funkcjami; domyślny limit 1024 KiB na funkcję odrzucił przy 1066,2 KiB, zaakceptowany przez udokumentowane nadpisanie COROQ_PGO_MAX_FUNCTION_KB 1280 KiB.",
-      "Edytor klawiszy używa teraz jednego mechanizmu presetów — Indica Classic i Indica Modern — z osobnymi akcjami Zastosuj Indica Classic i Zastosuj Indica Modern, wskazówkami, że ustawiają Chód na lewy Alt (40% prędkości chodu) i tryb sprintu, bieżącym stanem Classic, Modern lub Własny oraz widocznie aktualizowanymi wierszami Chód i Sprint."
+      "Edytor klawiszy używa teraz jednego mechanizmu presetów — Indica Classic i Indica Modern — z osobnymi akcjami Zastosuj Indica Classic i Zastosuj Indica Modern, wskazówkami, że ustawiają Chód na lewy Alt (40% prędkości chodu) i tryb sprintu holda lub tap, bieżącym stanem Classic, Modern lub Własny oraz widocznym wierszem Chód odświeżanym na lewy Alt."
      ],
      "known": [
       "Instalator i programy nie mają certyfikatu kodu; Windows SmartScreen może prosić o potwierdzenie, a Smart App Control w Windows 11 blokuje je bez wyjątku.",
@@ -392,7 +392,7 @@
       "QoL 下载在离线、危险压缩包或固定哈希不匹配时安全失败，保留原安装并清理临时区域。",
       "设置与显存提示不再提及已移除的 Performance 预设；取消的 Quick Play 启动会清除待处理的临时新配置。",
       "0.3.1 PGO 配置通过校验，缺失和不匹配函数均为 0；默认每函数 1024 KiB 大小门禁在 1066.2 KiB 处拒绝，随后按文档使用 1280 KiB 的 COROQ_PGO_MAX_FUNCTION_KB 覆盖后通过。",
-      "按键编辑器现只使用一种预设机制——Indica Classic 和 Indica Modern——分别提供“应用 Indica Classic”和“应用 Indica Modern”操作，并提示它们会将行走设为左 Alt（40% 行走速度）并设定冲刺模式；当前布局显示 Classic、Modern 或自定义，行走与冲刺行会立即更新。"
+      "按键编辑器现只使用一种预设机制——Indica Classic 和 Indica Modern——分别提供“应用 Indica Classic”和“应用 Indica Modern”操作，并提示它们会将行走设为左 Alt（40% 行走速度）并应用 holda 或 tap 冲刺模式；当前布局显示 Classic、Modern 或自定义，且可见的行走行会刷新为左 Alt。"
      ],
      "known": [
       "安装程序与程序没有代码证书；Windows SmartScreen 可能要求确认，Windows 11 的 Smart App Control 会直接阻止且无例外。",
