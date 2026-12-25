@@ -181,7 +181,7 @@ internal sealed partial class Shell {
         string current = which >= 0 ? M("menu.keys.preset." + ControlPresets.All[which].Id) : M("menu.keys.preset.custom");
         KbLine(group,T("kbPresetCurrent"),Words(current,14,20,P("Ink"),500),null);
         bool held = KeysHeld != null || PadHeld != null || KbTrueKeysLock() != null;
-        UIElement slider = Segmented(T("kbPresetSlider"),new[]{ M("menu.keys.preset.classic"),M("menu.keys.preset.modern") },which,
+        UIElement slider = Segmented(T("kbPresetSlider"),new[]{ M("menu.keys.preset.classic") },which,
             i => { if (!held) KbApplyPreset(i); },!held);
         KbLine(group,T("kbPresetSlider"),slider,which < 0 ? M("menu.keys.preset.custom") : null);
         PlainLine(group,T("kbPresetSliderHint"));

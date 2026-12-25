@@ -338,5 +338,5 @@
   "stockRepairFailed": "Non è stato possibile riparare le impostazioni grafiche",
   "stockBackupReady": "Backup pronti: {0}",
   "kbPresetSlider": "Preimpostazione di controllo",
-  "kbPresetSliderHint": "Scegliere Indica Classic o Indica Modern si applica subito: A su Spazio e Invio (salto e conferma), X su X, Sprint su Maiusc sinistro; Indica Classic scatta tenendo premuto Maiusc sinistro (tieni premuto lo stick sinistro) e Indica Modern scatta toccando Maiusc sinistro (clic sullo stick sinistro), mai A del controller; mira su Mouse2, sparo su Mouse1 e Walk su Alt sinistro al 40% di velocità di camminata; gli altri parametri restano invariati"
+  "kbPresetSliderHint": "Scegliere Indica Classic applica subito i tasti predefiniti di Gioco d’azione con Cammina su Alt sinistro al 40% di velocità di camminata; qualsiasi altra assegnazione mostra Personalizzato"
 }

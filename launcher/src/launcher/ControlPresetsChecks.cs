@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class ControlPresetsChecks {
@@ -12,27 +13,56 @@ internal static class ControlPresetsChecks {
     static int ActionIndex(string name) { return Array.IndexOf(GameMenu.Actions,name); }
     static int[] Pair(int[][] keys,string action) { return keys[ActionIndex(action)]; }
     static bool IsPair(int[] pair,string a,string b = null) { return pair != null && pair[0] == Vk(a) && pair[1] == (b == null ? 0 : Vk(b)); }
-    static string Sample {
-        get {
-            return "[keys]\nSprint = \"Z\"\nSteadyAim = \"Mouse4\"\n\n[overlay]\nopacity = 20\n\n[steering]\nkey_ramp = 0\ngas_ramp = 700\n\n[pad]\nA = \"B\"\nignore_kbm = true\nbumper_yaw = true\n\n[pad.vehicle]\nX = \"Y\"\n\n[pad.boat]\nRT = \"A\"\n\n[pad.aircraft]\nA = \"X\"\n\n[mouse]\nsensitivity = 1.5\n";
-        }
+    static bool Same(int[][] a,int[][] b) { return KeyContextChecks.Same(a,b); }
+    static readonly string[] LegacyAircraftExtras = {"YawLeft","YawRight","RollLeft","RollRight","AircraftFire"};
+    static readonly Regex ForbiddenWords = new Regex(@"\b(modern|holda|tap|hold|click)\b",RegexOptions.IgnoreCase);
+
+    static string OldBadOverlay(string sprintMode) {
+        return "[keys]\nA = \"Space, Enter\"\nSprint = \"LShift\"\nX = \"X\"\nDive = \"Z\"\nSteadyAim = \"O\"\nWalk = \"RAlt\"\n\n"
+            + "[keys.vehicle]\nA = \"Space, Enter\"\nX = \"X\"\n\n"
+            + "[keys.boat]\nX = \"X\"\n\n"
+            + "[keys.aircraft]\nA = \"Enter, Space\"\nX = \"R\"\nY = \"F\"\nYawLeft = \"A\"\nYawRight = \"D\"\nRollLeft = \"Numpad4\"\nRollRight = \"Numpad6\"\nAircraftFire = \"Mouse1\"\n\n"
+            + "[keys.menu]\nA = \"Space, Enter\"\n\n"
+            + "[keys.passenger]\nA = \"Space, Enter\"\n\n"
+            + (sprintMode == null ? "" : "[on_foot]\nsprint_mode = \"" + sprintMode + "\"\nwalk_scale = 0.5\n\n")
+            + "[mouse]\nenabled = false\nsensitivity = 1.5\nvehicle_camera = \"free\"\ninvert_y = true\n\n"
+            + "[prompts]\nstyle = \"console\"\n\n"
+            + "[steering]\nkey_ramp = 0\ngas_ramp = 700\n\n"
+            + "[pad]\nA = \"B\"\n\n[pad.vehicle]\nX = \"Y\"\n";
     }
+
     internal static void Run(string root) {
-        Need(ControlPresets.Default != null && ControlPresets.Default.Id == ControlPresets.ClassicId && ControlPresets.Classic.IsDefault && !ControlPresets.Modern.IsDefault,
+        Need(ControlPresets.Default != null && ControlPresets.Default.Id == ControlPresets.ClassicId && ControlPresets.Classic.IsDefault,
             "Indica Classic is the default selection for new installs");
-        Need(ControlPresets.All.Length == 2 && ControlPresets.All.Select(p => p.Id).SequenceEqual(new[]{"classic","modern"}),"two offered presets");
+        Need(ControlPresets.All.Length == 1 && ControlPresets.All[0] == ControlPresets.Classic && ControlPresets.All[0].Id == "classic"
+            && ControlPresets.Find(0) == ControlPresets.Classic && ControlPresets.Find(1) == null,
+            "Indica Classic is the only offered preset (Indica Modern is dropped)");
+        bool rejected = false;
+        try { ControlPresets.Apply(null,1); } catch (ArgumentOutOfRangeException) { rejected = true; }
+        Need(rejected,"only preset index 0 exists");
+        Need(ControlPresets.WalkOf(ControlPresets.Classic) == ControlPresets.WalkKey && ControlPresets.WalkKey == "LAlt"
+            && ControlPresets.WalkScaleOf(ControlPresets.Classic) == ControlPresets.WalkScale && ControlPresets.WalkScale == "0.4",
+            "Indica Classic's only additions are Walk LAlt and walk_scale 0.4");
         foreach (string code in Locale.Codes) {
             Need(GameMenu.Text(code,"menu.keys.preset.classic") == "Indica Classic",code + ": Indica Classic label");
-            Need(GameMenu.Text(code,"menu.keys.preset.modern") == "Indica Modern",code + ": Indica Modern label");
+            Need(GameMenu.Text(code,"menu.keys.preset.modern") == null,code + ": removed Indica Modern label");
             foreach (string key in new[]{"menu.keys.preset","menu.keys.preset.custom","menu.keys.preset.help"}) {
                 string words = GameMenu.Text(code,key);
                 Need(!String.IsNullOrWhiteSpace(words),code + ": " + key);
                 Need(!words.ToLowerInvariant().Contains("coroq"),code + ": " + key + " names Coroq");
             }
             string help = GameMenu.Text(code,"menu.keys.preset.help");
-            Need(help.Contains("Alt") && !help.Contains("RightStickMouse = "),code + ": preset help documents Walk on Alt and never binds RightStickMouse");
+            Need(help.Contains("Alt") && !help.Contains("RightStickMouse = ") && help.Contains("40"),code + ": preset help documents Walk on Alt at 40% and never binds RightStickMouse");
+            Need(!help.ToLowerInvariant().Contains("indica modern") && !help.ToLowerInvariant().Contains("sprint_mode") && !ForbiddenWords.IsMatch(help),
+                code + ": preset help has no Modern/sprint_mode/holda/tap/hold/click claims");
+            string hint = new Locale(code,code).Strings["kbPresetSliderHint"];
+            Need(!String.IsNullOrWhiteSpace(hint) && hint.Contains("Alt") && hint.Contains("40") && !hint.ToLowerInvariant().Contains("coroq"),code + ": preset slider hint");
+            Need(!hint.ToLowerInvariant().Contains("indica modern") && !hint.ToLowerInvariant().Contains("sprint_mode") && !ForbiddenWords.IsMatch(hint),
+                code + ": preset slider hint has no Modern/sprint_mode/holda/tap/hold/click claims");
         }
-        Need(ControlPresets.Selected(null) == 0 && ControlPresets.Selected("") == 0 && ControlPresets.SelectedId(null) == "classic","a new install selects Indica Classic without writing a file");
+        Need(ControlPresets.Selected(null) == 0 && ControlPresets.Selected("") == 0 && ControlPresets.Selected("  \n\t") == 0
+            && ControlPresets.SelectedId(null) == "classic",
+            "a new install selects Indica Classic without writing a file");
         int lalt = Vk("LAlt");
         Need(lalt == 0xA4 && GameMenu.KeyName(lalt) == "LAlt" && GameMenu.KeyLabel("en",lalt) == "Left Alt","Left Alt is VK 0xA4, written LAlt");
         Need(!OverlayKey.Allowed(lalt) && GameMenu.Reserved(lalt,OverlayKey.Insert) == null,"Left Alt is free of overlay, panel and system reservations");
@@ -43,186 +73,160 @@ internal static class ControlPresetsChecks {
                 string words = GameMenu.Text(code,key);
                 Need(!String.IsNullOrWhiteSpace(words),code + ": " + key);
             }
-            Need(GameMenu.Text(code,"menu.walk_speed.help") != null && GameMenu.Text(code,"bind.Walk.help") != null,code + ": Walk help");
         }
 
-        // Preset sprint modes are left-stick based only: hold (HoldLs) or click (Click), never holda/tap
-        // (HoldA/TapA emit gamepad A, which is jump/confirm, so Shift would jump).
-        Need(ControlPresets.All.Select(p => p.SprintMode).SequenceEqual(new[]{"hold","click"})
-            && !ControlPresets.All.Any(p => p.SprintMode == "holda" || p.SprintMode == "tap")
-            && ControlPresets.Apply(null,0).Contains("sprint_mode = \"hold\"") && ControlPresets.Apply(null,1).Contains("sprint_mode = \"click\"")
-            && !ControlPresets.Apply(null,0).Contains("sprint_mode = \"holda\"") && !ControlPresets.Apply(null,1).Contains("sprint_mode = \"tap\"")
-            && !ControlPresets.Apply(null,0).Contains("sprint_mode = \"tap\"") && !ControlPresets.Apply(null,1).Contains("sprint_mode = \"holda\""),
-            "preset sprint modes are limited to hold (HoldLs) and click (Click) on the left stick; holda/tap (emit gamepad A/jump) are never used");
-        for (int which = 0; which < ControlPresets.All.Length; which++) {
-            var preset = ControlPresets.All[which];
-            string text = ControlPresets.Apply(null,which);
-            Need(ControlPresets.Matches(text,preset) && ControlPresets.Selected(text) == which,preset.Id + ": detected once applied (" + ControlPresets.Selected(text) + ")");
-            Need(ControlPresets.WalkOf(preset) == ControlPresets.WalkKey && ControlPresets.WalkKey == "LAlt" && ControlPresets.WalkScaleOf(preset) == "0.4",
-                preset.Id + ": Walk on Left Alt at 40 percent");
-            Need(GameMenu.SectionField(text,"keys","Walk") == "LAlt",preset.Id + ": [keys] Walk = LAlt is written");
-            Need(IsPair(GameMenu.ReadExtraKeys(text,0,"Walk"),"LAlt"),preset.Id + ": Walk reads back as Left Alt in the on-foot keys");
-            Need(ControlPresets.SprintKey == "LShift" && GameMenu.SectionField(text,"keys","Sprint") == "LShift" && IsPair(GameMenu.ReadExtraKeys(text,0,"Sprint"),"LShift"),
-                preset.Id + ": Sprint on Left Shift is written in [keys] and reads back as the on-foot extra");
-            Need(GameMenu.SectionField(text,"on_foot","walk_scale") == "0.4",preset.Id + ": on_foot.walk_scale = 0.4 is written");
-            Need(GameMenu.SectionField(text,"on_foot","sprint_mode") == preset.SprintMode,preset.Id + ": sprint mode " + preset.SprintMode);
-            Need(ControlPresets.DiveOf(preset) == preset.Dive && ControlPresets.SprintModeOf(preset) == preset.SprintMode,preset.Id + ": reference Dive " + preset.Dive + " and sprint " + preset.SprintMode);
-            Need(GameMenu.SectionField(text,"keys","Dive") == null,preset.Id + ": Indica-only Dive stays reference metadata, not a shared row");
-            Need(GameMenu.SectionField(text,"mouse","vehicle_camera") == "free",preset.Id + ": vehicle camera free");
-            var foot = GameMenu.ReadContextKeys(text,0);
-            Need(IsPair(Pair(foot,"A"),"Space","Enter") && !Pair(foot,"A").Contains(Vk("Shift")) && !Pair(foot,"A").Contains(Vk("LShift")),
-                preset.Id + ": A is Space, Enter and Shift no longer jumps");
-            Need(IsPair(Pair(foot,"X"),"X") && !Pair(foot,"X").Contains(Vk("Space")),preset.Id + ": X is X only and Space is no longer mapped to X");
-            Need(IsPair(Pair(foot,"Y"),"F"),preset.Id + ": Y stays F");
-            Need(IsPair(Pair(foot,"DpadRight"),"E","Right"),preset.Id + ": DpadRight stays E, Right");
-            Need(IsPair(Pair(foot,"LT"),"Mouse2"),preset.Id + ": aim is Mouse2");
-            Need(IsPair(Pair(foot,"RT"),"Mouse1"),preset.Id + ": shoot is Mouse1");
-            Need(IsPair(Pair(foot,"LS"),"Ctrl"),preset.Id + ": LS Ctrl");
-            Need(IsPair(Pair(foot,"B"),"R","Backspace") && IsPair(Pair(foot,"LB"),"Tab") && IsPair(Pair(foot,"RB"),"Q","Mouse5"),
-                preset.Id + ": other face and shoulder rows kept");
-            foreach (var context in new[]{1,2,4,5}) {
-                var keys = GameMenu.ReadContextKeys(text,context);
-                Need(IsPair(Pair(keys,"A"),"Space","Enter") && IsPair(Pair(keys,"Y"),"F") && IsPair(Pair(keys,"DpadRight"),"E","Right") && IsPair(Pair(keys,"LT"),"Mouse2") && IsPair(Pair(keys,"RT"),"Mouse1")
-                    && IsPair(Pair(keys,"X"),"X") && IsPair(Pair(keys,"B"),"R","Backspace") && IsPair(Pair(keys,"LB"),"Tab") && IsPair(Pair(keys,"RB"),"Q","Mouse5") && IsPair(Pair(keys,"LS"),"Ctrl")
-                    && IsPair(Pair(keys,"MoveUp"),"W") && IsPair(Pair(keys,"MoveDown"),"S") && IsPair(Pair(keys,"MoveLeft"),"A") && IsPair(Pair(keys,"MoveRight"),"D"),
-                    preset.Id + ": " + GameMenu.Contexts[context] + " keeps the same shared map");
-            }
-            var air = GameMenu.ReadContextKeys(text,3);
-            Need(IsPair(Pair(air,"MoveUp"),"Numpad8") && IsPair(Pair(air,"MoveDown"),"Numpad5") && Pair(air,"MoveLeft")[0] == 0 && Pair(air,"MoveRight")[0] == 0,
-                preset.Id + ": aircraft pitch on Numpads and roll keys left to yaw");
-            Need(IsPair(GameMenu.YawKeys(text)[0],"A") && IsPair(GameMenu.YawKeys(text)[1],"D"),preset.Id + ": aircraft yaw A/D");
-            Need(IsPair(GameMenu.ReadExtraKeys(text,3,"RollLeft"),"Numpad4") && IsPair(GameMenu.ReadExtraKeys(text,3,"RollRight"),"Numpad6")
-                && IsPair(GameMenu.ReadExtraKeys(text,3,"AircraftFire"),"Mouse1"),preset.Id + ": aircraft roll and fire extras");
-            int[] forbidden = {0x73,0x74,0x75,0x76,0x77,0x78,0x79,0x7A,0x7B,0x2D};
-            foreach (int context in Enumerable.Range(0,GameMenu.Contexts.Length)) {
-                var keys = GameMenu.ReadContextKeys(text,context);
-                Need(!keys.SelectMany(p => p).Contains(lalt),preset.Id + ": Left Alt stays free of the pad and movement keys in " + GameMenu.Contexts[context]);
-                foreach (int vk in keys.SelectMany(p => p).Concat(GameMenu.Contexts[context] == "aircraft"
-                    ? GameMenu.FlightExtras.SelectMany(e => GameMenu.ReadExtraKeys(text,context,e)) : new int[0]).Where(v => v != 0)) {
-                    Need(!forbidden.Contains(vk),preset.Id + ": " + GameMenu.Contexts[context] + " uses reserved function/overlay key " + GameMenu.KeyName(vk));
-                    Need(!OverlayKey.Allowed(vk),preset.Id + ": " + GameMenu.KeyName(vk) + " is an overlay key");
-                }
-            }
-            foreach (string extra in new[]{"SteadyAim","SensitivityDown","SensitivityUp","FreeCursor","FirstPerson"})
-                Need(IsPair(GameMenu.ReadExtraKeys(text,0,extra),null),preset.Id + ": " + extra + " stays at its own value");
-            Need(GameMenu.SectionField(text,"steering","gas_ramp") == null && GameMenu.SectionField(text,"steering","key_ramp") == null,
-                preset.Id + ": the 1.5.0 Accelerate key ramp is not invented or reset by a preset");
-            foreach (int pad in new[]{0,1,2,3})
-                Need(GameMenu.ReadPad(text,pad).SequenceEqual(GameMenu.OwnPad()),preset.Id + ": pad context " + GameMenu.Contexts[pad] + " stays at its own buttons");
-            if (preset == ControlPresets.Classic) {
-                var footKeys = GameMenu.ReadContextKeys(text,0).SelectMany(p => p).Where(v => v != 0).ToList();
-                Need(footKeys.Distinct().Count() == footKeys.Count,"Classic: no duplicate key on foot");
-                Need(!footKeys.Contains(Vk("LShift")) && footKeys.Count(v => v == Vk("Space")) == 1 && footKeys.Count(v => v == Vk("X")) == 1,
-                    "Classic: Shift is only Sprint and Space/X each appear once in the shared map");
-                Need(!footKeys.Contains(Vk("Z")),"Classic: reference Dive Z is free of the pad keys and resolves the old duplicate Ctrl");
-                Need(ControlPresets.DiveOf(preset) == "Z" && preset.SprintMode == "hold","Classic: reference Dive Z and hold (left stick) sprint");
-                Need(!footKeys.Contains(Vk("Z")) && footKeys.Contains(Vk("Ctrl")),"Classic: LS keeps Ctrl, Z free for the reference Dive");
-            } else {
-                Need(ControlPresets.DiveOf(preset) == "Ctrl" && preset.SprintMode == "click","Modern: previous layout with reference Dive Ctrl and click (left stick) sprint");
-                Need(Pair(GameMenu.ReadContextKeys(text,0),"LS")[0] == Vk("Ctrl"),"Modern: LS stays Ctrl with Dive Ctrl as in the previous layout");
-            }
-        }
-        Need(!ControlPresets.Apply(null,0).Contains("Dive =") && !ControlPresets.Apply(null,1).Contains("Dive ="),"Indica-only Dive is not written into the shared keys section");
-        Need(ControlPresets.Apply(null,0).Replace("sprint_mode = \"hold\"","sprint_mode = \"click\"") == ControlPresets.Apply(null,1),
-            "Classic and Modern shared keys differ only in on_foot.sprint_mode (hold vs click, both left-stick based); Walk is Left Alt and Sprint is Left Shift in both, Dive and other Indica-only binds stay reference-only");
+        // Apply to a fresh overlay: stock Action game bindings verbatim in every context, plus Walk LAlt and walk_scale 0.4 only.
+        int[][] stock = GameMenu.DefaultKeys();
+        Need(IsPair(Pair(stock,"A"),"Enter","Space") && IsPair(Pair(stock,"B"),"Backspace","LCtrl") && IsPair(Pair(stock,"X"),"R")
+            && IsPair(Pair(stock,"Y"),"F") && IsPair(Pair(stock,"LB"),"Tab","Mouse4") && IsPair(Pair(stock,"RB"),"Q","Mouse5")
+            && IsPair(Pair(stock,"LT"),"Mouse2") && IsPair(Pair(stock,"RT"),"Mouse1") && IsPair(Pair(stock,"LS"),"LShift")
+            && IsPair(Pair(stock,"RS"),"C","Mouse3") && IsPair(Pair(stock,"View"),"V") && IsPair(Pair(stock,"Menu"),"Esc","P")
+            && IsPair(Pair(stock,"DpadUp"),"Up") && IsPair(Pair(stock,"DpadDown"),"Down") && IsPair(Pair(stock,"DpadLeft"),"Left","WheelUp")
+            && IsPair(Pair(stock,"DpadRight"),"Right","WheelDown") && IsPair(Pair(stock,"MoveUp"),"W") && IsPair(Pair(stock,"MoveDown"),"S")
+            && IsPair(Pair(stock,"MoveLeft"),"A") && IsPair(Pair(stock,"MoveRight"),"D") && IsPair(Pair(stock,"LookUp"),"I")
+            && IsPair(Pair(stock,"LookDown"),"K") && IsPair(Pair(stock,"LookLeft"),"J") && IsPair(Pair(stock,"LookRight"),"L"),
+            "GameMenu.DefaultKeys is the stock Action game list: A Enter/Space, B Backspace/LCtrl, X R, Y F, LB Tab/Mouse4, RB Q/Mouse5, LT Mouse2, RT Mouse1, LS LShift, RS C/Mouse3, View V, Menu Esc/P, Dpad arrows with wheel, Move W/S/A/D, Look I/K/J/L");
+
         string classic = ControlPresets.Apply(null,0);
-        string modern = ControlPresets.Apply(null,1);
-        Need(ControlPresets.Selected(classic) == 0 && ControlPresets.Selected(modern) == 1 && ControlPresets.SelectedId(modern) == "modern"
-            && ControlPresets.Matches(classic,ControlPresets.Classic) && !ControlPresets.Matches(classic,ControlPresets.Modern)
-            && ControlPresets.Matches(modern,ControlPresets.Modern) && !ControlPresets.Matches(modern,ControlPresets.Classic),
-            "Classic and Modern remain distinguishable by their written sprint_mode (hold vs click, never holda/tap) while sharing keys");
-        string legacyModern = GameMenu.WithoutFields(modern,k => k == "keys.walk" || k == "keys.sprint" || k == "on_foot.walk_scale");
-        string legacyClassic = GameMenu.WithoutFields(classic,k => k == "keys.walk" || k == "keys.sprint" || k == "on_foot.walk_scale");
-        Need(GameMenu.SectionField(legacyModern,"keys","Walk") == null && GameMenu.SectionField(legacyModern,"keys","Sprint") == null && GameMenu.SectionField(legacyModern,"on_foot","walk_scale") == null,"legacy Modern has no Walk, Sprint or walk_scale");
-        Need(ControlPresets.Selected(legacyModern) == -1 && !ControlPresets.Matches(legacyModern,ControlPresets.Modern) && !ControlPresets.Matches(legacyModern,ControlPresets.Classic),
-            "a pre-Walk Modern layout shows Custom until Classic or Modern is picked again");
-        Need(ControlPresets.Selected(legacyClassic) == -1 && !ControlPresets.Matches(legacyClassic,ControlPresets.Classic) && !ControlPresets.Matches(legacyClassic,ControlPresets.Modern),
-            "a pre-Walk Classic layout shows Custom until Classic or Modern is picked again");
-        string backModern = ControlPresets.Apply(legacyModern,1);
-        Need(ControlPresets.Matches(backModern,ControlPresets.Modern) && ControlPresets.Selected(backModern) == 1
-            && GameMenu.SectionField(backModern,"keys","Walk") == "LAlt" && GameMenu.SectionField(backModern,"keys","Sprint") == "LShift" && GameMenu.SectionField(backModern,"on_foot","walk_scale") == "0.4"
-            && GameMenu.SectionField(backModern,"on_foot","sprint_mode") == "click",
-            "selecting the preset writes Walk, Sprint, 40 percent walk speed and click (left stick) sprint back into a legacy Modern layout");
-        string backClassic = ControlPresets.Apply(legacyClassic,0);
-        Need(ControlPresets.Selected(backClassic) == 0 && GameMenu.SectionField(backClassic,"keys","Walk") == "LAlt" && GameMenu.SectionField(backClassic,"keys","Sprint") == "LShift"
-            && GameMenu.SectionField(backClassic,"on_foot","walk_scale") == "0.4" && GameMenu.SectionField(backClassic,"on_foot","sprint_mode") == "hold",
-            "selecting the preset writes Walk, Sprint, 40 percent walk speed and hold (left stick) sprint back into a legacy Classic layout");
-        Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "on_foot.walk_scale")) == 1
-            && ControlPresets.Matches(GameMenu.WithoutFields(modern,k => k == "on_foot.walk_scale"),ControlPresets.Modern),
+        Need(ControlPresets.Matches(classic,ControlPresets.Classic) && ControlPresets.Selected(classic) == 0 && ControlPresets.SelectedId(classic) == "classic",
+            "Indica Classic is detected once applied (" + ControlPresets.Selected(classic) + ")");
+        for (int context = 0; context < GameMenu.Contexts.Length; context++) {
+            Need(Same(GameMenu.ReadContextKeys(classic,context),stock),
+                "Apply writes stock DefaultKeys for " + GameMenu.Contexts[context]);
+            Need(KeybindEditor.KeyboardConflicts(classic,context).Count == 0,
+                "Apply leaves no keyboard conflicts in " + GameMenu.Contexts[context]);
+        }
+        Need(GameMenu.SectionField(classic,"keys","Walk") == "LAlt" && IsPair(GameMenu.ReadExtraKeys(classic,0,"Walk"),"LAlt"),
+            "Apply writes only the approved Walk = LAlt extra in [keys]");
+        Need(GameMenu.SectionField(classic,"on_foot","walk_scale") == "0.4","Apply writes on_foot.walk_scale = 0.4");
+        Need(GameMenu.SectionField(classic,"keys","Sprint") == null && IsPair(GameMenu.ReadExtraKeys(classic,0,"Sprint"),null) && !classic.Contains("Sprint ="),
+            "Apply writes no [keys] Sprint extra");
+        Need(GameMenu.SectionField(classic,"on_foot","sprint_mode") == null && !classic.Contains("sprint_mode"),
+            "Apply does not write on_foot.sprint_mode");
+        Need(!classic.Contains("[mouse]") && !classic.Contains("[prompts]") && GameMenu.SectionField(classic,"mouse","vehicle_camera") == null
+            && GameMenu.SectionField(classic,"mouse","invert_y") == null && GameMenu.SectionField(classic,"prompts","style") == null,
+            "Apply writes no mouse, prompts, vehicle_camera or invert_y settings");
+        Need(GameMenu.SectionField(classic,"keys","Dive") == null && !classic.Contains("Dive =") && !classic.Contains("RightStickMouse"),
+            "Indica-only Dive stays reference metadata, not a shared row");
+        foreach (string extra in LegacyAircraftExtras)
+            Need(GameMenu.SectionField(classic,"keys.aircraft",extra) == null && IsPair(GameMenu.ReadExtraKeys(classic,GameMenu.Aircraft,extra),null)
+                && !classic.Contains(extra + " ="),"Apply writes no legacy aircraft extra " + extra);
+        Need(!classic.Contains("# Extra flight keys") && !classic.Contains("YawLeft and YawRight"),"Apply writes no legacy aircraft extra comments");
+        Need(ControlPresets.Apply(classic,0) == classic,"applying Indica Classic again changes nothing");
+
+        // Clean stock Action + Walk + 0.4 (even without explicit context maps) matches Classic; sprint_mode/mouse/prompts are ignored.
+        string clean = "[keys]\nWalk = \"LAlt\"\n\n[on_foot]\nwalk_scale = 0.4\n";
+        Need(ControlPresets.Matches(clean,ControlPresets.Classic) && ControlPresets.Selected(clean) == 0,
+            "stock keys + Walk LAlt + walk_scale 0.4 matches Indica Classic");
+        string cleanNoScale = "[keys]\nWalk = \"LAlt\"\n";
+        Need(ControlPresets.Matches(cleanNoScale,ControlPresets.Classic) && ControlPresets.Selected(cleanNoScale) == 0,
             "a missing walk_scale matches the engine's 40 percent default");
-        Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "on_foot.sprint_mode")) == -1
-            && ControlPresets.Selected(GameMenu.WithoutFields(classic,k => k == "on_foot.sprint_mode")) == -1
-            && !ControlPresets.Matches(GameMenu.WithoutFields(modern,k => k == "on_foot.sprint_mode"),ControlPresets.Modern),
-            "a missing sprint_mode never matches a preset and shows Custom");
-        Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "keys.walk")) == -1,
-            "a missing Walk row never matches a preset");
-        Need(ControlPresets.Selected(GameMenu.WithoutFields(modern,k => k == "keys.sprint")) == -1 && ControlPresets.Selected(GameMenu.WithoutFields(classic,k => k == "keys.sprint")) == -1
-            && !ControlPresets.Matches(GameMenu.WithoutFields(modern,k => k == "keys.sprint"),ControlPresets.Modern),
-            "a missing Sprint row never matches a preset and shows Custom");
+        Need(ControlPresets.Selected(clean.Replace("walk_scale = 0.4","walk_scale = 0.40")) == 0
+            && ControlPresets.Selected(clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt, \"")) == 0,
+            "Walk and walk_scale in the engine's written form still match Indica Classic");
+        foreach (string mode in new[]{"holda","tap","hold","click",null}) {
+            string withMode = clean.Replace("walk_scale = 0.4","walk_scale = 0.4\nsprint_mode = \"" + (mode ?? "holda") + "\"");
+            if (mode == null) withMode = clean.Replace("\n[on_foot]\nwalk_scale = 0.4\n","\n[on_foot]\nwalk_scale = 0.4\n");
+            Need(ControlPresets.Matches(withMode,ControlPresets.Classic) && ControlPresets.Selected(withMode) == 0,
+                "sprint_mode is ignored by Matches (" + (mode ?? "none") + ")");
+        }
+        string unrelated = clean.Replace("\n[on_foot]\nwalk_scale = 0.4\n","\n[on_foot]\nwalk_scale = 0.4\nsprint_mode = \"holda\"\n\n[mouse]\nenabled = false\nsensitivity = 2.5\n\n[prompts]\nstyle = \"console\"\n\n[steering]\ngas_ramp = 700\n");
+        Need(ControlPresets.Matches(unrelated,ControlPresets.Classic) && ControlPresets.Selected(unrelated) == 0,
+            "unrelated sprint_mode, mouse, prompts and steering settings are ignored by Matches");
+
+        // Anything else shows Custom and never matches.
         foreach (string changed in new[]{
-            modern.Replace("Walk = \"LAlt\"","Walk = \"RAlt\""),
-            modern.Replace("Walk = \"LAlt\"","Walk = \"LAlt, RAlt\""),
-            modern.Replace("Walk = \"LAlt\"","Walk = \"\""),
-            modern.Replace("walk_scale = 0.4","walk_scale = 0.5"),
-            modern.Replace("walk_scale = 0.4","walk_scale = 40"),
-            modern.Replace("walk_scale = 0.4","walk_scale = fast"),
-            modern.Replace("walk_scale = 0.4","walk_scale = \"\""),
-            modern.Replace("Sprint = \"LShift\"","Sprint = \"RShift\""),
-            modern.Replace("Sprint = \"LShift\"","Sprint = \"LShift, RShift\""),
-            modern.Replace("Sprint = \"LShift\"","Sprint = \"\"")})
-            Need(ControlPresets.Selected(changed) == -1,"a custom Walk, Sprint or walk speed stays Custom (" + changed.Split('\n').First(l => l.StartsWith("Walk =") || l.StartsWith("Sprint =") || l.StartsWith("walk_scale =")) + ")");
-        Need(ControlPresets.Selected(modern.Replace("walk_scale = 0.4","walk_scale = 0.40")) == 1 && ControlPresets.Selected(modern.Replace("Walk = \"LAlt\"","Walk = \"LAlt, \"")) == 1
-            && ControlPresets.Selected(modern.Replace("Sprint = \"LShift\"","Sprint = \"LShift, \"")) == 1,
-            "Walk, Sprint and walk_scale in the engine's written form still match the preset");
-        string customWalk = modern.Replace("Walk = \"LAlt\"","Walk = \"RAlt\"").Replace("walk_scale = 0.4","walk_scale = 0.5");
-        foreach (int which in new[]{0,1}) {
-            string restored = ControlPresets.Apply(customWalk,which);
-            Need(ControlPresets.Selected(restored) == which && GameMenu.SectionField(restored,"keys","Walk") == "LAlt" && GameMenu.SectionField(restored,"keys","Sprint") == "LShift"
-                && GameMenu.SectionField(restored,"on_foot","walk_scale") == "0.4"
-                && GameMenu.SectionField(restored,"on_foot","sprint_mode") == ControlPresets.All[which].SprintMode,
-                "an explicit preset pick restores Walk LAlt, Sprint LShift, 40 percent and the preset's sprint mode");
+            GameMenu.WithoutFields(clean,k => k == "keys.walk"),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"RAlt\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt, RAlt\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nSprint = \"LShift\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nSprint = \"RShift\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nSprint = \"\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nA = \"Enter\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nX = \"X\""),
+            clean.Replace("Walk = \"LAlt\"","Walk = \"LAlt\"\nLS = \"Ctrl\""),
+            clean.Replace("walk_scale = 0.4","walk_scale = 0.5"),
+            clean.Replace("walk_scale = 0.4","walk_scale = 40"),
+            clean.Replace("walk_scale = 0.4","walk_scale = fast"),
+            clean.Replace("walk_scale = 0.4","walk_scale = \"\""),
+            clean + "\n[keys.vehicle]\nA = \"F\"\n",
+            clean + "\n[keys.aircraft]\nX = \"F\"\n",
+            clean + "\n[keys.aircraft]\nRollLeft = \"Numpad4\"\n",
+            clean + "\n[keys.aircraft]\nYawLeft = \"A\"\n"})
+            Need(ControlPresets.Selected(changed) == -1 && !ControlPresets.Matches(changed,ControlPresets.Classic),
+                "a custom layout shows Custom (" + changed.Split('\n').FirstOrDefault(l => l.Length > 0) + ")");
+        Need(ControlPresets.SelectedId(clean.Replace("Walk = \"LAlt\"","Walk = \"RAlt\"")) == "" && !ControlPresets.Matches(clean, null),
+            "custom selection has no preset id and a null preset never matches");
+
+        // Old 0.3.1/0.3.2-bad preset overlays become clean stock Action + Walk + walk_scale while unrelated settings stay.
+        foreach (string mode in new[]{"holda","tap","hold","click",null}) {
+            string old = OldBadOverlay(mode);
+            Need(ControlPresets.Selected(old) == -1 && !ControlPresets.Matches(old,ControlPresets.Classic),"old custom preset overlay is Custom before applying (" + (mode ?? "none") + ")");
+            string fixedText = ControlPresets.Apply(old,0);
+            Need(ControlPresets.Matches(fixedText,ControlPresets.Classic) && ControlPresets.Selected(fixedText) == 0,"old preset overlay matches Indica Classic after applying (" + (mode ?? "none") + ")");
+            for (int context = 0; context < GameMenu.Contexts.Length; context++) {
+                Need(Same(GameMenu.ReadContextKeys(fixedText,context),stock),"old overlay becomes stock Action in " + GameMenu.Contexts[context]);
+                Need(KeybindEditor.KeyboardConflicts(fixedText,context).Count == 0,"old overlay has no conflicts in " + GameMenu.Contexts[context]);
+            }
+            Need(GameMenu.SectionField(fixedText,"keys","Sprint") == null && !fixedText.Contains("Sprint =") && IsPair(GameMenu.ReadExtraKeys(fixedText,0,"Sprint"),null),
+                "old Sprint extra is removed so Shift can never trigger A via Sprint");
+            foreach (string extra in LegacyAircraftExtras)
+                Need(GameMenu.SectionField(fixedText,"keys.aircraft",extra) == null && IsPair(GameMenu.ReadExtraKeys(fixedText,GameMenu.Aircraft,extra),null)
+                    && !fixedText.Contains(extra + " ="),"old legacy aircraft extra " + extra + " is removed");
+            Need(!fixedText.Contains("# Extra flight keys") && !fixedText.Contains("YawLeft and YawRight"),"old legacy aircraft extra comments are removed");
+            Need(GameMenu.SectionField(fixedText,"keys","Walk") == "LAlt" && GameMenu.SectionField(fixedText,"on_foot","walk_scale") == "0.4",
+                "old overlay gets Walk LAlt and walk_scale 0.4");
+            Need(GameMenu.SectionField(fixedText,"on_foot","sprint_mode") == mode,
+                "on_foot.sprint_mode is left untouched (" + (mode ?? "absent") + ")");
+            Need(IsPair(GameMenu.ReadExtraKeys(fixedText,0,"SteadyAim"),"O") && IsPair(GameMenu.ReadExtraKeys(fixedText,0,"Dive"),"Z"),
+                "extra user keys SteadyAim and Dive are preserved");
+            Need(GameMenu.SectionField(fixedText,"mouse","enabled") == "false" && GameMenu.SectionField(fixedText,"mouse","sensitivity") == "1.5"
+                && GameMenu.SectionField(fixedText,"mouse","vehicle_camera") == "free" && GameMenu.SectionField(fixedText,"mouse","invert_y") == "true"
+                && GameMenu.SectionField(fixedText,"prompts","style") == "console" && GameMenu.SectionField(fixedText,"steering","gas_ramp") == "700"
+                && GameMenu.SectionField(fixedText,"steering","key_ramp") == "0",
+                "mouse, prompts and steering settings are preserved untouched");
+            Need(GameMenu.ReadPad(fixedText,0)[0] == GameMenu.PadIndex("B") && GameMenu.ReadPad(fixedText,1)[2] == GameMenu.PadIndex("Y"),
+                "controller bindings are preserved untouched");
+            Need(ControlPresets.Apply(fixedText,0) == fixedText,"applying Indica Classic to the fixed overlay again changes nothing");
         }
-        Need(ControlPresets.Selected(ControlPresets.Apply(classic,1)) == 1 && ControlPresets.Selected(ControlPresets.Apply(modern,0)) == 0
-            && GameMenu.SectionField(ControlPresets.Apply(modern,0),"on_foot","sprint_mode") == "hold"
-            && GameMenu.SectionField(ControlPresets.Apply(modern,0),"keys","Walk") == "LAlt"
-            && GameMenu.SectionField(ControlPresets.Apply(modern,0),"keys","Sprint") == "LShift",
-            "switching between Classic and Modern changes only the shared preset fields cleanly");
-        foreach (int which in new[]{0,1}) {
-            string merged = ControlPresets.Apply(Sample,which);
-            var preset = ControlPresets.All[which];
-            Need(merged.Contains("opacity = 20") && merged.Contains("[pad]") && merged.Contains("A = \"B\"") && merged.Contains("sensitivity = 1.5")
-                && GameMenu.SectionField(merged,"mouse","sensitivity") == "1.5",preset.Id + ": other settings kept");
-            Need(GameMenu.SectionField(merged,"steering","gas_ramp") == "700" && GameMenu.SectionField(merged,"steering","key_ramp") == "0",
-                preset.Id + ": Accelerate key gas_ramp and Steering keys key_ramp kept as they were");
-            Need(GameMenu.ReadPad(merged,0)[0] == GameMenu.PadIndex("B") && GameMenu.ReadPad(merged,0)[1] == 1 && GameMenu.ReadBumperYaw(merged),
-                preset.Id + ": on-foot pad buttons and bumper yaw kept");
-            Need(GameMenu.ReadPad(merged,1)[2] == GameMenu.PadIndex("Y") && GameMenu.ReadPad(merged,2)[7] == 0 && GameMenu.ReadPad(merged,3)[0] == 2,
-                preset.Id + ": [pad.vehicle], [pad.boat] and [pad.aircraft] kept");
-            Need(GameMenu.PadContextOfSection("pad.vehicle") == 1 && GameMenu.PadContextOfSection("pad.boat") == 2 && GameMenu.PadContextOfSection("pad.aircraft") == 3,
-                preset.Id + ": pad context sections present as 1.5.0 names them");
-            Need(ControlPresets.Matches(merged,preset) && ControlPresets.Selected(merged) == which,preset.Id + ": selected even with custom gas_ramp and per-context pad");
-            Need(IsPair(GameMenu.ReadExtraKeys(merged,0,"Walk"),"LAlt") && IsPair(GameMenu.ReadExtraKeys(merged,0,"Sprint"),"LShift") && IsPair(GameMenu.ReadExtraKeys(merged,0,"SteadyAim"),"Mouse4")
-                && GameMenu.SectionField(merged,"on_foot","walk_scale") == "0.4",
-                preset.Id + ": Walk LAlt, Sprint LShift and 40% walk speed applied while other extra binds stay");
-            Need(ControlPresets.Apply(merged,which) == merged,preset.Id + ": applying again changes nothing");
-        }
-        string custom = modern.Replace("sprint_mode = \"click\"","sprint_mode = \"holda\"");
-        Need(ControlPresets.Selected(custom) == -1,"a custom layout stays custom");
-        string customPad = ControlPresets.Apply(Sample,0).Replace("gas_ramp = 700","gas_ramp = 0");
-        Need(ControlPresets.Selected(customPad) == 0,"gas_ramp alone does not make an Indica Classic layout custom");
+        string oldNoMode = ControlPresets.Apply(OldBadOverlay(null),0);
+        Need(GameMenu.SectionField(oldNoMode,"on_foot","sprint_mode") == null && !oldNoMode.Contains("sprint_mode"),
+            "Apply never adds on_foot.sprint_mode when the overlay had none");
+
+        // Merge with unrelated sections, extras and custom gas_ramp/pad settings.
+        string sample = "[keys]\nSprint = \"Z\"\nSteadyAim = \"Mouse4\"\nWalk = \"RAlt\"\n\n[overlay]\nopacity = 20\n\n[steering]\nkey_ramp = 0\ngas_ramp = 700\n\n[pad]\nA = \"B\"\nignore_kbm = true\nbumper_yaw = true\n\n[pad.vehicle]\nX = \"Y\"\n\n[pad.boat]\nRT = \"A\"\n\n[pad.aircraft]\nA = \"X\"\n\n[mouse]\nsensitivity = 1.5\nenabled = false\n\n[prompts]\nstyle = \"console\"\n\n[on_foot]\nsprint_mode = \"click\"\nwalk_scale = 0.5\n";
+        string merged = ControlPresets.Apply(sample,0);
+        Need(merged.Contains("opacity = 20") && merged.Contains("[pad]") && merged.Contains("A = \"B\"") && GameMenu.SectionField(merged,"mouse","sensitivity") == "1.5",
+            "other settings and sections are kept");
+        Need(GameMenu.SectionField(merged,"steering","gas_ramp") == "700" && GameMenu.SectionField(merged,"steering","key_ramp") == "0",
+            "Accelerate key gas_ramp and Steering keys key_ramp are kept as they were");
+        Need(GameMenu.ReadPad(merged,0)[0] == GameMenu.PadIndex("B") && GameMenu.ReadPad(merged,0)[1] == 1 && GameMenu.ReadBumperYaw(merged)
+            && GameMenu.ReadPad(merged,1)[2] == GameMenu.PadIndex("Y") && GameMenu.ReadPad(merged,2)[7] == 0 && GameMenu.ReadPad(merged,3)[0] == 2,
+            "on-foot and per-context controller sections are kept");
+        Need(GameMenu.SectionField(merged,"mouse","enabled") == "false" && GameMenu.SectionField(merged,"prompts","style") == "console"
+            && GameMenu.SectionField(merged,"on_foot","sprint_mode") == "click" && IsPair(GameMenu.ReadExtraKeys(merged,0,"SteadyAim"),"Mouse4"),
+            "mouse, prompts, sprint_mode and extra binds are kept");
+        Need(ControlPresets.Matches(merged,ControlPresets.Classic) && ControlPresets.Selected(merged) == 0,
+            "Indica Classic is selected even with custom gas_ramp, pad and unrelated settings");
+        Need(GameMenu.SectionField(merged,"keys","Sprint") == null && GameMenu.SectionField(merged,"keys","Walk") == "LAlt"
+            && GameMenu.SectionField(merged,"on_foot","walk_scale") == "0.4" && IsPair(GameMenu.ReadExtraKeys(merged,0,"Walk"),"LAlt"),
+            "Walk LAlt and 40% walk speed applied while Sprint is removed");
+        Need(ControlPresets.Apply(merged,0) == merged,"applying again changes nothing");
+
+        // Applying is a pure string operation: reading/selecting never writes the existing file.
         string dir = Path.Combine(root,"control-presets"); Directory.CreateDirectory(dir);
         string file = Path.Combine(dir,OverlayKey.FileName);
-        byte[] before = System.Text.Encoding.UTF8.GetBytes(Sample.Replace("[steering]\nkey_ramp = 0\ngas_ramp = 700\n\n","[steering]\nkey_ramp = 0\ngas_ramp = 700\n\n") + modern);
+        byte[] before = System.Text.Encoding.UTF8.GetBytes(OldBadOverlay("holda"));
         File.WriteAllBytes(file,before);
         string existing = File.ReadAllText(file);
-        Need(ControlPresets.Selected(existing) == 1 && File.ReadAllBytes(file).SequenceEqual(before),"reading the existing layout writes nothing");
+        Need(ControlPresets.Selected(existing) == -1 && File.ReadAllBytes(file).SequenceEqual(before),
+            "reading an old custom overlay selects Custom and writes nothing");
         string picked = ControlPresets.Apply(existing,0);
-        Need(ControlPresets.Matches(picked,ControlPresets.Classic) && GameMenu.SectionField(picked,"steering","gas_ramp") == "700"
-            && File.ReadAllBytes(file).SequenceEqual(before),"switching is computed for an explicit pick, the existing file and its gas_ramp stay untouched until then");
-        Console.WriteLine("controlPresets: Indica Classic is the default selection (A Space/Enter jump, X X only, Sprint Left Shift hold left stick, Walk Left Alt at 40%, Dive Z, Y F, DpadRight E/Right, aim Mouse2, shoot Mouse1),"
-            + " Indica Modern shares the same keys/Walk/Sprint with click left stick sprint and Dive Ctrl and stays distinct by sprint_mode, never holda/tap (which emit gamepad A/jump), pre-Walk/Sprint layouts show Custom until re-picked, custom Walk/Sprint/walk speed stays custom,"
-            + " labels in " + Locale.Codes.Length + " languages, no function/overlay hotkey conflict, Left Alt free of pad keys, gas_ramp and per-context pad sections kept,"
-            + " other settings and extra binds kept, no silent overwrite");
+        Need(ControlPresets.Matches(picked,ControlPresets.Classic) && ControlPresets.Selected(picked) == 0
+            && GameMenu.SectionField(picked,"steering","gas_ramp") == "700" && File.ReadAllBytes(file).SequenceEqual(before),
+            "switching is computed for an explicit pick and the existing file stays untouched until then");
+        Console.WriteLine("controlPresets: Indica Classic is the only preset and default selection (stock Action game bindings verbatim in every context, Walk Left Alt at 40%, no Sprint extra, no sprint_mode/holda/tap, legacy Yaw/Roll/Fire extras removed, custom keys/Walk/walk speed/Sprint show Custom, unrelated settings kept, labels in " + Locale.Codes.Length + " languages, no conflicts)");
     }
 }
 }
