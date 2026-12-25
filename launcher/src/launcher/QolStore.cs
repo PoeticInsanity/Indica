@@ -73,6 +73,9 @@ internal sealed class QolSnapshot {
 // or renamed for an off row.
 internal static class QolStore {
     static readonly object gate = new object();
+    static readonly string[] LiveRepairable = { Qol.LoaderFile,Qol.AdapterFile,Qol.FairRacesFile,Qol.KeroseneFile,Qol.SpotifyFile };
+
+    internal static string PartialMarker(string stateId) { return Path.Combine(Qol.StoreRoot,".partial-" + stateId); }
 
     sealed class HashStamp {
         internal long Length, Ticks;
@@ -111,6 +114,49 @@ internal static class QolStore {
     static string ExpectedDll(QolCatalogItem item) { return item.Id == Qol.MotelsId ? Qol.MotelsDll : Qol.HomesteadDll; }
     static string ExpectedDataDir(QolCatalogItem item) { return item.Id == Qol.HomesteadId ? Qol.HomesteadData : null; }
 
+    // Restore bundled pinned live binaries from the release seed (only when the
+    // bundled copy itself matches the manifest pin). User-editable config files
+    // (FairRaces.ini, ViceHook.ini, vi_radio.toml, Kerosene\*) are never touched.
+    static void RepairLive(QolCatalog catalog,string home) {
+        if (catalog == null || !catalog.ManifestOk) return;
+        foreach (string rel in LiveRepairable) {
+            QolPin pin = PinOf(catalog,"live/" + rel);
+            if (pin == null) continue;
+            string dest = Path.Combine(Qol.LiveFolder,rel);
+            if (FileMatches(dest,pin.Size,pin.Sha256)) continue;
+            string source = Path.Combine(Qol.SeedFolder,rel);
+            if (!FileMatches(source,pin.Size,pin.Sha256)) continue;
+            string temp = dest + ".qol-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(source,temp,false);
+                if (!FileMatches(temp,pin.Size,pin.Sha256)) continue;
+                Files.Publish(temp,dest);
+                if (home != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"QoL: restored " + rel + " from the bundled copy");
+            } catch (Exception e) {
+                if (e is OutOfMemoryException) throw;
+            } finally {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
+            }
+        }
+    }
+
+    static bool FolderComplete(string folder,int expectedFiles,long expectedBytes) {
+        try {
+            if (!Directory.Exists(folder)) return false;
+            int count = 0; long bytes = 0;
+            foreach (string file in Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories)) {
+                var info = new FileInfo(file);
+                if (!info.Exists) continue;
+                count++; bytes += info.Length;
+                if (expectedBytes > 0 && bytes > expectedBytes && expectedFiles > 0 && count >= expectedFiles) return true;
+            }
+            if (expectedFiles > 0 && count < expectedFiles) return false;
+            if (expectedBytes > 0 && bytes < expectedBytes) return false;
+            return count > 0;
+        } catch (Exception e) { if (e is OutOfMemoryException) throw; return false; }
+    }
+
     static void Health(QolCatalog catalog,QolCatalogItem item,out bool installed,out bool healthy,out string errorKey) {
         installed = false; healthy = false; errorKey = null;
         if (!item.DownloadOnly) {
@@ -129,14 +175,24 @@ internal static class QolStore {
         }
         string dll = ExpectedDll(item), dataDir = ExpectedDataDir(item);
         string dllPath = Path.Combine(Qol.NativeFolder,dll);
-        bool dataOk = String.IsNullOrEmpty(dataDir) || Directory.Exists(Path.Combine(Qol.NativeFolder,dataDir));
+        int dataCount = item.RuntimeDataCount; long dataBytes = item.RuntimeDataBytes;
+        var built = QolCatalog.BuiltInPin(item.Id);
+        if (built != null) { if (built.RuntimeDataCount > dataCount) dataCount = built.RuntimeDataCount; if (built.RuntimeDataBytes > dataBytes) dataBytes = built.RuntimeDataBytes; }
+        bool dataOk = true, dataComplete = true;
+        if (!String.IsNullOrEmpty(dataDir)) {
+            string dataPath = Path.Combine(Qol.NativeFolder,dataDir);
+            dataOk = Directory.Exists(dataPath);
+            dataComplete = dataOk && FolderComplete(dataPath,dataCount,dataBytes);
+        }
+        bool partial = File.Exists(PartialMarker(item.Id));
         installed = File.Exists(dllPath) && dataOk;
         if (!item.RuntimePinValid || String.IsNullOrEmpty(item.RuntimeDllSha256) || item.RuntimeDllSize <= 0) {
             errorKey = "qolStatusManifestMissing"; return;
         }
+        if (partial) { errorKey = "qolStatusDamaged"; return; }
         if (!installed) { errorKey = "qolStatusMissing"; return; }
         if (!catalog.ManifestOk) { errorKey = "qolStatusManifestMissing"; return; }
-        if (!FileMatches(dllPath,item.RuntimeDllSize,item.RuntimeDllSha256) || !dataOk) { errorKey = "qolStatusDamaged"; return; }
+        if (!FileMatches(dllPath,item.RuntimeDllSize,item.RuntimeDllSha256) || !dataComplete) { errorKey = "qolStatusDamaged"; return; }
         healthy = true;
     }
 
@@ -186,6 +242,7 @@ internal static class QolStore {
             try { Qol.Seed(new QolSelection(),home); }
             catch (Exception e) { if (e is OutOfMemoryException) throw; }
         }
+        RepairLive(catalog,home);
         var snapshot = new QolSnapshot { Catalog = catalog };
         foreach (var item in catalog.Items) {
             QolItem existing;

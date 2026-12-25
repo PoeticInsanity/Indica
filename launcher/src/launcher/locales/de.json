@@ -1884,5 +1884,6 @@
   "qolErrorArchive": "Download gestoppt: Das Archiv ist unsicher oder beschädigt.",
   "qolErrorWrite": "Add-on konnte nicht installiert werden. Freien Speicherplatz und Ordnerberechtigungen prüfen.",
   "qolErrorConflict": "Nicht geladen: Eine Benutzer-Mod oder ein Script-Hook steht im Konflikt mit {0}.",
-  "qolErrorManifest": "QoL-Manifest fehlt oder ist ungültig; das offizielle Release kann nicht überprüft werden."
+  "qolErrorManifest": "QoL-Manifest fehlt oder ist ungültig; das offizielle Release kann nicht überprüft werden.",
+  "qolStatusLiveUnrepaired": "Gebündelte Dateien fehlen oder wurden geändert und konnten nicht aus der gebündelten Kopie wiederhergestellt werden. Installiere Indica neu, um sie zu reparieren."
 }
