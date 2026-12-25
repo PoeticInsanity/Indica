@@ -47,6 +47,10 @@ and upstream Coroq 1.5.1 reference remain below.
 - **Other 0.3.1 work:** Coroq 1.5.1 TrueKeys, 16:10 output, frame-rate limit steps 75/90/144, Expand all sections;
   headless `--play` and GTA VI shortcut icon; Shader Prep; Quick Play; settings backups and rollback;
   performance-at-a-glance and ultrawide quick controls/preview; all nine approved QoL items are included.
+- **Horn and headlights while driving:** G is the game's native horn key and H is the headlights key; on a
+  controller, left-stick click is the horn and B is the lights. The reference Indica Classic and Indica Modern
+  layouts map LS to Left Ctrl in all contexts, so Left Ctrl also sounds the horn while driving (G stays the native
+  driving key); no extra binding is added beyond the game's native wheel controls.
 - **PGO:** 0.3.2 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
   `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
   no recapture). The rebuild uses the existing-profile gate `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and

@@ -21,6 +21,8 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 
 Une manette ne vibre plus pendant que vous jouez au clavier et à la souris, et vibre de nouveau dès que vous l'utilisez.
 
+**Klaxon et phares en conduisant.** Au volant, les touches clavier natives du jeu sont **G** pour le klaxon et **H** pour les phares ; à la manette, le clic du stick gauche est le klaxon et **B** commande les phares. Les dispositions de référence **Indica Classic** et **Indica Modern** d’Indica associent **LS** à **Ctrl gauche** dans tous les contextes, donc **Ctrl gauche** actionne aussi le klaxon en conduisant (avec **G** comme touche native de conduite) ; aucune liaison supplémentaire n’est ajoutée au-delà des commandes natives de conduite du jeu.
+
 > [!NOTE]
 > Sur une manette PlayStation, **Affichage + Menu** s'affiche Créer + Options.
 

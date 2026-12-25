@@ -3,7 +3,7 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T21:03:45Z",
+ "generated": "2026-12-25T21:12:00Z",
  "releases": [
   {
    "version": "0.3.2",
@@ -126,7 +126,8 @@
      ],
      "improved": [
       "Retains the 1.5.1 base, Kerosene F4-only seed, six presets with PS5 Pro between Series X and Ultra, visible Safety UI, QoL Improvements group, hidden manager, Discord presence, optional downloads off, all nine approved QoL items and the documented PGO 1280 KiB override.",
-      "Keybind editor Control preset is a segmented pill slider with Indica Classic and Indica Modern stops, applies on selection and shows Custom when neither matches; My Keybinds apply and save stay separate rows, and Current layout reflects the match."
+      "Keybind editor Control preset is a segmented pill slider with Indica Classic and Indica Modern stops, applies on selection and shows Custom when neither matches; My Keybinds apply and save stay separate rows, and Current layout reflects the match.",
+      "Horn and headlights while driving: G is the game's native horn key and H is the lights key; controller left-stick click is the horn and B is the lights. The reference Indica Classic and Indica Modern layouts map LS to Left Ctrl, so Left Ctrl also sounds the horn while driving, with no extra binding beyond the game's native wheel controls."
      ],
      "fixed": [
       "Keybind editor now reads and writes the selected game's controls overlay at overlay.toml in that game's own games hash folder, so presets and edits reach the game; the root overlay.toml is used only when no game is selected.",
@@ -143,7 +144,8 @@
      ],
      "improved": [
       "Conserve la base 1.5.1, le seed Kerosene F4 seul, six préréglages avec PS5 Pro entre Series X et Ultra, l’interface Sécurité visible, le groupe Améliorations QoL, le gestionnaire caché, la présence Discord, les téléchargements optionnels désactivés, les neuf éléments QoL approuvés et la dérogation PGO documentée de 1280 KiB.",
-      "Le préréglage Commandes de l’éditeur de raccourcis est un curseur en pilule segmenté avec les arrêts Indica Classic et Indica Modern, s’applique à la sélection et affiche Personnalisé quand aucun ne correspond ; Mes commandes appliquer et enregistrer restent des lignes distinctes, et Disposition actuelle reflète la correspondance."
+      "Le préréglage Commandes de l’éditeur de raccourcis est un curseur en pilule segmenté avec les arrêts Indica Classic et Indica Modern, s’applique à la sélection et affiche Personnalisé quand aucun ne correspond ; Mes commandes appliquer et enregistrer restent des lignes distinctes, et Disposition actuelle reflète la correspondance.",
+      "Klaxon et phares en conduisant : G est la touche native du klaxon et H celle des phares ; à la manette, le clic du stick gauche est le klaxon et B commande les phares. Les dispositions de référence Indica Classic et Indica Modern associent LS à Ctrl gauche, donc Ctrl gauche actionne aussi le klaxon en conduisant, sans liaison supplémentaire au-delà des commandes natives du jeu."
      ],
      "fixed": [
       "L’éditeur de raccourcis lit et écrit désormais l’overlay des commandes du jeu sélectionné dans overlay.toml, dans le dossier de ce jeu rangé par hachage sous games, afin que les préréglages et modifications atteignent le jeu ; overlay.toml à la racine n’est utilisé que sans jeu sélectionné.",
@@ -160,7 +162,8 @@
      ],
      "improved": [
       "Conserva la base 1.5.1, el seed de Kerosene solo F4, seis preajustes con PS5 Pro entre Series X y Ultra, la interfaz Seguridad visible, el grupo Mejoras QoL, el gestor oculto, la presencia de Discord, las descargas opcionales desactivadas, los nueve elementos QoL aprobados y la excepción PGO documentada de 1280 KiB.",
-      "El preajuste Controles del editor de teclas es un control deslizante en píldora segmentado con paradas Indica Classic e Indica Modern, se aplica al seleccionar y muestra Personalizado cuando ninguno coincide; Mis mandos aplicar y guardar siguen siendo filas separadas, y el estado actual refleja la coincidencia."
+      "El preajuste Controles del editor de teclas es un control deslizante en píldora segmentado con paradas Indica Classic e Indica Modern, se aplica al seleccionar y muestra Personalizado cuando ninguno coincide; Mis mandos aplicar y guardar siguen siendo filas separadas, y el estado actual refleja la coincidencia.",
+      "Claxon y faros conduciendo: G es la tecla nativa del claxon y H la de las luces; en el mando, pulsar el stick izquierdo es el claxon y B son las luces. Los diseños de referencia Indica Classic e Indica Modern asignan LS a Ctrl izquierdo, así que Ctrl izquierdo también suena el claxon al conducir, sin añadir ninguna asignación más allá de los controles nativos del juego."
      ],
      "fixed": [
       "El editor de teclas ahora lee y escribe el overlay de controles del juego seleccionado en overlay.toml dentro de la carpeta del juego bajo games y su hash, para que los preajustes y cambios lleguen al juego; el overlay.toml raíz solo se usa cuando no hay juego seleccionado.",
@@ -177,7 +180,8 @@
      ],
      "improved": [
       "Behält die Basis 1.5.1, den Kerosene-Seed nur mit F4, sechs Voreinstellungen mit PS5 Pro zwischen Series X und Ultra, die sichtbare Sicherheits-Oberfläche, die QoL-Verbesserungen, den verborgenen Verwalter, Discord-Präsenz, optionale Downloads aus, alle neun freigegebenen QoL-Punkte und die dokumentierte PGO-Ausnahme von 1280 KiB.",
-      "Die Steuerungs-Voreinstellung des Tasten-Editors ist ein segmentierter Pill-Schieber mit den Stufen Indica Classic und Indica Modern, wird bei Auswahl angewendet und zeigt Benutzerdefiniert, wenn keine passt; Meine Belegungen Anwenden und Speichern bleiben getrennte Zeilen, und die aktuelle Anzeige spiegelt die Übereinstimmung wider."
+      "Die Steuerungs-Voreinstellung des Tasten-Editors ist ein segmentierter Pill-Schieber mit den Stufen Indica Classic und Indica Modern, wird bei Auswahl angewendet und zeigt Benutzerdefiniert, wenn keine passt; Meine Belegungen Anwenden und Speichern bleiben getrennte Zeilen, und die aktuelle Anzeige spiegelt die Übereinstimmung wider.",
+      "Hupe und Lichter beim Fahren: G ist die native Huptaste und H die Lichttaste; am Controller ist der Klick auf den linken Stick die Hupe und B die Lichter. Die Referenzlayouts Indica Classic und Indica Modern belegen LS mit Left Ctrl, daher hupt auch Left Ctrl beim Fahren, ohne zusätzliche Belegung über die nativen Fahrbedienung des Spiels hinaus."
      ],
      "fixed": [
       "Der Tasten-Editor liest und schreibt jetzt das Steuerungs-Overlay des ausgewählten Spiels in overlay.toml im eigenen Spielordner unter games nach Hash, sodass Voreinstellungen und Änderungen das Spiel erreichen; das Wurzel-overlay.toml wird nur ohne ausgewähltes Spiel verwendet.",
@@ -194,7 +198,8 @@
      ],
      "improved": [
       "Mantiene la base 1.5.1, il seed Kerosene solo F4, sei preset con PS5 Pro tra Series X e Ultra, l’interfaccia Sicurezza visibile, il gruppo Miglioramenti QoL, il gestore nascosto, la presenza Discord, i download opzionali disattivati, i nove elementi QoL approvati e la deroga PGO documentata di 1280 KiB.",
-      "Il preset Comandi dell’editor dei tasti è un cursore a pillola segmentato con fermate Indica Classic e Indica Modern, si applica alla selezione e mostra Personalizzato quando nessuno corrisponde; I miei comandi Applica e Salva restano righe separate, e lo stato attuale riflette la corrispondenza."
+      "Il preset Comandi dell’editor dei tasti è un cursore a pillola segmentato con fermate Indica Classic e Indica Modern, si applica alla selezione e mostra Personalizzato quando nessuno corrisponde; I miei comandi Applica e Salva restano righe separate, e lo stato attuale riflette la corrispondenza.",
+      "Clacson e fari alla guida: G è il tasto nativo del clacson e H quello delle luci; sul controller, il clic sullo stick sinistro è il clacson e B sono le luci. I layout di riferimento Indica Classic e Indica Modern mappano LS su Ctrl sinistro, quindi Ctrl sinistro suona anche il clacson alla guida, senza aggiungere alcuna associazione oltre ai controlli nativi del gioco."
      ],
      "fixed": [
       "L’editor dei tasti ora legge e scrive l’overlay dei comandi del gioco selezionato in overlay.toml nella cartella del gioco sotto games e il suo hash, così preset e modifiche raggiungono il gioco; l’overlay.toml radice si usa solo senza gioco selezionato.",
@@ -211,7 +216,8 @@
      ],
      "improved": [
       "Mantém a base 1.5.1, o seed do Kerosene apenas F4, seis predefinições com PS5 Pro entre Series X e Ultra, a interface Segurança visível, o grupo Melhorias QoL, o gerenciador oculto, a presença no Discord, os downloads opcionais desligados, os nove itens QoL aprovados e a exceção PGO documentada de 1280 KiB.",
-      "O preset Controles do editor de teclas é um controle deslizante em pílula segmentado com paradas Indica Classic e Indica Modern, aplica ao selecionar e mostra Personalizado quando nenhum corresponde; Meus comandos Aplicar e Salvar continuam linhas separadas, e o estado atual reflete a correspondência."
+      "O preset Controles do editor de teclas é um controle deslizante em pílula segmentado com paradas Indica Classic e Indica Modern, aplica ao selecionar e mostra Personalizado quando nenhum corresponde; Meus comandos Aplicar e Salvar continuam linhas separadas, e o estado atual reflete a correspondência.",
+      "Buzina e faróis ao dirigir: G é a tecla nativa da buzina e H a das luzes; no controle, clicar no stick esquerdo é a buzina e B são as luzes. Os layouts de referência Indica Classic e Indica Modern mapeiam LS para Ctrl esquerdo, então Ctrl esquerdo também aciona a buzina ao dirigir, sem vínculo extra além dos controles nativos do jogo."
      ],
      "fixed": [
       "O editor de teclas agora lê e grava o overlay de controles do jogo selecionado em overlay.toml na pasta do jogo sob games e seu hash, para que predefinições e edições cheguem ao jogo; o overlay.toml raiz só é usado quando nenhum jogo está selecionado.",
@@ -228,7 +234,8 @@
      ],
      "improved": [
       "Сохраняет базу 1.5.1, seed Kerosene только с F4, шесть профилей с PS5 Pro между Series X и Ultra, видимый раздел Безопасность, группу Улучшения QoL, скрытый менеджер, статус Discord, отключённые необязательные загрузки, все девять одобренных пунктов QoL и документированное послабление PGO 1280 KiB.",
-      "Пресет Управление в редакторе привязок — сегментированный ползунок-пилюля с остановками Indica Classic и Indica Modern, применяется при выборе и показывает Пользовательский, если не совпадает ни один; Мои привязки Применить и Сохранить остаются отдельными строками, а текущее состояние отражает совпадение."
+      "Пресет Управление в редакторе привязок — сегментированный ползунок-пилюля с остановками Indica Classic и Indica Modern, применяется при выборе и показывает Пользовательский, если не совпадает ни один; Мои привязки Применить и Сохранить остаются отдельными строками, а текущее состояние отражает совпадение.",
+      "Гудок и фары за рулём: G — нативная клавиша гудка, H — клавиша света; на геймпаде нажатие левого стика даёт гудок, а B включает свет. Эталонные раскладки Indica Classic и Indica Modern назначают LS на левый Ctrl, поэтому левый Ctrl тоже сигналит за рулём, без дополнительной привязки сверх штатного управления игрой."
      ],
      "fixed": [
       "Редактор привязок теперь читает и записывает оверлей управления выбранной игры в overlay.toml в папке этой игры под games с её хешем, чтобы профили и правки доходили до игры; корневой overlay.toml используется только без выбранной игры.",
@@ -245,7 +252,8 @@
      ],
      "improved": [
       "Zachowuje bazę 1.5.1, seed Kerosene tylko z F4, sześć presetów z PS5 Pro między Series X i Ultra, widoczny interfejs Bezpieczeństwo, grupę Ulepszenia QoL, ukryty menedżer, obecność Discord, opcjonalne pobieranie wyłączone, wszystkie dziewięć zatwierdzonych punktów QoL i udokumentowane odstępstwo PGO 1280 KiB.",
-      "Preset Sterowanie w edytorze klawiszy to segmentowany suwak w pigułce z przystankami Indica Classic i Indica Modern, stosuje się po wyborze i pokazuje Własny, gdy żaden nie pasuje; Moje przypisania Zastosuj i Zapisz pozostają osobnymi wierszami, a bieżący stan odzwierciedla dopasowanie."
+      "Preset Sterowanie w edytorze klawiszy to segmentowany suwak w pigułce z przystankami Indica Classic i Indica Modern, stosuje się po wyborze i pokazuje Własny, gdy żaden nie pasuje; Moje przypisania Zastosuj i Zapisz pozostają osobnymi wierszami, a bieżący stan odzwierciedla dopasowanie.",
+      "Klakson i światła podczas jazdy: G to natywny klawisz klaksonu, a H to światła; na padzie kliknięcie lewego drążka to klakson, a B to światła. Wzorowe układy Indica Classic i Indica Modern mapują LS na lewy Ctrl, więc lewy Ctrl także trąbi podczas jazdy, bez dodatkowego przypisania poza natywnym sterowaniem gry."
      ],
      "fixed": [
       "Edytor klawiszy czyta i zapisuje teraz nakładkę sterowania wybranej gry w overlay.toml w folderze tej gry pod games i jej skrótem, aby presety i zmiany docierały do gry; główny overlay.toml jest używany tylko bez wybranej gry.",
@@ -262,7 +270,8 @@
      ],
      "improved": [
       "保留 1.5.1 基础、Kerosene 仅 F4 的初始配置、在 Series X 与 Ultra 之间加入 PS5 Pro 的六个预设、可见“安全”界面、QoL 改进分组、隐藏管理器、Discord 状态、默认关闭的可选下载、全部九个已批准 QoL 项目以及有文档记录的 1280 KiB PGO 覆盖。",
-      "按键编辑器的“控制预设”是分段胶囊滑块，包含 Indica Classic 和 Indica Modern 两个停靠选项，选择即应用，两者都不匹配时显示自定义；“我的按键”的应用与保存仍为独立操作行，当前布局会反映匹配结果。"
+      "按键编辑器的“控制预设”是分段胶囊滑块，包含 Indica Classic 和 Indica Modern 两个停靠选项，选择即应用，两者都不匹配时显示自定义；“我的按键”的应用与保存仍为独立操作行，当前布局会反映匹配结果。",
+      "驾驶时喇叭与车灯：G 是游戏原生喇叭键，H 是车灯键；手柄上点击左摇杆为喇叭，B 为车灯。参考布局 Indica Classic 与 Indica Modern 将 LS 映射为左 Ctrl，因此驾驶时左 Ctrl 也会鸣笛，不额外添加超出游戏原生驾驶控制的绑定。"
      ],
      "fixed": [
       "按键编辑器现在读写所选游戏的控制叠加配置 overlay.toml，位于 games 下按哈希区分的该游戏文件夹中，使预设和修改能作用于该游戏；根目录 overlay.toml 仅在未选择游戏时使用。",
