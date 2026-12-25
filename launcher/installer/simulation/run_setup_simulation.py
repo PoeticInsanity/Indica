@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 OWN = "{7E3B2A41-9C5D-4F18-A6E2-3D8B5C1F9A27}_is1"
 DEFAULT_REL = Path("Local") / "Programs" / "Indica"
 

@@ -8,8 +8,8 @@ SHA-256 and size from the signed feed before staging any file.
 
 Example:
   python tools/indica-update/build-payload.py \
-    --tree D:\\VodkaMod\\staging\\indica-0.3.1 \
-    --version 0.3.1 --out indica-payload.zip
+    --tree D:\\VodkaMod\\staging\\indica-0.3.2 \
+    --version 0.3.2 --out indica-payload.zip
 
 Never reads saves, user settings, caches, logs, keys or private files.
 """
@@ -106,8 +106,8 @@ def sha256_bytes(data: bytes) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tree", required=True, help="complete Indica 0.3.1 release tree (Coroq 1.5.1 base; with indica-files.json)")
-    parser.add_argument("--version", required=True, help="version such as 0.3.1 or 0.3.1-rc.1 (no leading v)")
+    parser.add_argument("--tree", required=True, help="complete Indica 0.3.2 release tree (Coroq 1.5.1 base; with indica-files.json)")
+    parser.add_argument("--version", required=True, help="version such as 0.3.2 or 0.3.2-rc.1 (no leading v)")
     parser.add_argument("--out", required=True, help="output payload zip, upload as indica-payload.zip")
     parser.add_argument("--file-list", default="indica-files.json", help="manifest file name inside the release tree")
     parser.add_argument("--parity-out", default="", help="optional parity report JSON for the A1 parity audit (required for release builds)")

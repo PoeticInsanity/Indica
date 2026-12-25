@@ -9,7 +9,7 @@ from pathlib import Path
 FORBIDDEN = (("the benchmark tool's name", re.compile("vi" + "rage", re.IGNORECASE)),)
 FILES = ("RELEASE_NOTES.md", "changelog.json")
 FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
-FINAL_VERSION = "0.3.1"
+FINAL_VERSION = "0.3.2"
 CHANGELOG_LANGUAGES = ("en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN")
 CURATED_PRESETS = ("Series S", "Series X", "PS5 Pro", "Ultra", "Ultrawide", "Ultrawide Max")
 PRESET_DOCS = ("docs/f10-quick.md", "docs/f10-quick.fr.md", "docs/recommendations.md", "docs/recommendations.fr.md")
