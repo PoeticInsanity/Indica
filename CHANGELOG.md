@@ -17,10 +17,13 @@ simplified to Indica Classic only. Release title is `Indica 0.3.2` only.
 - Keybind editor overlay path: the editor now reads and writes the selected game's controls overlay at
   `games\<hash>\overlay.toml` (inside that game's own settings folder), so presets and edits reach the game; the root
   `overlay.toml` is used only when no game is selected.
-- Control preset simplified to Indica Classic only: it uses Coroq's stock Action game bindings verbatim (Space and
-  Enter jump and confirm, R is X, LShift is the stock LS binding) and adds only Walk on Left Alt at 40% walk speed
-  (`on_foot.walk_scale = 0.4`). It writes no custom A, X, LS or B overrides, no `[keys] Sprint` binding and no
-  `on_foot.sprint_mode` change.
+- Control preset simplified to Indica Classic only: it uses Coroq's stock Action game bindings (Space and Enter jump
+  and confirm, R is X, LShift is the stock LS binding) with `DpadDown = "Down, Z"` added: Z is a second D-pad Down
+  key for the map and character wheel while the stock Down arrow remains (GTA V muscle memory). Its only other
+  additions are Walk on Left Alt and 40% walk speed (`on_foot.walk_scale = 0.4`). It writes no custom A, X, LS or B
+  overrides, no `[keys] Sprint` binding and no `on_foot.sprint_mode` change. Information only, no binding added: Red
+  Dead Redemption 2 Dead Eye is **Caps Lock** on PC (**L3 + R3** while aiming on a controller); Indica does not add
+  Caps Lock or slow motion to the preset.
 - Control preset selector: the Control preset row is the original Coroq-style segmented pill slider with the single
   stop Indica Classic. Choosing the stop applies it immediately, the row shows Custom when the overlay does not match,
   and the Current layout hint remains. My Keybinds apply and save remain separate action rows, not another slider
