@@ -1748,7 +1748,7 @@
   "vramFitTrim_frame_warp": "Frame Warp off",
   "vramFitTrim_frame_generation": "Frame generation off",
   "vramFitPreset": "DLSS model {0} is demanding on this card. Try K.",
-  "vramFitMinimum": "Under the 8 GB recommended. Series S, 1080p and the {0} preset ask for the least memory.",
+  "vramFitMinimum": "Under the 8 GB recommended. Series S at 1080p asks for the least memory.",
   "vramFitLast_calm": "Last run: {0} GB peak of {1} GB, no memory slowdowns",
   "vramFitLast_pressure": "Last run: {0} GB peak of {1} GB, VRAM ran low",
   "vramFitOver": "May not fit in video memory: ≈ {0} of {1} GB",

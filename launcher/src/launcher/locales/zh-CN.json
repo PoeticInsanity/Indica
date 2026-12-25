@@ -1748,7 +1748,7 @@
   "vramFitTrim_frame_warp": "已关闭 Frame Warp",
   "vramFitTrim_frame_generation": "已关闭帧生成",
   "vramFitPreset": "DLSS 模型 {0} 对这张显卡负担较重。可试试 K。",
-  "vramFitMinimum": "低于推荐的 8 GB。Series S、1080p 和“{0}”预设占用显存最少。",
+  "vramFitMinimum": "低于推荐的 8 GB。Series S 在 1080p 下占用显存最少。",
   "vramFitLast_calm": "上次运行：峰值 {0} GB / {1} GB，未因显存变慢",
   "vramFitLast_pressure": "上次运行：峰值 {0} GB / {1} GB，显存一度不足",
   "vramFitOver": "可能超出显存：≈ {0} / {1} GB",

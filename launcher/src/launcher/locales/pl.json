@@ -1748,7 +1748,7 @@
   "vramFitTrim_frame_warp": "Frame Warp wyłączony",
   "vramFitTrim_frame_generation": "Generowanie klatek wyłączone",
   "vramFitPreset": "Model DLSS {0} mocno obciąża tę kartę. Wypróbuj K.",
-  "vramFitMinimum": "Poniżej zalecanych 8 GB. Series S, 1080p i profil {0} zużywają najmniej pamięci.",
+  "vramFitMinimum": "Poniżej zalecanych 8 GB. Series S w 1080p zużywa najmniej pamięci.",
   "vramFitLast_calm": "Ostatnia sesja: szczyt {0} GB z {1} GB, bez spowolnień przez pamięć",
   "vramFitLast_pressure": "Ostatnia sesja: szczyt {0} GB z {1} GB, brakowało VRAM",
   "vramFitOver": "Może nie zmieścić się w pamięci wideo: ≈ {0} z {1} GB",

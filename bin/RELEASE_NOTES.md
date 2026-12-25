@@ -2,7 +2,9 @@
 
 In development on the Coroq 1.5.1 base (current stable: Indica 0.3.0). Indica 0.3.1 release notes, version facts and
 package contents are finalized with that release; the signed Indica updater and channel rules remain those documented
-in `docs/releases.md`. The upstream Coroq 1.5.1 base-change notes are preserved below for reference.
+in `docs/releases.md`. Indica 0.3.1 keeps Indica's curated five-preset lineup (Series S, Series X, Ultra, Ultrawide,
+Ultrawide Max); the upstream Coroq 1.5.1 base-change notes, including its own preset list, are preserved below for
+reference.
 
 # Upstream base: Coroq 1.5.1
 

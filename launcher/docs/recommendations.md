@@ -4,23 +4,23 @@
 
 What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-game-s-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-game-s-page) · [The five presets](#the-five-presets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
 ## What the launcher chooses
 
-From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and what the preset **Balanced** sets. Nothing is chosen while the card or the memory is unknown.
+From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and the recommended settings behind its advice. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Graphics**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**. If you skip it, that is **Balanced**, or **Performance** on a [card with 6 GB](#cards-with-6-gb). A game you have already played keeps its settings.
-- **A game added later** starts with that same preset, made for this PC.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Graphics**, asks which preset new games start with: **Series S**, **Series X**, **Ultra**, **Ultrawide** or **Ultrawide Max**. If you skip it, that is **Ultra**, marked **for this PC**. A game you have already played keeps its settings.
+- **A game added later** starts with that same preset.
 - **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
 ## On a game's page
 
 **Game settings** opens on **Quick settings**, with one preset for all the graphics at the top.
 
-- Choose the one marked **for this PC**, **Balanced** on most cards, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
-- Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Balanced, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
-- Your frame rate limit and your resolution stay as they are.
+- Choose **Ultra**, marked **for this PC**, or another built-in preset, to take those settings. **Undo** puts back what you had, until your next change.
+- Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Ultra, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
+- A preset holds the display mode, resolution, frame rate limit and graphics settings it names; what it does not name goes back to its default. The built-in **Series S** and **Series X** presets also select their Console. Your monitor, keys, sound, language and VRAM limit stay as they are.
 
 **Overview** warns when the settings are too heavy for this card:
 
@@ -29,18 +29,17 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
-## What Balanced sets
+## The five presets
 
-| Setting | On this PC |
+The built-in presets, in list order. [Quick settings](f10-quick.md) has the same list in game.
+
+| Preset | What you get |
 | --- | --- |
-| **Upscaling** | DLSS on an NVIDIA RTX card, XeSS on an Intel card that takes it, FSR on the others |
-| **Upscaling mode** | From the base frame rate, [below](#upscaling-mode-and-frame-generation) |
-| **Frame generation** | Off, or ×2 when a measure on this PC calls for it, [below](#upscaling-mode-and-frame-generation) |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Reflex on with a GeForce card, Anti-Lag 2 and XeLL off |
-| **Ray tracing** | On with a card that has DXR 1.1, off on an Intel Arc |
-| **Texture detail** | **Full** from 12 GB of video memory, or 10 GB on a GeForce RTX with Resizable BAR, **1 level down** from 8 GB, **2 levels down** below. A card of 8 GB stays at **1 level down** |
-| Shadows and ray tracing quality | The game's own |
-| **Draw distance**, **Crowd density**, **Traffic density** | 100% |
+| **Series S** | Same as on the Xbox Series S: Series S console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **Series X** | Same image as on the Xbox Series X: Series X console profile and its own console values, no upscaling, no frame generation, full textures and the game's own 30 FPS frame rate. |
+| **Ultra**, for this PC | Indica's Ultra tuning for capable graphics cards: DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy, full textures and the game's 30 FPS frame-rate cap. Title graphics options use their accurate effective levels, with no-op options set to their maximum. |
+| **Ultrawide** | PS5 Pro-class detail with DLSS Quality, fixed 2× frame generation and Ultra's raw ray-reconstruction settings, set up for a 32:9 borderless ultrawide screen (5120×1440; RTX 4090 hardware validation pending). |
+| **Ultrawide Max** | Ultra's corrected title settings with DLSS Quality, fixed 2× frame generation, Ray Reconstruction with raw reflections and shadows, full reflections, 16× anisotropy and full textures, set up for a 32:9 borderless ultrawide screen (5120×1440; title resolution 2560×1440) with the game's 30 FPS frame-rate cap. Requires a 32:9 display for the intended picture; other screens show it fitted with bars. Hardware validation pending. |
 
 ## Console and streaming memory
 
@@ -63,19 +62,16 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 ## Cards with 6 GB
 
-GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of VRAM on such a card, less with a browser open. A new game therefore starts with lighter settings:
+GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of VRAM on such a card, less with a browser open. For these cards the launcher sets the **Series S** console and 3,500 MB of streaming memory, and its advice is lighter.
 
-- **Series S**, and an output resolution of 1080p at most, whatever the screen;
-- the preset **Performance**: upscaling in Performance, so a render resolution of 960 × 540 at 1080p, lighter shadows and ray tracing, a draw distance at 80%, crowd and traffic at 70%;
-- textures two levels down, and no frame generation.
-
-You can change any of these. In the game, when VRAM is full, the engine keeps the render targets and the ray tracing structures there, and moves textures and the game's buffers to RAM first.
+- New games still start with **Ultra**, which keeps its approved profile and full textures. Choose **Series S** for the console profile with no upscaling, or save your own preset.
+- In the game, when VRAM is full, the engine keeps the render targets and the ray tracing structures there, and moves textures and the game's buffers to RAM first.
 
 `COROQ_SIX_GB_CARD=0`, set before the launcher starts, gives such a card the settings and the rules of an 8 GB one.
 
 ## Upscaling mode and frame generation
 
-The base is the frame rate without frame generation. The launcher picks the sharpest upscaling mode whose base holds the target.
+The built-in presets keep their fixed profiles. For its advice and warnings, the launcher works out recommended values for this PC from the card and from any measured game. The base is the frame rate without frame generation. The launcher picks the sharpest upscaling mode whose base holds the target.
 
 1. **Target.** 45 FPS on Series X, where the game runs at 60, and 30 on Series S. Where the game's own rate is 30, a base of 28.5 counts as holding it.
 2. **Modes.** From the sharpest: Quality, Balanced, Performance, and DLAA (native with FSR) once a game has been measured on a card of more than 8 GB. Only the modes that render 720 lines or more: at 1080p, Quality or DLAA. A card with 6 GB goes down to 540 lines: at 1080p, Performance too. Never Ultra performance.
@@ -87,4 +83,4 @@ Where the base comes from:
 - **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are calculated from it.
 - **Before that**: an estimate for the card's family, from benchmark results. Integrated graphics have their own estimate, and a card outside the list goes by its VRAM.
 
-Either way, the base is never counted above the game's own frame rate. After a game, the measure can change what **Balanced** sets: choose it again to take the new values.
+Either way, the base is never counted above the game's own frame rate. After a game, the measure can update the launcher's advice for this PC.

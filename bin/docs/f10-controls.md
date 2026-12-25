@@ -10,7 +10,7 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Keyboard and mouse handled by** | Shown when [TrueKeys](#truekeys) is in the game's folder. | TrueKeys, Coroq | TrueKeys | next launch |
+| **Keyboard and mouse handled by** | Shown when [TrueKeys](#truekeys) is in the game's folder. | TrueKeys, Indica | TrueKeys | next launch |
 | **Key layout** | Action game: WASD, the mouse for the camera and aim, Space to jump. It turns the mouse on. Custom appears when your keys match neither layout. | Classic, Action game | Action game | at once |
 | **Mouse sensitivity** | How far the camera turns for the same move. | 0.25× to 6× | 1× | at once |
 | **Invert mouse Y-axis** | Mouse up looks down. | Off, On | Off | at once |
@@ -100,14 +100,14 @@ These three rows are shared by all vehicles:
 
 ## TrueKeys
 
-TrueKeys is a keyboard and mouse mod by another author. Coroq does not download or install it; once it is in the game's folder, Coroq recognizes it, whatever its version, and uses it from the next launch.
+TrueKeys is a keyboard and mouse mod by another author. Indica does not download or install it; once it is in the game's folder, Indica recognizes it, whatever its version, and uses it from the next launch.
 
-- **It handles** the keys, the mouse, the mouse camera and the keyboard button icons. Coroq's own rows for them are grayed out and say so. TrueKeys has its own settings.
-- **Coroq still handles** controllers, the performance panel (F9), this menu (F10), and everything to do with performance and graphics.
-- **Off with TrueKeys**: Coroq's own shortcuts for the mouse sensitivity, the free cursor and the first-person view, and **Yaw on LB and RB**.
+- **It handles** the keys, the mouse, the mouse camera and the keyboard button icons. Indica's own rows for them are grayed out and say so. TrueKeys has its own settings.
+- **Indica still handles** controllers, the performance panel (F9), this menu (F10), and everything to do with performance and graphics.
+- **Off with TrueKeys**: Indica's own shortcuts for the mouse sensitivity, the free cursor and the first-person view, and **Yaw on LB and RB**.
 - **F11** still switches to full screen; **Ctrl+F11** goes to TrueKeys.
-- **To play with Coroq's keyboard and mouse**, set **Keyboard and mouse handled by** to Coroq: TrueKeys stays in the game's folder and does not run.
-- If TrueKeys has not started within a minute, Coroq takes the keyboard and mouse back, and this menu says so. A benchmark never runs with TrueKeys.
+- **To play with Indica's keyboard and mouse**, set **Keyboard and mouse handled by** to Indica: TrueKeys stays in the game's folder and does not run.
+- If TrueKeys has not started within a minute, Indica takes the keyboard and mouse back, and this menu says so. A benchmark never runs with TrueKeys.
 
 The **Mods** tab of the game's page says whether TrueKeys is there, gives its version, and has a link to its page.
 

@@ -1748,7 +1748,7 @@
   "vramFitTrim_frame_warp": "Frame Warp aus",
   "vramFitTrim_frame_generation": "Bildgenerierung aus",
   "vramFitPreset": "DLSS-Modell {0} fordert diese Karte stark. Probieren Sie K.",
-  "vramFitMinimum": "Unter den empfohlenen 8 GB. Series S, 1080p und die Voreinstellung {0} brauchen am wenigsten Speicher.",
+  "vramFitMinimum": "Unter den empfohlenen 8 GB. Series S in 1080p braucht am wenigsten Speicher.",
   "vramFitLast_calm": "Letzte Sitzung: Spitze {0} GB von {1} GB, keine Verlangsamung durch Speicher",
   "vramFitLast_pressure": "Letzte Sitzung: Spitze {0} GB von {1} GB, VRAM wurde knapp",
   "vramFitOver": "Passt womöglich nicht in den Grafikspeicher: ≈ {0} von {1} GB",

@@ -1748,7 +1748,7 @@
   "vramFitTrim_frame_warp": "Frame Warp désactivé",
   "vramFitTrim_frame_generation": "Génération d’images désactivée",
   "vramFitPreset": "Le modèle DLSS {0} est exigeant pour cette carte. Essayez K.",
-  "vramFitMinimum": "Moins que les 8 Go recommandés. Series S, 1080p et le préréglage {0} demandent le moins de mémoire.",
+  "vramFitMinimum": "Moins que les 8 Go recommandés. Series S en 1080p demande le moins de mémoire.",
   "vramFitLast_calm": "Dernière partie : pic de {0} Go sur {1} Go, aucun ralentissement dû à la mémoire",
   "vramFitLast_pressure": "Dernière partie : pic de {0} Go sur {1} Go, VRAM insuffisante par moments",
   "vramFitOver": "Risque de dépasser la mémoire vidéo : ≈ {0} sur {1} Go",

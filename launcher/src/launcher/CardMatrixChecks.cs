@@ -197,7 +197,7 @@ internal static class CardMatrixChecks {
         bool small = Hardware.GiB(g.vram) < Requirements.RecommendedVramGiB, shares = g.uma == true;
         Same(rows["vram"].State,small || shares ? CheckState.Warn : CheckState.Ok,at + ": the memory's row");
         Same(rows["vram"].Advice,shares ? l.T("adviceIntegrated") : small ? l.T("adviceVram",Requirements.RecommendedVramGiB) : null,at + ": the memory's advice");
-        Need(!small || !rows["vram"].Advice.Contains(GameMenu.Choice("performance",l.Code)),at + ": the memory's advice asks for the preset the games start with: " + rows["vram"].Advice);
+        Need(!small || !rows["vram"].Advice.Contains(GameMenu.Tr(l.Code,"preset.ultra")),at + ": the memory's advice asks for the preset the games start with: " + rows["vram"].Advice);
         Same(rows.ContainsKey("rebar"),!shares,at + ": Resizable BAR is asked of a card alone");
         Same(rows["dxr"].State,g.Dxr11 ? CheckState.Ok : CheckState.Warn,at + ": the ray tracing row");
         Same(rows["dxr"].Advice,g.Dxr11 ? null : l.T("rtNoDxrWarning"),at + ": the ray tracing advice");
