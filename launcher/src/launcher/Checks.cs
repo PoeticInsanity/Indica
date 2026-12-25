@@ -5074,6 +5074,9 @@ internal static class Checks {
             case "headlessPlayInside":
                 HeadlessPlayChecks.Run(root,home);
                 break;
+            case "qolCompose":
+                QolChecks.Run(root,home);
+                break;
             case "readyChecks":
                 PcGameChecks.Table();
                 break;

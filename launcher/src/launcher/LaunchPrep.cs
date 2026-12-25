@@ -15,6 +15,7 @@ internal sealed class LaunchPrepared {
     internal ProcessStartInfo Command;
     internal bool NoMods, ModsLoaded, ConsoleMoved, SpentCardDiagnostics, AutoPrepare;
     internal bool MfgOn, MfgForced, RouteOn, RouteForced, Fsr4On;
+    internal QolSelection Qol;
 }
 
 internal static class LaunchPrep {
@@ -52,6 +53,7 @@ internal static class LaunchPrep {
         }
         plan.NoMods = noMods;
         plan.ModsLoaded = !benchRun && (!String.IsNullOrEmpty(command.EnvironmentVariables[Mods.Variable]) || !String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_LOAD_DLLS"]));
+        plan.Qol = Qol.Apply(command.EnvironmentVariables,prefs,!noMods && !benchRun,home);
         Product.ApplyMarkersAfterLoss(command,Shell.MarkersAfterLoss(home));
         int runStream = Tuning.Floored(effective.streamBudget,launchConsole);
         if (runStream != effective.streamBudget && Diagnostics.Enabled && !demo)

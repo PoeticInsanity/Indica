@@ -280,6 +280,7 @@ internal static class Product {
         if (mods == null) start.EnvironmentVariables.Remove(Mods.Variable); else start.EnvironmentVariables[Mods.Variable] = mods;
         if (p.scriptHooks != null && p.scriptHooks.Count > 0) start.EnvironmentVariables["COROQ_LOAD_DLLS"] = String.Join(";",p.scriptHooks);
         else start.EnvironmentVariables.Remove("COROQ_LOAD_DLLS");
+        start.EnvironmentVariables.Remove(Qol.NativeVariable);
         foreach (var budget in new[]{new KeyValuePair<string,int>("COROQ_STREAM_BUDGET_MB",Tuning.Floored(p.streamBudget,console)),new KeyValuePair<string,int>("COROQ_CARD_BUDGET_MB",p.cardBudget)}) {
             if (budget.Value > 0) start.EnvironmentVariables[budget.Key] = budget.Value.ToString(CultureInfo.InvariantCulture);
             else start.EnvironmentVariables.Remove(budget.Key);

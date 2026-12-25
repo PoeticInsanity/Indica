@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -77,6 +78,38 @@ internal static class HeadlessPlayChecks {
             calls.Clear();
             code = HeadlessPlay.Run(home,prefs,game);
             Need(code == 0 && calls.Count == 1 && ended == beforeEnded + 1,"a failing presence hook does not stop the launch or its clear");
+
+            string packageQol = Path.Combine(Product.Base,"qol"), packageLive = Path.Combine(packageQol,"live");
+            Directory.CreateDirectory(packageLive);
+            byte[] loader = System.Text.Encoding.UTF8.GetBytes("ql-loader"), adapterBytes = System.Text.Encoding.UTF8.GetBytes("ql-adapter"),
+                fairBytes = System.Text.Encoding.UTF8.GetBytes("ql-fair"), motels = System.Text.Encoding.UTF8.GetBytes("ql-motels");
+            File.WriteAllBytes(Path.Combine(packageLive,"ViceHook.dll"),loader);
+            File.WriteAllBytes(Path.Combine(packageLive,"ViceHookKelvaroq.dll"),adapterBytes);
+            File.WriteAllBytes(Path.Combine(packageLive,"FairRaces.asi"),fairBytes);
+            Func<byte[],string> sha = b => { using (var m = new MemoryStream(b)) return Files.Hash(m); };
+            Func<string,byte[],Dictionary<string,object>> pin = (p,b) => new Dictionary<string,object> { {"path",p}, {"size",(long)b.Length}, {"sha256",sha(b)} };
+            File.WriteAllText(Path.Combine(packageQol,"manifest.json"),Files.Json.Serialize(new Dictionary<string,object> {
+                {"schema",1},
+                {"components",new ArrayList { new Dictionary<string,object> { {"id","fairraces"}, {"default_enabled",true} }, new Dictionary<string,object> { {"id","kerosene"}, {"default_enabled",false} }, new Dictionary<string,object> { {"id","spotify_radio"}, {"default_enabled",false} } }},
+                {"download_only",new Dictionary<string,object> { {"entries",new ArrayList { new Dictionary<string,object> { {"id","leonida_motels"}, {"default_enabled",false}, {"download",new Dictionary<string,object> { {"runtime_files",new ArrayList { pin("Motels.dll",motels) }} }} } }} }},
+                {"files",new ArrayList { pin("live/ViceHook.dll",loader), pin("live/ViceHookKelvaroq.dll",adapterBytes), pin("live/FairRaces.asi",fairBytes) }},
+            }));
+            Directory.CreateDirectory(Qol.NativeFolder);
+            File.WriteAllBytes(Path.Combine(Qol.NativeFolder,"Motels.dll"),motels);
+            Directory.CreateDirectory(Qol.StoreRoot);
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(new Dictionary<string,object> { {"schema",1}, {"items",new ArrayList {
+                new Dictionary<string,object> { {"id","fairraces"}, {"enabled",true}, {"installed",true}, {"healthy",true} },
+                new Dictionary<string,object> { {"id","leonida_motels"}, {"enabled",true}, {"installed",true}, {"healthy",true} },
+            }}}));
+            HeadlessPlay.PresenceStarted = (console,g,at) => { started++; };
+            HeadlessPlay.PresenceEnded = () => { ended++; };
+            exits = new[]{ 0 }; calls.Clear();
+            code = HeadlessPlay.Run(home,prefs,game);
+            var qenv = Env(calls[0]);
+            string qadapter = Path.Combine(Qol.LiveFolder,"ViceHookKelvaroq.dll");
+            Need(code == 0 && calls.Count == 1 && qenv["COROQ_LOAD_DLLS"] == hook + ";" + qadapter && qenv[Qol.NativeVariable] == "Motels.dll" && qenv["COROQ_MODS"] == "loose.dll",
+                "QoL: adapter after user hooks and native basename passed to the engine (" + qenv["COROQ_LOAD_DLLS"] + " | " + qenv[Qol.NativeVariable] + ")");
+            Need(prefs.mods.SequenceEqual(new[]{"loose.dll"}) && prefs.scriptHooks.SequenceEqual(new[]{hook}),"QoL leaves prefs mod/hook lists untouched");
         } finally {
             HeadlessPlay.EngineProbe = null; HeadlessPlay.PresenceStarted = null; HeadlessPlay.PresenceEnded = null;
         }
