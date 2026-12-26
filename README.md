@@ -7,12 +7,11 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica 0.3.2 — stable hotfix on Coroq 1.5.1 (GPL-3.0-or-later), itself a fork of Kelvaroq; supersedes 0.3.1.</sub>
+  <sub>Indica 0.3.3 stable release (26 December 2026) — current public stable release on Coroq 1.5.1, PGO-valid on a fresh profile; Coroq 1.5.1 is GPL-3.0-or-later and itself a fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.2">
-  <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 0.3.3">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">
   <img src="docs/assets/brand/badge-rust.svg" alt="Rust 1.98.1">
@@ -29,6 +28,16 @@
 > [!NOTE]
 > Indica contains no game. It runs only a game you own, from your own lawful copy of its Xbox Series version.
 > Indica never supplies, downloads or changes game files.
+
+> [!IMPORTANT]
+> **Released stable — Indica 0.3.3 is the current public stable release (26 December 2026), based on the complete Coroq 1.5.1 base.** It follows Indica 0.3.2, which remains available and is superseded by 0.3.3; Indica 0.3.1 remains available and is superseded, and Indica 0.3.0 remains the previous stable release. Release title is **Indica 0.3.3** only. It is published on GitHub Releases, mirrored on GTAHub and offered through the signed stable update feed (`indica-update-stable` in Settings > Updates). Its engine is a
+> **fresh-profile PGO build**: profile `engine/pgo/coroq.profdata`, 17,813,536 bytes, SHA-256 `1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`,
+> captured on two fresh routes (six-zone reference route: 9,417 functions; five-zone varied-weather route: 8,513 functions; 47,042 functions in coverage, 9,512 ran, `error_count=0`), and
+> passed the strict gate (0 functions without profile data, 0 mismatches, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards) with exit 0. Optimized
+> `coroq-engine.exe` is 50,143,232 bytes, SHA-256 `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`; `coroq-watch.exe` 233,984 bytes, SHA-256
+> `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256 `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`.
+> Earlier PGO records for the frozen T1905 upload-ready 0.3.3 candidate are that frozen candidate's history/evidence, not this release; no live gameplay, installer or update-feed validation is claimed.
+> The release pins Homestead 0.4.1 as a download-on-toggle QoL catalog entry (default OFF, never bundled; optional Christmas pack excluded; non-MIT licence). Indica does not seed Homestead preferences; set **Settings > General > Controller shortcut > Off** manually.
 
 **On this page:** [About](#about) · [Highlights](#highlights) · [Requirements](#requirements) · [Install](#install) ·
 [Updates](#updates) · [Build from source](#build-from-source) · [Repository layout](#repository-layout) ·
@@ -60,7 +69,7 @@ work, always with the player's consent.
 | Area | What it does |
 | --- | --- |
 | **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. DLSS 5 is experimental and off by default; it is unofficial on the GeForce RTX 40 series, where it is confirmed on an RTX 4090. Series X and Series S console modes. |
-| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play with a dedicated Shader Prep page, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software), six built-in graphics presets (Series S, Series X, PS5 Pro, Ultra, Ultrawide and Ultrawide Max) and recommended settings for the graphics card, with their reasons. Quick Play, settings backups and rollback, a dedicated Keybind editor that reads and writes the selected game's controls overlay at `games\<hash>\overlay.toml` (root `overlay.toml` only when no game is selected), with conflict detection, a segmented Indica Classic Control preset selector (stock Action game bindings with `DpadDown = "Down, Z"` added: Z also on D-pad Down for the map and character wheel while the stock Down arrow stays, plus Walk on Left Alt at 40% walk speed; Custom when the overlay differs), and per-device profiles, visible Safe launch and Stock graphics repair/restore controls, and a hidden QoL add-on manager with the QoL Improvements fold on the launcher's per-game Settings > System page. Saves copied before and after each session. In nine languages. (Information only, no binding added: Red Dead Redemption 2 Dead Eye is Caps Lock on PC, or L3 + R3 while aiming on a controller; no Caps Lock or slow motion is added to the preset.) |
+| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play with a dedicated Shader Prep page, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software), six built-in graphics presets (Series S, Series X, PS5 Pro, Ultra, Ultrawide and Ultrawide Max) and recommended settings for the graphics card, with their reasons; the first-run graphics step offers the same curated six presets. Quick Play, settings backups and rollback; the separate Settings > Controls page and redundant Control preset row are removed, the stock **Game settings > Controls > Key layout** two-segment slider has **Indica** (default) and **Modern** (saved keybind profile data and customizations are preserved; the per-device profile UI is not shown in this follow-up), and the settings sidebar removes only the bottom **Ultrawide** and **Ultrawide Max** shortcuts (presets, display controls, Guide and Reset remain); visible Safe launch and Stock graphics repair/restore controls, and a hidden QoL add-on manager with the QoL Improvements fold on the launcher's per-game Settings > System page. QoL OFF means not loaded: disabled plugins are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked`, so `qol\live` holds only enabled plugin files and ViceHook and its adapter load only when an enabled plugin needs them; Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle only enabled rows and never re-seed or restore disabled plugin files into `qol\live`, native mods and Discord presence run only when enabled, healthy and installed, and download-on-toggle never downloads while off; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` list only enabled entries, the 0.3.2 QoL store migrates on the next normal launch or refresh (safe or no-mods launches leave the store untouched), damaged or missing parked files fail closed, and backups and health state stay preserved. Saves copied before and after each session. In nine languages. **Indica** uses the stock Action game bindings with only these changes: Walk on Left Alt, `DpadDown = "Down, Z"` (Z is also D-pad Down for the map and character wheel while the stock Down arrow stays), `LS = "LShift, CapsLock"` and `RS = "C, CapsLock"` (Caps Lock on LS and RS forms the L3 + R3 slow-motion aim and on-foot scan chord), 40% walk speed, `RB = "Mouse1, Q"` in vehicles and boats (Q selects the next station while Mouse1 remains), and mouse enabled; **Modern** uses the unmodified stock Action game defaults; no Sprint helper, `sprint_mode` write, A, X or B overrides or other changes. A new installation uses the Indica layout without writing an overlay; existing users' overlays are not silently rewritten, with Custom shown when keys match neither layout. The launcher rail replaces the missing flame glyph with an animated Indica leaf that shows shader preparation truthfully (cold, thawing with real progress, paused/stopped frozen or ready), with localized tooltips, accessibility and reduced motion. The launcher's own identity stays the Indica leaf: `coroq-desktop.exe` executable, window and tray, launcher taskbar button, launcher shortcuts, setup, CLI programs, uninstaller and `Indica.exe`; `coroq-desktop.exe` sets an explicit taskbar AppUserModelID (`PoeticInsanity.Indica.Launcher`) so the taskbar shows the Indica title and leaf icon instead of the game shortcut identity. The GTA VI icon remains on the actual game window (`coroq-engine.exe`) and on GTA VI game shortcuts (desktop, Start menu and Steam shortcuts, embedded `game.ico` and the `%APPDATA%\Indica\shortcuts` icon cache). |
 | **In game** | **F10** opens the menu: quick settings first, then graphics, display, controls, sound, the overlay and the system, from the keyboard, the mouse or a controller. **F9** shows the FPS in large figures, the time of the last frames, what limits the FPS and the VRAM; pressed again, it shows the details. **F12** takes screenshots. |
 | **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `--play` runs a headless launch without a launcher window or tray. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
 | **Benchmark** | A scripted camera flies the same six zones at noon and at 22:00 on every PC. Three measures (your settings, a fixed graphics card measure, a fixed processor measure), repeated runs, comparisons and setting sweeps. Results stay on your PC. |
@@ -111,6 +120,8 @@ you have one, [tell us how it runs](#help-and-community).
    settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
+> **Release note:** the links above point to the current public stable release, Indica 0.3.3 (26 December 2026). Indica 0.3.2 remains available and is superseded by 0.3.3.
+
 **Without an installer:** the same version is in
 [`Indica-windows-x64.zip`](https://github.com/PoeticInsanity/Indica/releases/latest/download/Indica-windows-x64.zip).
 Extract the whole archive into a folder of its own, for example `D:\Games\Indica`, and start `Indica.exe`. Keep the folder
@@ -126,6 +137,8 @@ and are never read, changed, deleted or imported automatically; Indica data alre
 To carry settings or saves from Coroq over yourself, follow [Manual migration from Coroq](docs/manual-migration.md).
 
 ## Updates
+
+Indica's published releases and signed stable update feed now offer Indica 0.3.3 as the current public stable release on the complete Coroq 1.5.1 base. Indica 0.3.2 remains available and is superseded by 0.3.3; Indica 0.3.1 remains available and is superseded, and Indica 0.3.0 remains the previous stable release.
 
 Indica updates itself from its own signed Indica update feed (`indica-update-rc` for prereleases, `indica-update-stable`
 for stable releases). The launcher verifies the Ed25519 signature, channel, version and payload SHA-256/size before it
@@ -187,7 +200,25 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs. Indica 0.3.2 is a hotfix on Coroq 1.5.1 that reuses the unchanged 0.3.1
+it again and which LLVM tools it needs. Indica 0.3.3 is the current public stable release (released 26 December 2026) and is
+built with a **fresh-profile PGO engine** on the complete Coroq 1.5.1 base; it follows Indica 0.3.2, which remains available
+and is superseded by 0.3.3. A fresh profile `engine/pgo/coroq.profdata` (17,813,536 bytes, SHA-256
+`1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`) was captured on two fresh routes (six-zone reference
+route: 9,417 functions; five-zone varied-weather route: 8,513 functions; 47,042 functions in coverage, 9,512 ran,
+`error_count=0`). The strict gate passed with 0 functions without profile data, 0 mismatches, the documented
+`COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed, size guard passed and exit 0; the optimized `coroq-engine.exe`
+is 50,143,232 bytes (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind entries, largest function 634.4 KiB), SHA-256
+`8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`; `coroq-watch.exe` 233,984 bytes, SHA-256
+`c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256
+`b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`. The frozen T1905 upload-ready 0.3.3 candidate PGO record
+(profile reuse, `0b502b9c…`, `5ae44f44…`, `280a5dc7…`) is frozen-candidate history/evidence only, not this release. No live
+gameplay, installer or update-feed validation is claimed for this release. See
+[PGO evaluation (0.3.3)](docs/releases.md#pgo-evaluation-033) (0.3.3 release record and frozen T1905 history) and the historical
+0.3.2/0.3.1/0.3.0 records in [PGO evaluation (0.3.2)](docs/releases.md#pgo-evaluation-032),
+[PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031) and
+[PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
+
+The previous 0.3.2 record remains historical: Indica 0.3.2 is a hotfix on Coroq 1.5.1 that reuses the unchanged 0.3.1
 profile recorded on frozen engine code `13e12842` (17,768,608 bytes, SHA-256
 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`) with no recapture. Under Option A, the engine
 workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and

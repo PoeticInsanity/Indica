@@ -162,7 +162,7 @@ mod tests {
                 "{\"value\":\"2560 \u{d7} 1440\",\"name\":\"output\",\"cost\":null},{\"value\":\"DLSS \u{d7}3\",\"name\":\"generation\",\"cost\":\"2.6 ms\"},",
                 "{\"value\":\"144 Hz\",\"name\":\"screen\",\"cost\":null}],",
                 "\"foot\":[\"Indica ",
-                "0.3.2",
+                "0.3.3",
                 "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\",\"low latency\"],",
                 "\"frames_end\":5120,\"frames_ms\":[23.1,22.95,31.4]}"
             )

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::bindings::{Bindings, Context};
 use super::super::padmap::PAD_CONTEXTS;
-use super::super::profile_text::{MenuOpen, MouseSettings, PadEffectSettings, Profile, PromptStyle, VehicleCamera};
+use super::super::profile_text::{MenuOpen, MouseSettings, OnFootSettings, PadEffectSettings, PresetFlag, PresetSignature, Profile, PromptStyle, VehicleCamera};
 use super::super::quality_change::{self, Stage};
 use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, profile, switches};
 use super::model::choices::{self, CHANNELS, Entry, LATENCIES, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
@@ -262,14 +262,24 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
     }
 }
 
+/// Applies one of the two control presets in full: Indica (k == 0) or Modern
+/// (k == 1), matching the launcher's ControlPresets.Apply effective maps.
+/// On-foot keys, the Walk extra, the vehicle and boat RB keys and the legacy
+/// aircraft extras are preset-owned; user extras and unrelated settings stay.
 fn layout(p: &mut Profile, k: usize) {
+    let modern = k == 1;
     let before = p.keys;
-    if k == 1 {
-        p.keys = Bindings::action().with_extras_of(&before);
-        p.mouse.enabled = true;
-    } else {
-        p.keys = Bindings::classic().with_extras_of(&before);
+    let base = if modern { Bindings::action() } else { Bindings::indica() };
+    p.keys = base.with_preset_extras_of(&before);
+    for context in Context::ALL.into_iter().skip(1) {
+        let from = *p.layout(context);
+        let base = if modern { Bindings::of_context(context) } else { Bindings::indica_context(context) };
+        *p.layout_mut(context) = base.with_preset_extras_of(&from);
     }
+    p.on_foot.walk = OnFootSettings::WALK;
+    p.mouse.enabled = true;
+    p.preset_signature = PresetSignature(true);
+    p.legacy_extras = PresetFlag(false);
 }
 
 pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
@@ -663,6 +673,117 @@ mod tests {
         let mut fields = serde_json::Map::from_iter([("display".to_owned(), json!("a word"))]);
         assert!(editor::put_display(&mut fields, "mode", json!("windowed")).is_err());
         assert_eq!(fields["display"], json!("a word"));
+    }
+
+    #[test]
+    fn key_layout_offers_indica_default_and_modern_stock_then_custom() {
+        use crate::settings::bindings::Action;
+        use crate::settings::menu::model::key_layout;
+        use crate::settings::profile_text;
+        let mut p = Profile::default();
+        assert_eq!(key_layout(&p), Some(0), "fresh default is Indica");
+        layout(&mut p, 1);
+        assert_eq!(key_layout(&p), Some(1), "Modern");
+        assert_eq!(p.keys.keys(Action::Walk), [0, 0], "Modern clears Walk");
+        assert_eq!(p.keys.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(p.keys.keys(Action::LeftStickClick), [0xA0, 0]);
+        assert_eq!(p.keys.keys(Action::RightStickClick), [b'C', 0x04]);
+        assert_eq!(p.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(p.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert!(p.mouse.enabled && p.on_foot.walk == 40);
+        layout(&mut p, 0);
+        assert_eq!(key_layout(&p), Some(0), "back to Indica");
+        assert_eq!(p.keys.keys(Action::Walk), [0xA4, 0]);
+        assert_eq!(p.keys.keys(Action::DpadDown), [0x28, b'Z']);
+        assert_eq!(p.keys.keys(Action::LeftStickClick), [0xA0, 0x14]);
+        assert_eq!(p.keys.keys(Action::RightStickClick), [b'C', 0x14]);
+        assert_eq!(p.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert_eq!(p.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x51]);
+        let mut custom = p;
+        custom.mouse.enabled = false;
+        assert_eq!(key_layout(&custom), None, "mouse off is Custom");
+        let mut custom = p;
+        custom.on_foot.walk = 50;
+        assert_eq!(key_layout(&custom), None, "custom walk speed is Custom");
+        let mut custom = p;
+        custom.keys.read_line("X", "G");
+        assert_eq!(key_layout(&custom), None, "a changed action is Custom");
+        let mut modern = Profile::default();
+        layout(&mut modern, 1);
+        let written = profile_text::write("", &modern);
+        let again = profile_text::parse(&written);
+        assert_eq!(key_layout(&again), Some(1), "Modern written and read back: {written}");
+        let written = profile_text::write("", &Profile::default());
+        let again = profile_text::parse(&written);
+        assert_eq!(key_layout(&again), Some(0), "Indica default written and read back");
+        let legacy_sparse = profile_text::parse("[keys]\nX = \"X\"\n\n[mouse]\nsensitivity = 2\n");
+        assert_eq!(legacy_sparse.keys.keys(Action::DpadDown), [0x28, 0], "legacy sparse keeps stock Action baseline");
+        assert_eq!(legacy_sparse.keys.keys(Action::LeftStickClick), [0xA0, 0]);
+        assert_eq!(legacy_sparse.keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(legacy_sparse.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(key_layout(&legacy_sparse), None, "legacy sparse custom overlay is Custom");
+        let legacy_unrelated = profile_text::parse("[mouse]\nsensitivity = 2\n");
+        assert_eq!(legacy_unrelated.keys.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(key_layout(&legacy_unrelated), None, "legacy overlay without explicit Modern signature is Custom");
+        let explicit_modern = profile_text::parse(&written.replace("DpadDown = \"Down, Z\"", "DpadDown = \"Down\"")
+            .replace("LS = \"LShift, CapsLock\"", "LS = \"LShift, \"")
+            .replace("RS = \"C, CapsLock\"", "RS = \"C, Mouse3\"")
+            .replace("Walk = \"LAlt, \"", "Walk = \", \"")
+            .replace("RB = \"Mouse1, Q\"", "RB = \"Mouse1, Mouse5\""));
+        assert_eq!(key_layout(&explicit_modern), Some(1), "explicit stock maps are Modern");
+        let modern_again = profile_text::parse(&profile_text::write("", &explicit_modern));
+        assert_eq!(key_layout(&modern_again), Some(1), "explicit Modern persists through a write");
+        let stock_yaw = format!("{written}\n[keys.aircraft]\nYawLeft = \"A\"\nYawRight = \"D\"\nRollLeft = \"\"\n");
+        assert_eq!(key_layout(&profile_text::parse(&stock_yaw)), Some(0), "stock-valued explicit aircraft extras are allowed");
+        let bad_roll = format!("{written}\n[keys.aircraft]\nRollLeft = \"Numpad4\"\n");
+        assert_eq!(key_layout(&profile_text::parse(&bad_roll)), None, "nonzero legacy RollLeft is Custom even if its key collides");
+        let bad_yaw = format!("{written}\n[keys.aircraft]\nYawLeft = \"Q\"\n");
+        assert_eq!(key_layout(&profile_text::parse(&bad_yaw)), None, "non-stock YawLeft is Custom");
+        let zero_sprint = format!("{written}\n[keys]\nSprint = \"\"\n");
+        assert_eq!(key_layout(&profile_text::parse(&zero_sprint)), Some(0), "zero legacy Sprint is allowed");
+        let bad_sprint = format!("{written}\n[keys]\nSprint = \"LShift\"\n");
+        assert_eq!(key_layout(&profile_text::parse(&bad_sprint)), None, "nonzero legacy Sprint is Custom even if its key collides");
+        let old_033 = "# Indica Classic overlay written by 0.3.3\n[keys]\nDpadDown = \"Down, Z\"\nLS = \"LShift, CapsLock\"\nRS = \"C, CapsLock\"\nWalk = \"LAlt\"\n\n\
+                       [keys.vehicle]\nRB = \"Mouse1, Q\"\n\n[keys.boat]\nRB = \"Mouse1, Q\"\n\n[on_foot]\nwalk_scale = 0.4\n\n[mouse]\nenabled = true\n";
+        let old = profile_text::parse(old_033);
+        assert_eq!(key_layout(&old), Some(0), "an existing 0.3.3 Indica Classic overlay stays Indica");
+        assert_eq!(old.keys.keys(Action::Walk), [0xA4, 0]);
+        let legacy_stock = "[mouse]\nsensitivity = 2\n";
+        let before = profile_text::parse(legacy_stock);
+        assert_eq!(key_layout(&before), None, "legacy stock sparse overlay is Custom without the preset signature");
+        let (applied, text) = profile_text::edit(Some(legacy_stock), &before, |p| layout(p, 1));
+        assert_eq!(key_layout(&applied), Some(1), "F10 choosing Modern on a legacy stock sparse overlay");
+        assert_eq!(key_layout(&profile_text::parse(&text)), Some(1), "Modern persists through the file");
+        assert!(text.contains("Walk = \", \"") && text.contains("RB = \"Mouse1, Mouse5\""), "{text}");
+    }
+
+    #[test]
+    fn editing_a_legacy_sparse_overlay_keeps_f10_and_launcher_custom() {
+        use crate::settings::menu::model::key_layout;
+        use crate::settings::profile_text;
+        let legacy = "[mouse]\nsensitivity = 2\n";
+        let before = profile_text::parse(legacy);
+        assert_eq!(key_layout(&before), None, "legacy sparse starts Custom");
+        let (edited, text) = profile_text::edit(Some(legacy), &before, |p| p.mouse.read_line("sensitivity", "3"));
+        assert_eq!(edited.mouse.sensitivity, 300);
+        assert_eq!(key_layout(&edited), None, "F10 edit stays Custom");
+        for marker in ["DpadDown = ", "LS = ", "RS = ", "Walk = ", "[keys.vehicle]", "[keys.boat]", "RB = "] {
+            assert!(!text.contains(marker), "edited legacy overlay must not inject {marker}: {text}");
+        }
+        let reloaded = profile_text::parse(&text);
+        assert_eq!(key_layout(&reloaded), None, "reloaded legacy sparse edit stays Custom (F10/launcher agree): {text}");
+        assert_eq!(reloaded.mouse, edited.mouse);
+        assert_eq!(reloaded.keys, Bindings::action());
+        let mut indica = before;
+        layout(&mut indica, 0);
+        let indica_text = profile_text::write("", &indica);
+        assert!(indica_text.contains("DpadDown = \"Down, Z\"") && indica_text.contains("Walk = \"LAlt, \""));
+        assert_eq!(key_layout(&profile_text::parse(&indica_text)), Some(0), "Indica apply over legacy persists");
+        let mut modern = before;
+        layout(&mut modern, 1);
+        let modern_text = profile_text::write("", &modern);
+        assert!(modern_text.contains("Walk = \", \"") && modern_text.contains("RB = \"Mouse1, Mouse5\""));
+        assert_eq!(key_layout(&profile_text::parse(&modern_text)), Some(1), "Modern apply over legacy persists");
     }
 
     #[test]

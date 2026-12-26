@@ -11,39 +11,48 @@ internal sealed class ControlPreset {
     internal bool IsDefault;
 }
 
-/// <summary>Indica Classic is the stock Coroq "Action game" keyboard and mouse
-/// layout (GameMenu.DefaultKeys) applied verbatim, except D-pad Down is Down
-/// plus Z (Z as an alternative for the map/character wheel), plus only Walk on
-/// Left Alt and on_foot.walk_scale = 0.4. The stock action keys are written
-/// for every context; legacy Indica-only actions such as Dive stay reference
-/// metadata. Old preset-written extras ([keys] Sprint and the aircraft
-/// Yaw/Roll/Fire extras) are removed. Unrelated sections and extra bindings
-/// stay untouched; on_foot.sprint_mode, mouse and prompts are never written or
-/// changed. Values stay off disk until the player picks Indica Classic in the
-/// controls page.</summary>
+/// <summary>Indica and Modern are the two keyboard and mouse control presets.
+/// Indica (the default) is the stock Coroq 1.5.1 "Action game" layout with only:
+/// [keys] Walk = "LAlt", DpadDown = "Down, Z", LS = "LShift, CapsLock",
+/// RS = "C, CapsLock"; [on_foot] walk_scale = 0.4; [keys.vehicle] and
+/// [keys.boat] RB = "Mouse1, Q"; [mouse] enabled = true. Every other context
+/// and field stays the stock Action default. Modern is the unmodified stock
+/// Coroq 1.5.1 Action game defaults (no Indica overrides) written explicitly so
+/// it stays Modern even though Indica is the engine's default layout. Both
+/// presets remove old Indica preset extras ([keys] Sprint and the aircraft
+/// Yaw/Roll/Fire extras and comments); unrelated sections, other mouse/prompts
+/// fields, controller maps and extra user bindings stay untouched;
+/// on_foot.sprint_mode is never written or changed. Apply never touches disk;
+/// reading or matching an overlay never writes it.</summary>
 internal static class ControlPresets {
-    internal const string ClassicId = "classic";
-    internal const string WalkKey = "LAlt", DpadDownKey = "Z", WalkScale = "0.4";
-    internal static readonly ControlPreset Classic = new ControlPreset {
-        Id = ClassicId, Walk = WalkKey, IsDefault = true };
-    internal static readonly ControlPreset[] All = { Classic };
-    internal static ControlPreset Default { get { return Classic; } }
-
-    /// <summary>The Classic key map for every context: stock DefaultKeys with
-    /// DpadDown = Down, Z (the only approved change to the stock bindings).</summary>
-    static int[][] ClassicKeys() {
-        int[][] keys = GameMenu.DefaultKeys();
-        int down = Array.IndexOf(GameMenu.Actions,"DpadDown");
-        keys[down] = new[]{ keys[down][0], GameMenu.ParseKey(DpadDownKey) };
-        return keys;
-    }
+    internal const string IndicaId = "indica", ModernId = "modern";
+    internal const string WalkKey = "LAlt", DpadDownKey = "Z", CapsLockKey = "CapsLock", WalkScale = "0.4";
+    internal static readonly ControlPreset Indica = new ControlPreset {
+        Id = IndicaId, Walk = WalkKey, IsDefault = true };
+    internal static readonly ControlPreset Modern = new ControlPreset {
+        Id = ModernId, Walk = "", IsDefault = false };
+    internal static readonly ControlPreset[] All = { Indica, Modern };
+    internal static ControlPreset Default { get { return Indica; } }
 
     static readonly string[] LegacyAircraftExtras = {"YawLeft","YawRight","RollLeft","RollRight","AircraftFire"};
     const string LegacyAircraftComment = "# Extra flight keys of the selected Indica control preset.";
 
-    internal static string WalkOf(ControlPreset preset) { return preset.Walk; }
+    internal static string WalkOf(ControlPreset preset) { return preset == null ? null : preset.Walk; }
     internal static string WalkScaleOf(ControlPreset preset) { return WalkScale; }
     internal static ControlPreset Find(int which) { return which >= 0 && which < All.Length ? All[which] : null; }
+
+    static bool IsModern(ControlPreset preset) { return preset == Modern; }
+    static string KeyValue(int[] pair) {
+        if (pair[0] == 0) return "\"\"";
+        return GameMenu.ExtraKeysValue(pair[1] != 0 ? pair : new[]{ pair[0] });
+    }
+
+    /// <summary>The expected key map of one context for the preset: Indica
+    /// (GameMenu.IndicaContext) or unmodified stock Coroq Action defaults
+    /// (GameMenu.ContextDefaults).</summary>
+    static int[][] ExpectedKeys(int context,bool modern) {
+        return modern ? GameMenu.ContextDefaults(context) : GameMenu.IndicaContext(context);
+    }
 
     static string StripLegacyPresetExtras(string text) {
         var lines = (text ?? "").Replace("\r","").Split('\n');
@@ -71,52 +80,113 @@ internal static class ControlPresets {
         return changed ? String.Join("\n",kept) : text;
     }
 
-    static bool HasLegacyPresetExtras(string text) {
-        if (GameMenu.SectionField(text,"keys","Sprint") != null) return true;
-        foreach (string name in LegacyAircraftExtras)
-            if (GameMenu.SectionField(text,"keys.aircraft",name) != null) return true;
+    static string DropEmptySections(string text,params string[] sections) {
+        var lines = (text ?? "").Replace("\r","").Split('\n').ToList();
+        while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        var kept = new List<string>();
+        int at = 0;
+        while (at < lines.Count) {
+            string clean = lines[at].Split('#')[0].Trim();
+            if (clean.StartsWith("[") && clean.EndsWith("]")
+                && sections.Contains(clean.Substring(1,clean.Length - 2).Trim(),StringComparer.OrdinalIgnoreCase)) {
+                int end = at + 1;
+                bool hasField = false;
+                while (end < lines.Count) {
+                    string next = lines[end].Split('#')[0].Trim();
+                    if (next.StartsWith("[") && next.EndsWith("]")) break;
+                    if (next.IndexOf('=') > 0) { hasField = true; break; }
+                    end++;
+                }
+                if (!hasField) {
+                    int after = at + 1;
+                    while (after < lines.Count) {
+                        string next = lines[after].Split('#')[0].Trim();
+                        if (next.StartsWith("[") && next.EndsWith("]")) break;
+                        after++;
+                    }
+                    at = after;
+                    continue;
+                }
+            }
+            kept.Add(lines[at]);
+            at++;
+        }
+        return kept.Count == 0 ? "" : String.Join("\n",kept) + "\n";
+    }
+
+    /// <summary>Value-based legacy extras check, matching the engine: Sprint and
+    /// aircraft Roll/Fire are legacy only when assigned a key, and YawLeft/YawRight
+    /// only when their effective values differ from the stock A/D defaults.
+    /// Explicit stock-valued fields are allowed.</summary>
+    internal static bool HasLegacyPresetExtras(string text) {
+        int[] sprint = GameMenu.RawExtraKeys(text,0,"Sprint",false);
+        if (sprint[0] != 0 || sprint[1] != 0) return true;
+        foreach (string name in new[]{"RollLeft","RollRight","AircraftFire"}) {
+            int[] pair = GameMenu.RawExtraKeys(text,GameMenu.Aircraft,name,false);
+            if (pair[0] != 0 || pair[1] != 0) return true;
+        }
+        int[][] yaw = GameMenu.YawKeys(text), want = GameMenu.YawDefaults();
+        for (int side = 0; side < 2; side++)
+            if (yaw[side][0] != want[side][0] || yaw[side][1] != want[side][1]) return true;
         return false;
     }
 
-    /// <summary>Returns the overlay text with Indica Classic applied; it never
-    /// touches the disk. The stock Action game key maps (GameMenu.DefaultKeys,
-    /// plus the approved DpadDown = Down, Z) are written for every context, the
-    /// legacy preset extras are removed, and only [keys] Walk = LAlt and
-    /// on_foot.walk_scale = 0.4 are added. Other sections, user extras and
-    /// on_foot.sprint_mode stay as they were.</summary>
+    /// <summary>Returns the overlay text with the preset applied; it never
+    /// touches the disk. Preset-owned keys and fields are written explicitly
+    /// (so an Indica file is self-describing and a Modern file keeps the stock
+    /// values even though Indica is the engine default). All six contexts are
+    /// set to the preset maps (aircraft yaw stays A/D), legacy preset extras
+    /// are removed, and unrelated fields, user extras and on_foot.sprint_mode
+    /// stay as they were.</summary>
     internal static string Apply(string before,int which) {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
+        bool modern = IsModern(preset);
         string text = StripLegacyPresetExtras(before ?? "");
-        int[][] stock = ClassicKeys();
         for (int context = 0; context < GameMenu.Contexts.Length; context++) {
-            if (Same(GameMenu.ReadContextKeys(text,context),stock)) continue;
+            int[][] want = ExpectedKeys(context,modern);
             if (context == GameMenu.Aircraft) {
-                int[][] noYaw = { new[]{0,0}, new[]{0,0} };
-                text = GameMenu.WithContextKeys(text,stock,context,noYaw);
-            } else {
-                text = GameMenu.WithContextKeys(text,stock,context);
+                if (!Same(GameMenu.ReadContextKeys(text,context),want) || !Same(GameMenu.YawKeys(text),GameMenu.YawDefaults()))
+                    text = GameMenu.WithContextKeys(text,want,context,GameMenu.YawDefaults());
+                continue;
             }
+            if (Same(GameMenu.ReadContextKeys(text,context),want)) continue;
+            text = GameMenu.WithContextKeys(text,want,context);
         }
-        text = StripLegacyPresetExtras(text);
-        // Aircraft context: make the stock X binding explicit so the engine's
-        // implicit yaw default (when X is absent) never adds YawLeft.
-        text = GameMenu.WithSectionField(text,"keys.aircraft","X",GameMenu.ExtraKeysValue(stock[Array.IndexOf(GameMenu.Actions,"X")]));
-        text = GameMenu.WithSectionField(text,"keys","Walk","\"" + preset.Walk + "\"");
-        text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
-            "# Walk speed: how far the left stick is pushed while the Walk key is held (0.1 to 0.95).");
+        text = DropEmptySections(StripLegacyPresetExtras(text),"keys.aircraft");
+        int[][] foot = ExpectedKeys(0,modern);
+        int rb = Array.IndexOf(GameMenu.Actions,"RB");
+        text = GameMenu.WithSectionField(text,"keys","DpadDown",KeyValue(foot[Array.IndexOf(GameMenu.Actions,"DpadDown")]));
+        text = GameMenu.WithSectionField(text,"keys","LS",KeyValue(foot[Array.IndexOf(GameMenu.Actions,"LS")]));
+        text = GameMenu.WithSectionField(text,"keys","RS",KeyValue(foot[Array.IndexOf(GameMenu.Actions,"RS")]));
+        text = GameMenu.WithSectionField(text,"keys","Walk",modern ? "\"\"" : "\"" + WalkKey + "\"");
+        text = GameMenu.WithSectionField(text,"keys.vehicle","RB",KeyValue(ExpectedKeys(1,modern)[rb]),GameMenu.ContextComment);
+        text = GameMenu.WithSectionField(text,"keys.boat","RB",KeyValue(ExpectedKeys(2,modern)[rb]),GameMenu.ContextComment);
+        if (modern) {
+            text = GameMenu.WithoutFields(text,k => k == "on_foot.walk_scale" || k == "mouse.enabled");
+            text = DropEmptySections(text,"on_foot","mouse");
+        } else {
+            text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
+                "# Walk speed: how far the left stick is pushed while the Walk key is held (0.1 to 0.95).");
+            text = GameMenu.WithSectionField(text,"mouse","enabled","true");
+        }
         return text;
     }
 
     internal static bool Matches(string overlay,ControlPreset preset) {
         if (preset == null) return false;
+        bool modern = IsModern(preset);
         string text = overlay ?? "";
-        int[][] stock = ClassicKeys();
+        bool indicaBaseline = GameMenu.IndicaBaseline(text);
+        if (modern) {
+            if (indicaBaseline || !GameMenu.HasPresetKeyFields(text)) return false;
+        } else if (!indicaBaseline) return false;
         for (int context = 0; context < GameMenu.Contexts.Length; context++)
-            if (!Same(GameMenu.ReadContextKeys(text,context),stock)) return false;
+            if (!Same(GameMenu.ReadContextKeys(text,context),ExpectedKeys(context,modern))) return false;
         if (HasLegacyPresetExtras(text)) return false;
         int[] walk = GameMenu.ReadExtraKeys(text,0,"Walk");
-        if (walk[0] != GameMenu.ParseKey(preset.Walk) || walk[1] != 0) return false;
+        int wantWalk = modern ? 0 : GameMenu.ParseKey(WalkKey);
+        if (walk[0] != wantWalk || walk[1] != 0) return false;
         string scale = GameMenu.SectionField(text,"on_foot","walk_scale");
         if (scale != null) {
             double value;
@@ -124,6 +194,8 @@ internal static class ControlPresets {
                 || Double.IsNaN(value) || Double.IsInfinity(value)
                 || Math.Abs(value - Double.Parse(WalkScale,CultureInfo.InvariantCulture)) > 0.005) return false;
         }
+        string mouse = GameMenu.SectionField(text,"mouse","enabled");
+        if (mouse != null && !GameMenu.Truthy(mouse,false)) return false;
         return true;
     }
 
@@ -134,12 +206,14 @@ internal static class ControlPresets {
         return true;
     }
 
-    /// <summary>0 Classic, -1 custom. A missing overlay (a new install) selects
-    /// the default Classic layout without writing any file. Overlays without the
-    /// preset's Walk binding show Custom until Indica Classic is picked again.</summary>
+    /// <summary>0 Indica, 1 Modern, -1 custom. A missing or empty overlay has
+    /// the Indica default layout (the engine's default profile), so it selects
+    /// Indica. A non-empty legacy/sparse overlay without explicit Indica fields
+    /// keeps the stock Action baseline and is Custom unless it carries the full
+    /// explicit Modern signature; Modern needs its explicit stock overrides.</summary>
     internal static int Selected(string overlay) {
-        if (Matches(overlay,Classic)) return 0;
-        if (String.IsNullOrWhiteSpace(overlay)) return 0;
+        if (Matches(overlay,Indica)) return 0;
+        if (Matches(overlay,Modern)) return 1;
         return -1;
     }
     internal static string SelectedId(string overlay) {

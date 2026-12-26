@@ -17,7 +17,7 @@ internal sealed partial class Shell {
         int context = KeyContextNow;
         if (context == 0) { SavePadKeys(keys); return; }
         if (demo) {
-            if (yaw != null && context == GameMenu.Aircraft) demoMouse = GameMenu.WithContextKeys(demoMouse,GameMenu.ContextDefaults(context),context,yaw);
+            if (yaw != null && context == GameMenu.Aircraft) demoMouse = GameMenu.WithContextKeys(DemoOverlayBase(),GameMenu.ContextDefaults(context),context,yaw);
             if (demoContextKeys == null) demoContextKeys = new int[GameMenu.Contexts.Length][][];
             demoContextKeys[context] = keys;
             return;
@@ -48,12 +48,12 @@ internal sealed partial class Shell {
         AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPad(before,map,context)); } finally { KeyWritten(); }
     }
-    void ResetContextKeys() { SaveContextKeys(GameMenu.ContextDefaults(KeyContextNow),GameMenu.YawDefaults()); }
+    void ResetContextKeys() { SaveContextKeys(GameMenu.IndicaContext(KeyContextNow),GameMenu.YawDefaults()); }
     void PadKeyPressed(int vk) {
         var keys = ContextKeys();
         int context = KeyContextNow, old = keys[bindAction][bindSlot];
         if (ExtrasOf(context,GameMenu.ContextsOn).Any(name => GameMenu.ReadExtraKeys(OverlayText(),context,name).Contains(vk))) {
-            if (demo) demoMouse = WithKeySwapped(demoMouse,context,null,vk,old);
+            if (demo) demoMouse = WithKeySwapped(DemoOverlayBase(),context,null,vk,old);
             else {
                 try { OverlayKey.Change(SettingsHome,before => WithKeySwapped(before,context,null,vk,old)); } finally { KeyWritten(); }
             }

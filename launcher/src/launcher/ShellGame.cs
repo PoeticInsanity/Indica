@@ -120,7 +120,7 @@ internal sealed partial class Shell {
     int bindAction = -1, bindSlot;
     int[][] demoKeys;
     int[][] PadKeys() {
-        if (demo) return demoKeys ?? (demoKeys = GameMenu.DefaultKeys());
+        if (demo) return demoKeys ?? (demoKeys = GameMenu.IndicaKeys());
         string text = null;
         try { text = File.ReadAllText(OverlayKey.PathIn(SettingsHome)); }
         catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; }
@@ -130,15 +130,6 @@ internal sealed partial class Shell {
         if (demo) { demoKeys = keys; return; }
         AutoBackup("keys");
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithKeys(before,keys)); } finally { KeyWritten(); }
-    }
-    void SaveLayout(int layout) {
-        if (demo) {
-            demoKeys = layout == 1 ? GameMenu.DefaultKeys() : GameMenu.ClassicKeys();
-            if (layout == 1) demoMouse = GameMenu.WithSectionField(demoMouse,"mouse","enabled","true");
-            return;
-        }
-        AutoBackup("keys");
-        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithLayout(before,layout)); } finally { KeyWritten(); }
     }
     void ExportKeys() {
         if (demo) return;
@@ -173,18 +164,25 @@ internal sealed partial class Shell {
         });
     }
     string demoMouse;
+    // Demo-mode twin of OverlayKey.Change's first-write rule: an absent or
+    // empty overlay is effectively Indica, so a write materialises those
+    // explicit fields before applying the change while legacy sparse overlays
+    // keep their stock baseline.
+    string DemoOverlayBase() {
+        return demoMouse == null || GameMenu.IsEmptyOverlay(demoMouse) ? ControlPresets.Apply(null,0) : demoMouse;
+    }
     string OverlayText() {
         if (demo) return demoMouse;
         try { return File.ReadAllText(OverlayKey.PathIn(SettingsHome)); }
         catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; return null; }
     }
     void SetOverlayField(string section,string name,string value) {
-        if (demo) { demoMouse = GameMenu.WithSectionField(demoMouse,section,name,value); return; }
+        if (demo) { demoMouse = GameMenu.WithSectionField(DemoOverlayBase(),section,name,value); return; }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithSectionField(before,section,name,value)); } finally { KeyWritten(); }
     }
     void DropOverlayField(string section,string name) {
         Func<string,string> without = before => GameMenu.WithoutFields(before,field => field == section + "." + name);
-        if (demo) { demoMouse = without(demoMouse); return; }
+        if (demo) { demoMouse = without(DemoOverlayBase()); return; }
         try { OverlayKey.Change(SettingsHome,without); } finally { KeyWritten(); }
     }
     internal static readonly string[] VehicleCameras = {"auto","free","console"};
@@ -218,7 +216,7 @@ internal sealed partial class Shell {
     internal static bool EnginePromptsForChecks { get { return EnginePrompts; } }
     string[] PadMenuChoices() { return new[]{M("menu.pad.open.auto"),M("menu.pad.open.guide"),M("menu.pad.open.view_menu"),M("off")}; }
     void SavePadMenuOpen(int way) {
-        if (demo) { demoMouse = GameMenu.WithPadMenuOpen(demoMouse,way); return; }
+        if (demo) { demoMouse = GameMenu.WithPadMenuOpen(DemoOverlayBase(),way); return; }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithPadMenuOpen(before,way)); } finally { KeyWritten(); }
     }
     string PadName(int i,bool playstation) { return playstation && i < GameMenu.PadPlayStation.Length ? GameMenu.PadPlayStation[i] : M("bind." + GameMenu.Actions[i]); }

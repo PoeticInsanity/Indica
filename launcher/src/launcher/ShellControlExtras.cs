@@ -57,7 +57,7 @@ internal sealed partial class Shell {
             var pad = ContextKeys();
             int[][] padAfter;
             int context = KeyContextNow, slot = bindSlot;
-            string after = WithExtraKey(OverlayText(),context,name,slot,vk,pad,out padAfter);
+            string after = WithExtraKey(demo ? DemoOverlayBase() : OverlayText(),context,name,slot,vk,pad,out padAfter);
             bool padMoved = Enumerable.Range(0,pad.Length).Any(a => pad[a][0] != padAfter[a][0] || pad[a][1] != padAfter[a][1]);
             if (demo) demoMouse = after;
             else {

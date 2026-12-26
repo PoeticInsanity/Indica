@@ -414,8 +414,8 @@ internal static class KeybindEditor {
             foreach (string name in Shell.ExtrasOf(context,true)) gone.Add(GameMenu.ContextSection(context) + "." + name);
         text = GameMenu.WithoutFields(text,field => gone.Contains(field));
         for (int context = 0; context < GameMenu.Contexts.Length; context++)
-            text = GameMenu.WithContextKeys(text,GameMenu.ContextDefaults(context),context,context == GameMenu.Aircraft ? GameMenu.YawDefaults() : null);
-        return text;
+            text = GameMenu.WithContextKeys(text,GameMenu.IndicaContext(context),context,context == GameMenu.Aircraft ? GameMenu.YawDefaults() : null);
+        return GameMenu.WithSectionField(text,"keys","Walk","\"" + GameMenu.IndicaWalkKey + "\"");
     }
     internal static string ResetGamepad(string overlay) {
         string text = overlay ?? "";

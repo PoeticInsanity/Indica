@@ -229,7 +229,7 @@ pub fn run(
     coroq_hle::tape::attach("graphics.json", coroq_hle::settings::graphics_file());
     coroq_hle::settings::load(settings);
     coroq_loader::log_crashes_to(temp.with_file_name("crashes.log"));
-    coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), "0.3.2");
+    coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), "0.3.3");
     coroq_loader::report_crashes();
     coroq_loader::stale_job_guard(&hash, image.base());
     coroq_loader::report::at_crash(|| {

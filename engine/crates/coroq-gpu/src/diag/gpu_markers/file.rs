@@ -163,7 +163,7 @@ impl Writer {
         let _ = writeln!(
             self.text,
             "Indica {} GPU markers, process {}",
-            "0.3.2",
+            "0.3.3",
             std::process::id()
         );
         let _ = writeln!(

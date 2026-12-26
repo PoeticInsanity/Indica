@@ -426,9 +426,10 @@
   "setupSeriesS": "Dla tego komputera wybrano lżejszą wersję Series S",
   "setupSixGb": "Przy {0} pamięci wideo gry startują z profilem {1}",
   "setupIntegrated": "Przy grafice zintegrowanej gry startują z profilem {0}",
-  "setupLookTitle": "Wybierz jakość grafiki",
-  "setupLookText": "Można to zmienić w każdej chwili na stronie gry albo w grze klawiszem F10",
-  "setupLookPlayed": "Dla gier, które nie były jeszcze uruchamiane. Pozostałe zachowują swoje ustawienia.",
+  "setupLookTitle": "Wybierz profil graficzny",
+  "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide i Ultrawide Max to sześć profili Indiki dla tego PC; profil oznaczony dla tego PC jest zalecany, a zmienić go można w każdej chwili na stronie gry albo w grze klawiszem F10",
+  "setupLookPlayed": "Dotyczy nowych gier i tych, które nie były jeszcze uruchamiane na tym PC; już uruchamiane gry, własne zmiany i zapisane profile pozostają nietknięte",
+  "setupLookOnboarded": "Dotyczy nowych gier dodawanych od teraz; istniejące gry i ich ustawienia pozostają bez zmian",
   "stepGame": "Twoja gra",
   "stepWelcome": "Witamy",
   "stepPc": "Ten komputer",
@@ -1885,5 +1886,8 @@
   "qolErrorWrite": "Nie można zainstalować dodatku. Sprawdź wolne miejsce i uprawnienia folderu.",
   "qolErrorConflict": "Nie wczytano: mod użytkownika lub script hook koliduje z {0}.",
   "qolErrorManifest": "Brakuje manifestu QoL lub jest nieprawidłowy; nie można zweryfikować oficjalnego wydania.",
-  "qolStatusLiveUnrepaired": "Brakuje dołączonych plików lub zostały zmienione i nie udało się ich przywrócić z dołączonej kopii. Zainstaluj Indica ponownie, aby je naprawić."
+  "qolStatusLiveUnrepaired": "Brakuje dołączonych plików lub zostały zmienione i nie udało się ich przywrócić z dołączonej kopii. Zainstaluj Indica ponownie, aby je naprawić.",
+  "shaderLeafNoGames": "Brak gier",
+  "shaderLeafQueued": "Shadery oczekujące na przygotowanie",
+  "shaderLeafUnknown": "Nieznany stan shaderów"
 }

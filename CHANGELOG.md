@@ -6,6 +6,102 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
+## [0.3.3] - 2026-12-26
+
+Stable release on the complete Coroq 1.5.1 base, released 26 December 2026, following 0.3.2 (which remains available and is
+superseded by 0.3.3); 0.3.1 remains available and is superseded, and 0.3.0 remains the previous stable release. Indica 0.3.3 is
+the current public stable release, published on GitHub Releases, mirrored on GTAHub and offered through the signed stable
+update feed. Release title is `Indica 0.3.3` only. It contains the leaf/controls/sidebar follow-up, Homestead 0.4.1 as a
+download-on-toggle catalog entry (default OFF, never bundled) and a **fresh-profile PGO engine**. The fresh captured
+profile `engine/pgo/coroq.profdata` (17,813,536 bytes, SHA-256
+`1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`, 47,042 functions, 9,512 ran, `error_count=0`) passed
+the strict gate: 0 functions without profile data, 0 mismatches, `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed,
+size guard passed, exit 0. Earlier 0.3.3 PGO records for the frozen T1905 upload-ready 0.3.3 candidate are that frozen
+candidate's history/evidence, not this release. No live gameplay, installer or update-feed validation is claimed.
+
+### Changed
+
+- Control presets simplified to a stock **Key layout** slider: the separate launcher Settings > Controls page
+  and redundant Control preset row are removed. The top **Game settings > Controls > Key layout** slider now has
+  two segments in all nine languages, **Indica** (default) and **Modern**, in the launcher and F10. **Indica** is the
+  stock Coroq 1.5.1 **Action game** layout with only these shared and per-context changes: `[keys] Walk = "LAlt"`,
+  `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`, `[on_foot] walk_scale = 0.4`,
+  `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and `[mouse] enabled = true`. **Modern** uses
+  the unmodified stock Action game defaults. Choosing either applies at once; Custom appears when the overlay
+  matches neither. There is no Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other change.
+  A new installation uses the Indica layout without writing an overlay; existing users' overlays are not silently
+  rewritten. Saved keybind profile data, backups/customizations and stock per-game/F10 editing remain; the per-device profile UI is not shown in this follow-up.
+- Settings sidebar cleanup: removed only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
+  controls, Guide and Reset remain.
+- Animated shader leaf: the launcher rail replaces the missing flame glyph with the Indica leaf, showing cold (needs
+  preparation), real-progress thawing (blue to purple to amber gentle pulse, or a gentle pulse when no real percent
+  exists), paused/stopped frozen, and ready fiery orange/red tips. Tooltips and accessibility are localized and use
+  real shader states with no invented percentages; reduced motion is respected.
+- First-run graphics preset picker offers Indica's curated six presets: Series S, Series X, PS5 Pro, Ultra, Ultrawide
+  and Ultrawide Max, matching Game settings and F10; skipping keeps Ultra for this PC.
+- Homestead 0.4.1 download-on-toggle QoL catalog pin (default OFF, never bundled or mirrored): official GTAHub v0.4.1 asset
+  `Homestead-0.4.1.zip` 95,700,570 bytes, SHA-256 `42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d`;
+  `homestead.dll` 39,335,424 bytes, SHA-256 `b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be`;
+  `Homestead\` data folder 3,429 files / 55,833,948 bytes (extracted total 3,430 files / 95,169,372 bytes, ~90.8 MiB;
+  archive ~91.3 MiB; UI ~91 MB). Non-MIT Homestead licence (personal play and sharing links only; `LICENSE.md` 1,925 bytes
+  from repo tag v0.4.1 is not inside the ZIP) with download-only notice; preserve `CREDITS.md`, `THIRD-PARTY.txt` and
+  `README.md`; do not modify the DLL and do not use the `Homestead.exe` installer/updater path. The optional
+  `Christmas-1.hsp` pack is excluded and never pinned, bundled or downloaded.
+- Homestead 0.4.1 preference seeding is not implemented: the exact supported configuration format/token for new preferences
+  (controller shortcut Off) is unverified, so Indica does not seed or edit `homestead-settings.tsv` or any Homestead
+  preferences. Users can set **Settings > General > Controller shortcut > Off** manually to avoid the L3 + R3 (LS + RS)
+  conflict with Indica's Caps Lock LS + RS chord; existing preferences, records, layouts, saves and disabled states remain
+  untouched and are never overwritten.
+
+### Fixed
+
+- Enforced QoL OFF = NOT LOADED for every QoL mod: disabled live plugins (Fair Races, Kerosene, Spotify Radio including
+  `.asi`, config and data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when
+  toggled ON, so `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when
+  an enabled live plugin needs them. Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup
+  and refresh handle only enabled rows and never re-seed or restore disabled plugin files into `qol\live`. Native mods
+  (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed; download-on-toggle
+  never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. The 0.3.2 QoL store
+  migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched. Damaged or missing
+  parked files fail closed, and backups and health state are preserved.
+- Launcher taskbar identity regression (present in 0.3.2): on 0.3.2 the running launcher's taskbar button took the
+  Grand Theft Auto VI game shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game
+  shortcut (the only shortcut targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3
+  `coroq-desktop.exe` sets an explicit taskbar AppUserModelID (`PoeticInsanity.Indica.Launcher`) so its taskbar button
+  and window show the Indica title and leaf icon, not the game shortcut identity. The GTA VI icon remains on the actual
+  game window (`coroq-engine.exe` executable and window resource) and on GTA VI game shortcuts: desktop, Start menu and
+  Steam shortcuts, embedded `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed
+  game shortcuts and the cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity
+  stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher
+  shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher
+  executable, executable icon, window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico`
+  remains only as the source for GTA VI game shortcut icons. Current 0.3.2 installs keep the old taskbar behavior; the
+  fix lands in 0.3.3.
+
+### Retained and release engineering
+
+- Retains the complete 0.3.2 base on Coroq 1.5.1, including the curated six graphics presets, the QoL payload set, all
+  nine approved QoL items, and the documented 0.3.2 Option A PGO record as history.
+- Stable release: published on GitHub Releases, mirrored on GTAHub and offered through the signed stable update feed
+  (`indica-update-stable`); Indica 0.3.3 is the current public stable release and Indica 0.3.2 remains available and is
+  superseded by 0.3.3. Release version/title is `Indica 0.3.3` only; no live gameplay, installer or update-feed validation
+  is claimed.
+- Fresh-profile PGO release: captured profile `engine/pgo/coroq.profdata`, 17,813,536 bytes, SHA-256
+  `1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04` (two fresh routes recorded 9,417 and 8,513
+  functions; 47,042 functions in coverage, 9,512 ran, `error_count=0`); strict gate passed with 0 functions without
+  profile data, 0 mismatches, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards passed, exit
+  0. Optimized `coroq-engine.exe` 50,143,232 bytes, SHA-256
+  `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3` (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind
+  entries, largest function 634.4 KiB); `coroq-watch.exe` 233,984 bytes, SHA-256
+  `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256
+  `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`. The frozen T1905 upload-ready 0.3.3 candidate PGO
+  record (profile reuse, old profile, engine/watch/report hashes) remains historical evidence in
+  `docs/releases.md#pgo-evaluation-033`, not this release.
+- Verification for this release: Homestead suites passed 10/10 (133.15s) and QoL payload tests passed 14/14; new
+  launcher binaries `coroq-desktop.exe` 12,813,824 bytes, SHA-256
+  `0f0db08e0c991bf45b953096fe070d7b6a9226b6ac9b20b6a1bd14cde7ef6fae` and `coroq-nvprofile.exe` 131,584 bytes, SHA-256
+  `ded9fbe741950c2fa123c402dd7741f784231c9c90caceaf72c51fe019b577bf`.
+
 ## [0.3.2] - 2026-12-25
 
 Hotfix release on the complete Coroq 1.5.1 base that supersedes 0.3.1, which was live briefly. It keeps the complete

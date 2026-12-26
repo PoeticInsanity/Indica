@@ -16,21 +16,20 @@ internal sealed partial class Shell {
         }
     }
     void KeyRowMakers(Dictionary<string,Func<RowsNow,SettingRow>> all) {
-        all["keys.preset"] = n => {
+        all["keys.layout"] = n => {
             int which = ControlPresets.Selected(OverlayText());
-            return PanelKeyed(n,"keys.preset","menu.keys.preset").Locked(KeysHeld).Segments(new[]{M("menu.keys.preset.classic")},which,i => {
-                if (demo) demoMouse = ControlPresets.Apply(OverlayText(),i);
-                else {
+            return PanelKeyed(n,"keys.layout","menu.keys.layout").Locked(KeysHeld).Segments(new[]{M("menu.keys.layout.classic"),M("menu.keys.layout.action")},which,i => {
+                bindAction = -1; bindNote = null;
+                if (demo) {
+                    demoMouse = ControlPresets.Apply(OverlayText(),i);
+                    demoKeys = GameMenu.ReadKeys(demoMouse);
+                    demoContextKeys = null;
+                } else {
+                    AutoBackup("keys");
                     try { OverlayKey.Change(SettingsHome,before => ControlPresets.Apply(before,i)); } finally { KeyWritten(); }
                 }
-                bindAction = -1; bindNote = null; RefreshSection();
-            },0).Else(M("menu.keys.preset.custom"));
-        };
-        all["keys.layout"] = n => {
-            int layout = GameMenu.LayoutOf(PadKeys());
-            return PanelKeyed(n,"keys.layout","menu.keys.layout").Locked(KeysHeld).Segments(new[]{M("menu.keys.layout.classic"),M("menu.keys.layout.action")},layout,i => {
-                bindAction = -1; bindNote = null; SaveLayout(i); RefreshSection();
-            },1).Else(M("menu.keys.layout.custom"));
+                RefreshSection();
+            },0).Else(M("menu.keys.layout.custom"));
         };
         all["keys.context"] = n => {
             if (!GameMenu.ContextsOn) return null;

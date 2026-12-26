@@ -25,7 +25,7 @@ const OF_THE_CARD: [&str; 7] = [
 ];
 
 pub(super) fn now() -> String {
-    let mut lines = vec![format!("{ENGINE}={}", "0.3.2"), format!("{CONSOLE}={}", console::current().name())];
+    let mut lines = vec![format!("{ENGINE}={}", "0.3.3"), format!("{CONSOLE}={}", console::current().name())];
     lines.extend(crate::host::adapter_identity().map(|card| format!("{CARD}={card}")));
     let ours = std::env::vars().filter(|(name, _)| name.starts_with(OURS));
     lines.extend(ours.map(|(name, value)| format!("{name}={}", value.replace(['\r', '\n'], " "))));
@@ -89,6 +89,6 @@ mod tests {
         assert_eq!((read.engine.as_str(), read.card.as_str(), read.console.as_str()), ("1.2.3", "a card", "Xbox Series S"));
         assert_eq!(read.variables, [("COROQ_A".to_owned(), "1".to_owned())]);
         let now = Surroundings::of(&now());
-        assert_eq!(now.engine, "0.3.2");
+        assert_eq!(now.engine, "0.3.3");
     }
 }

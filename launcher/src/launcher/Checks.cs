@@ -1182,12 +1182,22 @@ internal static class Checks {
         Check(all.Count == all.Distinct().Count());
         string text = GameMenu.KeysText(d);
         Check(!text.Split((char)10).Any(l => GameMenu.Actions.Any(a => l.StartsWith(a + " = "))));
-        var back = GameMenu.ReadKeys(GameMenu.WithKeys("",d));
-        Check(Enumerable.Range(0,d.Length).All(i => back[i][0] == d[i][0] && back[i][1] == d[i][1]));
+        var ind = GameMenu.IndicaKeys();
+        var back = GameMenu.ReadKeys(GameMenu.WithKeys("",ind));
+        Check(Enumerable.Range(0,ind.Length).All(i => back[i][0] == ind[i][0] && back[i][1] == ind[i][1]));
         var mine = GameMenu.DefaultKeys(); mine[at("A")] = new[]{0x0D,0};
         Check(GameMenu.KeysText(mine).Contains("A = \"Enter, \""));
         Check(GameMenu.Truthy(GameMenu.SectionField("[mouse]\nsensitivity = 1\n","mouse","enabled"),true) && !GameMenu.Truthy("false",true));
-        Console.WriteLine("keyDefaults: the engine's keyboard and mouse defaults, two keys an action, the mouse on");
+        Check(ind[at("DpadDown")][0] == 0x28 && ind[at("DpadDown")][1] == 'Z' && ind[at("LS")][0] == 0xA0 && ind[at("LS")][1] == 0x14
+            && ind[at("RS")][0] == d[at("RS")][0] && ind[at("RS")][1] == 0x14);
+        Check(Enumerable.Range(0,ind.Length).Where(i => i != at("DpadDown") && i != at("LS") && i != at("RS")).All(i => ind[i][0] == d[i][0] && ind[i][1] == d[i][1]));
+        var chord = ind.SelectMany(p => p).Where(k => k != 0).ToList();
+        Check(chord.Count == chord.Distinct().Count() + 1 && chord.Count(k => k == 0x14) == 2);
+        string indText = GameMenu.KeysText(ind);
+        Check(indText.Contains("DpadDown = \"Down, Z\"") && indText.Contains("LS = \"LShift, CapsLock\"") && indText.Contains("RS = \"C, CapsLock\""));
+        Check(GameMenu.SameKeys(GameMenu.ReadKeys(GameMenu.WithKeys("",ind)),ind));
+        Check(GameMenu.IndicaBaseline(null) && GameMenu.IndicaBaseline("") && !GameMenu.IndicaBaseline("[keys]\nA = \"F\"\n"));
+        Console.WriteLine("keyDefaults: stock Action defaults, Indica default keys (DpadDown Down/Z, LS LShift/CapsLock, RS C/CapsLock), explicit Indica writes, legacy stock baseline, the mouse on");
     }
     static void OutputShapesChecks() {
         OutputSelectionChecks.Run();
@@ -2599,7 +2609,7 @@ internal static class Checks {
         Check(all.Count == GameMenu.Actions.Length && all.Distinct().Count() == all.Count);
         Check(GameMenu.LayoutOf(GameMenu.DefaultKeys()) == 1 && GameMenu.LayoutOf(c) == 0);
         var mine = GameMenu.ClassicKeys(); mine[at("X")] = new[]{0x47,0};
-        var other = GameMenu.DefaultKeys(); other[at("A")] = new[]{0x0D,0};
+        var other = GameMenu.StockKeys(); other[at("A")] = new[]{0x0D,0};
         Check(GameMenu.LayoutOf(mine) == -1 && GameMenu.LayoutOf(other) == -1);
         string before = "[mouse]\nenabled = false\nsensitivity = 1.5\n";
         string classic = GameMenu.WithLayout(before,0), action = GameMenu.WithLayout(before,1);
@@ -2608,10 +2618,14 @@ internal static class Checks {
         Check(GameMenu.SectionField(action,"mouse","sensitivity") == "1.5" && GameMenu.LayoutOf(GameMenu.ReadKeys(GameMenu.WithLayout(null,0))) == 0);
         Check(GameMenu.LayoutOf(GameMenu.ReadKeys(GameMenu.WithLayout(classic,1))) == 1);
         Check(action.Split((char)10).Last(l => l.Trim().StartsWith("[")).Trim() == "[keys]");
-        foreach (string code in Locale.Codes)
-            foreach (string key in new[]{"menu.keys.layout","menu.keys.layout.classic","menu.keys.layout.action","menu.keys.layout.custom","menu.keys.layout.help"})
-                Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)) && (code == "en" || GameMenu.Text(code,key) != GameMenu.Text("en",key)));
-        Console.WriteLine("keyLayout: Classic or the action game's (the mouse on), Custom when neither, as the engine writes them");
+        foreach (string code in Locale.Codes) {
+            Check(GameMenu.Text(code,"menu.keys.layout.classic") == "Indica");
+            Check(!String.IsNullOrEmpty(GameMenu.Text(code,"menu.keys.layout.action")) && !GameMenu.Text(code,"menu.keys.layout.action").Contains("Coroq"));
+            foreach (string key in new[]{"menu.keys.layout","menu.keys.layout.custom","menu.keys.layout.help"})
+                Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)) && (code == "en" || GameMenu.Text(code,key) != GameMenu.Text("en",key)) && !GameMenu.Text(code,key).Contains("Coroq"));
+        }
+        Check(GameMenu.Text("en","menu.keys.layout.action") == "Modern");
+        Console.WriteLine("keyLayout: stock Classic/Action helpers for the stored tables, Indica/Modern preset labels in " + Locale.Codes.Length + " languages");
     }
     static void OutdatedNotice(string root,string inside = "outdatedNoticeInside",params string[] beside) {
         string package = Path.Combine(root,"package"), profile = Path.Combine(root,"profile");
@@ -3233,7 +3247,10 @@ internal static class Checks {
         Check(OverlayKey.Load(home) == OverlayKey.Insert);
         string path = OverlayKey.PathIn(home);
         OverlayKey.Save(home,0x7B);
-        Check(File.ReadAllText(path) == "[overlay]\nkey = \"F12\"\n" && OverlayKey.Load(home) == 0x7B);
+        string fresh = File.ReadAllText(path);
+        Check(fresh.Contains("[overlay]\nkey = \"F12\"\n") && OverlayKey.Load(home) == 0x7B && fresh.Contains("DpadDown = \"Down, Z\"")
+            && fresh.Contains("LS = \"LShift, CapsLock\"") && fresh.Contains("RS = \"C, CapsLock\"") && fresh.Contains("Walk = \"LAlt\"")
+            && fresh.Contains("RB = \"Mouse1, Q\"") && fresh.Contains("walk_scale = 0.4") && fresh.Contains("enabled = true"));
         string engine = "# Indica: the in-game panel's and the window's settings, written by the panel.\n# The graphics settings are in graphics.json, shared with the launcher.\n\n" +
             "[overlay]\nkey = \"Insert\"\ncorner = \"top-right\"\nopacity = 70\n\n[window]\nmode = \"fullscreen\"\nmaximized = false\n";
         File.WriteAllText(path,engine);
@@ -5089,6 +5106,7 @@ internal static class Checks {
             case "keybindEditor":
                 KeybindEditorChecks.Run(root);
                 Shell.KeybindEditorWindowChecks(home);
+                ShaderLeafChecks.Run(root);
                 break;
             case "readyChecks":
                 PcGameChecks.Table();
@@ -5563,6 +5581,9 @@ internal static class Checks {
             case "programIcons":
                 ProgramIconsChecks.Run(root);
                 break;
+            case "launcherIdentity":
+                Shell.LauncherIdentityChecks(root,home);
+                break;
             case "duringGame":
                 Shell.DuringGameChecks(root);
                 break;
@@ -5644,6 +5665,7 @@ internal static class Checks {
                 break;
             case "settingsBackup": SettingsBackupChecks.Run(root); break;
             case "shaderPrepScreen": Shell.ShaderPrepScreenChecks(home); break;
+            case "shaderLeaf": ShaderLeafChecks.Run(root); break;
             case "ultrawideUi": Shell.UltrawideUiChecks(home); break;
             case "perfSummary": Shell.PerfSummaryChecks(home); break;
             case "quickPlay":

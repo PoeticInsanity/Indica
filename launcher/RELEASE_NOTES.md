@@ -1,3 +1,107 @@
+# Indica 0.3.3
+
+Stable release - 26 December 2026 - based on Coroq 1.5.1
+
+Indica 0.3.3 is the current public **stable release**, released on 26 December 2026 on the complete Coroq 1.5.1 base. It
+follows Indica 0.3.2, which remains available and is superseded by 0.3.3; 0.3.1 remains available and is superseded, and
+0.3.0 remains the previous stable release. Release title is **Indica 0.3.3** only. The release is published on GitHub
+Releases, mirrored on GTAHub, and offered through the signed stable update feed (`indica-update-stable` in Settings >
+Updates). The engine is a **fresh-profile PGO build**: profile `engine/pgo/coroq.profdata`, 17,813,536 bytes, SHA-256
+`1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`, captured on two fresh routes (six-zone reference route:
+9,417 functions; five-zone varied-weather route: 8,513 functions; 47,042 functions in coverage, 9,512 ran,
+`error_count=0`), passed the strict gate with 0 functions without profile data, 0 mismatches, the documented
+`COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards, exit 0. Optimized `coroq-engine.exe` is 50,143,232
+bytes (47.8 MiB, `.text` 32.58 MiB, largest function 634.4 KiB), SHA-256
+`8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`; `coroq-watch.exe` 233,984 bytes, SHA-256
+`c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256
+`b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`. Earlier PGO records for the frozen T1905
+upload-ready 0.3.3 candidate are that frozen candidate's history/evidence only, not this release. The complete 0.3.2
+release notes below remain unchanged for history.
+
+## In this release
+
+- **Stable release (published; PGO-valid):** Indica 0.3.3 released 26 December 2026 on the complete Coroq 1.5.1 base;
+  GitHub Releases, the GTAHub mirror and the signed stable update feed carry it; Indica 0.3.2 remains available and is
+  superseded by 0.3.3.
+
+- **Key layout slider (Indica / Modern):** the separate launcher **Settings > Controls** page and the redundant
+  **Control preset** row are removed. The stock top **Game settings > Controls > Key layout** row is now a
+  two-segment slider labelled **Indica** (default) and **Modern** in all nine languages, in the launcher and F10.
+  **Indica** is the stock Coroq 1.5.1 **Action game** layout with only these shared and per-context changes:
+  `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
+  `[on_foot] walk_scale = 0.4`, `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and
+  `[mouse] enabled = true`. **Modern** is the unmodified stock **Action game** defaults. Choosing either applies at
+  once; **Custom** appears when the overlay matches neither. Caps Lock on LS and RS forms the L3 + R3 chord
+  (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicles and boats while Mouse1 remains;
+  Z stays the second D-pad Down key while the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no
+  A, X or B overrides and no other changes. A new installation uses Indica as its default without writing an overlay;
+  existing users' overlays are not silently rewritten. Saved keybind profile data, backups/customizations and stock
+  per-game/F10 editing remain; the per-device profile UI is not shown in this follow-up.
+- **Sidebar cleanup:** removes only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
+  controls, **Guide** and **Reset** remain.
+- **Animated shader leaf:** the rail's missing flame glyph is replaced by the Indica leaf, cold (needs preparation),
+  thawing with real progress (blue to purple to amber gentle pulse), paused/stopped frozen, and ready fiery
+  orange/red tips. Tooltips and accessibility use truthful shader states and localized text, with no invented
+  percentages; reduced motion is respected.
+- **QoL OFF means not loaded:** disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and
+  data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON, so
+  `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when an enabled
+  live plugin needs them. Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh
+  handle only enabled rows and never re-seed or restore disabled plugin files into `qol\live`. Native mods (Leonida
+  Motels, Homestead) and Discord presence run only when enabled, healthy and installed; download-on-toggle never
+  downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. The 0.3.2 QoL store
+  migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched. Damaged or missing
+  parked files fail closed, and backups and health state are preserved.
+- **First-run graphics preset picker:** offers Indica's curated six presets: Series S, Series X, PS5 Pro, Ultra,
+  Ultrawide and Ultrawide Max, matching Game settings and F10; skipping keeps Ultra for this PC.
+- **Launcher taskbar identity fix:** on 0.3.2 the running launcher's taskbar button took the Grand Theft Auto VI game
+  shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game shortcut (the only shortcut
+  targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3 `coroq-desktop.exe` sets an explicit
+  taskbar AppUserModelID (`PoeticInsanity.Indica.Launcher`) so its taskbar button and window show the Indica title and
+  leaf icon, not the game shortcut identity. The GTA VI icon remains on the actual game window (`coroq-engine.exe`
+  executable and window resource) and on GTA VI game shortcuts: desktop, Start menu and Steam shortcuts, embedded
+  `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the
+  cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity stays the Indica leaf:
+  `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`,
+  `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher executable, executable icon,
+  window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico` remains only as the source for
+  GTA VI game shortcut icons. Current 0.3.2 installs keep the old taskbar behavior until they update to 0.3.3.
+- **Homestead 0.4.1 download-only catalog:** pinned default OFF, never bundled. Official GTAHub v0.4.1 asset
+  `Homestead-0.4.1.zip` 95,700,570 bytes, SHA-256 `42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d`;
+  `homestead.dll` 39,335,424 bytes, SHA-256 `b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be`;
+  `Homestead\` data 3,429 files / 55,833,948 bytes (~90.8 MiB extracted total). Non-MIT Homestead licence (personal play
+  and sharing links only; `LICENSE.md` not inside the ZIP) with download-only notice; optional `Christmas-1.hsp` pack
+  excluded. Generated user files, saves and preferences are preserved. Indica does not seed or edit Homestead
+  preferences; set **Settings > General > Controller shortcut > Off** manually to avoid the L3 + R3 conflict with
+  Indica's Caps Lock LS + RS chord. Existing preferences, records and disabled states stay untouched.
+- **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
+  documented 0.3.2 Option A PGO record as history.
+
+## Release status
+
+- **Published stable release:** Indica 0.3.3 is the current public stable release, released 26 December 2026 and published
+  on GitHub Releases, mirrored on GTAHub, and offered through the signed stable update feed (`indica-update-stable` in
+  Settings > Updates). It follows 0.3.2, which remains available and is superseded by 0.3.3; 0.3.1 remains available and
+  is superseded, and 0.3.0 remains the previous stable release. Release title is **Indica 0.3.3** only. No live gameplay,
+  installer or update-feed validation is claimed.
+- **Fresh-profile PGO (valid):** the release engine is a fresh-profile PGO build from `engine/pgo/coroq.profdata`
+  (17,813,536 bytes, SHA-256 `1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`, 47,042 functions,
+  9,512 ran, `error_count=0`). The strict gate passed: 0 functions without profile data (limit 0), 0 mismatches (limit
+  0), documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed, size guard passed, exit 0. Optimized
+  `coroq-engine.exe` 50,143,232 bytes, SHA-256
+  `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`; `coroq-watch.exe` 233,984 bytes, SHA-256
+  `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256
+  `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`. The frozen T1905 upload-ready 0.3.3 candidate PGO
+  record in `docs/releases.md#pgo-evaluation-033` is that frozen candidate's history/evidence only, not this release.
+- **Checks and unsigned/live-validation limits:** Homestead suites passed 10/10 (133.15s) and QoL payload tests passed
+  14/14; new launcher binaries are `coroq-desktop.exe` 12,813,824 bytes, SHA-256
+  `0f0db08e0c991bf45b953096fe070d7b6a9226b6ac9b20b6a1bd14cde7ef6fae` and `coroq-nvprofile.exe` 131,584 bytes, SHA-256
+  `ded9fbe741950c2fa123c402dd7741f784231c9c90caceaf72c51fe019b577bf`. Indica programs and the installer remain
+  unsigned, with SmartScreen and Windows 11 Smart App Control limits disclosed. Live in-game validation of ViceHook
+  0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead 0.4.1, TrueKeys and ultrawide
+  hardware remains a user-approved test window; no live gameplay, installer or update-feed validation is claimed for
+  this release.
+
 # Indica 0.3.2
 
 Stable hotfix - 25 December 2026 - based on Coroq 1.5.1

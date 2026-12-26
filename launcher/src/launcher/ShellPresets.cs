@@ -331,19 +331,62 @@ internal sealed partial class Shell {
         var pc = PcFor(g);
         return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p,pc), Warning = PresetDisplayWarning(p,g) }).ToList();
     }
-    void ChooseFirstPreset(string id) {
+    void ChooseFirstPreset(string id) { ChooseFirstPreset(id,!prefs.onboarded); }
+    void ChooseFirstPreset(string id,bool writeHomes) {
         if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);
+        WriteFirstPreset(id,writeHomes);
         prefs.firstPreset = id;
-        WriteFirstPreset(id);
         Persist();
         if (!demo) PresetSaid("\"" + id + "\" picked for new games");
     }
-    void WriteFirstPreset(string id) {
+    static bool UserOwnedGraphics(GraphicsSettings g) {
+        var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
+        return record != null && record.ContainsKey("name") || g.Field(GraphicsPresets.Custom) != null;
+    }
+    bool SafeFirstPresetHome(string where) {
+        string file = GraphicsSettings.PathIn(where);
+        if (!File.Exists(file)) return true;
+        var g = GraphicsSettings.Load(where);
+        if (UserOwnedGraphics(g) || g.ReadOnly) return false;
+        if (LeftAlone(where)) return true;
+        foreach (var pc in new[]{ PcFor(g), PcForLaunch(g) }) {
+            var state = GraphicsPresets.State(g,GraphicsPresets.BuiltIn,pc);
+            if (!state.Custom && !state.Preset.Own) return true;
+        }
+        var tuning = Tuned;
+        if (tuning != null) {
+            var primary = Monitors().FirstOrDefault(m => m.Primary) ?? Monitors().FirstOrDefault();
+            var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
+            string id = record == null ? null : record.Get("id") as string;
+            foreach (var pc in new[]{ PcFor(g), PcForLaunch(g) }) {
+                if (id != null) {
+                    var preset = GraphicsPresets.Find(id);
+                    if (preset != null) {
+                        var own = GraphicsSettings.Defaults();
+                        GraphicsPresets.Write(preset,own,pc);
+                        own.RecommendPicture(tuning); own.SetRecommended(tuning); own.DisplayDefaults(primary != null && primary.Wide);
+                        if (SettingsChanged.Between(g,GraphicsSettings.Of(own.Written())).All(key => key == GraphicsPresets.Record || key == "recommended")) return true;
+                    }
+                }
+                var bare = GraphicsSettings.Defaults();
+                bare.RecommendPicture(tuning); bare.SetRecommended(tuning); bare.DisplayDefaults(primary != null && primary.Wide);
+                if (SettingsChanged.Between(g,GraphicsSettings.Of(bare.Written())).All(key => key == GraphicsPresets.Record || key == "recommended")) return true;
+            }
+        }
+        return false;
+    }
+    void WriteFirstPreset(string id) { WriteFirstPreset(id,!prefs.onboarded); }
+    void WriteFirstPreset(string id,bool writeHomes) {
         var p = GraphicsPresets.Find(id);
-        if (demo) GraphicsPresets.Write(p,demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults()),PcFor(demoGraphics));
-        else foreach (string where in AllSettingsHomes().ToList()) {
+        if (demo) {
+            if (writeHomes) GraphicsPresets.Write(p,demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults()),PcFor(demoGraphics));
+            return;
+        }
+        if (!writeHomes) return;
+        foreach (string where in AllSettingsHomes().ToList()) {
             var game = GameOfHome(where);
             if (game != null && game.lastPlayed != 0) continue;
+            if (!SafeFirstPresetHome(where)) continue;
             var g = GraphicsSettings.Ensure(where,prefs.language);
             if (g.ReadOnly) continue;
             GraphicsPresets.Write(p,g,PcFor(g));

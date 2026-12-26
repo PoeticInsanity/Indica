@@ -426,9 +426,10 @@
   "setupSeriesS": "Para este PC foi escolhida a versão Series S, mais leve",
   "setupSixGb": "Com {0} de memória de vídeo, os jogos começam com a predefinição {1}",
   "setupIntegrated": "Com gráficos integrados, os jogos começam com a predefinição {0}",
-  "setupLookTitle": "Escolha a qualidade gráfica",
-  "setupLookText": "Você pode mudar quando quiser na página do jogo, ou no jogo com F10",
-  "setupLookPlayed": "Para os jogos que você ainda não abriu. Os outros mantêm as configurações.",
+  "setupLookTitle": "Escolha sua predefinição de gráficos",
+  "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide e Ultrawide Max são as seis predefinições da Indica para este PC; a marcada para este PC é a recomendada, e você pode alterá-la a qualquer momento na página do jogo ou no jogo com F10",
+  "setupLookPlayed": "Aplica-se a jogos novos e aos que você ainda não abriu neste PC; jogos já abertos, seus próprios ajustes e predefinições salvas ficam intactos",
+  "setupLookOnboarded": "Aplica-se a jogos novos adicionados a partir de agora; jogos existentes e seus ajustes permanecem como estão",
   "stepGame": "Seu jogo",
   "stepWelcome": "Boas-vindas",
   "stepPc": "Este PC",
@@ -1885,5 +1886,8 @@
   "qolErrorWrite": "Não foi possível instalar o complemento. Verifique o espaço livre e as permissões da pasta.",
   "qolErrorConflict": "Não carregado: um mod do usuário ou script hook entra em conflito com {0}.",
   "qolErrorManifest": "O manifesto QoL está ausente ou inválido; não é possível verificar a versão oficial.",
-  "qolStatusLiveUnrepaired": "Arquivos incluídos ausentes ou alterados não puderam ser restaurados pela cópia incluída. Reinstale o Indica para repará-los."
+  "qolStatusLiveUnrepaired": "Arquivos incluídos ausentes ou alterados não puderam ser restaurados pela cópia incluída. Reinstale o Indica para repará-los.",
+  "shaderLeafNoGames": "Ainda não há jogos",
+  "shaderLeafQueued": "Shaders aguardando preparação",
+  "shaderLeafUnknown": "Estado dos shaders desconhecido"
 }

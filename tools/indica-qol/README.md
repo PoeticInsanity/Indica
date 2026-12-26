@@ -80,6 +80,26 @@ python tools/indica-qol/qol_payload.py summary
 `qol_payload.py` also offers `verify-archive --archive <portable-or-payload.zip>`
 for targeted checks.
 
+## Runtime behavior in Indica 0.3.3
+
+The bundled 0.3.1 payload files are unchanged. The manifest and download-only catalog now pin
+Homestead 0.4.1 (still download-only, default OFF; not in `qol/` or the cache; optional
+`Christmas-1.hsp` pack excluded; no Homestead preference seeding). For Indica 0.3.3, every QoL row
+enforces OFF = NOT LOADED:
+
+- Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside
+  `%LOCALAPPDATA%\Indica\qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON;
+  `%LOCALAPPDATA%\Indica\qol\live` contains only enabled plugin files.
+- ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
+- Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh
+  (Qol.ReconcileRowLive, Qol.SyncLive, QolStore.BuildSnapshot) handle only enabled rows and never re-seed or restore
+  disabled plugin files into
+  `qol\live`.
+- Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed;
+  download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries.
+- The 0.3.2 QoL store migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched.
+  Damaged or missing parked files fail closed, and backups and health state are preserved.
+
 ## Manifest contract for the launcher / A2
 
 `qol/manifest.json` is byte-identical to `tools/indica-qol/qol-manifest.json`.
@@ -87,8 +107,10 @@ Fields A2 should read:
 
 - `tree_root` / `install_root`: `"qol"` (app-relative root; installed to
   `{app}\qol`, i.e. `install_path` `"{app}\qol"`).
-- `live_root`: `"qol/live"`; launcher seeds the flat folder from
-  `{app}\qol\live` to `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`).
+- `live_root`: `"qol/live"`; the bundled seed source is `{app}\qol\live` and the launcher target is
+  `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`). In 0.3.3 Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle
+  only enabled rows; the runtime live folder contains only enabled plugin files, while disabled files are parked in
+  `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON.
 - `launcher_seed.policy`: `"seed_if_absent_never_overwrite_user_files"`.
 - `seed_files`: `live/ViceHook.ini`, `live/Kerosene/settings.ini`,
   `live/vi_radio.toml`; copy these only when the target does not exist and
@@ -120,9 +142,11 @@ Fields A2 should read:
   the in-game F10 overlay), and engine `mods.rs` loads native QoL mods from that
   hidden store through `COROQ_QOL_MODS`.
 - `download_only`: text-only catalog for **Leonida Motels 0.8.0** and
-  **Homestead 0.4.0** (default OFF, official asset URL + size + SHA-256,
-  licensing/credit, native store layout, UI/offline/error notes). Never
-  bundled, cached or mirrored. See [`DOWNLOAD_ONLY.md`](DOWNLOAD_ONLY.md).
+  **Homestead 0.4.1** (default OFF, official asset URL + size + SHA-256,
+  licensing/credit/notices, native store layout, UI/offline/error notes;
+  `LICENSE.md` link not inside the ZIP; optional `Christmas-1.hsp` pack excluded;
+  no Homestead preference seeding). Never bundled, cached or mirrored. See
+  [`DOWNLOAD_ONLY.md`](DOWNLOAD_ONLY.md).
 - `parked_addons`: **Garage Homestead Add-on 0.6** parked/not offered/not
   approved; never bundle/catalog as an approved download entry.
 

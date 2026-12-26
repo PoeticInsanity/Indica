@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Windows installer from the release tree.
 
-  python installer/build_installer.py --tree TREE --version "0.3.2"
+  python installer/build_installer.py --tree TREE --version "0.3.3"
 
 TREE is the release tree written by scripts/release_tree.py tree, including the
 verified qol/ folder (tools/indica-qol/qol-manifest.json). The setup is unsigned.
 
---version takes the display form ("0.3.2") or semver ("0.3.2"); prerelease forms such as 0.3.2-rc.1 are also accepted. The display form
+--version takes the display form ("0.3.3") or semver ("0.3.3"); prerelease forms such as 0.3.3-rc.1 are also accepted. The display form
 goes into the ARP DisplayName/DisplayVersion and marker, the semver names the output
-Indica-Setup-<semver>.exe, and the numeric form (0.3.2.0) is the Windows FileVersion.
+Indica-Setup-<semver>.exe, and the numeric form (0.3.3.0) is the Windows FileVersion.
 
 Needs Inno Setup 6.5+ (ISCC.exe).
 """
@@ -40,7 +40,7 @@ REQUIRED_TREE_FILES = (
 
 
 def check_qol_tree(tree):
-    """Refuse to compile a 0.3.2 installer without the pinned qol/ payload tree."""
+    """Refuse to compile a 0.3.3 installer without the pinned qol/ payload tree."""
     import importlib.util
 
     if not QOL_PAYLOAD.is_file():
@@ -52,7 +52,7 @@ def check_qol_tree(tree):
 
 
 def check_151_tree(tree):
-    """Every 0.3.2 installer tree must carry the Coroq 1.5.1 TrueKeys documentation."""
+    """Every 0.3.3 installer tree must carry the Coroq 1.5.1 TrueKeys documentation."""
     tree = Path(tree)
     for name in ("docs/f10-controls.md", "docs/f10-controls.fr.md"):
         path = tree / name
@@ -104,7 +104,7 @@ def find_iscc():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tree", required=True, type=Path)
-    parser.add_argument("--version", required=True, help='display or semver version, e.g. "0.3.2" (prereleases may use 0.3.2-rc.1)')
+    parser.add_argument("--version", required=True, help='display or semver version, e.g. "0.3.3" (prereleases may use 0.3.3-rc.1)')
     parser.add_argument("--out", type=Path, default=ROOT / "target/dist")
     args = parser.parse_args()
     try:
@@ -121,7 +121,7 @@ def main():
         check_151_tree(tree)
         check_qol_tree(tree)
     except Exception as exc:
-        parser.error(f"{tree} is not a valid Indica 0.3.2 release tree: {exc}")
+        parser.error(f"{tree} is not a valid Indica 0.3.3 release tree: {exc}")
     args.out.mkdir(parents=True, exist_ok=True)
     command = [
         str(find_iscc()), "/Qp",

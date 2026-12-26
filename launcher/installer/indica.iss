@@ -168,8 +168,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"; AppUserModelID: "PoeticInsanity.Indica.Launcher"
+Name: "{autodesktop}\Indica"; Filename: "{app}\Indica.exe"; WorkingDir: "{app}"; AppUserModelID: "PoeticInsanity.Indica.Launcher"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Indica.exe"; Description: "{cm:LaunchProgram,Indica}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser

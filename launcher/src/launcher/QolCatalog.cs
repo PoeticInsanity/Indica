@@ -65,19 +65,19 @@ internal sealed class QolBuiltInPin {
 
 internal sealed class QolCatalog {
     internal const string MotelsOfficialUrl = "https://github.com/sjackp/leonida-motels/releases/download/v0.8.0/Leonida-Motels-v0.8.0.zip";
-    internal const string HomesteadOfficialUrl = "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip";
+    internal const string HomesteadOfficialUrl = "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip";
     internal const string MotelsProjectUrl = "https://github.com/sjackp/leonida-motels";
     internal const string HomesteadProjectUrl = "https://git.gtahub.st/seven/homestead";
     internal const long MotelsAssetSize = 184562L;
     internal const string MotelsAssetSha256 = "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990";
     internal const long MotelsDllSize = 369664L;
     internal const string MotelsDllSha256 = "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0";
-    internal const long HomesteadAssetSize = 92889524L;
-    internal const string HomesteadAssetSha256 = "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a";
-    internal const long HomesteadDllSize = 36557824L;
-    internal const string HomesteadDllSha256 = "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b";
-    internal const int HomesteadDataCount = 3428;
-    internal const long HomesteadDataBytes = 55800624L;
+    internal const long HomesteadAssetSize = 95700570L;
+    internal const string HomesteadAssetSha256 = "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d";
+    internal const long HomesteadDllSize = 39335424L;
+    internal const string HomesteadDllSha256 = "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be";
+    internal const int HomesteadDataCount = 3429;
+    internal const long HomesteadDataBytes = 55833948L;
 
     // Test seam: the store/download suites run against tiny local fixture archives.
     // Null in production, where the constants above are the trust boundary.
@@ -319,13 +319,13 @@ internal sealed class QolCatalog {
         motels.NoticeFiles.AddRange(new[]{ "LICENSE","README.md","CHANGELOG.md","licenses/MinHook-LICENSE.txt","licenses/NativeDB-LICENSE.txt","licenses/ViceHook-LICENSE.txt","licenses/ViceHook-NOTICE.md" });
         c.Items.Add(motels); c.ById[motels.Id] = motels; c.ByRow[motels.RowId] = motels;
         var homestead = new QolCatalogItem {
-            Id = Qol.HomesteadId, RowId = "qol.homestead", Name = "Homestead", Author = "svnvs", Version = "0.4.0", DownloadOnly = true, DefaultEnabled = false,
+            Id = Qol.HomesteadId, RowId = "qol.homestead", Name = "Homestead", Author = "svnvs", Version = "0.4.1", DownloadOnly = true, DefaultEnabled = false,
             Credit = "Homestead by svnvs", CreditUrl = HomesteadProjectUrl, LicenseName = "Homestead license (personal play and share links only)",
             LicenseText = "Copyright (c) 2026 svnvs. All rights reserved except as set out in LICENSE.md.",
             LicenseTerms = "Personal play and share links only; no mirroring, passing on, bundling or redistribution.",
-            LicenseUrl = "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.0/LICENSE.md",
-            ProjectUrl = HomesteadProjectUrl, ReleasesUrl = "https://git.gtahub.st/seven/homestead/releases", ReleaseUrl = "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.0",
-            AssetName = "Homestead-0.4.0.zip", AssetUrl = HomesteadOfficialUrl, AssetSize = HomesteadAssetSize,
+            LicenseUrl = "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md",
+            ProjectUrl = HomesteadProjectUrl, ReleasesUrl = "https://git.gtahub.st/seven/homestead/releases", ReleaseUrl = "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.1",
+            AssetName = "Homestead-0.4.1.zip", AssetUrl = HomesteadOfficialUrl, AssetSize = HomesteadAssetSize,
             AssetSha256 = HomesteadAssetSha256,
             RuntimeDll = Qol.HomesteadDll, RuntimeDllSize = HomesteadDllSize, RuntimeDllSha256 = HomesteadDllSha256, RuntimePinValid = true,
             RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = HomesteadDataCount, RuntimeDataBytes = HomesteadDataBytes,

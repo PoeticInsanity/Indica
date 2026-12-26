@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game settings: back to the defaults, " + names.Count + " setting(s): " + String.Join(", ",names));
     }
     void ResetOverlay() {
-        if (demo) { demoMouse = GameMenu.WithoutFields(demoMouse,GoesBack); demoNativeEnabled = GameMenu.NativeKbmDefault; return; }
+        if (demo) { demoMouse = GameMenu.WithoutFields(DemoOverlayBase(),GoesBack); demoNativeEnabled = GameMenu.NativeKbmDefault; return; }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithoutFields(before,GoesBack)); } finally { KeyWritten(); }
     }
 

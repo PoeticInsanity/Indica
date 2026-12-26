@@ -104,10 +104,14 @@ redistributed:
 - **Leonida Motels 0.8.0 by sjackp** - all rights reserved; download only from
   the official GitHub release; credit/link required; `Motels.dll` +
   `Motels.ini` sidecar in `%LOCALAPPDATA%\Indica\qol\native`.
-- **Homestead 0.4.0 by svnvs** - personal play/share links only, no mirroring
+- **Homestead 0.4.1 by svnvs** - personal play/share links only, no mirroring
   or passing on; download only from the official GTAHub release;
-  `homestead.dll` + `Homestead\` folder beside it in
-  `%LOCALAPPDATA%\Indica\qol\native`.
+  `homestead.dll` + `Homestead\` folder (3,429 files, 55,833,948 B) beside it
+  in `%LOCALAPPDATA%\Indica\qol\native`. `LICENSE.md` is not inside the ZIP;
+  official licence link https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md
+  (1,925 B, SHA-256 `ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd`;
+  Homestead is not MIT). Optional `Christmas-1.hsp` pack excluded; Indica does
+  not seed or modify Homestead preferences.
 
 **Garage Homestead Add-on 0.6** is parked/not offered and is not an approved
 catalog entry. See [`DOWNLOAD_ONLY.md`](DOWNLOAD_ONLY.md) for official URLs,

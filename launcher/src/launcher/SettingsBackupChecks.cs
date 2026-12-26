@@ -33,6 +33,7 @@ internal static class SettingsBackupChecks {
         Write(Path.Combine(qol,"state.json"),"{\"schema\":1}\n");
         Write(Path.Combine(qol,"live","FairRaces.ini"),"enabled=1\n");
         Write(Path.Combine(qol,"live","Kerosene","settings.ini"),"menu_key=F4\n");
+        Write(Path.Combine(qol,"parked","spotify_radio","vi_radio.toml"),"auto_update = true\n");
         Write(Path.Combine(local,"Indica","mods","notes.ini"),"mods=1\n");
         File.WriteAllBytes(Path.Combine(local,"Indica","mods","big.dll"),new byte[]{ 1,2,3 });
         File.WriteAllBytes(Path.Combine(qol,"live","ViceHook.dll"),new byte[]{ 4,5,6 });
@@ -44,7 +45,8 @@ internal static class SettingsBackupChecks {
             var names = zip.Entries.Select(e => e.FullName).ToList();
             Need(names.Contains("backup.json") && names.Contains("roaming/settings") && names.Contains("roaming/games/abc123/graphics.json")
                 && names.Contains("roaming/games/abc123/overlay.toml") && names.Contains("roaming/presets/Mine.json") && names.Contains("local/qol/state.json")
-                && names.Contains("local/qol/live/FairRaces.ini") && names.Contains("local/qol/live/Kerosene/settings.ini") && names.Contains("local/mods/notes.ini")
+                && names.Contains("local/qol/live/FairRaces.ini") && names.Contains("local/qol/live/Kerosene/settings.ini")
+                && names.Contains("local/qol/parked/spotify_radio/vi_radio.toml") && names.Contains("local/mods/notes.ini")
                 && names.Contains("roaming/keybinds/" + KeybindProfiles.FileName),
                 "expected files are in the snapshot: " + String.Join(", ",names));
             Need(!names.Any(n => n.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)),"payload binaries are never copied");
@@ -52,11 +54,13 @@ internal static class SettingsBackupChecks {
 
         Write(Path.Combine(game,"graphics.json"),"{\"upscaler\":\"fsr\",\"version\":1}\n");
         Write(Path.Combine(qol,"state.json"),"{\"schema\":1,\"changed\":true}\n");
+        Write(Path.Combine(qol,"parked","spotify_radio","vi_radio.toml"),"auto_update = false\n");
         Write(Path.Combine(home,"keybinds",KeybindProfiles.FileName),"{\"schema\":1,\"profiles\":[],\"my\":null}\n");
         prefs = SettingsBackup.Restore(home,prefs,first,local);
         Need(Read(Path.Combine(game,"graphics.json")).Contains("\"dlss\"") && Read(Path.Combine(qol,"state.json")) == "{\"schema\":1}\n"
+            && Read(Path.Combine(qol,"parked","spotify_radio","vi_radio.toml")) == "auto_update = true\n"
             && Read(Path.Combine(home,"keybinds",KeybindProfiles.FileName)) == profilesText,
-            "restore puts settings, QoL config and keybind profiles back: graphics=" + Read(Path.Combine(game,"graphics.json")) + " state=" + Read(Path.Combine(qol,"state.json")));
+            "restore puts settings, live + parked QoL config and keybind profiles back: graphics=" + Read(Path.Combine(game,"graphics.json")) + " state=" + Read(Path.Combine(qol,"state.json")));
         Need(prefs != null && prefs.language == "en","restore returns the loaded preferences");
         var listed = SettingsBackup.List(home);
         Need(listed.Count(i => i.Valid) == 2 && listed.Any(i => i.Reason == "beforeRestore"),"restore keeps a before-restore snapshot");

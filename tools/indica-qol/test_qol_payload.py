@@ -196,31 +196,65 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertNotIn("Option (a)", motels["install"]["native_load"])
 
         home = self.by_id["homestead"]
-        self.assertEqual(home["version"], "0.4.0")
+        self.assertEqual(home["version"], "0.4.1")
         self.assertEqual(home["author"], "svnvs")
-        self.assertEqual(home["official"]["asset_url"], "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip")
+        self.assertEqual(home["official"]["asset_url"], "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip")
         self.assertEqual(home["official"]["releases_url"], "https://git.gtahub.st/seven/homestead/releases")
-        self.assertEqual(home["official"]["asset_size"], 92889524)
-        self.assertEqual(home["official"]["asset_sha256"], "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a")
-        self.assertEqual(home["official"]["checksum_sha256"], "b5cc3572f7a0b60886395f7a594991f09098466c08c61fddb7017a7494a840f4")
+        self.assertEqual(home["official"]["release_url"], "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.1")
+        self.assertEqual(home["official"]["release_tag"], "v0.4.1")
+        self.assertEqual(home["official"]["release_id"], 19364)
+        self.assertEqual(home["official"]["published_utc"], "2026-12-25T14:16:06Z")
+        self.assertEqual(home["official"]["asset_size"], 95700570)
+        self.assertEqual(home["official"]["asset_sha256"], "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d")
+        self.assertEqual(home["official"]["checksum_url"], "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/SHA256SUMS.txt")
+        self.assertEqual(home["official"]["checksum_size"], 180)
+        self.assertEqual(home["official"]["checksum_sha256"], "e08a3262379ea56fbbf12ed0740a41823a63462e982fff63ea88b725cb481cff")
+        self.assertIn("Homestead-0.4.1.zip", home["official"]["warning"])
+        self.assertIn("Christmas-1.hsp", home["official"]["warning"])
         self.assertEqual(home["download"]["runtime_files"][0]["path"], "homestead.dll")
-        self.assertEqual(home["download"]["runtime_files"][0]["size"], 36557824)
-        self.assertEqual(home["download"]["runtime_files"][0]["sha256"], "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b")
+        self.assertEqual(home["download"]["runtime_files"][0]["size"], 39335424)
+        self.assertEqual(home["download"]["runtime_files"][0]["sha256"], "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be")
         folder = home["download"]["runtime_files"][1]
-        self.assertEqual((folder["path"], folder["file_count"], folder["total_bytes"]), ("Homestead/", 3428, 55800624))
+        self.assertEqual((folder["path"], folder["file_count"], folder["total_bytes"]), ("Homestead/", 3429, 55833948))
         self.assertIn("personal play and share links only", home["license"]["name"])
         self.assertIn("NEVER bundle, mirror, rehost", home["license"]["terms"])
+        self.assertEqual(home["license"]["license_url"], "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md")
+        self.assertEqual(home["license"]["license_url_size"], 1925)
         self.assertEqual(home["license"]["license_url_sha256"], "ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd")
-        self.assertIn("92,358,448", home["download"]["verification"])
-        self.assertIn("88.1 MiB", home["download"]["verification"])
-        self.assertIn("55,800,624", home["download"]["verification"])
+        self.assertIs(home["license"]["license_in_archive"], False)
+        self.assertIn("not inside the ZIP", home["license"]["notice_source"])
+        self.assertIn("95,169,372", home["download"]["verification"])
+        self.assertIn("90.8 MiB", home["download"]["verification"])
+        self.assertIn("55,833,948", home["download"]["verification"])
+        self.assertIn("3,429", home["download"]["archive_layout"])
+        self.assertIn("3,430", home["download"]["archive_layout"])
+        self.assertIn("95,169,372", home["download"]["archive_layout"])
+        self.assertIn("90.8 MiB", home["download"]["archive_layout"])
         self.assertNotIn("local_verification", home["download"])
         self.assertEqual(home["install"]["store_root"], "%LOCALAPPDATA%\\Indica\\qol\\native")
         self.assertEqual([row["path"] for row in home["install"]["store_layout"]], ["homestead.dll", "Homestead/"])
+        self.assertEqual(home["install"]["store_layout"][1]["file_count"], 3429)
+        self.assertEqual(home["install"]["store_layout"][1]["total_bytes"], 55833948)
         self.assertIn("qol\\native", home["install"]["target_layout"])
         self.assertIn("Indica-managed", home["install"]["native_load"])
         self.assertIn("Mods tab", home["install"]["native_load"])
         self.assertNotIn("Option (a)", home["install"]["native_load"])
+        self.assertIn("Christmas-1.hsp", home["install"]["requires"])
+        self.assertIn("not bundled", home["install"]["requires"].lower())
+        self.assertIn("Controller shortcut", home["install"]["features"])
+        self.assertIn("Off", home["install"]["features"])
+        self.assertIn("~91 MB", home["ui"]["size_label"])
+        self.assertIn("90.8 MiB", home["ui"]["size_label"])
+        self.assertIn("tag/v0.4.1/LICENSE.md", home["ui"]["credit_link"])
+        self.assertIn("LICENSE.md is not inside the ZIP", home["ui"]["credit_link"])
+        self.assertIn("Christmas-1.hsp", home["ui"]["toggle_flow"])
+        self.assertIn("Christmas-1.hsp", home["ui"]["offline_or_error"])
+        self.assertIn("never claim Homestead is MIT", home["ui"]["notices"])
+        self.assertIn("Christmas-1.hsp", home["ui"]["notices"])
+        self.assertIn("do not use the Homestead.exe installer/updater path", home["ui"]["notices"])
+        self.assertFalse(any("christmas" in str(row.get("path", "")).lower() or str(row.get("path", "")).lower().endswith(".hsp") for row in home["download"]["runtime_files"]), "optional Christmas pack must not be a runtime pin")
+        self.assertFalse(any("christmas" in str(row.get("path", "")).lower() or str(row.get("path", "")).lower().endswith(".hsp") for row in self.manifest["files"]), "optional Christmas pack must not be bundled")
+        self.assertTrue(any("Christmas-1.hsp" in str(row.get("entry", "")) for row in self.manifest["excluded"]), "optional Christmas pack must be recorded as excluded")
         native = self.manifest["native_store"]
         self.assertEqual(native["path"], "%LOCALAPPDATA%\\Indica\\qol\\native")
         self.assertEqual(native["qol_relative"], "native")
@@ -285,8 +319,8 @@ class DownloadCatalogTests(unittest.TestCase):
         self.assertFalse(hashes & {
             "98" + "1a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990",
             "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0",
-            "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a",
-            "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b",
+            "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d",
+            "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be",
         })
 
     def test_catalog_tampering_is_refused(self) -> None:
@@ -297,6 +331,9 @@ class DownloadCatalogTests(unittest.TestCase):
             lambda m: m["download_only"]["entries"][0]["official"].update({"asset_url": "https://example.invalid/motels.zip"}),
             lambda m: m["download_only"]["entries"][1]["official"].update({"asset_sha256": "0" * 64}),
             lambda m: m["download_only"]["entries"][1]["download"]["runtime_files"][0].update({"sha256": "0" * 64}),
+            lambda m: m["download_only"]["entries"][1]["license"].update({"license_url": "https://example.invalid/LICENSE.md"}),
+            lambda m: m["download_only"]["entries"][1]["license"].update({"license_in_archive": True}),
+            lambda m: m["download_only"]["entries"][1]["download"]["runtime_files"].append({"path": "Christmas-1.hsp", "size": 1, "sha256": "0" * 64}),
             lambda m: m["native_store"].update({"path": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
             lambda m: m["native_store"].update({"note": "Reviewer-approved Option (a) in principle"}),
             lambda m: m["download_only"]["entries"][0]["install"].update({"store_root": "%LOCALAPPDATA%\\Indica\\qol\\live"}),
@@ -445,7 +482,7 @@ class RealCacheQolTests(unittest.TestCase):
 
     def test_real_cache_pins_and_keys(self) -> None:
         info = qol.summary(self.cache)
-        self.assertEqual(info["manifest_sha256"], "315dd2df16a46434df8a7a5078a583377ba0a08f4e9b5ec858fdecae1791515b")
+        self.assertEqual(info["manifest_sha256"], "943d1e732d6b0e1dec05a354a1c8189e0c3281dc2a4053681de28c0833147c7a")
         self.assertEqual(info["file_count"], 258)
         self.assertEqual(info["total_bytes"], 27695222)
         self.assertEqual(info["live_files"], 246)
@@ -500,7 +537,7 @@ class RealCacheQolTests(unittest.TestCase):
             shutil.rmtree(tree, ignore_errors=True)
 
     def test_cache_has_no_download_only_or_parked_files(self) -> None:
-        forbidden_names = ("motels", "homestead", "garagehomestead")
+        forbidden_names = ("motels", "homestead", "garagehomestead", "christmas", ".hsp")
         forbidden_hashes = set()
         for entry in qol.load_manifest()["download_only"]["entries"]:
             forbidden_hashes.add(entry["official"]["asset_sha256"])
@@ -511,7 +548,7 @@ class RealCacheQolTests(unittest.TestCase):
             if not path.is_file():
                 continue
             rel = path.relative_to(self.cache).as_posix()
-            self.assertFalse(any(word in rel.lower() for word in forbidden_names), f"download-only name in cache: {rel}")
+            self.assertFalse(any(word in rel.lower() for word in forbidden_names), f"download-only or optional pack name in cache: {rel}")
             if rel not in ("manifest.json", "retrieval.json", "qol/manifest.json"):
                 self.assertNotIn(qol.sha256_file(path), forbidden_hashes, f"download-only binary in cache: {rel}")
 

@@ -426,9 +426,10 @@
   "setupSeriesS": "La version Series S, plus légère, est choisie pour ce PC",
   "setupSixGb": "Avec {0} de mémoire vidéo, les jeux démarrent avec le préréglage {1}",
   "setupIntegrated": "Avec une puce graphique intégrée, les jeux démarrent avec le préréglage {0}",
-  "setupLookTitle": "Choisissez la qualité graphique",
-  "setupLookText": "Vous pourrez la changer quand vous voulez, sur la page du jeu ou en jeu avec F10",
-  "setupLookPlayed": "Pour les jeux que vous n’avez pas encore lancés. Les autres gardent leurs paramètres.",
+  "setupLookTitle": "Choisissez votre préréglage graphique",
+  "setupLookText": "Series S, Series X, PS5 Pro, Ultra, Ultrawide et Ultrawide Max sont les six préréglages d’Indica pour ce PC ; celui marqué pour ce PC est recommandé, et vous pouvez le changer à tout moment sur la page du jeu ou en jeu avec F10",
+  "setupLookPlayed": "S’applique aux nouveaux jeux et à ceux qui n’ont pas encore été lancés sur ce PC ; les jeux déjà lancés, vos propres réglages et les préréglages enregistrés restent intacts",
+  "setupLookOnboarded": "S’applique aux nouveaux jeux ajoutés à partir de maintenant ; les jeux existants et leurs réglages restent tels quels",
   "stepGame": "Votre jeu",
   "stepWelcome": "Bienvenue",
   "stepPc": "Ce PC",
@@ -1885,5 +1886,8 @@
   "qolErrorWrite": "Impossible d’installer le module. Vérifiez l’espace libre et les autorisations du dossier.",
   "qolErrorConflict": "Non chargé : un mod utilisateur ou un script hook entre en conflit avec {0}.",
   "qolErrorManifest": "Le manifeste QoL est absent ou invalide ; la version officielle ne peut pas être vérifiée.",
-  "qolStatusLiveUnrepaired": "Des fichiers fournis manquent ou ont été modifiés et n’ont pas pu être restaurés depuis la copie fournie. Réinstallez Indica pour les réparer."
+  "qolStatusLiveUnrepaired": "Des fichiers fournis manquent ou ont été modifiés et n’ont pas pu être restaurés depuis la copie fournie. Réinstallez Indica pour les réparer.",
+  "shaderLeafNoGames": "Aucun jeu pour le moment",
+  "shaderLeafQueued": "Shaders en attente de préparation",
+  "shaderLeafUnknown": "État des shaders inconnu"
 }

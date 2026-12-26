@@ -127,24 +127,6 @@ internal sealed partial class Shell {
             Margin = new Thickness(0,0,-8,0) };
         list.Margin = new Thickness(0,0,8,0); ScrollFade.SetSoft(body,true);
         var foot = new StackPanel { Margin = new Thickness(0,0,0,0) };
-        try {
-            var settingsNow = GraphicsFor(g);
-            var state = PresetStateOf(settingsNow);
-            foreach (var wide in QuickWidePresets()) {
-                var chosen = wide;
-                string label = PresetTitle(chosen), line = PresetLineOf(chosen,settingsNow,PcFor(settingsNow));
-                string warning = PresetDisplayWarning(chosen,settingsNow);
-                var link = SideLink(label,"monitor",delegate {
-                    if (warning != null) Ask(label,warning + "\n" + line,T("goalApply"),delegate { PickPreset(g,chosen); });
-                    else PickPreset(g,chosen);
-                });
-                link.ToolTip = warning == null ? line : line + "\n" + warning;
-                AutomationProperties.SetHelpText(link,link.ToolTip as string ?? "");
-                AutomationProperties.SetName(link,label + ", 32:9");
-                link.IsEnabled = !state.Preset.Is(chosen) || state.Custom;
-                foot.Children.Add(link);
-            }
-        } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         foot.Children.Add(pane.Guide = SideLink(T("docsGuide"),"file-text",delegate { OpenGuide(PageGuide); }));
         foot.Children.Add(pane.Defaults = SideLink(T("settingsDefaults"),"rotate-ccw",delegate { AskDefaults(g); }));
         DockPanel.SetDock(foot,Dock.Bottom); column.Children.Add(foot);

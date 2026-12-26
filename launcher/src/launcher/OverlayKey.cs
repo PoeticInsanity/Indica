@@ -106,6 +106,10 @@ internal static class OverlayKey {
             string before = null;
             try { before = File.ReadAllText(path,Encoding.UTF8); }
             catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException)) throw; }
+            // A fresh/empty overlay is effectively Indica; any first write
+            // materialises the explicit Indica fields so the file keeps that
+            // effective map under the legacy stock-Action baseline too.
+            if (before == null || GameMenu.IsEmptyOverlay(before)) before = ControlPresets.Apply(null,0);
             Files.WriteAtomic(path,change(before));
         }
     }

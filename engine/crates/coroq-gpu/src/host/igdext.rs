@@ -274,7 +274,7 @@ fn own_version() -> AppVersion {
     AppVersion {
         major: part("0"),
         minor: part("3"),
-        patch: part("2"),
+        patch: part("3"),
         reserved: 0,
     }
 }

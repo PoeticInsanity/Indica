@@ -69,10 +69,13 @@ Indica supplies signed ViceHook 0.33.0 and the matching 0.33.0 adapter instead.
 
 The 0.3.1 catalog also lists two **download-on-toggle only** native mods in `qol/manifest.json` (default OFF, stored
 under `%LOCALAPPDATA%\Indica\qol\native`, never in `qol/` or this installer): Leonida Motels 0.8.0 by sjackp (all
-rights reserved) and Homestead 0.4.0 by svnvs (personal play/share links only, no mirroring or passing on). Both
-must be downloaded only from their official releases and are never bundled, mirrored or rehosted. Garage Homestead
-Add-on 0.6 is parked/not offered. See `tools/indica-qol/DOWNLOAD_ONLY.md` for provenance, privacy notes and
-validation status. The payloads are not committed as binaries to this repository.
+rights reserved) and Homestead 0.4.1 by svnvs (personal play/share links only, no mirroring or
+passing on; licence link https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md;
+LICENSE.md is not inside the ZIP and Homestead is not MIT). Both must be downloaded only from
+their official releases and are never bundled, mirrored or rehosted; the optional Homestead
+Christmas-1.hsp pack is excluded. Garage Homestead Add-on 0.6 is parked/not offered. See
+`tools/indica-qol/DOWNLOAD_ONLY.md` for provenance, privacy notes and validation status. The
+payloads are not committed as binaries to this repository.
 
 Manufacturer and system brands in the launcher: unchanged outlines, in a single colour (that of the text), at icon
 size, only to identify the graphics card, the processor or the system (nominative use); no partnership or endorsement

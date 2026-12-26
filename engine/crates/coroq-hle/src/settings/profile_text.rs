@@ -24,10 +24,48 @@ pub fn opacity_percent(value: i32) -> u8 {
     value.clamp(if *SIMPLE_BACKGROUND { 0 } else { 40 }, 100) as u8
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct PresetSignature(pub bool);
+
+impl Default for PresetSignature {
+    fn default() -> Self {
+        PresetSignature(false)
+    }
+}
+
+impl PartialEq for PresetSignature {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for PresetSignature {}
+
+/// A raw-text detection flag that, like `PresetSignature`, takes no part in
+/// `Profile` equality.
+#[derive(Clone, Copy, Debug)]
+pub struct PresetFlag(pub bool);
+
+impl Default for PresetFlag {
+    fn default() -> Self {
+        PresetFlag(false)
+    }
+}
+
+impl PartialEq for PresetFlag {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for PresetFlag {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub keys: Bindings,
     pub layouts: Layouts,
+    pub preset_signature: PresetSignature,
+    pub legacy_extras: PresetFlag,
     pub pad: PadMap,
     pub pads: PadLayouts,
     pub advanced: bool,
@@ -925,11 +963,20 @@ impl Profile {
     }
 }
 
+impl Profile {
+    /// The stock Coroq 1.5.1 baseline for non-empty legacy/sparse overlays.
+    pub(crate) fn legacy() -> Self {
+        Profile { keys: Bindings::action(), layouts: Layouts::stock(), ..Profile::default() }
+    }
+}
+
 impl Default for Profile {
     fn default() -> Self {
         Profile {
-            keys: Bindings::default(),
+            keys: Bindings::indica(),
             layouts: Layouts::default(),
+            preset_signature: PresetSignature(false),
+            legacy_extras: PresetFlag(false),
             pad: PadMap::default(),
             pads: PadLayouts::default(),
             hotkey: INSERT,
@@ -1051,12 +1098,55 @@ pub fn parse_with(text: &str, skipped: impl FnMut(&str, &str, String)) -> Profil
     parse_for(text, simple_close_enabled(), skipped)
 }
 
+fn text_has_assignment(text: &str) -> bool {
+    text.lines().any(|line| {
+        let clean = line.split('#').next().unwrap_or("").trim();
+        clean.find('=').is_some_and(|i| i > 0)
+    })
+}
+
+fn has_preset_key_fields(text: &str) -> bool {
+    let (mut down, mut ls, mut rs, mut walk, mut vehicle, mut boat) = (false, false, false, false, false, false);
+    let mut section = "";
+    for line in text.lines() {
+        let clean = line.split('#').next().unwrap_or("").trim();
+        if let Some(name) = clean.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            section = name.trim();
+            continue;
+        }
+        let Some((key, _)) = clean.split_once('=') else { continue };
+        let key = key.trim();
+        if section == "keys" {
+            if key.eq_ignore_ascii_case("DpadDown") {
+                down = true;
+            } else if key.eq_ignore_ascii_case("LS") {
+                ls = true;
+            } else if key.eq_ignore_ascii_case("RS") {
+                rs = true;
+            } else if key.eq_ignore_ascii_case("Walk") {
+                walk = true;
+            }
+        } else if key.eq_ignore_ascii_case("RB") {
+            if section == "keys.vehicle" {
+                vehicle = true;
+            } else if section == "keys.boat" {
+                boat = true;
+            }
+        }
+    }
+    down && ls && rs && walk && vehicle && boat
+}
+
 pub(crate) fn parse_for(
     text: &str,
     enabled: bool,
     mut skipped: impl FnMut(&str, &str, String),
 ) -> Profile {
-    let mut profile = Profile::default();
+    // Absent/empty/comment-only overlays use the Indica default profile; any
+    // non-empty overlay is parsed over the stock Action baseline so legacy
+    // sparse overlays keep their old defaults for omitted fields. Explicit
+    // Indica/Modern overlays carry all differing fields explicitly.
+    let mut profile = if text_has_assignment(text) { Profile::legacy() } else { Profile::default() };
     let mut section = "";
     let mut flight = Vec::new();
     for line in text.trim_start_matches('\u{feff}').lines() {
@@ -1172,6 +1262,11 @@ pub(crate) fn parse_for(
             }
         }
     }
+    profile.preset_signature = PresetSignature(has_preset_key_fields(text));
+    let legacy_aircraft = profile.layouts.get(Context::Aircraft).is_some_and(|a| {
+        a.keys(Action::RollLeft) != [0, 0] || a.keys(Action::RollRight) != [0, 0] || a.keys(Action::AircraftFire) != [0, 0]
+    });
+    profile.legacy_extras = PresetFlag(profile.keys.keys(Action::Sprint) != [0, 0] || legacy_aircraft);
     profile.keys.settle();
     profile.layout_mut(Context::Aircraft).settle_flight(|action| flight.contains(&action));
     for context in Context::ALL.into_iter().skip(1) {
@@ -1242,8 +1337,9 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
     if band {
         overlay.push(format!("simple_top_center = {}", p.simple_top_center));
     }
+    let explicit_signature = p.preset_signature.0;
     let written: [(&str, String); 9] = [
-        ("keys", p.keys.text()),
+        ("keys", if explicit_signature { p.keys.text() } else { p.keys.text_for(false) }),
         (
             "pad",
             p.pad.text()
@@ -1337,7 +1433,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
         }
         lines.push(text);
         let more = match name {
-            "keys" => vec![p.layouts.text(), p.native.text()],
+            "keys" => vec![if explicit_signature { p.layouts.text() } else { p.layouts.text_for(false) }, p.native.text()],
             "pad" => vec![p.pads.text()],
             _ => Vec::new(),
         };
@@ -1394,13 +1490,15 @@ pub fn edit(
     change(&mut p);
     let text = match old {
         Some(text)
-            if p.prep_fullscreen != before.prep_fullscreen
+            if p.preset_signature.0 == before.preset_signature.0
+                && p.prep_fullscreen != before.prep_fullscreen
                 && p == (Profile { prep_fullscreen: p.prep_fullscreen, ..before }) =>
         {
             with_field(text, "prep_overlay", p.prep_overlay())
         }
         Some(text)
             if simple_close_enabled()
+                && p.preset_signature.0 == before.preset_signature.0
                 && p.simple_close != before.simple_close
                 && p == (Profile {
                     simple_close: p.simple_close,
@@ -1409,9 +1507,10 @@ pub fn edit(
         {
             write_simple_close(text, p.simple_close)
         }
-        Some(text) if band_enabled() && p == before => text.to_owned(),
+        Some(text) if band_enabled() && p.preset_signature.0 == before.preset_signature.0 && p == before => text.to_owned(),
         Some(text)
             if band_enabled()
+                && p.preset_signature.0 == before.preset_signature.0
                 && p == (Profile {
                     simple_top_center: p.simple_top_center,
                     ..before
@@ -1421,6 +1520,7 @@ pub fn edit(
         }
         Some(text)
             if band_enabled()
+                && p.preset_signature.0 == before.preset_signature.0
                 && p == (Profile {
                     corner: p.corner,
                     ..before
@@ -1704,17 +1804,135 @@ mod tests {
 
     #[test]
     fn walk_left_alt_and_forty_percent_walk_speed_round_trip() {
-        let text = "[keys]\nWalk = \"LAlt\"\n\n[on_foot]\nwalk_scale = 0.4\n";
-        let p = parse(text);
-        assert_eq!(p.keys.keys(Action::Walk), [0xA4, 0]);
+        let p = parse("");
+        assert_eq!(p.keys.keys(Action::Walk), [0xA4, 0], "fresh absent/empty overlay is the Indica default");
         assert_eq!(p.on_foot.walk, 40);
         assert!((p.on_foot.walk_scale() - 0.4).abs() < 1e-6);
-        let written = write(text, &p);
-        assert_eq!(written.matches("Walk = ").count(), 1, "{written}");
-        assert!(written.contains("Walk = \"LAlt, \""), "{written}");
+        let written = write("", &p);
+        assert!(written.contains("Walk = \"LAlt, \""), "explicit Indica signature: {written}");
         assert!(written.contains("walk_scale = 0.4"), "{written}");
         assert_eq!(parse(&written), p);
-        assert_eq!(parse("[keys]\nWalk = \"\"\n").keys.keys(Action::Walk), [0, 0], "cleared");
-        assert_eq!(Bindings::default().keys(Action::Walk), [0, 0], "stock 1.5.0 leaves Walk unbound");
+        assert_eq!(parse("[keys]\nWalk = \"\"\n").keys.keys(Action::Walk), [0, 0], "cleared under the legacy baseline");
+        let cleared = parse("[keys]\nWalk = \"\"\n");
+        let cleared_text = write("", &cleared);
+        assert!(!cleared_text.contains("Walk = ") && !cleared_text.contains("DpadDown = "), "no forced legacy signature: {cleared_text}");
+        assert_eq!(parse(&cleared_text).keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(Bindings::default().keys(Action::Walk), [0, 0], "stock 1.5.1 Action leaves Walk unbound");
+        assert_eq!(Bindings::indica().keys(Action::Walk), [0xA4, 0], "Indica default Walk is Left Alt");
+    }
+
+    #[test]
+    fn indica_is_the_fresh_default_legacy_is_stock_and_explicit_presets_round_trip() {
+        let d = Profile::default();
+        assert_eq!(d.keys.keys(Action::DpadDown), [0x28, b'Z']);
+        assert_eq!(d.keys.keys(Action::LeftStickClick), [0xA0, 0x14]);
+        assert_eq!(d.keys.keys(Action::RightStickClick), [b'C', 0x14]);
+        assert_eq!(d.keys.keys(Action::Walk), [0xA4, 0]);
+        assert_eq!(d.keys.keys(Action::Sprint), [0, 0]);
+        assert_eq!(d.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert_eq!(d.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert!(d.mouse.enabled && d.on_foot.walk == 40);
+        assert_eq!(parse(""), d, "a missing or empty overlay is the Indica default");
+        assert_eq!(parse("[keys]\n# only a comment\n"), d, "a comment-only overlay is fresh Indica");
+
+        let legacy = parse("[overlay]\nopacity = 70\n");
+        assert_eq!(legacy.keys, Bindings::action(), "a non-empty legacy/sparse overlay keeps the stock Action key baseline");
+        assert_eq!(legacy.keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(legacy.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(legacy.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(legacy.keys.keys(Action::DpadDown), [0x28, 0]);
+        let sparse = parse("[keys]\nX = \"X\"\n\n[mouse]\nsensitivity = 2\n");
+        assert_eq!(sparse.keys.keys(Action::X), [b'X', 0]);
+        assert_eq!(sparse.keys.keys(Action::LeftStickClick), [0xA0, 0], "omitted LS is stock under the legacy baseline");
+        assert_eq!(sparse.keys.keys(Action::RightStickClick), [b'C', 0x04], "omitted RS is stock under the legacy baseline");
+        assert_eq!(sparse.keys.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(sparse.keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(sparse.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x06]);
+
+        let stock = Bindings::action();
+        assert_eq!(stock.keys(Action::Walk), [0, 0]);
+        assert_eq!(stock.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(stock.keys(Action::LeftStickClick), [0xA0, 0]);
+        assert_eq!(stock.keys(Action::RightStickClick), [b'C', 0x04]);
+        for action in [Action::A, Action::B, Action::X, Action::Y] {
+            assert_eq!(d.keys.keys(action), stock.keys(action), "no A/X/B/Y changes");
+        }
+
+        let indica_written = write("", &d);
+        for line in [
+            "DpadDown = \"Down, Z\"",
+            "LS = \"LShift, CapsLock\"",
+            "RS = \"C, CapsLock\"",
+            "Walk = \"LAlt, \"",
+            "RB = \"Mouse1, Q\"",
+        ] {
+            assert!(indica_written.contains(line), "{line}: {indica_written}");
+        }
+        let indica_back = parse(&indica_written);
+        assert_eq!(indica_back.keys, d.keys);
+        assert_eq!(indica_back.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert_eq!(indica_back.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x51]);
+
+        let text = "[keys]\nDpadDown = \"Down\"\nLS = \"LShift\"\nRS = \"C, Mouse3\"\nWalk = \"\"\n\n\
+                    [keys.vehicle]\nRB = \"Mouse1, Mouse5\"\n\n[keys.boat]\nRB = \"Mouse1, Mouse5\"\n";
+        let modern = parse(text);
+        assert_eq!(modern.keys.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(modern.keys.keys(Action::LeftStickClick), [0xA0, 0]);
+        assert_eq!(modern.keys.keys(Action::RightStickClick), [b'C', 0x04]);
+        assert_eq!(modern.keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(modern.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(modern.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x06]);
+        let modern_written = write("", &modern);
+        assert_eq!(parse(&modern_written), modern, "Modern overrides round-trip");
+        assert!(modern_written.contains("DpadDown = \"Down, \"") && modern_written.contains("Walk = \", \""));
+        assert!(modern_written.contains("RB = \"Mouse1, Mouse5\""));
+        assert_eq!(parse(&write(text, &parse(text))).keys, modern.keys);
+    }
+
+    #[test]
+    fn legacy_0_3_3_indica_overlay_stays_indica() {
+        let old = "# Indica Classic overlay written by 0.3.3\n[keys]\nDpadDown = \"Down, Z\"\nLS = \"LShift, CapsLock\"\nRS = \"C, CapsLock\"\nWalk = \"LAlt\"\n\n\
+                   [keys.vehicle]\nRB = \"Mouse1, Q\"\n\n[keys.boat]\nRB = \"Mouse1, Q\"\n\n[on_foot]\nwalk_scale = 0.4\n\n[mouse]\nenabled = true\n";
+        let p = parse(old);
+        assert_eq!(p.keys, Bindings::indica(), "existing 0.3.3 Indica keys stay Indica");
+        assert_eq!(p.keys.keys(Action::Walk), [0xA4, 0]);
+        assert_eq!(p.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert_eq!(p.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x51]);
+        assert!(p.preset_signature.0, "the explicit preset signature is recognized");
+        assert!(p.mouse.enabled && p.on_foot.walk == 40);
+        assert_eq!(parse(&write("", &p)), p, "round-trip keeps the Indica effective profile");
+    }
+
+    #[test]
+    fn a_signature_only_change_is_written_with_the_explicit_stock_fields() {
+        let legacy = "[mouse]\nsensitivity = 2\n";
+        let before = parse(legacy);
+        assert!(!before.preset_signature.0 && before.keys == Bindings::action());
+        let (p, text) = edit(Some(legacy), &before, |p| p.preset_signature = PresetSignature(true));
+        assert!(p.preset_signature.0 && text != legacy, "a signature-only change still writes the file");
+        let back = parse(&text);
+        assert!(back.preset_signature.0 && back.keys == Bindings::action());
+        assert_eq!(back.keys.keys(Action::Walk), [0, 0]);
+        assert_eq!(back.layout(Context::Vehicle).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(back.layout(Context::Boat).keys(Action::RightShoulder), [0x01, 0x06]);
+        assert_eq!(back.mouse, before.mouse, "unrelated settings stay");
+        assert!(text.contains("DpadDown = \"Down, \"") && text.contains("Walk = \", \"") && text.contains("RB = \"Mouse1, Mouse5\""));
+    }
+
+    #[test]
+    fn editing_a_legacy_sparse_overlay_keeps_it_legacy_without_preset_signature() {
+        let legacy = "[mouse]\nsensitivity = 2\n";
+        let before = parse(legacy);
+        assert!(!before.preset_signature.0 && before.keys == Bindings::action() && before.layouts == Layouts::stock());
+        let (p, text) = edit(Some(legacy), &before, |p| p.mouse.read_line("sensitivity", "3"));
+        assert!(!p.preset_signature.0 && p.mouse.sensitivity == 300 && text != legacy);
+        for marker in ["DpadDown = ", "LS = ", "RS = ", "Walk = ", "[keys.vehicle]", "[keys.boat]", "RB = "] {
+            assert!(!text.contains(marker), "{marker} in legacy write: {text}");
+        }
+        assert!(!has_preset_key_fields(&text), "{text}");
+        let back = parse(&text);
+        assert!(!back.preset_signature.0 && back.keys == Bindings::action() && back.layouts == Layouts::stock());
+        assert_eq!(back.mouse, p.mouse);
+        assert_eq!(back, p);
     }
 }
