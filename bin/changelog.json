@@ -3,7 +3,7 @@
   "version": 1,
   "product": "indica",
   "channel": "stable",
-  "generated": "2026-12-26T07:32:32Z",
+  "generated": "2026-12-26T07:44:27Z",
   "releases": [
     {
       "version": "0.3.3",
@@ -145,7 +145,7 @@
             "Only the Indica launcher identity stays the Indica leaf: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, setup, uninstaller, window, tray, taskbar button and launcher shortcuts; no GTA VI icon is used for the launcher executable, icon, window, tray, taskbar button or launcher shortcuts."
           ],
           "known": [
-            "Local release-quality test candidate only: not published, uploaded or signed; Indica 0.3.2 remains current public stable and publication needs user testing plus explicit approval. No live gameplay, installer or update-feed validation is claimed. Programs and installer carry no code certificate; SmartScreen, Smart App Control and live-test limits remain disclosed.",
+            "Local release-quality test candidate only: not published, uploaded or certified; Indica 0.3.2 remains current public stable and publication needs user testing plus explicit approval. No live gameplay, installer or update-feed validation is claimed. Programs and installer carry no code certificate; SmartScreen, Smart App Control and live-test limits remain disclosed.",
             "Homestead 0.4.1 is a download-on-toggle catalog entry, default OFF, never bundled; the optional Christmas pack is excluded. Non-MIT licence (personal play and sharing links only) with download-only notice. Indica does not seed Homestead preferences; set Settings > General > Controller shortcut > Off manually. Existing preferences, records and disabled states stay untouched."
           ]
         },
@@ -174,7 +174,7 @@
             "Seule l’identité du lanceur Indica reste la feuille : Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, installateur, désinstallateur, fenêtre, zone de notification, bouton de barre des tâches et raccourcis du lanceur ; aucune icône GTA VI n’est utilisée pour l’exécutable, l’icône, la fenêtre, la zone de notification, le bouton de barre des tâches ou les raccourcis du lanceur."
           ],
           "known": [
-            "Candidat de test local de qualité finale uniquement : non publié, diffusé, téléversé ni signé ; Indica 0.3.2 reste la stable publique actuelle et la publication exige tests utilisateur et approbation explicite. Aucune validation en jeu, de l’installateur ou du flux n’est revendiquée. Programmes et installateur sans certificat ; limites SmartScreen, Smart App Control et tests en direct divulguées.",
+            "Seul candidat de test local de qualité finale : non publié, diffusé, téléversé ni certifié ; Indica 0.3.2 reste la stable publique actuelle et la publication exige tests utilisateur et approbation explicite. Aucune validation en jeu, de l’installateur ou du flux n’est revendiquée. Programmes et installateur sans certificat ; limites SmartScreen, Smart App Control et tests en direct divulguées.",
             "Homestead 0.4.1 : entrée de catalogue téléchargée à l’activation, désactivée par défaut, jamais fournie ; pack de Noël optionnel exclu. Licence non-MIT (jeu personnel et partage par liens seulement), avis de téléchargement seulement. Indica ne sème pas les préférences Homestead ; choisir Settings > General > Controller shortcut > Off. Préférences, enregistrements et états désactivés intacts."
           ]
         },
@@ -203,7 +203,7 @@
             "Solo la identidad del lanzador Indica permanece como hoja Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalador, desinstalador, ventana, bandeja, botón de barra de tareas y atajos del lanzador; no se usa ningún icono GTA VI para el ejecutable, icono, ventana, bandeja, botón de barra de tareas o atajos del lanzador."
           ],
           "known": [
-            "Solo candidato de prueba local con calidad de versión: no publicado, subido ni firmado; Indica 0.3.2 sigue siendo la estable pública actual y la publicación necesita pruebas del usuario y aprobación explícita. No se afirma validación en juego, del instalador ni del canal. Programas e instalador sin certificado de código; límites de SmartScreen, Smart App Control y pruebas en vivo divulgados.",
+            "Solo candidato de prueba local con calidad de versión: no publicado, subido ni certificado; Indica 0.3.2 sigue siendo la estable pública actual y la publicación necesita pruebas del usuario y aprobación explícita. No se afirma validación en juego, del instalador ni del canal. Programas e instalador sin certificado de código; límites de SmartScreen, Smart App Control y pruebas en vivo divulgados.",
             "Homestead 0.4.1 es una entrada de catálogo de descarga al activar, desactivada por defecto, nunca incluida; paquete navideño opcional excluido. Licencia no MIT (solo juego personal y enlaces de compartir), aviso de solo descarga. Indica no siembra preferencias de Homestead; pon Settings > General > Controller shortcut > Off. Preferencias, registros y estados desactivados intactos."
           ]
         },
@@ -232,7 +232,7 @@
             "Nur die Launcher-Identität von Indica bleibt das Indica-Blatt: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, Setup, Deinstaller, Fenster, Infobereich, Taskleistenschaltfläche und Launcher-Verknüpfungen; kein GTA-VI-Symbol wird für Launcher-Exe, Symbol, Fenster, Infobereich, Taskleistenschaltfläche oder Launcher-Verknüpfungen verwendet."
           ],
           "known": [
-            "Nur lokaler Release-Qualität-Testkandidat: nicht veröffentlicht, hochgeladen oder signiert; Indica 0.3.2 bleibt aktuelle öffentliche stabile Version; Veröffentlichung braucht Benutzertests und ausdrückliche Zustimmung. Keine Live-Validierung von Spiel, Installer oder Feed beansprucht. Programme und Installer ohne Codezertifikat; SmartScreen-, Smart-App-Control- und Live-Test-Grenzen offengelegt.",
+            "Nur lokaler Release-Testkandidat: nicht veröffentlicht, hochgeladen oder zertifiziert; Indica 0.3.2 bleibt aktuelle öffentliche stabile Version; Veröffentlichung braucht Benutzertests und ausdrückliche Zustimmung. Keine Live-Validierung von Spiel, Installer oder Feed beansprucht. Programme und Installer ohne Codezertifikat; SmartScreen-, Smart-App-Control- und Live-Test-Grenzen offengelegt.",
             "Homestead 0.4.1 ist ein Download-bei-Aktivierung-Katalogeintrag, Standard aus, nie gebündelt; optionales Weihnachtspaket ausgeschlossen. Non-MIT-Lizenz (nur privates Spielen und Freigabelinks), Nur-Download-Hinweis. Indica setzt keine Homestead-Einstellungen vor; Settings > General > Controller shortcut > Off wählen. Bestehende Einstellungen, Daten und deaktivierte Zustände bleiben erhalten."
           ]
         },
@@ -261,7 +261,7 @@
             "Solo l’identità del launcher Indica resta la foglia Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, installer, disinstallatore, finestra, tray, pulsante in barra delle applicazioni e collegamenti del launcher; nessuna icona GTA VI è usata per eseguibile, icona, finestra, tray, pulsante in barra delle applicazioni o collegamenti del launcher."
           ],
           "known": [
-            "Solo candidato di test locale di qualità release: non pubblicato, caricato o firmato; Indica 0.3.2 resta la stabile pubblica attuale e la pubblicazione richiede test dell’utente e approvazione esplicita. Nessuna validazione dal vivo di gioco, installatore o feed è rivendicata. Programmi e installer senza certificato di codice; limiti SmartScreen, Smart App Control e test dal vivo divulgati.",
+            "Solo candidato di test locale di qualità release: non pubblicato, caricato o certificato; Indica 0.3.2 resta la stabile pubblica attuale e la pubblicazione richiede test dell’utente e approvazione esplicita. Nessuna validazione dal vivo di gioco, installatore o feed è rivendicata. Programmi e installer senza certificato di codice; limiti SmartScreen, Smart App Control e test dal vivo divulgati.",
             "Homestead 0.4.1 è una voce di catalogo download all’attivazione, spenta di default, mai inclusa; pacchetto natalizio opzionale escluso. Licenza non MIT (solo gioco personale e link di condivisione), avviso di solo download. Indica non presemina le preferenze Homestead; impostare Settings > General > Controller shortcut > Off a mano. Preferenze, record e stati disattivati esistenti intatti."
           ]
         },
@@ -290,7 +290,7 @@
             "Só a identidade do launcher Indica permanece a folha Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalador, desinstalador, janela, bandeja, botão da barra de tarefas e atalhos do launcher; nenhum ícone GTA VI é usado para executável, ícone, janela, bandeja, botão da barra de tarefas ou atalhos do launcher."
           ],
           "known": [
-            "Somente candidato de teste local com qualidade de versão: não publicado, enviado ou assinado; o Indica 0.3.2 continua sendo a estável pública atual e a publicação exige testes do usuário e aprovação explícita. Nenhuma validação ao vivo de jogo, instalador ou feed é alegada. Programas e instalador sem certificado de código; limites do SmartScreen, Smart App Control e testes ao vivo divulgados.",
+            "Somente candidato de teste local com qualidade de versão: não publicado, enviado ou certificado; o Indica 0.3.2 continua sendo a estável pública atual e a publicação exige testes do usuário e aprovação explícita. Nenhuma validação ao vivo de jogo, instalador ou feed é alegada. Programas e instalador sem certificado de código; limites do SmartScreen, Smart App Control e testes ao vivo divulgados.",
             "Homestead 0.4.1 é uma entrada de catálogo de download ao ativar, desligada por padrão, nunca incluída; pacote natalino opcional excluído. Licença não MIT (apenas jogo pessoal e links de compartilhamento), aviso de somente download. Indica não semeia preferências do Homestead; defina Settings > General > Controller shortcut > Off. Preferências, registros e estados desativados intactos."
           ]
         },
@@ -319,7 +319,7 @@
             "Только идентичность лаунчера Indica остаётся листом Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, установщик, деинсталлятор, окно, трей, кнопка панели задач и ярлыки лаунчера; значок GTA VI не используется для исполняемого файла, значка, окна, трея, кнопки панели задач или ярлыков лаунчера."
           ],
           "known": [
-            "Только локальный тестовый кандидат качества релиза: не опубликован, не загружен и не подписан; Indica 0.3.2 остаётся текущим публичным стабильным релизом, а публикация требует тестирования пользователем и явного одобрения. Живая проверка игры, установщика или канала не заявляется. Установщик и программы без сертификата кода; ограничения SmartScreen, Smart App Control и живых тестов раскрыты.",
+            "Только локальный тестовый кандидат релиза: не опубликован, не загружен и не сертифицирован; Indica 0.3.2 остаётся текущим публичным стабильным релизом, а публикация требует тестирования пользователем и явного одобрения. Живая проверка игры, установщика или канала не заявляется. Установщик и программы без сертификата кода; ограничения SmartScreen, Smart App Control и живых тестов раскрыты.",
             "Homestead 0.4.1 — запись каталога загрузки при включении, по умолчанию выкл., не входит в комплект; опциональный рождественский пакет исключён. Лицензия не MIT (только личная игра и ссылки для обмена), уведомление «только загрузка». Indica не задаёт настройки Homestead; выберите Settings > General > Controller shortcut > Off вручную. Настройки, записи и отключённые состояния сохраняются."
           ]
         },
@@ -348,7 +348,7 @@
             "Tylko tożsamość launchera Indica pozostaje liściem Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalator, deinstalator, okno, zasobnik, przycisk paska zadań i skróty launchera; żadna ikona GTA VI nie jest używana dla pliku wykonywalnego, ikony, okna, zasobnika, przycisku paska zadań ani skrótów launchera."
           ],
           "known": [
-            "Tylko lokalny kandydat testowy w jakości wydania: niepublikowany, niewysłany ani niepodpisany; Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem, a publikacja wymaga testów użytkownika i wyraźnej zgody. Nie twierdzi się walidacji na żywo gry, instalatora ani kanału. Programy i instalator bez certyfikatu kodu; ujawniono ograniczenia SmartScreen, Smart App Control i testów na żywo.",
+            "Tylko lokalny kandydat testowy w jakości wydania: niepublikowany, niewysłany ani niecertyfikowany; Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem, a publikacja wymaga testów użytkownika i wyraźnej zgody. Nie twierdzi się walidacji na żywo gry, instalatora ani kanału. Programy i instalator bez certyfikatu kodu; ujawniono ograniczenia SmartScreen, Smart App Control i testów na żywo.",
             "Homestead 0.4.1 to wpis katalogu pobierania przy włączeniu, domyślnie wyłączony, nie dołączany; opcjonalny pakiet świąteczny wykluczony. Licencja nie-MIT (tylko gra osobista i linki do udostępniania), informacja o tylko pobieraniu. Indica nie zasiewa preferencji Homestead; ustaw Settings > General > Controller shortcut > Off ręcznie. Istniejące preferencje, zapisy i stany wyłączone są nietknięte."
           ]
         },
@@ -377,7 +377,7 @@
             "仅 Indica 启动器自身身份保持 Indica 叶子：Indica.exe、coroq-desktop.exe、coroq-cli.exe、coroq-nvprofile.exe、安装程序、卸载程序、窗口、托盘、任务栏按钮和启动器快捷方式；启动器可执行文件、图标、窗口、托盘、任务栏按钮或启动器快捷方式均不使用 GTA VI 图标。"
           ],
           "known": [
-            "仅为本地发布质量测试候选：未发布、未上传、未签名；Indica 0.3.2 仍是当前公开稳定版，发布需要用户测试和明确批准。不宣称完成游戏、安装程序或更新源的实时验证。程序和安装程序无代码证书；SmartScreen、Smart App Control 和实时测试限制照常披露。",
+            "仅为本地发布质量测试候选：未发布、未上传、未认证；Indica 0.3.2 仍是当前公开稳定版，发布需要用户测试和明确批准。不宣称完成游戏、安装程序或更新源的实时验证。程序和安装程序无代码证书；SmartScreen、Smart App Control 和实时测试限制照常披露。",
             "Homestead 0.4.1 为切换时下载的目录条目，默认关闭，从不捆绑；可选圣诞包已排除。非 MIT 许可证（仅限个人游玩和分享链接），附仅下载声明。Indica 不预置 Homestead 偏好；请手动设置 Settings > General > Controller shortcut > Off。现有偏好、记录和禁用状态保持不变。"
           ]
         }
