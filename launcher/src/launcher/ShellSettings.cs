@@ -9,10 +9,10 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly Dictionary<string,string> SectionIcons = new Dictionary<string,string> { {"general","settings"}, {"pc","cpu"}, {"controls","keyboard"}, {"safety","lock"}, {"storage","hard-drive"},
+    static readonly Dictionary<string,string> SectionIcons = new Dictionary<string,string> { {"general","settings"}, {"pc","cpu"}, {"safety","lock"}, {"storage","hard-drive"},
         {"updates","download"}, {"privacy","shield-check"}, {"agents","wand-sparkles"}, {"about","info"} };
     List<string> Sections() {
-        var list = new List<string> { "general", "pc", "controls", "safety" };
+        var list = new List<string> { "general", "pc", "safety" };
         if (demo || Product.Enabled("COROQ_LAUNCHER_STORAGE") || Product.Enabled("COROQ_SAVE_HISTORY")) list.Add("storage");
         if (Product.Enabled("COROQ_LAUNCHER_UPDATES")) list.Add("updates");
         if (Diagnostics.Enabled || PresenceConfig.Configured) list.Add("privacy");
@@ -52,7 +52,6 @@ internal sealed partial class Shell {
     Swap sectionHost;
     static Vector Rise(int way) { return new Vector(0,Math.Sign(way) * Tokens.Number("motion.rise")); }
     FrameworkElement Section() {
-        if (section != "controls") KbCancelCapture();
         if (settingsQuery.Length > 0 && page == "settings") return SearchView();
         var panel = new StackPanel();
         BuildSection(section,panel);
@@ -71,7 +70,6 @@ internal sealed partial class Shell {
     void BuildSectionRows(Panel panel) {
         switch (section) {
             case "pc": PcSection(panel); break;
-            case "controls": ControlsSection(panel); break;
             case "safety": SafetySection(panel); break;
             case "storage": StorageSection(panel); break;
             case "updates": UpdatesSection(panel); break;

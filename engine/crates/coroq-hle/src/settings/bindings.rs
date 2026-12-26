@@ -466,11 +466,16 @@ pub struct Layouts {
 
 impl Default for Layouts {
     fn default() -> Self {
-        Layouts { others: std::array::from_fn(|i| Bindings::of_context(Context::ALL[i + 1])) }
+        Layouts { others: std::array::from_fn(|i| Bindings::indica_context(Context::ALL[i + 1])) }
     }
 }
 
 impl Layouts {
+    /// Unmodified stock Action context layouts (legacy baseline and Modern).
+    pub fn stock() -> Self {
+        Layouts { others: std::array::from_fn(|i| Bindings::of_context(Context::ALL[i + 1])) }
+    }
+
     pub fn get(&self, context: Context) -> Option<&Bindings> {
         (context as usize).checked_sub(1).map(|i| &self.others[i])
     }
@@ -480,9 +485,24 @@ impl Layouts {
     }
 
     pub fn text(&self) -> String {
+        self.text_for(true)
+    }
+
+    /// Context layouts relative to the stock Action baseline. With an explicit
+    /// preset signature, vehicle/boat RB is always written; legacy profiles
+    /// write only what differs from stock.
+    pub fn text_for(&self, explicit_signature: bool) -> String {
         Context::ALL
             .into_iter()
-            .filter_map(|c| self.get(c).and_then(|keys| keys.changed_text(c)))
+            .filter_map(|c| {
+                self.get(c).and_then(|keys| {
+                    if explicit_signature {
+                        keys.changed_text(c)
+                    } else {
+                        keys.changed_text_for(c, false)
+                    }
+                })
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -567,16 +587,44 @@ impl Default for Bindings {
 }
 
 impl Bindings {
+    /// The Indica default on-foot layout: stock Action game keys with only
+    /// DpadDown = Down, Z, LS = LShift, CapsLock, RS = C, CapsLock and the
+    /// extra Walk = Left Alt. All other actions and extras stay stock.
+    pub fn indica() -> Self {
+        let mut bindings = Bindings::of(&ACTION);
+        bindings.keys[Action::DpadDown.index()] = [0x28, b'Z'];
+        bindings.keys[Action::LeftStickClick.index()] = [0xA0, 0x14];
+        bindings.keys[Action::RightStickClick.index()][1] = 0x14;
+        bindings.keys[Action::Walk.index()] = [0xA4, 0];
+        bindings
+    }
+
+    /// The unmodified stock Coroq 1.5.1 Action game on-foot keys (legacy/Modern).
     pub fn action() -> Self {
         Bindings::of(&ACTION)
     }
 
+    #[allow(dead_code)]
     pub fn classic() -> Self {
         Bindings::of(&CLASSIC)
     }
 
+    /// The stock Coroq 1.5.1 Action game keys of a context (legacy baseline and Modern).
     pub fn of_context(context: Context) -> Self {
         Bindings::of_context_given(context, right_click_free_at_wheel(), at)
+    }
+
+    /// The Indica default keys of a context: Indica on foot; vehicle and boat
+    /// stock tables with RB = Mouse1, Q; every other context stock.
+    pub fn indica_context(context: Context) -> Self {
+        if context == Context::OnFoot {
+            return Bindings::indica();
+        }
+        let mut bindings = Bindings::of_context(context);
+        if matches!(context, Context::Vehicle | Context::Boat) {
+            bindings.keys[Action::RightShoulder.index()] = [0x01, 0x51];
+        }
+        bindings
     }
 
     fn of_context_given(context: Context, right_click_free: bool, at: impl Fn(u16) -> u8) -> Self {
@@ -679,7 +727,7 @@ impl Bindings {
     }
 
     pub fn reset_action_in(&mut self, action: Action, context: Context) {
-        let defaults = Bindings::of_context(context).keys(action);
+        let defaults = Bindings::indica_context(context).keys(action);
         self.keys[action.index()] = [0; SLOTS];
         for (slot, vk) in defaults.into_iter().enumerate().filter(|&(_, vk)| vk != 0) {
             if let Some((by, other)) = self.holder(vk, Some((action, slot))) {
@@ -690,15 +738,43 @@ impl Bindings {
     }
 
     pub fn reset_in(&mut self, context: Context) {
-        *self = Bindings::of_context(context);
+        *self = Bindings::indica_context(context);
     }
 
     pub fn same_pad_keys(&self, other: &Bindings) -> bool {
         self.keys[..Action::PAD_COUNT] == other.keys[..Action::PAD_COUNT]
     }
 
+    #[allow(dead_code)]
     pub fn with_extras_of(mut self, from: &Bindings) -> Bindings {
         for action in Action::EXTRA {
+            for (slot, vk) in from.keys(action).into_iter().enumerate() {
+                if vk != 0 && self.holder(vk, None).is_none() {
+                    self.keys[action.index()][slot] = vk;
+                }
+            }
+        }
+        self
+    }
+
+    /// Copies the player's extra keys from `from` where they do not collide
+    /// with `self`, leaving the preset-owned and legacy actions alone: Walk is
+    /// owned by the preset, Sprint and the aircraft Yaw/Roll/Fire extras are
+    /// cleaned up by both presets.
+    pub fn with_preset_extras_of(mut self, from: &Bindings) -> Bindings {
+        for action in Action::EXTRA {
+            if matches!(
+                action,
+                Action::Walk
+                    | Action::Sprint
+                    | Action::YawLeft
+                    | Action::YawRight
+                    | Action::RollLeft
+                    | Action::RollRight
+                    | Action::AircraftFire
+            ) {
+                continue;
+            }
             for (slot, vk) in from.keys(action).into_iter().enumerate() {
                 if vk != 0 && self.holder(vk, None).is_none() {
                     self.keys[action.index()][slot] = vk;
@@ -762,28 +838,48 @@ impl Bindings {
     }
 
     pub fn text(&self) -> String {
+        self.text_for(true)
+    }
+
+    /// Text relative to the stock Action baseline. Only an explicit preset
+    /// signature forces the four on-foot signature fields even when they equal
+    /// the stock baseline; a legacy profile writes its actual differences only.
+    pub fn text_for(&self, explicit_signature: bool) -> String {
         let mut t = String::from(
             "[keys]\n\
              # The keyboard's stand-in pad (the title sees it while no pad is connected):\n\
              # action = \"key, key\" (two keys at most). An action not listed has its default keys.\n",
         );
-        t += &self.changed_lines(&Bindings::default(), |_| false);
+        t += &self.changed_lines(&Bindings::default(), |a| {
+            explicit_signature
+                && matches!(a, Action::DpadDown | Action::LeftStickClick | Action::RightStickClick | Action::Walk)
+        });
         t
     }
 
     pub fn changed_text(&self, context: Context) -> Option<String> {
+        self.changed_text_for(context, true)
+    }
+
+    /// Context text relative to stock Action defaults. Only an explicit preset
+    /// signature always writes vehicle/boat RB; legacy profiles write actual
+    /// differences only.
+    pub fn changed_text_for(&self, context: Context, explicit_signature: bool) -> Option<String> {
         let defaults = Bindings::of_context(context);
-        (*self != defaults).then(|| {
-            let mut t = format!(
-                "[{}]\n# The keys in this context. An action not listed has the context's default keys.\n",
-                context.section()
-            );
-            if context == Context::Aircraft {
-                t += "# YawLeft and YawRight turn the aircraft without pressing X or B. Where X or B is listed and its yaw\n\
-                      # is not, the aircraft turns with that button's keys.\n";
-            }
-            t + &self.changed_lines(&defaults, |a| context == Context::Aircraft && a.yaws())
-        })
+        let always_rb = explicit_signature && matches!(context, Context::Vehicle | Context::Boat);
+        if *self == defaults && !always_rb {
+            return None;
+        }
+        let mut t = format!(
+            "[{}]\n# The keys in this context. An action not listed has the context's default keys.\n",
+            context.section()
+        );
+        if context == Context::Aircraft {
+            t += "# YawLeft and YawRight turn the aircraft without pressing X or B. Where X or B is listed and its yaw\n\
+                  # is not, the aircraft turns with that button's keys.\n";
+        }
+        let always = |a: Action| (always_rb && a == Action::RightShoulder) || (context == Context::Aircraft && a.yaws());
+        Some(t + &self.changed_lines(&defaults, always))
     }
 
     fn changed_lines(&self, defaults: &Bindings, always: impl Fn(Action) -> bool) -> String {
@@ -1218,5 +1314,93 @@ mod key_text_tests {
             assert_eq!(key_name(vk), own);
         }
         assert_eq!(parse_key("MB6"), None);
+    }
+}
+
+#[cfg(test)]
+mod preset_tests {
+    use super::*;
+
+    #[test]
+    fn stock_action_is_baseline_and_indica_is_the_explicit_default_layout() {
+        let stock = Bindings::default();
+        assert_eq!(stock, Bindings::action());
+        let indica = Bindings::indica();
+        assert_eq!(indica.keys(Action::DpadDown), [0x28, b'Z']);
+        assert_eq!(indica.keys(Action::LeftStickClick), [0xA0, 0x14]);
+        assert_eq!(indica.keys(Action::RightStickClick), [b'C', 0x14]);
+        assert_eq!(indica.keys(Action::Walk), [0xA4, 0]);
+        assert_eq!(indica.keys(Action::Sprint), [0, 0]);
+        for action in [Action::A, Action::B, Action::X, Action::Y] {
+            assert_eq!(indica.keys(action), stock.keys(action), "no A/X/B/Y changes");
+        }
+        assert_eq!(stock.keys(Action::DpadDown), [0x28, 0]);
+        assert_eq!(stock.keys(Action::LeftStickClick), [0xA0, 0]);
+        assert_eq!(stock.keys(Action::RightStickClick), [b'C', 0x04]);
+        assert_eq!(stock.keys(Action::Walk), [0, 0]);
+        for context in [Context::Vehicle, Context::Boat] {
+            assert_eq!(Bindings::indica_context(context).keys(Action::RightShoulder), [0x01, 0x51]);
+            assert_eq!(Bindings::of_context(context).keys(Action::RightShoulder), [0x01, 0x06]);
+        }
+        for context in [Context::Aircraft, Context::Passenger, Context::Menu] {
+            assert!(Bindings::indica_context(context).same_pad_keys(&Bindings::of_context(context)));
+        }
+        let default_text = indica.text();
+        for line in ["DpadDown = \"Down, Z\"", "LS = \"LShift, CapsLock\"", "RS = \"C, CapsLock\"", "Walk = \"LAlt, \""] {
+            assert!(default_text.contains(line), "{line}: {default_text}");
+        }
+        let modern_text = stock.text();
+        for line in ["DpadDown = \"Down, \"", "LS = \"LShift, \"", "RS = \"C, Mouse3\"", "Walk = \", \""] {
+            assert!(modern_text.contains(line), "{line}: {modern_text}");
+        }
+        assert!(!stock.text_for(false).contains("DpadDown = "), "legacy writer does not force signature fields");
+        assert!(stock.text_for(true).contains("DpadDown = \"Down, \""));
+        assert!(Bindings::of_context(Context::Boat).changed_text_for(Context::Boat, false).is_none());
+        assert!(
+            Bindings::of_context(Context::Boat)
+                .changed_text_for(Context::Boat, true)
+                .unwrap()
+                .contains("RB = \"Mouse1, Mouse5\"")
+        );
+        for line in ["DpadDown = \"Down, Z\"", "LS = \"LShift, CapsLock\"", "RS = \"C, CapsLock\"", "Walk = \"LAlt, \""] {
+            assert!(indica.text_for(false).contains(line), "fresh Indica default still writes {line}: {}", indica.text_for(false));
+        }
+        assert!(Bindings::indica_context(Context::Boat).changed_text(Context::Boat).unwrap().contains("RB = \"Mouse1, Q\""));
+        assert!(Bindings::of_context(Context::Boat).changed_text(Context::Boat).unwrap().contains("RB = \"Mouse1, Mouse5\""));
+    }
+
+    #[test]
+    fn reset_restores_indica_defaults() {
+        let mut keys = Bindings::indica();
+        keys.read_line("DpadDown", "Down");
+        keys.read_line("Walk", "");
+        keys.reset_action_in(Action::DpadDown, Context::OnFoot);
+        assert_eq!(keys.keys(Action::DpadDown), [0x28, b'Z']);
+        keys.reset_action_in(Action::LeftStickClick, Context::OnFoot);
+        assert_eq!(keys.keys(Action::LeftStickClick), [0xA0, 0x14]);
+        keys.reset_action_in(Action::Walk, Context::OnFoot);
+        assert_eq!(keys.keys(Action::Walk), [0xA4, 0]);
+        keys.reset_in(Context::Vehicle);
+        assert_eq!(keys.keys(Action::RightShoulder), [0x01, 0x51]);
+        keys.reset_in(Context::OnFoot);
+        assert_eq!(keys, Bindings::indica());
+    }
+
+    #[test]
+    fn preset_extras_keep_user_extras_and_clean_preset_owned_ones() {
+        let mut from = Bindings::indica();
+        from.read_line("Walk", "RAlt");
+        from.read_line("Sprint", "G");
+        from.read_line("SteadyAim", "O");
+        from.read_line("RollLeft", "N");
+        let indica = Bindings::indica().with_preset_extras_of(&from);
+        assert_eq!(indica.keys(Action::Walk), [0xA4, 0], "Walk is owned by the preset");
+        assert_eq!(indica.keys(Action::Sprint), [0, 0], "legacy Sprint is cleaned");
+        assert_eq!(indica.keys(Action::RollLeft), [0, 0], "legacy flight extras are cleaned");
+        assert_eq!(indica.keys(Action::SteadyAim), [b'O', 0], "user extras stay");
+        let modern = Bindings::action().with_preset_extras_of(&from);
+        assert_eq!(modern.keys(Action::Walk), [0, 0], "Modern clears Walk");
+        assert_eq!(modern.keys(Action::Sprint), [0, 0]);
+        assert_eq!(modern.keys(Action::SteadyAim), [b'O', 0]);
     }
 }

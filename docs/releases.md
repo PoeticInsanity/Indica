@@ -54,20 +54,34 @@ and setup; `coroq-cli.exe` reports `0.3.3` via `--version` with no PE VERSIONINF
 The PGO gate passed; the unsigned-package and live-validation limits recorded for
 0.3.2 remain disclosed, and the signed feed/public upload remains a separate user-approved publication gate.
 
-### Indica Classic control preset (0.3.3)
+### Key layout and controls (0.3.3)
 
-Indica Classic updates the stock Coroq Action layout with only these shared and per-context changes:
+The separate launcher **Settings > Controls** page and the redundant **Control preset** row are removed. The stock
+top **Game settings > Controls > Key layout** row is the control layout control, a two-segment slider labelled
+**Indica** (default) and **Modern** in all nine languages in both the launcher and F10. **Indica** is the stock
+Coroq 1.5.1 **Action game** layout with only these shared and per-context changes:
 
 - `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`
 - `[on_foot] walk_scale = 0.4`
 - `[keys.vehicle] RB = "Mouse1, Q"` and `[keys.boat] RB = "Mouse1, Q"`
 - `[mouse] enabled = true`
 
-There is no Sprint helper, no `sprint_mode` write, no A, X or B override and no other change. Caps Lock on LS and RS
-forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicles and boats
-while Mouse1 remains; Z remains the second D-pad Down key while the stock Down arrow stays. Existing users' overlays
-are not silently rewritten; applying Indica Classic or the first-run flow writes this layout. Indica Classic remains
-the single segmented Control preset stop, with Custom when the overlay does not match.
+**Modern** uses the unmodified stock Coroq 1.5.1 **Action game** defaults. Choosing either applies it at once; the
+row shows **Custom** when keys match neither layout. There is no Sprint helper, no `sprint_mode` write, no A, X or B
+override and no other change. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
+selects the next station on RB in vehicles and boats while Mouse1 remains; Z remains the second D-pad Down key while
+the stock Down arrow stays. A new installation uses the Indica layout as its effective default without writing an
+overlay; existing users' overlays are not silently rewritten. Saved keybind profiles and customizations, stock
+per-game controls and F10 editing, context, controller, TrueKeys, reset, import/export, conflict handling and
+backups are preserved.
+
+### Sidebar and shader leaf (0.3.3)
+
+The settings sidebar removes only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
+controls, **Guide** and **Reset** remain. The launcher rail replaces the missing flame glyph with the original Indica
+leaf, animated from cold (needs preparation) through real-progress thawing to ready, with paused/stopped frozen and
+truthful error/unknown/multiple-game states. Tooltips and accessibility use real shader states, never invented
+percentages, and reduced motion is respected.
 
 ### QoL OFF means not loaded (0.3.3)
 

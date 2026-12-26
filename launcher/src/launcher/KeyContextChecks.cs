@@ -71,7 +71,18 @@ internal static class KeyContextChecks {
             Need(t.Length == GameMenu.Actions.Length && t.All(p => p.Length == 2 && p[0] != 0 && p[0] != p[1]),word + ": a first key each action, no key twice in one");
             Need(t.All(p => p.All(k => k < 0x100 || GameMenu.QwertyLetter(k - 0x100) != '\0')),word + ": a QWERTY letter for each place");
             Need(Enumerable.Range(0,t.Length).All(i => Enumerable.Range(0,2).All(s => (t[i][s] == 0) == (placed[i][s] == 0)
-                && (t[i][s] >= 0x100 || placed[i][s] == t[i][s]))),word + ": its keys with the keyboard's layout now");
+                && (t[i][s] >= 0x100 || placed[i][s] == t[i][s]))),word + ": its stock keys with the keyboard's layout now");
+            var ind = GameMenu.IndicaContext(c);
+            if (c == 0)
+                Need(Pair(ind[At("DpadDown")],0x28,GameMenu.ParseKey("Z")) && Pair(ind[At("LS")],0xA0,0x14) && Pair(ind[At("RS")],GameMenu.ParseKey("C"),0x14)
+                    && Enumerable.Range(0,ind.Length).Where(i => i != At("DpadDown") && i != At("LS") && i != At("RS")).All(i => Pair(ind[i],placed[i][0],placed[i][1])),
+                    "on foot Indica default: only DpadDown Down/Z, LS LShift/CapsLock, RS C/CapsLock over stock Action");
+            else if (c == 1 || c == 2)
+                Need(Pair(ind[At("RB")],GameMenu.ParseKey("Mouse1"),GameMenu.ParseKey("Q"))
+                    && Enumerable.Range(0,ind.Length).Where(i => i != At("RB")).All(i => Pair(ind[i],placed[i][0],placed[i][1])),
+                    word + ": Indica default keeps stock context keys with only RB Mouse1/Q");
+            else
+                Need(Same(ind,placed),word + ": Indica default is the stock context table");
         }
         Need(GameMenu.QwertyLetter(0x22) == 'G' && GameMenu.KeyAtPlace(0x22) != 0,"G's place, the horn's and the gear's");
     }
@@ -234,37 +245,38 @@ internal sealed partial class Shell {
                 need(shell.SearchFor("driving").Contains(id),code + ": found by its keywords");
                 if (code != "fr") continue;
                 need(shell.SearchFor("conduite").Contains(id) && shell.SearchFor("helicoptere").Contains(id),"fr: found by its French keywords");
-                var vehicle = GameMenu.ContextDefaults(1);
+                var vehicle = GameMenu.IndicaContext(1);
                 shell.RowChoose(id,1);
                 need(chosen(1),"fr: the vehicle chosen");
                 need(key("RB",0,0x01) != null && key("RT",0,vehicle[Array.IndexOf(GameMenu.Actions,"RT")][0]) != null && key("A",0,0x20) != null && key("LT",0,0x02) == null,
                     "fr: the vehicle's keys shown");
                 var layout = shell.RowNow("keys.layout");
-                need(layout.Labels.Length == 2 && layout.At == 1 && layout.Value == GameMenu.Tr(code,"menu.keys.layout.action"),"fr: the layout's row says on foot's keys");
-                var second = key("RB",1,0x06);
-                need(second != null,"fr: the vehicle's RB, second place");
+                need(layout.Labels.Length == 2 && layout.At == 0 && layout.Value == GameMenu.Tr(code,"menu.keys.layout.classic"),"fr: the layout row shows the Indica default on a fresh profile");
+                var second = key("RB",1,GameMenu.ParseKey("Q"));
+                need(second != null,"fr: the vehicle's RB, second place (Q on Indica)");
                 click(second);
                 need(shell.bindAction == rb && shell.bindSlot == 1,"fr: a key waited for");
                 shell.RowChoose(id,2);
                 need(chosen(2) && shell.bindAction == -1,"fr: another context gives up the key waited for");
                 shell.RowChoose(id,1);
-                second = key("RB",1,0x06);
+                second = key("RB",1,GameMenu.ParseKey("Q"));
                 need(second != null,"fr: the vehicle again");
                 click(second);
                 shell.BindMousePressed(0x05);
                 need(shell.bindAction == -1 && shell.demoContextKeys != null && shell.demoContextKeys[1] != null && Pair(shell.demoContextKeys[1][rb],0x01,0x05),
                     "fr: the key given in the vehicle");
-                need(GameMenu.LayoutOf(shell.PadKeys()) == 1 && shell.demoContextKeys[2] == null,"fr: on foot and the boat unchanged");
+                need(KeyContextChecks.Same(shell.PadKeys(),GameMenu.IndicaKeys()) && shell.demoContextKeys[2] == null,"fr: on foot and the boat unchanged");
                 need(key("RB",1,0x05) != null,"fr: the vehicle's new key shown");
-                shell.demoKeys = GameMenu.DefaultKeys(); shell.demoKeys[x] = new[]{0x47,0};
+                shell.demoKeys = GameMenu.IndicaKeys(); shell.demoKeys[x] = new[]{0x47,0};
                 var reset = shell.RowDrawn("keys.reset");
                 need(reset != null && reset.Now.Label == GameMenu.Tr(code,"menu.keys.reset"),"fr: Restore all keys");
                 click((Button)reset.Control);
                 need(KeyContextChecks.Same(shell.demoContextKeys[1],vehicle) && Pair(shell.demoKeys[x],0x47,0),"fr: Restore all keys, the vehicle's alone");
                 string other = GameMenu.Tr(code,"menu.keys.layout.custom");
+                shell.demoMouse = "[keys]\nX = \"G\"\n";
                 layout = shell.RowNow("keys.layout");
                 var layouts = (ComboBox)shell.RowDrawn("keys.layout").Control;
-                need(layout.At < 0 && layout.Value == other && Equals(Entries(layouts)[layouts.SelectedIndex].Content,other),"fr: on foot's keys bound otherwise, the layout's row says so (" + layout.Value + ")");
+                need(layout.At < 0 && layout.Value == other && Equals(Entries(layouts)[layouts.SelectedIndex].Content,other),"fr: a custom overlay shows Custom in the layout row (" + layout.Value + ")");
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS","0");
                 string forced = GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_KEY_BINDINGS");
                 foreach (string held in new[]{"keys.layout","keys.reset","keys.RB",id}) {
@@ -294,7 +306,8 @@ internal sealed partial class Shell {
                 && GameMenu.SectionField(text,"mouse","enabled") == "false","the file: the vehicle's section written, the rest kept");
             real.ResetContextKeys();
             text = File.ReadAllText(path);
-            need(!text.Contains("[keys.vehicle]") && GameMenu.ReadKeys(text)[x][0] == 0x47,"the file: the vehicle at its defaults, its section gone");
+            need(GameMenu.SectionField(text,"keys.vehicle","RB") == "Mouse1, Q" && KeyContextChecks.Same(GameMenu.ReadContextKeys(text,1),GameMenu.IndicaContext(1))
+                && GameMenu.ReadKeys(text)[x][0] == 0x47,"the file: the vehicle reset to the Indica default RB Mouse1, Q and kept the rest");
             File.Delete(path);
         } finally {
             Motion.Still = still;

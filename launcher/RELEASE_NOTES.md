@@ -13,15 +13,25 @@ launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain b
 
 ## In this release
 
-- **Indica Classic control preset update:** the stock **Action game** layout with only these shared and per-context
-  changes: `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
+- **Key layout slider (Indica / Modern):** the separate launcher **Settings > Controls** page and the redundant
+  **Control preset** row are removed. The stock top **Game settings > Controls > Key layout** row is now a
+  two-segment slider labelled **Indica** (default) and **Modern** in all nine languages, in the launcher and F10.
+  **Indica** is the stock Coroq 1.5.1 **Action game** layout with only these shared and per-context changes:
+  `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
   `[on_foot] walk_scale = 0.4`, `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and
-  `[mouse] enabled = true`. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
-  selects the next station on RB in vehicles and boats while Mouse1 remains; Z stays the second D-pad Down key while
-  the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other changes.
-  Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow writes this
-  layout. Indica Classic remains the single segmented Control preset stop, with Custom when the overlay does not
-  match.
+  `[mouse] enabled = true`. **Modern** is the unmodified stock **Action game** defaults. Choosing either applies at
+  once; **Custom** appears when the overlay matches neither. Caps Lock on LS and RS forms the L3 + R3 chord
+  (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicles and boats while Mouse1 remains;
+  Z stays the second D-pad Down key while the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no
+  A, X or B overrides and no other changes. A new installation uses Indica as its default without writing an overlay;
+  existing users' overlays are not silently rewritten. Saved keybind profiles and customizations and stock
+  per-game/F10 editing remain.
+- **Sidebar cleanup:** removes only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
+  controls, **Guide** and **Reset** remain.
+- **Animated shader leaf:** the rail's missing flame glyph is replaced by the Indica leaf, cold (needs preparation),
+  thawing with real progress (blue to purple to amber gentle pulse), paused/stopped frozen, and ready fiery
+  orange/red tips. Tooltips and accessibility use truthful shader states and localized text, with no invented
+  percentages; reduced motion is respected.
 - **QoL OFF means not loaded:** disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and
   data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON, so
   `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when an enabled

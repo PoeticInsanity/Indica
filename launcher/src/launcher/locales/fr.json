@@ -1886,5 +1886,8 @@
   "qolErrorWrite": "Impossible d’installer le module. Vérifiez l’espace libre et les autorisations du dossier.",
   "qolErrorConflict": "Non chargé : un mod utilisateur ou un script hook entre en conflit avec {0}.",
   "qolErrorManifest": "Le manifeste QoL est absent ou invalide ; la version officielle ne peut pas être vérifiée.",
-  "qolStatusLiveUnrepaired": "Des fichiers fournis manquent ou ont été modifiés et n’ont pas pu être restaurés depuis la copie fournie. Réinstallez Indica pour les réparer."
+  "qolStatusLiveUnrepaired": "Des fichiers fournis manquent ou ont été modifiés et n’ont pas pu être restaurés depuis la copie fournie. Réinstallez Indica pour les réparer.",
+  "shaderLeafNoGames": "Aucun jeu pour le moment",
+  "shaderLeafQueued": "Shaders en attente de préparation",
+  "shaderLeafUnknown": "État des shaders inconnu"
 }

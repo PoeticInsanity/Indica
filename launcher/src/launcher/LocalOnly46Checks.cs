@@ -81,7 +81,7 @@ internal sealed partial class Shell {
                 Action lay = delegate { for (int pass = 0; pass < 2; pass++) { shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout(); } };
 
                 var sections = shell.Sections();
-                NeedLocal(String.Join(",",sections) == "general,pc,controls,safety,storage,updates,privacy,agents,about",lang + ": sections " + String.Join(",",sections));
+                NeedLocal(String.Join(",",sections) == "general,pc,safety,storage,updates,privacy,agents,about",lang + ": sections " + String.Join(",",sections));
                 agents.Add(shell.T("section_privacy"));
                 foreach (string which in sections) {
                     shell.page = "settings"; shell.section = which; shell.current = null;

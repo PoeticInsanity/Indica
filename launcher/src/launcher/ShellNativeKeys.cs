@@ -20,7 +20,7 @@ internal sealed partial class Shell {
         if (context == 0) return PadKeys();
         if (demo) {
             var kept = demoContextKeys == null ? null : demoContextKeys[context];
-            return (kept ?? GameMenu.ContextDefaults(context)).Select(pair => pair.ToArray()).ToArray();
+            return (kept ?? GameMenu.ReadContextKeys(OverlayText(),context)).Select(pair => pair.ToArray()).ToArray();
         }
         return GameMenu.ReadContextKeys(OverlayText(),context);
     }

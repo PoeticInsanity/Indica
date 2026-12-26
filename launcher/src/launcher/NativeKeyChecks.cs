@@ -82,7 +82,7 @@ internal static class NativeKeyChecks {
         var space = GameMenu.KeyHolder(all,0x20);
         Need(space != null && space[0] == 0 && space[1] == At("A"),"Space: on foot's A first");
         Need(GameMenu.KeyHolder(GameMenu.AllContextKeys(file,false),CapsLock) == null && GameMenu.KeyHolder(all,LAlt) == null && GameMenu.KeyHolder(all,0) == null,
-            "a key no context has, or none");
+            "a key no context has, or none (legacy file keeps the stock Action baseline)");
     }
 
     static void Switch() {
@@ -173,16 +173,16 @@ internal sealed partial class Shell {
                 need(shell.RowSaid("keys.native.enabled").Contains(GameMenu.Tr(code,"menu.keys.native.help")) && shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.keys.native.pressure.help")),code + ": the helps");
                 var shown = key();
                 need(NameOf(shown) == named(GameMenu.PressureDefault) && LogicalTexts(shown).Single() == GameMenu.Tr(code,"key.lalt") && shown.IsEnabled,code + ": Left Alt shown (" + NameOf(shown) + ")");
-                var footDefaults = GameMenu.ControlMap(code,GameMenu.DefaultKeys(),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
+                var footDefaults = GameMenu.ControlMap(code,GameMenu.IndicaKeys(),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
                 need(map().SequenceEqual(footDefaults),code + ": on foot's map (" + String.Join(" | ",map().Take(3)) + ")");
                 need(shell.SearchFor("gauge").Contains(id) && shell.SearchFor("alt").Contains(id),code + ": found by its keywords");
                 if (code != "fr") continue;
                 need(shell.SearchFor("jauge").Contains(id) && shell.SearchFor("gachette").Contains(id),"fr: found by its French keywords");
                 shell.RowChoose("keys.context",1);
-                var vehicleDefaults = GameMenu.ControlMap(code,GameMenu.ContextDefaults(1),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
+                var vehicleDefaults = GameMenu.ControlMap(code,GameMenu.IndicaContext(1),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
                 need(shell.keyContext == 1 && map().SequenceEqual(vehicleDefaults),"fr: the vehicle's map");
-                var second = LogicalAll<Button>(shell.RowDrawn("keys.RB").Control).FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(code,0x06));
-                need(second != null,"fr: the vehicle's RB, second place");
+                var second = LogicalAll<Button>(shell.RowDrawn("keys.RB").Control).FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(code,GameMenu.ParseKey("Q")));
+                need(second != null,"fr: the vehicle's RB, second place (Q on Indica)");
                 click(second);
                 shell.BindMousePressed(0x05);
                 string given = GameMenu.Tr(code,"bind.RB") + ", " + GameMenu.KeyLabel(code,0x01) + ", " + GameMenu.KeyLabel(code,0x05);
@@ -204,9 +204,13 @@ internal sealed partial class Shell {
                 shell.BindMousePressed(0x02);
                 need(shell.bindAction == PressureBind && shell.demoPressure == GameMenu.PressureDefault,"fr: the right button refused, on foot's aim");
                 shell.PressurePressed(0x14);
-                need(shell.bindAction == -1 && shell.bindNote == null && shell.demoPressure == 0x14,"fr: Caps Lock taken");
+                string chordHeld = shell.T("nativeKeyHeld",GameMenu.Tr(code,"bind.LS"),GameMenu.Tr(code,"menu.keys.context.on_foot"));
+                need(shell.bindAction == PressureBind && shell.bindNote == chordHeld && shell.demoPressure == GameMenu.PressureDefault,
+                    "fr: Caps Lock refused, on foot's LS/RS chord (" + shell.bindNote + ")");
+                shell.PressurePressed(0xA5);
+                need(shell.bindAction == -1 && shell.bindNote == null && shell.demoPressure == 0xA5,"fr: Right Alt taken");
                 Func<Button> back = () => { shell.RowSaid(id); return LogicalAll<Button>(shell.pane.Help).FirstOrDefault(b => NameOf(b) == shell.T("settingsBack")); };
-                need(NameOf(key()) == named(0x14) && back() != null && map().Last() == named(0x14),"fr: Caps Lock shown, in the map, the default one click away");
+                need(NameOf(key()) == named(0xA5) && back() != null && map().Last() == named(0xA5),"fr: Right Alt shown, in the map, the default one click away");
                 click(back());
                 need(shell.demoPressure == GameMenu.PressureDefault,"fr: back to Left Alt");
                 need(NameOf(key()) == named(GameMenu.PressureDefault) && back() == null,"fr: at the default, no way back");
@@ -235,7 +239,7 @@ internal sealed partial class Shell {
             var real = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             need(real.PressureNow() == GameMenu.PressureDefault,"the file: Left Alt");
             need(real.PressureRefusal(0x47) == real.T("nativeKeyHeld",GameMenu.Tr("en","bind.X"),GameMenu.Tr("en","menu.keys.context.on_foot"))
-                && real.PressureRefusal(0x14) == null,"the file: G refused (on foot's X), Caps Lock free");
+                && real.PressureRefusal(0x14) == null,"the file (legacy stock baseline): G refused (on foot's X), Caps Lock free");
             real.SavePressure(0x14);
             string text = File.ReadAllText(path);
             need(GameMenu.ReadPressure(text) == 0x14 && real.PressureNow() == 0x14 && text.EndsWith(GameMenu.NativeText(0x14)) && GameMenu.ReadKeys(text)[x][0] == 0x47

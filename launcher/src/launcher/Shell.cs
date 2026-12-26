@@ -135,21 +135,11 @@ internal sealed partial class Shell : Window {
             if (pageHeld == 0 && OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }
         };
         PreviewMouseWheel += (s,e) => {
-            if (KbCapturing) {
-                e.Handled = true; int wheel = e.Delta > 0 ? 0x0E : 0x0F; Guard(delegate { KbCaptureMouse(wheel); });
-                return;
-            }
             if (!KeyAwaited) return;
             e.Handled = true; int vk = e.Delta > 0 ? 0x0E : 0x0F; Guard(delegate { BindMousePressed(vk); });
         };
         PreviewMouseDown += (s,e) => {
-            if (e.ChangedButton == MouseButton.Left) return;
-            if (KbCapturing) {
-                int bound = e.ChangedButton == MouseButton.Right ? 0x02 : e.ChangedButton == MouseButton.Middle ? 0x04 : e.ChangedButton == MouseButton.XButton1 ? 0x05 : 0x06;
-                e.Handled = true; Guard(delegate { KbCaptureMouse(bound); });
-                return;
-            }
-            if (!KeyAwaited) return;
+            if (!KeyAwaited || e.ChangedButton == MouseButton.Left) return;
             int vk = e.ChangedButton == MouseButton.Right ? 0x02 : e.ChangedButton == MouseButton.Middle ? 0x04 : e.ChangedButton == MouseButton.XButton1 ? 0x05 : 0x06;
             e.Handled = true; Guard(delegate { BindMousePressed(vk); });
         };
@@ -741,6 +731,7 @@ internal sealed partial class Shell : Window {
     partial void SetupRail(Panel steps,Panel foot);
     UIElement Rail() {
         railCovers.Clear(); navigation.Clear(); railLines.Clear();
+        shaderLeaf = null;
         railSetup = page == "setup";
         var games = RailList();
         railSelected = RailKey(games);
@@ -753,7 +744,9 @@ internal sealed partial class Shell : Window {
         var steps = new StackPanel { Margin = new Thickness(12,0,12,12) };
         if (railSetup) SetupRail(steps,foot);
         else {
-            NavItem(foot,"shaders",Icons.Of("flame"),T("warmup"),null);
+            var leaf = new ShaderLeaf(dark,delegate { return Motion.Calm || prefs.reduceMotion; });
+            shaderLeaf = leaf;
+            ShaderNavItem(foot,"shaders",leaf,T("warmup"));
             NavItem(foot,"news",Icons.Of("sparkles"),T("news"),UpdateWaiting);
             NavItem(foot,"help",Icons.Of("life-buoy"),T("navHelp"),null);
             NavItem(foot,"settings",Icons.Of("settings"),T("settings"),null);
@@ -799,6 +792,21 @@ internal sealed partial class Shell : Window {
         item.Checked += delegate { if (item.IsLoaded && !navSetting) Go(key); };
         navigation[key] = item;
         nav.Children.Add(item);
+    }
+    void ShaderNavItem(Panel nav,string key,ShaderLeaf leaf,string label) {
+        var item = new RadioButton { Style = S("Nav"), GroupName = "nav", IsChecked = railSelected == key };
+        var row = new DockPanel();
+        DockPanel.SetDock(leaf,Dock.Left);
+        row.Children.Add(leaf);
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Kit.SetCenterText(text,true);
+        row.Children.Add(text);
+        item.Content = row;
+        AutomationProperties.SetName(item,label);
+        item.Checked += delegate { if (item.IsLoaded && !navSetting) Go(key); };
+        navigation[key] = item;
+        nav.Children.Add(item);
+        UpdateShaderLeaf();
     }
     FrameworkElement GameNavItem(GameEntry g) {
         string key = GameKey(g);
@@ -852,7 +860,7 @@ internal sealed partial class Shell : Window {
         line.Dot.Background = P(tone); line.Words.Text = note ?? "";
         AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
-    void UpdateStatus() { foreach (var line in railLines) RailSay(line); }
+    void UpdateStatus() { foreach (var line in railLines) RailSay(line); UpdateShaderLeaf(); }
     internal static string ChannelOf(string version) { return IndicaUpdate.DefaultChannel(version); }
     void Go(string next,GameEntry game = null) {
         Guard(FlushSlide);
@@ -934,7 +942,6 @@ internal sealed partial class Shell : Window {
     void Keys(object sender,KeyEventArgs e) {
         if (escaping || FieldMenu.Holds(e)) return;
         if (TourKeys(e)) { e.Handled = true; return; }
-        if (KbCapturing) { Guard(delegate { KbCaptureKey(e); }); e.Handled = true; return; }
         if (KeyAwaited) { Guard(delegate { BindKeyPressed(e); }); e.Handled = true; return; }
         if (e.Key == Key.Escape && DropdownOpen(Keyboard.FocusedElement as DependencyObject)) return;
         if (pageHeld > 0) { LayerKeys(e); return; }

@@ -1886,5 +1886,8 @@
   "qolErrorWrite": "No se pudo instalar el complemento. Comprueba el espacio libre y los permisos de la carpeta.",
   "qolErrorConflict": "No cargado: un mod de usuario o script hook entra en conflicto con {0}.",
   "qolErrorManifest": "Falta el manifiesto de QoL o no es válido; no se puede verificar el lanzamiento oficial.",
-  "qolStatusLiveUnrepaired": "Faltan archivos incluidos o han cambiado y no se pudieron restaurar desde la copia incluida. Reinstala Indica para repararlos."
+  "qolStatusLiveUnrepaired": "Faltan archivos incluidos o han cambiado y no se pudieron restaurar desde la copia incluida. Reinstala Indica para repararlos.",
+  "shaderLeafNoGames": "Aún no hay juegos",
+  "shaderLeafQueued": "Shaders en espera de preparación",
+  "shaderLeafUnknown": "Estado de los shaders desconocido"
 }

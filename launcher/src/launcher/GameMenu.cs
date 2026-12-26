@@ -151,19 +151,83 @@ internal static partial class GameMenu {
         if (vk != 0 && KeyName(vk) != null) return vk;
         char c; return Qwerty.TryGetValue(scan,out c) ? c : 0;
     }
-    internal static int[][] DefaultKeys() { return Enumerable.Range(0,Actions.Length).Select(i => new[]{DefaultKey(i,0),DefaultKey(i,1)}).ToArray(); }
+    internal const string IndicaWalkKey = "LAlt";
+    /// <summary>The stock Coroq 1.5.1 Action game defaults (legacy baseline and Modern).</summary>
+    internal static int[][] StockKeys() { return Enumerable.Range(0,Actions.Length).Select(i => new[]{DefaultKey(i,0),DefaultKey(i,1)}).ToArray(); }
+    internal static int[][] DefaultKeys() { return StockKeys(); }
+    /// <summary>The Indica default on-foot keys: stock Action with only DpadDown = Down, Z,
+    /// LS = LShift, CapsLock and RS = C, CapsLock.</summary>
+    internal static int[][] IndicaKeys() {
+        int[][] keys = StockKeys();
+        int caps = ParseKey("CapsLock");
+        keys[Array.IndexOf(Actions,"DpadDown")] = new[]{ keys[Array.IndexOf(Actions,"DpadDown")][0], ParseKey("Z") };
+        keys[Array.IndexOf(Actions,"LS")] = new[]{ keys[Array.IndexOf(Actions,"LS")][0], caps };
+        keys[Array.IndexOf(Actions,"RS")] = new[]{ keys[Array.IndexOf(Actions,"RS")][0], caps };
+        return keys;
+    }
     internal static int[][] ClassicKeys() { return Enumerable.Range(0,Actions.Length).Select(i => new[]{Place(Classic[i]),0}).ToArray(); }
     internal static int LayoutOf(int[][] keys) {
         if (SameKeys(keys,ClassicKeys())) return 0;
-        return SameKeys(keys,DefaultKeys()) ? 1 : -1;
+        return SameKeys(keys,StockKeys()) ? 1 : -1;
     }
-    static bool SameKeys(int[][] a,int[][] b) {
+    internal static bool SameKeys(int[][] a,int[][] b) {
         return a.Length == b.Length && Enumerable.Range(0,a.Length).All(i => a[i][0] == b[i][0] && a[i][1] == b[i][1]);
     }
     internal static string WithLayout(string before,int layout) {
         string text = layout == 1 ? WithSectionField(before,"mouse","enabled","true") : before;
-        return WithKeys(text,layout == 1 ? DefaultKeys() : ClassicKeys());
+        return WithKeys(text,layout == 1 ? StockKeys() : ClassicKeys());
     }
+
+    /// <summary>True when the overlay text has at least one key = value line.
+    /// An absent, empty, whitespace-only or comment/section-only overlay is fresh:
+    /// it uses the Indica baseline. Any overlay with a setting line is treated as
+    /// legacy (stock Action baseline) unless it explicitly establishes Indica.</summary>
+    internal static bool HasAssignment(string text) {
+        foreach (string raw in (text ?? "").Split((char)10)) {
+            string clean = raw.Split('#')[0].Trim();
+            if (clean.IndexOf('=') > 0) return true;
+        }
+        return false;
+    }
+    internal static bool IsEmptyOverlay(string text) { return !HasAssignment(text); }
+
+    /// <summary>The explicit preset key signature written by ControlPresets.Apply
+    /// and by the engine's writer: [keys] DpadDown, LS, RS, Walk and
+    /// [keys.vehicle]/[keys.boat] RB. Modern needs this signature so a legacy
+    /// sparse overlay with stock-valued keys is Custom, not Modern.</summary>
+    internal static bool HasPresetKeyFields(string text) {
+        bool down = false, ls = false, rs = false, walk = false, vehicle = false, boat = false;
+        string section = "";
+        foreach (string raw in (text ?? "").Split((char)10)) {
+            string clean = raw.Split('#')[0].Trim();
+            if (clean.StartsWith("[") && clean.EndsWith("]")) { section = clean.Substring(1,clean.Length - 2).Trim(); continue; }
+            int eq = clean.IndexOf('=');
+            if (eq <= 0) continue;
+            string name = clean.Substring(0,eq).Trim();
+            if (section == "keys") {
+                if (String.Equals(name,"DpadDown",StringComparison.OrdinalIgnoreCase)) down = true;
+                else if (String.Equals(name,"LS",StringComparison.OrdinalIgnoreCase)) ls = true;
+                else if (String.Equals(name,"RS",StringComparison.OrdinalIgnoreCase)) rs = true;
+                else if (String.Equals(name,"Walk",StringComparison.OrdinalIgnoreCase)) walk = true;
+            } else if (String.Equals(name,"RB",StringComparison.OrdinalIgnoreCase)) {
+                if (section == "keys.vehicle") vehicle = true;
+                else if (section == "keys.boat") boat = true;
+            }
+        }
+        return down && ls && rs && walk && vehicle && boat;
+    }
+
+    /// <summary>True when a non-empty overlay explicitly carries all Indica key
+    /// overrides (evaluated against the stock Action baseline), so its omitted
+    /// fields belong to Indica rather than the legacy baseline.</summary>
+    internal static bool EstablishesIndica(string text) {
+        if (!HasAssignment(text)) return false;
+        for (int context = 0; context < Contexts.Length; context++)
+            if (!SameKeys(RawContextKeys(text,context,false),IndicaContext(context))) return false;
+        int[] walk = RawExtraKeys(text,0,"Walk",false);
+        return walk[0] == ParseKey(IndicaWalkKey) && walk[1] == 0;
+    }
+    internal static bool IndicaBaseline(string text) { return IsEmptyOverlay(text) || EstablishesIndica(text); }
     static readonly Dictionary<int,string> Names = new Dictionary<int,string> {
         {0x08,"Backspace"},{0x09,"Tab"},{0x0C,"Clear"},{0x0D,"Enter"},{0x13,"Pause"},{0x14,"CapsLock"},{0x1B,"Esc"},{0x20,"Space"},{0x21,"PageUp"},{0x22,"PageDown"},
         {0x23,"End"},{0x24,"Home"},{0x25,"Left"},{0x26,"Up"},{0x27,"Right"},{0x28,"Down"},{0x2D,"Insert"},{0x2E,"Delete"},
@@ -221,8 +285,9 @@ internal static partial class GameMenu {
         if (vk == 0x7A) return "window";
         return KeyName(vk) == null ? "system" : null;
     }
-    internal static int[][] ReadKeys(string text) {
-        var keys = DefaultKeys();
+    internal static int[][] ReadKeys(string text) { return ReadKeysFrom(text,IndicaBaseline(text)); }
+    internal static int[][] ReadKeysFrom(string text,bool indica) {
+        var keys = indica ? IndicaKeys() : DefaultKeys();
         string section = "";
         foreach (string raw in (text ?? "").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();

@@ -1886,5 +1886,8 @@
   "qolErrorWrite": "Could not install the add-on. Check free space and folder permissions.",
   "qolErrorConflict": "Not loaded: a user mod or script hook conflicts with {0}.",
   "qolErrorManifest": "QoL manifest is missing or invalid; the official release cannot be verified.",
-  "qolStatusLiveUnrepaired": "Bundled files are missing or changed and could not be restored from the bundled copy. Reinstall Indica to repair."
+  "qolStatusLiveUnrepaired": "Bundled files are missing or changed and could not be restored from the bundled copy. Reinstall Indica to repair.",
+  "shaderLeafNoGames": "No games yet",
+  "shaderLeafQueued": "Shaders waiting to prepare",
+  "shaderLeafUnknown": "Shader status unknown"
 }

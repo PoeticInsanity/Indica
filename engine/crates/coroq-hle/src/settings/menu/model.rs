@@ -7,7 +7,7 @@ use super::super::{
     Pick, State,
     bindings::{self, Action},
     editor, lang, locale, padmap, profile,
-    profile_text::{MenuOpen, VehicleCamera},
+    profile_text::{MenuOpen, OnFootSettings, VehicleCamera},
 };
 use super::placement;
 use crate::modules::input::gameinput::{Family, last_family};
@@ -293,12 +293,46 @@ fn vehicle_camera_key(mode: VehicleCamera) -> &'static str {
     }
 }
 
-pub(super) fn key_layout(p: &profile::Profile) -> Option<usize> {
-    if p.keys.same_pad_keys(&bindings::Bindings::classic()) {
-        Some(0)
-    } else if p.keys.same_pad_keys(&bindings::Bindings::action()) {
-        Some(1)
-    } else {
-        None
+fn preset_layout(p: &profile::Profile, modern: bool) -> bool {
+    if p.legacy_extras.0 {
+        return false;
     }
+    let foot = if modern { bindings::Bindings::action() } else { bindings::Bindings::indica() };
+    if !p.keys.same_pad_keys(&foot) || p.keys.keys(Action::Walk) != foot.keys(Action::Walk) {
+        return false;
+    }
+    // Legacy preset extras never count as a preset layout; a user's other
+    // extra keys (SteadyAim, MouseSteer and so on) are ignored as in the launcher.
+    if p.keys.keys(Action::Sprint) != [0, 0] {
+        return false;
+    }
+    for context in bindings::Context::ALL.into_iter().skip(1) {
+        let want = if modern { bindings::Bindings::of_context(context) } else { bindings::Bindings::indica_context(context) };
+        if !p.layout(context).same_pad_keys(&want) {
+            return false;
+        }
+    }
+    let aircraft = p.layout(bindings::Context::Aircraft);
+    let stock_aircraft = bindings::Bindings::of_context(bindings::Context::Aircraft);
+    if aircraft.keys(Action::YawLeft) != stock_aircraft.keys(Action::YawLeft)
+        || aircraft.keys(Action::YawRight) != stock_aircraft.keys(Action::YawRight)
+        || aircraft.keys(Action::RollLeft) != [0, 0]
+        || aircraft.keys(Action::RollRight) != [0, 0]
+        || aircraft.keys(Action::AircraftFire) != [0, 0]
+    {
+        return false;
+    }
+    true
+}
+
+pub(super) fn key_layout(p: &profile::Profile) -> Option<usize> {
+    if p.mouse.enabled && p.on_foot.walk == OnFootSettings::WALK {
+        if preset_layout(p, false) {
+            return Some(0);
+        }
+        if p.preset_signature.0 && preset_layout(p, true) {
+            return Some(1);
+        }
+    }
+    None
 }

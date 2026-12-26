@@ -89,17 +89,19 @@ internal sealed partial class Shell {
         shell.current.console = "series-x";
         var wide = shell.QuickWidePresets().FirstOrDefault();
         need(wide != null && wide.Label == "preset.ultrawide","the contract's Ultrawide pick is found (" + (wide == null ? "none" : wide.Id + ", " + wide.Label) + ")");
-        Func<Button> side = () => LogicalAll<Button>((DependencyObject)shell.pane.Guide.Parent).FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(shell.M("preset.ultrawide") + ", 32:9",StringComparison.Ordinal));
-        var link = side();
-        need(link != null && link.IsEnabled,"Ultrawide one-click action sits beside the pages");
-        click(link);
+        var foot = (DependencyObject)shell.pane.Guide.Parent;
+        var sideButtons = LogicalAll<Button>(foot).ToList();
+        need(sideButtons.All(b => NameOf(b) != shell.M("preset.ultrawide") + ", 32:9" && NameOf(b) != shell.M("preset.ultrawidemax") + ", 32:9"),
+            "no Ultrawide / Ultrawide Max sidebar shortcut sits beside the pages: " + String.Join(" | ",sideButtons.Select(NameOf)));
+        need(sideButtons.Count == 2 && NameOf(sideButtons[0]) == shell.T("docsGuide") && NameOf(sideButtons[1]) == shell.T("settingsDefaults"),
+            "the page foot keeps only Guide and Reset (" + String.Join(" | ",sideButtons.Select(NameOf)) + ")");
+        shell.PickPreset(shell.current,wide);
         need(shell.PresetName(shell.current) == shell.M("preset.ultrawide") && !shell.PresetCustom(shell.current),
-            "one click applies Ultrawide (got " + shell.PresetName(shell.current) + ")");
+            "Ultrawide still applies 32:9 through the preset picker (got " + shell.PresetName(shell.current) + ")");
         need(shell.GraphicsFor(shell.current).DisplayValue("shape") as string == "32:9","Ultrawide writes 32:9");
-        need(!side().IsEnabled,"Ultrawide is marked as already in use");
         var picker = GraphicsPresets.Find("quality");
         shell.PickPreset(shell.current,picker);
-        need(shell.PresetName(shell.current) == shell.M("preset.ultra") && side().IsEnabled,"picking another preset enables Ultrawide again");
+        need(shell.PresetName(shell.current) == shell.M("preset.ultra"),"picking another preset replaces Ultrawide");
 
         var own = shell.PresetsFor(shell.PcFor(shell.GraphicsFor(shell.current))).First(p => p.Own && p.Name == "1440p, evening");
         shell.PickPreset(shell.current,own);
@@ -110,20 +112,17 @@ internal sealed partial class Shell {
         shell.CloseTop();
         need(texts.Contains(shell.T("presetHardware","Demo GPU · 16 GB")),"the preset list shows the hardware note");
         shell.displays = new System.Collections.Generic.List<Display> { new Display { Device = "display", Name = "16:9", Width = 1920, Height = 1080, NativeWidth = 1920, NativeHeight = 1080, Primary = true } };
-        shell.RenderPage(false);
-        string wideName = shell.M("preset.ultrawidemax");
-        var maxLink = LogicalAll<Button>((DependencyObject)shell.pane.Guide.Parent).FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == wideName + ", 32:9");
-        need(maxLink != null && maxLink.ToolTip is string && ((string)maxLink.ToolTip).Contains(shell.M("preset.wideWarning")),
-            "Ultrawide Max side link carries the non-32:9 display warning");
-        string keptName = shell.PresetName(shell.current);
-        click(maxLink);
-        need(shell.PresetName(shell.current) == keptName,"a warned side link asks first and does not apply immediately");
-        need(shell.TopLayer != null && LogicalTexts(shell.TopLayer.Face).Any(t => t.Contains(shell.M("preset.wideWarning"))),"the confirmation shows the display warning: " + String.Join(" | ",LogicalTexts(shell.TopLayer.Face)));
-        var confirm = LogicalAll<Button>(shell.TopLayer.Face).FirstOrDefault(b => NameOf(b) == shell.T("goalApply"));
-        need(confirm != null,"the warning confirmation offers Apply");
-        click(confirm);
-        need(shell.PresetName(shell.current) == wideName && !shell.PresetCustom(shell.current),"confirming applies Ultrawide Max (got " + shell.PresetName(shell.current) + ")");
-        Console.WriteLine("presetLibrary (window): one-click Ultrawide applies 32:9, disables when in use, hardware note shown on picker and in list, Ultrawide Max side link warns on non-32:9 displays and asks first");
+        shell.settingPage = "display"; shell.RenderPage(false);
+        need(shell.pane.Wide != null && LogicalAll<UltrawidePreview>(shell.pane.Wide).Any(),"the Display page keeps its Ultrawide quick controls");
+        var displayFoot = LogicalAll<Button>((DependencyObject)shell.pane.Guide.Parent).ToList();
+        need(displayFoot.All(b => NameOf(b) != shell.M("preset.ultrawidemax") + ", 32:9") && displayFoot.Count == 2,
+            "the Ultrawide Max sidebar shortcut is gone on Display too (" + String.Join(" | ",displayFoot.Select(NameOf)) + ")");
+        var max = shell.QuickWidePresets().FirstOrDefault(p => p.Id == "ultrawidemax");
+        need(max != null,"Ultrawide Max remains offered by the preset picker");
+        shell.PickPreset(shell.current,max);
+        need(shell.PresetName(shell.current) == shell.M("preset.ultrawidemax") && !shell.PresetCustom(shell.current) && shell.TopLayer == null,
+            "Ultrawide Max is still selectable as a preset without the removed sidebar link or an unexpected dialog");
+        Console.WriteLine("presetLibrary (window): Ultrawide/Ultrawide Max sidebar shortcuts removed while Guide/Reset and Display quick controls stay; Ultrawide applies 32:9 and hardware notes still show on picker and in list");
     }
 }
 }

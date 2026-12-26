@@ -15,11 +15,15 @@ internal static partial class GameMenu {
         "# is not, the aircraft turns with that button's keys." };
 
     internal static int[] ReadExtraKeys(string text,int context,string name) {
+        return RawExtraKeys(text,context,name,context == 0 && IndicaBaseline(text));
+    }
+    internal static int[] RawExtraKeys(string text,int context,string name,bool indica) {
         var pair = new[]{0,0};
         string section = ContextSection(context), said = SectionField(text,section,name);
         if (said == null) {
             int side = context == Aircraft ? Array.IndexOf(YawExtras,name) : -1;
             if (side >= 0 && SectionField(text,section,YawButtons[side]) == null) pair[0] = Place(YawPlaces[side]);
+            else if (indica && context == 0 && String.Equals(name,"Walk",StringComparison.Ordinal)) pair[0] = ParseKey(IndicaWalkKey);
             return pair;
         }
         var words = said.Split(',');
@@ -41,7 +45,7 @@ internal static partial class GameMenu {
         return String.Concat(YawComment.Concat(YawExtras.Select((name,side) => name + " = " + ExtraKeysValue(yaw[side]))).Select(line => line + nl));
     }
     static void LeaveKeysInUse(int[][] keys,string text) {
-        var extras = FlightExtras.Select(name => ReadExtraKeys(text,Aircraft,name)).ToList();
+        var extras = FlightExtras.Select(name => RawExtraKeys(text,Aircraft,name,false)).ToList();
         foreach (string button in YawButtons) {
             if (SectionField(text,ContextSection(Aircraft),button) != null) continue;
             var mine = keys[Array.IndexOf(Actions,button)];

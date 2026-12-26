@@ -185,7 +185,7 @@ internal sealed partial class Shell {
         var keys = demoKeys; var pad = demoPad; int key = demoKey; string speaks = prefs.language; var words = locale;
         act(row);
         string text = demoMouse;
-        if (demoKeys != keys) text = GameMenu.WithKeys(text,demoKeys);
+        if (demoKeys != keys && id != "keys.layout") text = GameMenu.WithKeys(text,demoKeys);
         if (demoPad != pad) text = GameMenu.WithPad(text,demoPad);
         if (demoKey != key) text = OverlayKey.Merge(text,demoKey);
         if (demoCycle != OverlayKey.F9) text = OverlayKey.MergeField(text,"cycle_key","\"" + OverlayKey.CycleName(demoCycle) + "\"");
@@ -223,7 +223,10 @@ internal sealed partial class Shell {
             },rest,out panel);
             chosen.Add(SyncChosen(scene,id,k,after));
             told.Same(where,id,"written",null,SyncDiffers(SyncMeaning(after),mine) ?? SyncDiffers(SyncPanelMeaning(text,rest),panel));
-            var seen = MakeRow(id,SyncPut(after,text));
+            // keys.layout writes preset-owned fields whose values can equal
+            // panel_at_rest (Indica on a sparse legacy overlay), so the net
+            // F10 diff omits them; check the launcher's actual written text.
+            var seen = MakeRow(id,SyncPut(after,id == "keys.layout" ? syncPanel : text));
             told.Same(where,id,"read",choices[k],seen == null ? "hidden" : SyncDrawn(id,new[]{seen.Value},"en")[0]);
             if (seen == null || resetTo == null && menu.Get("rest") == null) continue;
             bool offered = false;

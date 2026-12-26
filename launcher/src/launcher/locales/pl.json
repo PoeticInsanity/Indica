@@ -1886,5 +1886,8 @@
   "qolErrorWrite": "Nie można zainstalować dodatku. Sprawdź wolne miejsce i uprawnienia folderu.",
   "qolErrorConflict": "Nie wczytano: mod użytkownika lub script hook koliduje z {0}.",
   "qolErrorManifest": "Brakuje manifestu QoL lub jest nieprawidłowy; nie można zweryfikować oficjalnego wydania.",
-  "qolStatusLiveUnrepaired": "Brakuje dołączonych plików lub zostały zmienione i nie udało się ich przywrócić z dołączonej kopii. Zainstaluj Indica ponownie, aby je naprawić."
+  "qolStatusLiveUnrepaired": "Brakuje dołączonych plików lub zostały zmienione i nie udało się ich przywrócić z dołączonej kopii. Zainstaluj Indica ponownie, aby je naprawić.",
+  "shaderLeafNoGames": "Brak gier",
+  "shaderLeafQueued": "Shadery oczekujące na przygotowanie",
+  "shaderLeafUnknown": "Nieznany stan shaderów"
 }

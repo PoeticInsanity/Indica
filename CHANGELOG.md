@@ -13,15 +13,22 @@ Stable release on the complete Coroq 1.5.1 base, following 0.3.2. Indica 0.3.3 i
 
 ### Changed
 
-- Indica Classic control preset updated from the stock Coroq Action layout with only these shared and per-context
-  changes: `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
-  `[on_foot] walk_scale = 0.4`, `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and
-  `[mouse] enabled = true`. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
-  selects the next station on RB in vehicles and boats while Mouse1 remains; Z remains the second D-pad Down key
-  while the stock Down arrow stays. No Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other
-  changes. Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow writes
-  this layout. Indica Classic remains the single segmented Control preset stop with Custom when the overlay does not
-  match.
+- Control presets simplified to a stock **Key layout** slider: the separate launcher Settings > Controls page
+  and redundant Control preset row are removed. The top **Game settings > Controls > Key layout** slider now has
+  two segments in all nine languages, **Indica** (default) and **Modern**, in the launcher and F10. **Indica** is the
+  stock Coroq 1.5.1 **Action game** layout with only these shared and per-context changes: `[keys] Walk = "LAlt"`,
+  `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`, `[on_foot] walk_scale = 0.4`,
+  `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and `[mouse] enabled = true`. **Modern** uses
+  the unmodified stock Action game defaults. Choosing either applies at once; Custom appears when the overlay
+  matches neither. There is no Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other change.
+  A new installation uses the Indica layout without writing an overlay; existing users' overlays are not silently
+  rewritten. Saved keybind profiles/customizations and stock per-game/F10 editing remain.
+- Settings sidebar cleanup: removed only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
+  controls, Guide and Reset remain.
+- Animated shader leaf: the launcher rail replaces the missing flame glyph with the Indica leaf, showing cold (needs
+  preparation), real-progress thawing (blue to purple to amber gentle pulse, or a gentle pulse when no real percent
+  exists), paused/stopped frozen, and ready fiery orange/red tips. Tooltips and accessibility are localized and use
+  real shader states with no invented percentages; reduced motion is respected.
 - First-run graphics preset picker offers Indica's curated six presets: Series S, Series X, PS5 Pro, Ultra, Ultrawide
   and Ultrawide Max, matching Game settings and F10; skipping keeps Ultra for this PC.
 

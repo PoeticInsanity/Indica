@@ -41,8 +41,19 @@ internal static partial class GameMenu {
         if (context == 5) { copy[4] = new[]{0x110,0x09}; copy[5] = new[]{0x112,0x06}; }
         return copy;
     }
-    internal static int[][] ContextDefaults(int context) {
+    /// <summary>The stock Coroq 1.5.1 context defaults (legacy baseline and Modern).</summary>
+    internal static int[][] StockContextDefaults(int context) {
         return ContextTable(context).Select(pair => new[]{Place(pair[0]),Place(pair[1])}).ToArray();
+    }
+    internal static int[][] ContextDefaults(int context) { return StockContextDefaults(context); }
+    /// <summary>The Indica default context keys: Indica on foot, stock context defaults with
+    /// vehicle and boat RB = Mouse1, Q, every other context stock.</summary>
+    internal static int[][] IndicaContext(int context) {
+        if (context == 0) return IndicaKeys();
+        int[][] keys = StockContextDefaults(context);
+        if (context == 1 || context == 2)
+            keys[Array.IndexOf(Actions,"RB")] = new[]{ ParseKey("Mouse1"), ParseKey("Q") };
+        return keys;
     }
     internal static char QwertyLetter(int scan) { char c; return Qwerty.TryGetValue(scan,out c) ? c : '\0'; }
     internal static int KeyAtPlace(int scan) { return Place(0x100 + scan); }
@@ -88,7 +99,11 @@ internal static partial class GameMenu {
     }
     internal static int[][] ReadContextKeys(string text,int context) {
         if (context == 0) return ReadKeys(text);
-        var keys = ContextDefaults(context);
+        return RawContextKeys(text,context,IndicaBaseline(text));
+    }
+    internal static int[][] RawContextKeys(string text,int context,bool indica) {
+        if (context == 0) return ReadKeysFrom(text,indica);
+        var keys = indica ? IndicaContext(context) : ContextDefaults(context);
         string section = "";
         foreach (string raw in (text ?? "").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();

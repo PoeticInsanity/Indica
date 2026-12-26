@@ -13,7 +13,7 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly string[] SettingsNames = { "general","pc","controls","safety","storage","updates","privacy","agents","about" };
+    static readonly string[] SettingsNames = { "general","pc","safety","storage","updates","privacy","agents","about" };
     static List<string> BrokenWords(FrameworkElement view) {
         return Below<TextBlock>(view).Where(t => t.ActualWidth > 0 && (t.IsVisible || VisibleInLayout(t)))
             .SelectMany(t => WordFit.Cut(t,t.ActualWidth).Select(w => "\u00AB" + w.Key + "\u00BB cut in two (" + Math.Round(w.Value) + " px in " + Math.Round(t.ActualWidth) + ")").Concat(BrokenLines(t))).ToList();
