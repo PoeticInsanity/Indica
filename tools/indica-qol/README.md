@@ -80,9 +80,9 @@ python tools/indica-qol/qol_payload.py summary
 `qol_payload.py` also offers `verify-archive --archive <portable-or-payload.zip>`
 for targeted checks.
 
-## Runtime behavior in Indica 0.3.3 (upcoming)
+## Runtime behavior in Indica 0.3.3
 
-The 0.3.1 payload set, pins and manifest identity are unchanged. For the upcoming Indica 0.3.3 release, every QoL row
+The 0.3.1 payload set, pins and manifest identity are unchanged. For Indica 0.3.3, every QoL row
 enforces OFF = NOT LOADED:
 
 - Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside

@@ -6,11 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning](https://semver.org/). The player-facing notes of each release are in
 [`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md).
 
-## [0.3.3] - Unreleased
+## [0.3.3] - 2026-12-25
 
-Upcoming release on the complete Coroq 1.5.1 base, following 0.3.2. It is not released, built or published yet, and no
-release date, hashes or PGO values are recorded in this kickoff; final values are added after the verified release
-gate and user approval. Release title is `Indica 0.3.3` only.
+Stable release on the complete Coroq 1.5.1 base, following 0.3.2. Indica 0.3.3 is the current stable release
+(25 December 2026); Indica 0.3.2 remains available and is superseded by 0.3.3. Release title is `Indica 0.3.3` only.
 
 ### Changed
 
@@ -31,12 +30,12 @@ gate and user approval. Release title is `Indica 0.3.3` only.
 - Enforced QoL OFF = NOT LOADED for every QoL mod: disabled live plugins (Fair Races, Kerosene, Spotify Radio including
   `.asi`, config and data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when
   toggled ON, so `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when
-  an enabled live plugin needs them. Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle only enabled rows and never re-seed or
-  restore disabled plugin files into `qol\live`. Native mods (Leonida Motels, Homestead) and Discord presence run only
-  when enabled, healthy and installed; download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and
-  `COROQ_LOAD_DLLS` include only enabled entries. The 0.3.2 QoL store migrates on the next normal launch or refresh; safe
-  or no-mods launches leave the store untouched. Damaged or missing parked files fail closed, and backups and
-  health state are preserved.
+  an enabled live plugin needs them. Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup
+  and refresh handle only enabled rows and never re-seed or restore disabled plugin files into `qol\live`. Native mods
+  (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed; download-on-toggle
+  never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries. The 0.3.2 QoL store
+  migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched. Damaged or missing
+  parked files fail closed, and backups and health state are preserved.
 - Launcher taskbar identity regression (present in 0.3.2): on 0.3.2 the running launcher's taskbar button took the
   Grand Theft Auto VI game shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game
   shortcut (the only shortcut targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3
@@ -49,12 +48,27 @@ gate and user approval. Release title is `Indica 0.3.3` only.
   shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is embedded in launcher
   executables or resources. Current 0.3.2 installs keep the old taskbar behavior; the fix lands in 0.3.3.
 
-### Retained and release status
+### Retained and release engineering
 
-- Retains the complete 0.3.2 base on Coroq 1.5.1, including the curated six graphics presets, QoL payload set, and
-  documented Option A PGO record for 0.3.2.
-- 0.3.3 is upcoming/unreleased; no release date, built binaries, SHA-256 values or PGO results are claimed yet. The
-  final build, PGO evaluation and release metadata are recorded after the verified release gate and user approval.
+- Retains the complete 0.3.2 base on Coroq 1.5.1, including the curated six graphics presets, the QoL payload set, all
+  nine approved QoL items, and the documented 0.3.2 Option A PGO record as history.
+- Active version 0.3.3 across launcher, CLI, MCP, installer, setup, user-visible engine display and version resource
+  and docs (`0.3.3.0` Windows file version). Under Option A, engine workspace and crate package metadata stay `0.3.1`
+  solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1
+  baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
+  launcher, CLI, installer and setup are `0.3.3`. Release title is `Indica 0.3.3` only and scope details are in the
+  release body; descriptions of 0.3.2, 0.3.1 and 0.3.0 remain as history.
+- 0.3.3 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
+  Coroq 1.5.1 base) with no recapture. The existing-profile rebuild ran upstream `engine/pgo/build.sh` with
+  `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override
+  (after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions without profile data (limit 0), 0 mismatched
+  (limit 0), freshness gate passed, `.text` 31.06 MiB -> 31.06 MiB (+0.0%) against the previous 0.3.2 engine, largest
+  function 1066.2 KiB and size guard passed; build exit 0. Shipped 0.3.3 binaries are new hashes: `coroq-engine.exe`
+  48,416,256 bytes, SHA-256 `0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50`; `coroq-watch.exe`
+  233,984 bytes, SHA-256 `5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef`; `PGO-REPORT.txt` 1,148
+  bytes, SHA-256 `280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1`. No live hardware in-game benchmark
+  was run for 0.3.3; the complete 0.3.2 and 0.3.1 PGO records remain history in `docs/releases.md`.
 
 ## [0.3.2] - 2026-12-25
 

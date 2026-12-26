@@ -3,17 +3,17 @@
  "version": 1,
  "product": "indica",
  "channel": "stable",
- "generated": "2026-12-25T23:38:03Z",
+ "generated": "2026-12-26T00:28:54Z",
  "releases": [
   {
    "version": "0.3.3",
-   "date": "Unreleased",
+   "date": "2026-12-25",
    "channel": "stable",
    "highlights": {
     "en": {
      "title": "Indica 0.3.3",
      "items": [
-      "Upcoming, unreleased Indica 0.3.3 on the complete 1.5.1 base follows 0.3.2; final build, PGO values and release metadata are added after the verified gate and user approval.",
+      "Indica 0.3.3 is the current stable release (25 December 2026) on the complete 1.5.1 base; 0.3.2 remains available and is superseded by 0.3.3. Release title is Indica 0.3.3 only.",
       "Indica Classic updates the stock Action layout with only Walk LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in vehicle and boat, and mouse enabled.",
       "Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicle and boat while Mouse1 remains; Z is the second D-pad Down key while the stock Down arrow stays.",
       "QoL OFF means not loaded: disabled plugins are parked outside the QoL live folder, helpers load only when needed, seeds and repair respect toggles, native mods and Discord presence run only when enabled and healthy, and nothing downloads while OFF.",
@@ -25,7 +25,7 @@
     "fr": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3, à venir et non publiée, sur la base complète 1.5.1 suit 0.3.2 ; la compilation finale, les valeurs PGO et les métadonnées de version sont ajoutées après la validation vérifiée et l’accord de l’utilisateur.",
+      "Indica 0.3.3 est la version stable actuelle (25 décembre 2026) sur la base complète 1.5.1 ; 0.3.2 reste disponible et est remplacée par 0.3.3. Le titre de version est Indica 0.3.3 uniquement.",
       "Indica Classic met à jour la disposition Action d’origine avec seulement Marcher LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en véhicule et bateau, et la souris activée.",
       "Verr. Maj sur LS et RS forme le raccourci L3 + R3 (visée au ralenti et scan à pied) ; Q sélectionne la station suivante sur RB en véhicule et bateau tandis que Mouse1 reste ; Z est la seconde touche de croix directionnelle bas tandis que la flèche Bas d’origine reste.",
       "QoL désactivé signifie non chargé : les plugins désactivés sont garés hors du dossier live QoL, les assistants ne se chargent qu’au besoin, les seeds et la réparation respectent les interrupteurs, les mods natifs et Discord ne tournent que si activés et sains, et rien ne se télécharge lorsque désactivé.",
@@ -37,7 +37,7 @@
     "es": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3, próxima y sin publicar, sobre la base completa 1.5.1 sigue a 0.3.2; la compilación final, los valores PGO y los metadatos de versión se añaden tras la puerta verificada y la aprobación del usuario.",
+      "Indica 0.3.3 es la versión estable actual (25 de diciembre de 2026) sobre la base completa 1.5.1; 0.3.2 sigue disponible y queda sustituida por 0.3.3. El título de versión es Indica 0.3.3 únicamente.",
       "Indica Classic actualiza el diseño Action nativo con solo estos cambios: Caminar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en vehículo y barco, y ratón activado.",
       "Bloq Mayús en LS y RS forma la combinación L3 + R3 (apuntado a cámara lenta y escaneo a pie); Q elige la siguiente emisora en RB en vehículo y barco mientras Mouse1 permanece; Z es la segunda tecla de cruz direccional abajo mientras la flecha Abajo nativa permanece.",
       "QoL desactivado significa no cargado: los plugins desactivados se aparcan fuera de la carpeta live de QoL, los ayudantes solo se cargan cuando hacen falta, las semillas y la reparación respetan los interruptores, los mods nativos y Discord solo se ejecutan si están activados y sanos, y nada se descarga estando desactivado.",
@@ -49,7 +49,7 @@
     "de": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3 ist als kommende, unveröffentlichte Version auf der vollständigen Basis 1.5.1 Nachfolger von 0.3.2; finaler Build, PGO-Werte und Releasemetadaten folgen nach dem verifizierten Gate und der Benutzerfreigabe.",
+      "Indica 0.3.3 ist die aktuelle stabile Version (25. Dezember 2026) auf der vollständigen Basis 1.5.1; 0.3.2 bleibt verfügbar und wird durch 0.3.3 ersetzt. Der Releasetitel lautet ausschließlich Indica 0.3.3.",
       "Indica Classic aktualisiert das native Action-Layout mit nur diesen Änderungen: Gehen LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in Fahrzeug und Boot sowie Maus aktiviert.",
       "Caps Lock auf LS und RS bildet den L3 + R3 Akkord (Zeitlupen-Zielen und Scan zu Fuß); Q wählt in Fahrzeug und Boot auf RB den nächsten Sender, während Mouse1 bleibt; Z bleibt die zweite Steuerkreuz-unten-Taste, während der native Pfeil unten bleibt.",
       "QoL aus bedeutet nicht geladen: deaktivierte Plugins werden außerhalb des QoL-Live-Ordners geparkt, Helfer nur bei Bedarf geladen, Seeds und Reparatur beachten Schalter, native Mods und Discord laufen nur aktiviert und gesund, und bei aus wird nichts heruntergeladen.",
@@ -61,7 +61,7 @@
     "it": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3, prossima e non pubblicata, sulla base completa 1.5.1 segue 0.3.2; build finale, valori PGO e metadati di rilascio sono aggiunti dopo il gate verificato e l’approvazione dell’utente.",
+      "Indica 0.3.3 è la versione stabile attuale (25 dicembre 2026) sulla base completa 1.5.1; 0.3.2 resta disponibile ed è sostituita da 0.3.3. Il titolo di rilascio è solo Indica 0.3.3.",
       "Indica Classic aggiorna il layout Action nativo con solo queste modifiche: Cammina LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in veicolo e barca, e mouse attivato.",
       "Bloc Maiusc su LS e RS forma la combinazione L3 + R3 (mira al rallentatore e scansione a piedi); Q sceglie la stazione successiva su RB in veicolo e barca mentre Mouse1 resta; Z è il secondo tasto croce direzionale giù mentre la freccia Giù nativa resta.",
       "QoL spento significa non caricato: i plugin disattivati sono parcheggiati fuori dalla cartella live QoL, gli helper si caricano solo al bisogno, seed e riparazione rispettano gli interruttori, mod nativi e Discord girano solo se attivi e sani, e nulla viene scaricato da spento.",
@@ -73,7 +73,7 @@
     "pt-BR": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3, próxima e não publicada, na base completa 1.5.1 sucede a 0.3.2; build final, valores PGO e metadados de versão são adicionados após o gate verificado e a aprovação do usuário.",
+      "Indica 0.3.3 é a versão estável atual (25 de dezembro de 2026) na base completa 1.5.1; 0.3.2 continua disponível e é substituída pela 0.3.3. O título de lançamento é apenas Indica 0.3.3.",
       "Indica Classic atualiza o layout Action nativo com apenas estas mudanças: Andar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" em veículo e barco, e mouse ativado.",
       "Caps Lock em LS e RS forma a combinação L3 + R3 (mira em câmera lenta e varredura a pé); Q seleciona a próxima estação em RB em veículo e barco enquanto Mouse1 permanece; Z é a segunda tecla direcional para baixo enquanto a seta Baixo nativa permanece.",
       "QoL desligado significa não carregado: plugins desativados ficam estacionados fora da pasta live de QoL, auxiliares só carregam quando necessário, seeds e reparo respeitam as chaves, mods nativos e Discord só rodam se ativados e saudáveis, e nada baixa enquanto desligado.",
@@ -85,7 +85,7 @@
     "ru": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3 — предстоящая, невыпущенная версия на полной базе 1.5.1, следующая за 0.3.2; финальная сборка, значения PGO и метаданные релиза добавляются после проверенного гейта и одобрения пользователя.",
+      "Indica 0.3.3 — текущий стабильный релиз (25 декабря 2026) на полной базе 1.5.1; 0.3.2 остаётся доступной и заменена версией 0.3.3. Заголовок релиза — только Indica 0.3.3.",
       "Indica Classic обновляет стоковую раскладку Action только этими изменениями: Ходьба LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" в транспорте и лодке, и мышь включена.",
       "Caps Lock на LS и RS образует сочетание L3 + R3 (замедленное прицеливание и сканирование пешком); Q выбирает следующую станцию на RB в транспорте и лодке, пока Mouse1 остаётся; Z — вторая клавиша крестовины вниз, а штатная стрелка вниз остаётся.",
       "QoL выкл. означает не загружено: отключённые плагины паркуются вне live-папки QoL, помощники загружаются только при необходимости, seed и восстановление учитывают переключатели, нативные моды и Discord работают только включёнными и исправными, а при выключенном ничего не скачивается.",
@@ -97,7 +97,7 @@
     "pl": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3 to nadchodzące, niewydane wydanie na pełnej bazie 1.5.1, następujące po 0.3.2; końcowa kompilacja, wartości PGO i metadane wydania są dodawane po zweryfikowanej bramce i zatwierdzeniu przez użytkownika.",
+      "Indica 0.3.3 to bieżące stabilne wydanie (25 grudnia 2026) na pełnej bazie 1.5.1; 0.3.2 pozostaje dostępna i zostaje zastąpiona przez 0.3.3. Tytuł wydania to wyłącznie Indica 0.3.3.",
       "Indica Classic aktualizuje natywny układ Action tylko tymi zmianami: Chód LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" w pojeździe i łodzi oraz mysz włączona.",
       "Caps Lock na LS i RS tworzy kombinację L3 + R3 (celowanie w zwolnionym tempie i skanowanie pieszo); Q wybiera następną stację na RB w pojeździe i łodzi, gdy Mouse1 zostaje; Z jest drugim klawiszem krzyżaka w dół, a natywna strzałka w dół zostaje.",
       "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki są parkowane poza folderem live QoL, pomocnicy ładują się tylko w razie potrzeby, seed i naprawa respektują przełączniki, natywne mody i Discord działają tylko włączone i zdrowe, a przy wyłączeniu nic się nie pobiera.",
@@ -109,7 +109,7 @@
     "zh-CN": {
      "title": "Indica 0.3.3",
      "items": [
-      "Indica 0.3.3 是即将发布、尚未发布的版本，基于完整 1.5.1 基础并承接 0.3.2；最终构建、PGO 数值和发布元数据将在验证门槛和用户批准后补充。",
+      "Indica 0.3.3 是当前稳定版本（2026 年 12 月 25 日），基于完整 1.5.1 基础；0.3.2 仍可用但已被 0.3.3 取代。发布标题仅为 Indica 0.3.3。",
       "Indica Classic 仅以这些更改更新原生 Action 布局：行走 LAlt、DpadDown = \"Down, Z\"、LS = \"LShift, CapsLock\"、RS = \"C, CapsLock\"、walk_scale 0.4、载具和船只中 RB = \"Mouse1, Q\"，并启用鼠标。",
       "LS 和 RS 上的 Caps Lock 组成 L3 + R3 组合键（慢动作瞄准和步行扫描）；在载具和船只中 Q 通过 RB 选择下一电台，Mouse1 保留；Z 仍是方向键下的第二按键，原生下方向键保留。",
       "QoL 关闭即不加载：禁用的插件停放在 QoL live 文件夹之外，辅助组件仅在需要时加载，初始配置和修复遵守开关，原生模组与 Discord 仅在启用且健康时运行，关闭时绝不下载。",
@@ -122,7 +122,11 @@
    "notes": {
     "en": {
      "new": [
-      "Indica 0.3.3 is the upcoming, unreleased release on the complete 1.5.1 base following 0.3.2; no release date, binary hashes or PGO values are claimed yet."
+      "Indica 0.3.3 is the current stable release (25 December 2026) on the complete 1.5.1 base following 0.3.2; 0.3.2 remains available and is superseded by 0.3.3. Release title is Indica 0.3.3 only.",
+      "Version 0.3.3: launcher, CLI, installer, setup, user-visible engine display and PE resource are 0.3.3 (Windows 0.3.3.0); under Option A, engine workspace and crate package metadata stay 0.3.1 solely for PGO profile symbol compatibility.",
+      "PGO gate passed: the unchanged 0.3.1 profile 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 was reused with no recapture; 0 missing (limit 0), 0 mismatched (limit 0), freshness and size guard passed, .text 31.06 MiB to 31.06 MiB (+0.0%), largest 1066.2 KiB, 1280 KiB override; no live hardware benchmark.",
+      "Shipped 0.3.3 binaries: coroq-engine.exe 48,416,256 bytes, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 bytes, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 bytes, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Previous 0.3.2 record remains history: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Indica Classic control preset updated from the stock Action layout with only these changes: Walk LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in vehicle and boat, and mouse enabled. No Sprint helper, no sprint_mode write, no A, X or B override and no other change.",
@@ -141,12 +145,16 @@
       "Only the Indica launcher identity stays the Indica leaf: Indica.exe, coroq-desktop.exe executable, window, tray and taskbar button, launcher shortcuts, coroq-cli.exe, coroq-nvprofile.exe, setup and uninstaller; no GTA VI icon is embedded in launcher executables or resources."
      ],
      "known": [
-      "Upcoming and unreleased: 0.3.3 has no final build, release date, binary hashes or PGO values yet; final values follow the verified release gate and user approval, and live in-game validation remains pending."
+      "No live hardware in-game benchmark was run for 0.3.3; the profile was reused without recapture, and live in-game validation of QoL mods, TrueKeys and ultrawide hardware remains pending. The installer and programs carry no code certificate; SmartScreen and Smart App Control limits remain disclosed."
      ]
     },
     "fr": {
      "new": [
-      "Indica 0.3.3 est la version à venir et non publiée sur la base complète 1.5.1 suivant 0.3.2 ; aucune date de publication, empreinte binaire ou valeur PGO n’est annoncée pour l’instant."
+      "Indica 0.3.3 est la version stable actuelle (25 décembre 2026) sur la base complète 1.5.1 suivant 0.3.2 ; 0.3.2 reste disponible et est remplacée par 0.3.3. Le titre de version est Indica 0.3.3 uniquement.",
+      "Version 0.3.3 : lanceur, CLI, installateur, setup, affichage moteur visible et ressource PE sont 0.3.3 (Windows 0.3.3.0) ; sous Option A, les métadonnées d’espace de travail et de crates du moteur restent 0.3.1 uniquement pour la compatibilité des symboles du profil PGO.",
+      "Porte PGO réussie : le profil 0.3.1 inchangé 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 a été réutilisé sans nouvelle capture ; 0 manquant (limite 0), 0 incohérent (limite 0), fraîcheur et garde de taille réussies, .text 31.06 MiB à 31.06 MiB (+0.0%), plus grande fonction 1066.2 KiB, dérogation 1280 KiB ; aucune mesure matérielle en jeu.",
+      "Binaires 0.3.3 : coroq-engine.exe 48,416,256 octets, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50 ; coroq-watch.exe 233,984 octets, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef ; PGO-REPORT.txt 1,148 octets, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Historique 0.3.2 : coroq-engine.exe 48,416,256 octets, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c ; coroq-watch.exe 233,984 octets, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58 ; PGO-REPORT.txt 1,143 octets, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Le préréglage de commandes Indica Classic met à jour la disposition Action d’origine avec seulement ces changements : Marcher LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en véhicule et bateau, et la souris activée. Aucune aide Sprint, aucune écriture de sprint_mode, aucune surcharge de A, X ou B et aucun autre changement.",
@@ -165,12 +173,16 @@
       "Seule l’identité du lanceur Indica reste la feuille Indica : Indica.exe, l’exécutable coroq-desktop.exe, sa fenêtre, la zone de notification et le bouton de barre des tâches, les raccourcis du lanceur, coroq-cli.exe, coroq-nvprofile.exe, l’installateur et le désinstallateur ; aucune icône GTA VI n’est intégrée aux exécutables ou ressources du lanceur."
      ],
      "known": [
-      "À venir et non publiée : 0.3.3 n’a pas encore de compilation finale, de date de publication, d’empreintes binaires ni de valeurs PGO ; les valeurs finales suivent la porte vérifiée et l’accord de l’utilisateur, et la validation en jeu reste à faire."
+      "Aucune mesure matérielle en jeu n’a été faite pour 0.3.3 ; le profil a été réutilisé sans nouvelle capture, et la validation en jeu des mods QoL, TrueKeys et du matériel ultralarge reste à faire. L’installateur et les programmes n’ont pas de certificat de code ; les limites SmartScreen et Smart App Control restent divulguées."
      ]
     },
     "es": {
      "new": [
-      "Indica 0.3.3 es la versión próxima y sin publicar sobre la base completa 1.5.1 que sigue a 0.3.2; aún no se anuncian fecha de lanzamiento, hashes binarios ni valores PGO."
+      "Indica 0.3.3 es la versión estable actual (25 de diciembre de 2026) sobre la base completa 1.5.1 que sigue a 0.3.2; 0.3.2 sigue disponible y queda sustituida por 0.3.3. El título de versión es Indica 0.3.3 únicamente.",
+      "Versión 0.3.3: lanzador, CLI, instalador, setup, visualización visible del motor y recurso PE son 0.3.3 (Windows 0.3.3.0); bajo la Opción A, los metadatos del espacio de trabajo y crates del motor siguen en 0.3.1 solo por compatibilidad de símbolos del perfil PGO.",
+      "Puerta PGO superada: el perfil 0.3.1 sin cambios 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 se reutilizó sin recaptura; 0 faltantes (límite 0), 0 no coincidentes (límite 0), frescura y guarda de tamaño superadas, .text 31.06 MiB a 31.06 MiB (+0.0%), mayor función 1066.2 KiB, excepción 1280 KiB; sin benchmark de hardware en juego.",
+      "Binarios 0.3.3: coroq-engine.exe 48,416,256 bytes, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 bytes, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 bytes, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Historial 0.3.2: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "El preajuste de controles Indica Classic actualiza el diseño Action nativo con solo estos cambios: Caminar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" en vehículo y barco, y ratón activado. Sin helper Sprint, sin escritura de sprint_mode, sin sustitución de A, X ni B y sin otro cambio.",
@@ -189,12 +201,16 @@
       "Solo la identidad del lanzador Indica permanece como la hoja Indica: Indica.exe, el ejecutable coroq-desktop.exe, su ventana, bandeja y botón de barra de tareas, atajos del lanzador, coroq-cli.exe, coroq-nvprofile.exe, instalador y desinstalador; no se integra ningún icono GTA VI en los ejecutables o recursos del lanzador."
      ],
      "known": [
-      "Próxima y sin publicar: 0.3.3 aún no tiene compilación final, fecha de lanzamiento, hashes binarios ni valores PGO; los valores finales siguen a la puerta verificada y la aprobación del usuario, y la validación en juego sigue pendiente."
+      "No se ejecutó ningún benchmark de hardware en juego para 0.3.3; el perfil se reutilizó sin recaptura, y la validación en juego de mods QoL, TrueKeys y hardware ultralargo sigue pendiente. El instalador y los programas no tienen certificado de código; los límites de SmartScreen y Smart App Control siguen divulgados."
      ]
     },
     "de": {
      "new": [
-      "Indica 0.3.3 ist die kommende, unveröffentlichte Version auf der vollständigen Basis 1.5.1 als Nachfolger von 0.3.2; Erscheinungsdatum, Binär-Hashes und PGO-Werte werden noch nicht genannt."
+      "Indica 0.3.3 ist die aktuelle stabile Version (25. Dezember 2026) auf der vollständigen Basis 1.5.1 als Nachfolger von 0.3.2; 0.3.2 bleibt verfügbar und wird durch 0.3.3 ersetzt. Der Releasetitel lautet ausschließlich Indica 0.3.3.",
+      "Version 0.3.3: Launcher, CLI, Installer, Setup, sichtbare Engine-Anzeige und PE-Ressource sind 0.3.3 (Windows 0.3.3.0); unter Option A bleiben Workspace- und Crate-Metadaten der Engine bei 0.3.1, nur zur Kompatibilität der PGO-Profilsymbole.",
+      "PGO-Gate bestanden: das unveränderte 0.3.1-Profil 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 wurde ohne neue Aufzeichnung wiederverwendet; 0 fehlend (Limit 0), 0 abweichend (Limit 0), Frische und Größenschutz bestanden, .text 31.06 MiB auf 31.06 MiB (+0.0%), größte Funktion 1066.2 KiB, 1280-KiB-Ausnahme; kein Hardware-Benchmark im Spiel.",
+      "0.3.3-Binärdateien: coroq-engine.exe 48,416,256 Bytes, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 Bytes, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 Bytes, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "0.3.2-Historie: coroq-engine.exe 48,416,256 Bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 Bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 Bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Die Steuerungs-Voreinstellung Indica Classic aktualisiert das native Action-Layout mit nur diesen Änderungen: Gehen LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in Fahrzeug und Boot, sowie Maus aktiviert. Kein Sprint-Helfer, kein sprint_mode-Schreiben, keine Überschreibung von A, X oder B und keine weitere Änderung.",
@@ -213,12 +229,16 @@
       "Nur die Launcher-Identität von Indica bleibt das Indica-Blatt: Indica.exe, coroq-desktop.exe als Exe, Fenster, Infobereich und Taskleistenschaltfläche, Launcher-Verknüpfungen, coroq-cli.exe, coroq-nvprofile.exe, Setup und Deinstaller; kein GTA-VI-Symbol ist in Launcher-Exes oder -Ressourcen eingebettet."
      ],
      "known": [
-      "Kommend und unveröffentlicht: 0.3.3 hat noch keinen finalen Build, kein Erscheinungsdatum, keine Binär-Hashes und keine PGO-Werte; finale Werte folgen dem verifizierten Gate und der Benutzerfreigabe, und die Live-Prüfung im Spiel bleibt ausstehend."
+      "Für 0.3.3 wurde kein Hardware-Benchmark im Spiel ausgeführt; das Profil wurde ohne neue Aufzeichnung wiederverwendet, und die Live-Prüfung im Spiel von QoL-Mods, TrueKeys und Ultrawide-Hardware steht aus. Installer und Programme haben kein Code-Zertifikat; die Grenzen von SmartScreen und Smart App Control bleiben offengelegt."
      ]
     },
     "it": {
      "new": [
-      "Indica 0.3.3 è la versione prossima e non pubblicata sulla base completa 1.5.1 che segue 0.3.2; data di rilascio, hash binari e valori PGO non sono ancora dichiarati."
+      "Indica 0.3.3 è la versione stabile attuale (25 dicembre 2026) sulla base completa 1.5.1 che segue 0.3.2; 0.3.2 resta disponibile ed è sostituita da 0.3.3. Il titolo di rilascio è solo Indica 0.3.3.",
+      "Versione 0.3.3: launcher, CLI, installer, setup, visualizzazione visibile del motore e risorsa PE sono 0.3.3 (Windows 0.3.3.0); con Opzione A, i metadati di workspace e crate del motore restano 0.3.1 solo per compatibilità dei simboli del profilo PGO.",
+      "Gate PGO superato: il profilo 0.3.1 invariato 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 è stato riusato senza nuova acquisizione; 0 mancanti (limite 0), 0 non corrispondenti (limite 0), freschezza e protezione dimensione superate, .text 31.06 MiB a 31.06 MiB (+0.0%), funzione più grande 1066.2 KiB, deroga 1280 KiB; nessun benchmark hardware in gioco.",
+      "Binari 0.3.3: coroq-engine.exe 48,416,256 byte, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 byte, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 byte, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Storico 0.3.2: coroq-engine.exe 48,416,256 byte, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 byte, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 byte, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Il preset Comandi Indica Classic aggiorna il layout Action nativo con solo queste modifiche: Cammina LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" in veicolo e barca, e mouse attivato. Nessun helper Sprint, nessuna scrittura di sprint_mode, nessuna sostituzione di A, X o B e nessun’altra modifica.",
@@ -237,12 +257,16 @@
       "Solo l’identità del launcher Indica resta la foglia Indica: Indica.exe, eseguibile coroq-desktop.exe, finestra, tray e pulsante in barra delle applicazioni, collegamenti del launcher, coroq-cli.exe, coroq-nvprofile.exe, installer e disinstallatore; nessuna icona GTA VI è incorporata negli eseguibili o risorse del launcher."
      ],
      "known": [
-      "Prossima e non pubblicata: 0.3.3 non ha ancora build finale, data di rilascio, hash binari o valori PGO; i valori finali seguono il gate verificato e l’approvazione dell’utente, e la validazione in gioco resta da fare."
+      "Nessun benchmark hardware in gioco è stato eseguito per 0.3.3; il profilo è stato riusato senza nuova acquisizione e la validazione in gioco di mod QoL, TrueKeys e hardware ultralarge resta in sospeso. Installer e programmi non hanno certificato di codice; i limiti di SmartScreen e Smart App Control restano divulgati."
      ]
     },
     "pt-BR": {
      "new": [
-      "Indica 0.3.3 é a versão próxima e não publicada na base completa 1.5.1 que sucede a 0.3.2; data de lançamento, hashes binários e valores PGO ainda não são declarados."
+      "Indica 0.3.3 é a versão estável atual (25 de dezembro de 2026) na base completa 1.5.1 que sucede a 0.3.2; 0.3.2 continua disponível e é substituída pela 0.3.3. O título de lançamento é apenas Indica 0.3.3.",
+      "Versão 0.3.3: launcher, CLI, instalador, setup, exibição visível do motor e recurso PE são 0.3.3 (Windows 0.3.3.0); sob a Opção A, os metadados de workspace e crates do motor permanecem 0.3.1 apenas para compatibilidade dos símbolos do perfil PGO.",
+      "Gate PGO aprovado: o perfil 0.3.1 inalterado 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 foi reutilizado sem nova captura; 0 ausentes (limite 0), 0 incompatíveis (limite 0), frescor e proteção de tamanho aprovados, .text 31.06 MiB para 31.06 MiB (+0.0%), maior função 1066.2 KiB, exceção 1280 KiB; sem benchmark de hardware em jogo.",
+      "Binários 0.3.3: coroq-engine.exe 48,416,256 bytes, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 bytes, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 bytes, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Histórico 0.3.2: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "A predefinição Controles do Indica Classic atualiza o layout Action nativo com apenas estas mudanças: Andar LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" em veículo e barco, e mouse ativado. Sem auxiliar Sprint, sem gravação de sprint_mode, sem substituição de A, X ou B e sem outra alteração.",
@@ -261,12 +285,16 @@
       "Só a identidade do launcher Indica permanece a folha Indica: Indica.exe, executável coroq-desktop.exe, janela, bandeja e botão da barra de tarefas, atalhos do launcher, coroq-cli.exe, coroq-nvprofile.exe, instalador e desinstalador; nenhum ícone GTA VI é incorporado aos executáveis ou recursos do launcher."
      ],
      "known": [
-      "Próxima e não publicada: 0.3.3 ainda não tem build final, data de lançamento, hashes binários ou valores PGO; os valores finais seguem o gate verificado e a aprovação do usuário, e a validação em jogo continua pendente."
+      "Nenhum benchmark de hardware em jogo foi executado para 0.3.3; o perfil foi reutilizado sem nova captura, e a validação em jogo de mods QoL, TrueKeys e hardware ultralargo continua pendente. Instalador e programas não têm certificado de código; os limites do SmartScreen e Smart App Control continuam divulgados."
      ]
     },
     "ru": {
      "new": [
-      "Indica 0.3.3 — предстоящий, невыпущенный релиз на полной базе 1.5.1, следующий за 0.3.2; дата релиза, бинарные хеши и значения PGO пока не заявлены."
+      "Indica 0.3.3 — текущий стабильный релиз (25 декабря 2026) на полной базе 1.5.1, следующий за 0.3.2; 0.3.2 остаётся доступной и заменена версией 0.3.3. Заголовок релиза — только Indica 0.3.3.",
+      "Версия 0.3.3: лаунчер, CLI, установщик, setup, видимое отображение движка и PE-ресурс — 0.3.3 (Windows 0.3.3.0); по Option A метаданные workspace и крейтов движка остаются 0.3.1 только для совместимости символов профиля PGO.",
+      "Гейт PGO пройден: неизменённый профиль 0.3.1 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 переиспользован без новой записи; 0 отсутствующих (лимит 0), 0 несовпадающих (лимит 0), свежесть и защита размера пройдены, .text 31.06 MiB до 31.06 MiB (+0.0%), наибольшая функция 1066.2 KiB, исключение 1280 KiB; без аппаратного бенчмарка в игре.",
+      "Бинарники 0.3.3: coroq-engine.exe 48,416,256 байт, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 байт, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 байт, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "История 0.3.2: coroq-engine.exe 48,416,256 байт, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 байт, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 байт, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Пресет Управление Indica Classic обновляет стоковую раскладку Action только этими изменениями: Ходьба LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" в транспорте и лодке, и мышь включена. Без помощника Sprint, без записи sprint_mode, без переопределения A, X или B и без других изменений.",
@@ -285,12 +313,16 @@
       "Только идентичность лаунчера Indica остаётся листом Indica: Indica.exe, исполняемый файл coroq-desktop.exe, окно, трей и кнопка панели задач, ярлыки лаунчера, coroq-cli.exe, coroq-nvprofile.exe, установщик и деинсталлятор; значок GTA VI не встроен в исполняемые файлы или ресурсы лаунчера."
      ],
      "known": [
-      "Предстоящая и невыпущенная: у 0.3.3 ещё нет финальной сборки, даты релиза, бинарных хешей и значений PGO; финальные значения следуют проверенному гейту и одобрению пользователя, а игровая проверка остаётся незавершённой."
+      "Аппаратный бенчмарк в игре для 0.3.3 не запускался; профиль переиспользован без новой записи, а игровая проверка QoL-модов, TrueKeys и ultrawide-оборудования остаётся незавершённой. Установщик и программы не имеют сертификата кода; ограничения SmartScreen и Smart App Control по-прежнему раскрыты."
      ]
     },
     "pl": {
      "new": [
-      "Indica 0.3.3 to nadchodzące, niewydane wydanie na pełnej bazie 1.5.1 następujące po 0.3.2; data wydania, skróty binarne i wartości PGO nie są jeszcze podawane."
+      "Indica 0.3.3 to bieżące stabilne wydanie (25 grudnia 2026) na pełnej bazie 1.5.1 następujące po 0.3.2; 0.3.2 pozostaje dostępna i zostaje zastąpiona przez 0.3.3. Tytuł wydania to wyłącznie Indica 0.3.3.",
+      "Wersja 0.3.3: launcher, CLI, instalator, setup, widoczny ekran silnika i zasób PE to 0.3.3 (Windows 0.3.3.0); w Option A metadane workspace i crate’ów silnika pozostają 0.3.1 wyłącznie dla zgodności symboli profilu PGO.",
+      "Bramka PGO zaliczona: niezmieniony profil 0.3.1 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 użyto ponownie bez nowego zapisu; 0 brakujących (limit 0), 0 niezgodnych (limit 0), świeżość i ochrona rozmiaru zaliczone, .text 31.06 MiB do 31.06 MiB (+0.0%), największa funkcja 1066.2 KiB, wyjątek 1280 KiB; bez testu sprzętowego w grze.",
+      "Pliki 0.3.3: coroq-engine.exe 48,416,256 B, SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50; coroq-watch.exe 233,984 B, SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef; PGO-REPORT.txt 1,148 B, SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1.",
+      "Historia 0.3.2: coroq-engine.exe 48,416,256 B, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 B, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 B, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
      ],
      "improved": [
       "Preset Sterowanie Indica Classic aktualizuje natywny układ Action tylko tymi zmianami: Chód LAlt, DpadDown = \"Down, Z\", LS = \"LShift, CapsLock\", RS = \"C, CapsLock\", walk_scale 0.4, RB = \"Mouse1, Q\" w pojeździe i łodzi oraz mysz włączona. Bez pomocnika Sprint, bez zapisu sprint_mode, bez nadpisania A, X ani B i bez innych zmian.",
@@ -309,12 +341,16 @@
       "Tylko tożsamość launchera Indica pozostaje liściem Indica: Indica.exe, plik wykonywalny coroq-desktop.exe, okno, zasobnik i przycisk paska zadań, skróty launchera, coroq-cli.exe, coroq-nvprofile.exe, instalator i deinstalator; żadna ikona GTA VI nie jest osadzona w plikach wykonywalnych ani zasobach launchera."
      ],
      "known": [
-      "Nadchodzące i niewydane: 0.3.3 nie ma jeszcze końcowej kompilacji, daty wydania, skrótów binarnych ani wartości PGO; końcowe wartości następują po zweryfikowanej bramce i zatwierdzeniu użytkownika, a walidacja w grze pozostaje otwarta."
+      "Dla 0.3.3 nie wykonano sprzętowego testu w grze; profil użyto ponownie bez nowego zapisu, a walidacja w grze modów QoL, TrueKeys i sprzętu ultrawide pozostaje otwarta. Instalator i programy nie mają certyfikatu kodu; ograniczenia SmartScreen i Smart App Control pozostają ujawnione."
      ]
     },
     "zh-CN": {
      "new": [
-      "Indica 0.3.3 是在完整 1.5.1 基础上承接 0.3.2 的即将发布、尚未发布版本；目前不声明发布日期、二进制哈希或 PGO 数值。"
+      "Indica 0.3.3 是当前稳定版本（2026 年 12 月 25 日），基于完整 1.5.1 基础并承接 0.3.2；0.3.2 仍可用但已被 0.3.3 取代。发布标题仅为 Indica 0.3.3。",
+      "版本 0.3.3：启动器、CLI、安装程序、setup、引擎可见显示和 PE 资源均为 0.3.3（Windows 0.3.3.0）；在 Option A 下，引擎工作区和 crate 元数据保持 0.3.1，仅用于 PGO 配置符号兼容。",
+      "PGO 门槛通过：未更改的 0.3.1 配置 64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8 在无重新采集的情况下复用；0 个缺失（上限 0）、0 个不匹配（上限 0），新鲜度与大小保护通过，.text 31.06 MiB 至 31.06 MiB（+0.0%），最大函数 1066.2 KiB，1280 KiB 覆盖；无实际游戏硬件基准测试。",
+      "0.3.3 二进制：coroq-engine.exe 48,416,256 字节，SHA-256 0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50；coroq-watch.exe 233,984 字节，SHA-256 5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef；PGO-REPORT.txt 1,148 字节，SHA-256 280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1。",
+      "0.3.2 历史记录：coroq-engine.exe 48,416,256 字节，SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c；coroq-watch.exe 233,984 字节，SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58；PGO-REPORT.txt 1,143 字节，SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e。"
      ],
      "improved": [
       "Indica Classic 控制预设仅以这些更改更新原生 Action 布局：行走 LAlt、DpadDown = \"Down, Z\"、LS = \"LShift, CapsLock\"、RS = \"C, CapsLock\"、walk_scale 0.4、载具和船只中 RB = \"Mouse1, Q\"，并启用鼠标。 不含 Sprint 辅助、不写入 sprint_mode、不覆盖 A、X 或 B，也无其他更改。",
@@ -333,7 +369,7 @@
       "仅 Indica 启动器自身身份保持 Indica 叶子：Indica.exe、coroq-desktop.exe 可执行文件、窗口、托盘和任务栏按钮、启动器快捷方式、coroq-cli.exe、coroq-nvprofile.exe、安装程序和卸载程序；启动器可执行文件或资源中不嵌入 GTA VI 图标。"
      ],
      "known": [
-      "即将发布且尚未发布：0.3.3 尚无最终构建、发布日期、二进制哈希或 PGO 数值；最终数值待验证门槛和用户批准后补充，实际游戏验证仍待完成。"
+      "0.3.3 未执行实际游戏硬件基准测试；配置在无重新采集的情况下复用，QoL 模组、TrueKeys 和超宽硬件的游戏内验证仍待完成。安装程序与程序没有代码证书；SmartScreen 与 Smart App Control 的限制继续披露。"
      ]
     }
    }

@@ -1,6 +1,6 @@
 # Manual migration from Coroq
 
-Indica 0.3.2 uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA folders are left
+Indica 0.3.3 uses `%APPDATA%\Indica` and `%LOCALAPPDATA%\Indica`. Existing Coroq, Kelvaroq or VODKA folders are left
 untouched and are never read, changed, deleted or imported automatically; Indica data already in its own folders stays
 in place. No migration is required to use Indica; the steps below are optional and must be done by you.
 

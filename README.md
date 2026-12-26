@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
-  <sub>Indica 0.3.3 — upcoming, unreleased release on Coroq 1.5.1 (GPL-3.0-or-later), itself a fork of Kelvaroq; follows 0.3.2.</sub>
+  <sub>Indica 0.3.3 — current stable release (25 December 2026) on Coroq 1.5.1 (GPL-3.0-or-later), itself a fork of Kelvaroq; supersedes 0.3.2.</sub>
 </p>
 
 <p align="center">
@@ -187,8 +187,27 @@ The programs land in `engine\target\release\`.
 Release engines are built with profile-guided optimization: `bash pgo/build.sh`, from `engine\`, builds them with the
 profile in [`engine/pgo/coroq.profdata`](engine/pgo) and puts them in `engine\target\x86_64-pc-windows-msvc\release\`.
 A profile only fits the code it was recorded on: [`engine/pgo/README.md`](engine/pgo/README.md) explains how to record
-it again and which LLVM tools it needs. Indica 0.3.3 is upcoming and unreleased; its engine build, PGO evaluation and hashes are recorded after the verified
-release gate and user approval. Until then the current stable 0.3.2 record is: Indica 0.3.2 is a hotfix on Coroq 1.5.1 that reuses the unchanged 0.3.1
+it again and which LLVM tools it needs. Indica 0.3.3 is the current stable release (25 December 2026) on Coroq 1.5.1 and reuses the unchanged 0.3.1
+profile `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
+`64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`)
+with no recapture. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile
+symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the
+engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and
+setup are `0.3.3` (Windows numeric `0.3.3.0`). The 0.3.3 existing-profile rebuild ran upstream `engine/pgo/build.sh`
+with `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override
+(after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions without profile data (limit 0), 0 mismatched
+(limit 0), freshness gate passed, `.text` 31.06 MiB to 31.06 MiB (+0.0%) against the previous 0.3.2 engine, largest
+function 1066.2 KiB and size guard passed; build exit 0. Shipped 0.3.3 binaries are new hashes: `coroq-engine.exe`
+48,416,256 bytes, SHA-256 `0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50`; `coroq-watch.exe`
+233,984 bytes, SHA-256 `5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef`; `PGO-REPORT.txt` 1,148
+bytes, SHA-256 `280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1`. No live hardware in-game benchmark
+was run for 0.3.3; the profile was reused without recapture. The complete record is in
+[PGO evaluation (0.3.3)](docs/releases.md#pgo-evaluation-033); the 0.3.2 record remains historical in
+[PGO evaluation (0.3.2)](docs/releases.md#pgo-evaluation-032); the 0.3.1 profile capture and gate remain in
+[PGO evaluation (0.3.1)](docs/releases.md#pgo-evaluation-031); the Indica 0.3.0 record remains in
+[PGO evaluation (stable)](docs/releases.md#pgo-evaluation-stable).
+
+The previous 0.3.2 record remains historical: Indica 0.3.2 is a hotfix on Coroq 1.5.1 that reuses the unchanged 0.3.1
 profile recorded on frozen engine code `13e12842` (17,768,608 bytes, SHA-256
 `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`) with no recapture. Under Option A, the engine
 workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and
