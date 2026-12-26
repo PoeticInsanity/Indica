@@ -90,11 +90,11 @@ candidate's history/evidence, not this release. No live gameplay, installer or u
   `1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04` (two fresh routes recorded 9,417 and 8,513
   functions; 47,042 functions in coverage, 9,512 ran, `error_count=0`); strict gate passed with 0 functions without
   profile data, 0 mismatches, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards passed, exit
-  0. Optimized `coroq-engine.exe` 50,155,008 bytes, SHA-256
-  `f63b7b58799b17ce38cde4688fd1d39dd228b5aa791d5504106f39ace5900eba` (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind
+  0. Optimized `coroq-engine.exe` 50,143,232 bytes, SHA-256
+  `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3` (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind
   entries, largest function 634.4 KiB); `coroq-watch.exe` 233,984 bytes, SHA-256
-  `87032dc557eb9830bfce287cfebace7abb1db2cf54a0f296cac48a1f449553f5`; `PGO-REPORT.txt` 1,056 bytes, SHA-256
-  `4ffbe3ceb87f1fc7b5ccca0782d9de0de6f00572b07ec624789bb3eea851832b`. The frozen T1905 upload-ready 0.3.3 candidate PGO
+  `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes, SHA-256
+  `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`. The frozen T1905 upload-ready 0.3.3 candidate PGO
   record (profile reuse, old profile, engine/watch/report hashes) remains historical evidence in
   `docs/releases.md#pgo-evaluation-033`, not this release.
 - Verification for this release: Homestead suites passed 10/10 (133.15s) and QoL payload tests passed 14/14; new

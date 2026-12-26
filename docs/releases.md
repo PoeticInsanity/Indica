@@ -64,10 +64,10 @@ title is `Indica 0.3.3` only.
   route, 9,417 functions; five-zone varied-weather route, 8,513 functions; 47,042 functions in coverage, 9,512 ran,
   `error_count=0`). The strict gate passed: 0 functions without profile data (limit 0), 0 mismatches (limit 0),
   documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed, size guard passed, exit 0. Optimized
-  `coroq-engine.exe` is 50,155,008 bytes (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind entries, largest function
-  634.4 KiB), SHA-256 `f63b7b58799b17ce38cde4688fd1d39dd228b5aa791d5504106f39ace5900eba`; `coroq-watch.exe` 233,984
-  bytes, SHA-256 `87032dc557eb9830bfce287cfebace7abb1db2cf54a0f296cac48a1f449553f5`; `PGO-REPORT.txt` 1,056 bytes,
-  SHA-256 `4ffbe3ceb87f1fc7b5ccca0782d9de0de6f00572b07ec624789bb3eea851832b`.
+  `coroq-engine.exe` is 50,143,232 bytes (47.8 MiB, `.text` 32.58 MiB, 84,024 unwind entries, largest function
+  634.4 KiB), SHA-256 `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`; `coroq-watch.exe` 233,984
+  bytes, SHA-256 `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`; `PGO-REPORT.txt` 1,042 bytes,
+  SHA-256 `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`.
 - **Homestead 0.4.1 (download-only):** pinned default OFF and never bundled. The official GTAHub v0.4.1 asset
   `Homestead-0.4.1.zip` is 95,700,570 bytes, SHA-256 `42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d`;
   `homestead.dll` is 39,335,424 bytes, SHA-256 `b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be`;
@@ -160,9 +160,10 @@ the old taskbar behavior; the fix lands in 0.3.3.
 ## Making a release
 
 > [!NOTE]
-> Indica 0.3.3 was published as the current public stable release on 26 December 2026 from the approved frozen candidate
-> binaries (engine `f63b7b58…` and launcher `0f0db08e…`). The steps below are the release procedure used for 0.3.3 and
-> later releases; no live gameplay, installer or update-feed validation has been claimed for 0.3.3.
+> Indica 0.3.3 was published as the current public stable release on 26 December 2026 from the approved frozen sources,
+> fresh profile and launcher binaries (engine `8d035a4f…`, path-remapped from the frozen sources, and launcher
+> `0f0db08e…`). The steps below are the release procedure used for 0.3.3 and later releases; no live gameplay, installer
+> or update-feed validation has been claimed for 0.3.3.
 
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
    and update the notes. For the 0.3.3 Option A PGO release (following the frozen T1905 candidate convention), engine workspace and crate package metadata stay `0.3.1`
@@ -402,12 +403,12 @@ the 0.3.1 baseline), while the engine user-visible display and version resource,
 
 The optimized build's strict gate passed with 0 functions without profile data (limit 0), 0 mismatches (limit 0), the
 documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed, size guard passed, and exit 0. The optimized
-engine is 50,155,008 bytes (47.8 MiB; `.text` 32.58 MiB; 84,024 unwind entries; largest function 634.4 KiB). Release
+engine is 50,143,232 bytes (47.8 MiB; `.text` 32.58 MiB; 84,024 unwind entries; largest function 634.4 KiB). Release
 binaries (fresh-profile PGO, published 0.3.3 stable release):
 
-- `native/coroq-engine.exe` - 50,155,008 bytes, SHA-256 `f63b7b58799b17ce38cde4688fd1d39dd228b5aa791d5504106f39ace5900eba`
-- `native/coroq-watch.exe` - 233,984 bytes, SHA-256 `87032dc557eb9830bfce287cfebace7abb1db2cf54a0f296cac48a1f449553f5`
-- `PGO-REPORT.txt` - 1,056 bytes, SHA-256 `4ffbe3ceb87f1fc7b5ccca0782d9de0de6f00572b07ec624789bb3eea851832b`
+- `native/coroq-engine.exe` - 50,143,232 bytes, SHA-256 `8d035a4fec229a36f703ef191d9e441eda50fa32785007711bdbdd60df8f06e3`
+- `native/coroq-watch.exe` - 233,984 bytes, SHA-256 `c46d8cfad89eb98ce571afb5449d31f512489e58396750850ba93fe51a8c9e41`
+- `PGO-REPORT.txt` - 1,042 bytes, SHA-256 `b0842e8f9e4d5467ba4a10f0e2dedaf323f1398e41834b91b1754912a6936d90`
 
 New launcher binaries for the release: `coroq-desktop.exe` 12,813,824 bytes, SHA-256
 `0f0db08e0c991bf45b953096fe070d7b6a9226b6ac9b20b6a1bd14cde7ef6fae`; `coroq-nvprofile.exe` 131,584 bytes, SHA-256
