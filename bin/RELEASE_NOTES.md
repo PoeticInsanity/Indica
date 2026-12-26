@@ -4,11 +4,12 @@ Stable release - 25 December 2026 - based on Coroq 1.5.1
 
 Indica 0.3.3 is the current stable release (25 December 2026) on the complete Coroq 1.5.1 base. It follows 0.3.2, which
 remains available and is superseded by 0.3.3. Release title is **Indica 0.3.3** only. The installer, uninstall entry,
-About page, launcher rail, CLI and MCP server report `0.3.3` (Windows file version `0.3.3.0`), and the engine's
-user-visible display and version resource are `0.3.3`; under Option A, engine workspace and crate package metadata stay
-`0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to
-the 0.3.1 baseline), with the launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain below
-unchanged for history.
+About page, launcher rail and MCP server report `0.3.3`; the CLI reports `0.3.3` via `--version` and has no PE
+VERSIONINFO resource (inherited 0.3.2 convention), while Windows file version `0.3.3.0` applies to the launcher,
+desktop, nvprofile, engine, watch, installer and setup. The engine's user-visible display and version resource are
+`0.3.3`; under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
+compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), with the
+launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain below unchanged for history.
 
 ## In this release
 
@@ -41,8 +42,9 @@ unchanged for history.
   `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the
   cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity stays the Indica leaf:
   `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`,
-  `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is embedded in launcher executables or resources.
-  Current 0.3.2 installs keep the old taskbar behavior until the 0.3.3 update.
+  `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher executable, executable icon,
+  window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico` remains only as the source for
+  GTA VI game shortcut icons. Current 0.3.2 installs keep the old taskbar behavior until the 0.3.3 update.
 - **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
   documented 0.3.2 Option A PGO record as history.
 

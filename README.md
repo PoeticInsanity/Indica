@@ -193,7 +193,9 @@ profile `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
 with no recapture. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile
 symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the
 engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and
-setup are `0.3.3` (Windows numeric `0.3.3.0`). The 0.3.3 existing-profile rebuild ran upstream `engine/pgo/build.sh`
+setup are `0.3.3`, with Windows file version `0.3.3.0` on the launcher, desktop, nvprofile, engine, watch, installer
+and setup (`coroq-cli.exe` reports `0.3.3` via `--version` and has no PE VERSIONINFO resource; inherited 0.3.2
+convention). The 0.3.3 existing-profile rebuild ran upstream `engine/pgo/build.sh`
 with `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override
 (after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions without profile data (limit 0), 0 mismatched
 (limit 0), freshness gate passed, `.text` 31.06 MiB to 31.06 MiB (+0.0%) against the previous 0.3.2 engine, largest

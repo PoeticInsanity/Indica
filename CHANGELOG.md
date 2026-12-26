@@ -45,19 +45,23 @@ Stable release on the complete Coroq 1.5.1 base, following 0.3.2. Indica 0.3.3 i
   Steam shortcuts, embedded `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed
   game shortcuts and the cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity
   stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher
-  shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is embedded in launcher
-  executables or resources. Current 0.3.2 installs keep the old taskbar behavior; the fix lands in 0.3.3.
+  shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher
+  executable, executable icon, window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico`
+  remains only as the source for GTA VI game shortcut icons. Current 0.3.2 installs keep the old taskbar behavior; the
+  fix lands in 0.3.3.
 
 ### Retained and release engineering
 
 - Retains the complete 0.3.2 base on Coroq 1.5.1, including the curated six graphics presets, the QoL payload set, all
   nine approved QoL items, and the documented 0.3.2 Option A PGO record as history.
 - Active version 0.3.3 across launcher, CLI, MCP, installer, setup, user-visible engine display and version resource
-  and docs (`0.3.3.0` Windows file version). Under Option A, engine workspace and crate package metadata stay `0.3.1`
-  solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1
-  baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
-  launcher, CLI, installer and setup are `0.3.3`. Release title is `Indica 0.3.3` only and scope details are in the
-  release body; descriptions of 0.3.2, 0.3.1 and 0.3.0 remain as history.
+  and docs. Windows file-version metadata `0.3.3.0` applies to the launcher, desktop, nvprofile, engine, watch,
+  installer and setup; `coroq-cli.exe` reports `0.3.3` via `--version` and has no PE VERSIONINFO resource (inherited
+  0.3.2 convention). Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile
+  symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1 baseline), while the
+  engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer
+  and setup are `0.3.3`. Release title is `Indica 0.3.3` only and scope details are in the release body; descriptions
+  of 0.3.2, 0.3.1 and 0.3.0 remain as history.
 - 0.3.3 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
   `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
   Coroq 1.5.1 base) with no recapture. The existing-profile rebuild ran upstream `engine/pgo/build.sh` with

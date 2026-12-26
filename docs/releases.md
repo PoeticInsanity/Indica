@@ -16,12 +16,13 @@ Release downloads and notes are published on [GitHub Releases](https://github.co
 ## Versions and channels
 
 Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.3`). The launcher
-version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.3`, the
-semantic version is `0.3.3` and the Windows numeric/file version is `0.3.3.0`. Under the 0.3.3 Option A rebuild, the
-engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml`
-and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the engine's user-visible display and version
-resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and setup are `0.3.3`. The 0.3.2 record below
-remains history: its Option A rebuild kept engine metadata `0.3.1` with engine display/resource and launcher/CLI/
+version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.3` and the
+semantic version is `0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine,
+watch, installer and setup; `coroq-cli.exe` reports `0.3.3` via `--version` and has no PE VERSIONINFO resource
+(inherited 0.3.2 convention). Under the 0.3.3 Option A rebuild, the engine workspace and crate package metadata stay
+`0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to
+the 0.3.1 baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
+launcher, CLI, installer and setup are `0.3.3`. The 0.3.2 record below remains history: its Option A rebuild kept engine metadata `0.3.1` with engine display/resource and launcher/CLI/
 installer/setup at `0.3.2`. The 0.3.0 stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is
 always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.3` > `0.3.2` >
 `0.3.1` > `0.3.0`), never by numeric assembly version. Indica 0.3.3 is the current stable release (25 December 2026) on
@@ -48,7 +49,9 @@ complete Coroq 1.5.1 base; Indica 0.3.2 remains available and is superseded by 0
 only. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
 compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1 baseline), while the engine's
 user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and setup are
-`0.3.3` (Windows numeric `0.3.3.0`). The PGO gate passed; the unsigned-package and live-validation limits recorded for
+`0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine, watch, installer
+and setup; `coroq-cli.exe` reports `0.3.3` via `--version` with no PE VERSIONINFO resource (inherited 0.3.2 convention).
+The PGO gate passed; the unsigned-package and live-validation limits recorded for
 0.3.2 remain disclosed, and the signed feed/public upload remains a separate user-approved publication gate.
 
 ### Indica Classic control preset (0.3.3)
@@ -100,8 +103,9 @@ game shortcuts: desktop, Start menu and Steam shortcuts, embedded `game.ico` and
 (`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the cache keep the GTA VI game icon on update or
 launch. Only the Indica launcher's own identity stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable,
 window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no
-GTA VI icon is embedded in launcher executables or resources. Current 0.3.2 installs keep the old taskbar behavior;
-the fix lands in 0.3.3.
+GTA VI icon is used for the launcher executable, executable icon, window, tray, taskbar button or launcher shortcuts,
+while the embedded `game.ico` remains only as the source for GTA VI game shortcut icons. Current 0.3.2 installs keep
+the old taskbar behavior; the fix lands in 0.3.3.
 
 ## Making a release
 
