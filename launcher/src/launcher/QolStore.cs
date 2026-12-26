@@ -67,13 +67,13 @@ internal sealed class QolSnapshot {
     }
 }
 
-// A2 QoL store manager: reads and writes the hidden state.json (schema 1) and
+// QoL store manager: reads and writes the hidden state.json (schema 1) and
 // verifies files/sizes/SHA-256 against qol/manifest.json independently of
-// Preferences. Disabling a row writes enabled=false; files are never deleted
-// or renamed for an off row.
+// Preferences. Disabling a row writes enabled=false and parks its files OUT of
+// qol\live (under qol\parked\<row>) so no disabled plugin is exposed to ViceHook
+// auto-discovery; enabling restores only verified copies.
 internal static class QolStore {
     static readonly object gate = new object();
-    static readonly string[] LiveRepairable = { Qol.LoaderFile,Qol.AdapterFile,Qol.FairRacesFile,Qol.KeroseneFile,Qol.SpotifyFile };
 
     internal static string PartialMarker(string stateId) { return Path.Combine(Qol.StoreRoot,".partial-" + stateId); }
 
@@ -114,33 +114,6 @@ internal static class QolStore {
     static string ExpectedDll(QolCatalogItem item) { return item.Id == Qol.MotelsId ? Qol.MotelsDll : Qol.HomesteadDll; }
     static string ExpectedDataDir(QolCatalogItem item) { return item.Id == Qol.HomesteadId ? Qol.HomesteadData : null; }
 
-    // Restore bundled pinned live binaries from the release seed (only when the
-    // bundled copy itself matches the manifest pin). User-editable config files
-    // (FairRaces.ini, ViceHook.ini, vi_radio.toml, Kerosene\*) are never touched.
-    static void RepairLive(QolCatalog catalog,string home) {
-        if (catalog == null || !catalog.ManifestOk) return;
-        foreach (string rel in LiveRepairable) {
-            QolPin pin = PinOf(catalog,"live/" + rel);
-            if (pin == null) continue;
-            string dest = Path.Combine(Qol.LiveFolder,rel);
-            if (FileMatches(dest,pin.Size,pin.Sha256)) continue;
-            string source = Path.Combine(Qol.SeedFolder,rel);
-            if (!FileMatches(source,pin.Size,pin.Sha256)) continue;
-            string temp = dest + ".qol-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
-            try {
-                Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                File.Copy(source,temp,false);
-                if (!FileMatches(temp,pin.Size,pin.Sha256)) continue;
-                Files.Publish(temp,dest);
-                if (home != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"QoL: restored " + rel + " from the bundled copy");
-            } catch (Exception e) {
-                if (e is OutOfMemoryException) throw;
-            } finally {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
-            }
-        }
-    }
-
     static bool FolderComplete(string folder,int expectedFiles,long expectedBytes) {
         try {
             if (!Directory.Exists(folder)) return false;
@@ -157,20 +130,57 @@ internal static class QolStore {
         } catch (Exception e) { if (e is OutOfMemoryException) throw; return false; }
     }
 
-    static void Health(QolCatalog catalog,QolCatalogItem item,out bool installed,out bool healthy,out string errorKey) {
+    static bool PinnedAvailable(QolCatalog catalog,string owner,string rel,out bool anyCopy,out bool pinMissing) {
+        anyCopy = false; pinMissing = false;
+        QolPin pin = PinOf(catalog,"live/" + rel);
+        if (pin == null) { pinMissing = true; return false; }
+        string live = Path.Combine(Qol.LiveFolder,rel), parked = Path.Combine(Qol.ParkedFor(owner),rel), seed = Path.Combine(Qol.SeedFolder,rel);
+        if (File.Exists(live)) anyCopy = true;
+        if (File.Exists(parked)) anyCopy = true;
+        if (File.Exists(seed)) anyCopy = true;
+        return FileMatches(live,pin.Size,pin.Sha256) || FileMatches(parked,pin.Size,pin.Sha256) || FileMatches(seed,pin.Size,pin.Sha256);
+    }
+    static bool LiveFolderAvailable(QolCatalogItem item,string owner) {
+        if (item.Id != Qol.KeroseneId) return true;
+        return Directory.Exists(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder))
+            || Directory.Exists(Path.Combine(Qol.ParkedFor(owner),Qol.KeroseneFolder))
+            || Directory.Exists(Path.Combine(Qol.SeedFolder,Qol.KeroseneFolder));
+    }
+
+    static void Health(QolCatalog catalog,QolCatalogItem item,bool enabled,bool active,out bool installed,out bool healthy,out string errorKey) {
         installed = false; healthy = false; errorKey = null;
         if (!item.DownloadOnly) {
             string pluginFile = item.Id == Qol.FairRacesId ? Qol.FairRacesFile : item.Id == Qol.KeroseneId ? Qol.KeroseneFile : Qol.SpotifyFile;
-            string loader = Path.Combine(Qol.LiveFolder,Qol.LoaderFile), adapter = Path.Combine(Qol.LiveFolder,Qol.AdapterFile), plugin = Path.Combine(Qol.LiveFolder,pluginFile);
-            bool folder = item.Id != Qol.KeroseneId || Directory.Exists(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder));
-            installed = File.Exists(loader) && File.Exists(adapter) && File.Exists(plugin) && folder;
-            if (!installed) { errorKey = "qolStatusMissing"; return; }
-            QolPin pluginPin = PinOf(catalog,"live/" + pluginFile), loaderPin = PinOf(catalog,"live/" + Qol.LoaderFile), adapterPin = PinOf(catalog,"live/" + Qol.AdapterFile);
-            if (!catalog.ManifestOk || pluginPin == null || loaderPin == null || adapterPin == null) { errorKey = "qolStatusManifestMissing"; return; }
-            if (!FileMatches(plugin,pluginPin.Size,pluginPin.Sha256) || !FileMatches(loader,loaderPin.Size,loaderPin.Sha256) || !FileMatches(adapter,adapterPin.Size,adapterPin.Sha256) || !folder) {
-                errorKey = "qolStatusDamaged"; return;
+            if (!catalog.ManifestOk) { errorKey = "qolStatusManifestMissing"; return; }
+            if (active) {
+                string loader = Path.Combine(Qol.LiveFolder,Qol.LoaderFile), adapter = Path.Combine(Qol.LiveFolder,Qol.AdapterFile), plugin = Path.Combine(Qol.LiveFolder,pluginFile);
+                bool folder = item.Id != Qol.KeroseneId || Directory.Exists(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder));
+                installed = File.Exists(loader) && File.Exists(adapter) && File.Exists(plugin) && folder;
+                if (!installed) { errorKey = "qolStatusMissing"; return; }
+                QolPin pluginPin = PinOf(catalog,"live/" + pluginFile), loaderPin = PinOf(catalog,"live/" + Qol.LoaderFile), adapterPin = PinOf(catalog,"live/" + Qol.AdapterFile);
+                if (pluginPin == null || loaderPin == null || adapterPin == null) { errorKey = "qolStatusManifestMissing"; return; }
+                if (!FileMatches(plugin,pluginPin.Size,pluginPin.Sha256) || !FileMatches(loader,loaderPin.Size,loaderPin.Sha256) || !FileMatches(adapter,adapterPin.Size,adapterPin.Sha256) || !folder) {
+                    errorKey = "qolStatusDamaged"; return;
+                }
+                healthy = true;
+                return;
             }
-            healthy = true;
+            // Disabled/inactive row: its files are parked (or still only in the bundled seed). Healthy means
+            // a verified copy is available to restore when enabled; damaged copies fail closed as Damaged.
+            bool anyPlugin, pluginPinMissing;
+            bool pluginOk = PinnedAvailable(catalog,item.Id,pluginFile,out anyPlugin,out pluginPinMissing);
+            bool folderOk = LiveFolderAvailable(item,item.Id);
+            bool sharedOk = true; bool anyShared = false; bool sharedPinMissing = false;
+            if (enabled) {
+                bool anyL, anyA, missL, missA;
+                bool loaderOk = PinnedAvailable(catalog,Qol.SharedOwner,Qol.LoaderFile,out anyL,out missL);
+                bool adapterOk = PinnedAvailable(catalog,Qol.SharedOwner,Qol.AdapterFile,out anyA,out missA);
+                sharedOk = loaderOk && adapterOk; anyShared = anyL || anyA; sharedPinMissing = missL || missA;
+            }
+            if (pluginPinMissing || (enabled && sharedPinMissing)) { errorKey = "qolStatusManifestMissing"; return; }
+            if (pluginOk && folderOk && (!enabled || sharedOk)) { installed = true; healthy = true; return; }
+            bool damaged = (anyPlugin && !pluginOk) || (enabled && anyShared && !sharedOk) || (pluginOk && !folderOk);
+            errorKey = damaged ? "qolStatusDamaged" : "qolStatusMissing";
             return;
         }
         string dll = ExpectedDll(item), dataDir = ExpectedDataDir(item);
@@ -220,7 +230,6 @@ internal static class QolStore {
             QolItem item;
             if (!state.TryGetValue(stateId,out item)) { item = new QolItem { Id = stateId }; state[stateId] = item; }
             item.Enabled = enabled;
-            if (enabled) Qol.Seed(new QolSelection(),home);
             return BuildSnapshot(catalog,state,true,false,home);
         }
     }
@@ -238,18 +247,46 @@ internal static class QolStore {
 
     static QolSnapshot BuildSnapshot(QolCatalog catalog,Dictionary<string,QolItem> state,bool writeState,bool seedLive,string home) {
         if (state == null) state = Qol.ReadState(Qol.StateFile);
-        if (seedLive) {
-            try { Qol.Seed(new QolSelection(),home); }
-            catch (Exception e) { if (e is OutOfMemoryException) throw; }
+        var selection = new QolSelection();
+        Qol.Manifest manifest = catalog.ManifestOk ? Qol.ReadManifest(Qol.ManifestPath,selection,home) : null;
+        var enabledRows = new List<string>();
+        foreach (var item in catalog.Items) {
+            if (item.DownloadOnly) continue;
+            QolItem existing;
+            state.TryGetValue(item.Id,out existing);
+            bool enabled = existing != null ? existing.Enabled : item.DefaultEnabled;
+            if (enabled) enabledRows.Add(item.Id);
         }
-        RepairLive(catalog,home);
+        var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (manifest != null) {
+            foreach (string id in enabledRows) {
+                if (Qol.ReconcileRowLive(manifest,id,selection,home)) active.Add(id);
+                else Qol.ParkLiveOwner(id,selection,home);
+            }
+            if (active.Count > 0) {
+                if (!Qol.EnsureSharedLive(manifest,selection,home)) {
+                    foreach (string id in active.ToList()) Qol.ParkLiveOwner(id,selection,home);
+                    active.Clear();
+                    Qol.ParkLiveOwner(Qol.SharedOwner,selection,home);
+                }
+            }
+            if (!Qol.SyncLive(manifest,active,selection,home)) {
+                // Something could not be parked (for example a locked file): fail the live layer closed.
+                foreach (string id in active.ToList()) Qol.ParkLiveOwner(id,selection,home);
+                active.Clear();
+                Qol.ParkLiveOwner(Qol.SharedOwner,selection,home);
+            }
+        } else {
+            // No valid manifest: fail closed and expose nothing in live\.
+            Qol.SyncLive(null,new string[0],selection,home);
+        }
         var snapshot = new QolSnapshot { Catalog = catalog };
         foreach (var item in catalog.Items) {
             QolItem existing;
             state.TryGetValue(item.Id,out existing);
             bool enabled = existing != null ? existing.Enabled : item.DefaultEnabled;
             bool installed, healthy; string errorKey;
-            Health(catalog,item,out installed,out healthy,out errorKey);
+            Health(catalog,item,enabled,active.Contains(item.Id),out installed,out healthy,out errorKey);
             QolItem now = existing ?? new QolItem { Id = item.Id };
             now.Enabled = enabled; now.Installed = installed; now.Healthy = healthy;
             if (!String.IsNullOrEmpty(item.Version)) now.Version = item.Version;

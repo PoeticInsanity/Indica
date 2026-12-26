@@ -151,6 +151,42 @@ internal sealed partial class Shell {
         QolNeed(Directory.GetFiles(store,"*.tmp",SearchOption.AllDirectories).Length == 0,"no temporary install files remain");
         QolNeed(Directory.GetFiles(store,".partial-*",SearchOption.AllDirectories).Length == 0,"no partial-install marker remains");
     }
+    static List<string> QolFilesUnder(string folder) {
+        var found = new List<string>();
+        if (!Directory.Exists(folder)) return found;
+        string root = Path.GetFullPath(folder).TrimEnd('\\','/');
+        foreach (string file in Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories)) {
+            string full = Path.GetFullPath(file);
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) continue;
+            found.Add(full.Substring(root.Length + 1).Replace('\\','/'));
+        }
+        found.Sort(StringComparer.OrdinalIgnoreCase);
+        return found;
+    }
+    static List<string> QolLiveFiles(string store) { return QolFilesUnder(Path.Combine(store,"live")); }
+    static string QolLiveNames(string store) { return String.Join(",",QolLiveFiles(store).ToArray()); }
+    static bool QolLiveHas(string store,string rel) {
+        return QolLiveFiles(store).Any(f => String.Equals(f,rel,StringComparison.OrdinalIgnoreCase));
+    }
+    static void QolLiveNeed(string store,string what,params string[] required) {
+        foreach (string rel in required)
+            QolNeed(QolLiveHas(store,rel),what + ": qol\\live must contain " + rel + " (has " + QolLiveNames(store) + ")");
+    }
+    static void QolLiveLacks(string store,string what,params string[] forbidden) {
+        foreach (string rel in forbidden)
+            QolNeed(!QolLiveHas(store,rel),what + ": qol\\live must NOT contain " + rel + " (has " + QolLiveNames(store) + ")");
+    }
+    static void QolLiveEmpty(string store,string what) {
+        QolNeed(QolLiveFiles(store).Count == 0,what + ": qol\\live must be empty (has " + QolLiveNames(store) + ")");
+    }
+    static void QolLiveNoBinaries(string store,string what) {
+        var binaries = QolLiveFiles(store).Where(f => f.EndsWith(".asi",StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)).ToList();
+        QolNeed(binaries.Count == 0,what + ": no .asi/.dll may remain in qol\\live (" + String.Join(",",binaries.ToArray()) + ")");
+    }
+    static void QolParkedHas(string store,string owner,string rel,string what) {
+        string path = Path.Combine(store,"parked",owner,rel.Replace('/',Path.DirectorySeparatorChar));
+        QolNeed(File.Exists(path),what + ": parked copy parked\\" + owner + "\\" + rel + " must exist");
+    }
     static Dictionary<string,QolBuiltInPin> QolTestPins(QolTestFixture fx) {
         long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadData.Length;
         return new Dictionary<string,QolBuiltInPin> {
@@ -174,23 +210,45 @@ internal sealed partial class Shell {
         QolNeed(QolFlag(QolStateItem("fairraces"),"healthy") && QolStateString(QolStateItem("fairraces"),"version") == "0.4.1"
             && QolStateString(QolStateItem("kerosene"),"version") == "0.14.1-alpha" && QolStateString(QolStateItem("spotify_radio"),"version") == "0.3.3","live health and versions in state");
         QolNeed(!QolFlag(QolStateItem("leonida_motels"),"installed") && !QolFlag(QolStateItem("homestead"),"healthy"),"native rows start uninstalled and unhealthy");
-        QolNeed(File.Exists(Path.Combine(Qol.LiveFolder,Qol.FairRacesFile)) && File.Exists(Path.Combine(Qol.LiveFolder,Qol.AdapterFile)),"live seed copied into the hidden store");
-        QolNeed(QolStateItems().All(i => QolFlag(i,"healthy") || QolStateString(i,"id") != "fairraces"),"state written atomically with health");
+        QolLiveNeed(fx.Store,"defaults",Qol.LoaderFile,Qol.AdapterFile,Qol.FairRacesFile,"FairRaces.ini",Qol.KeroseneFile,"Kerosene/settings.ini");
+        QolLiveLacks(fx.Store,"defaults",Qol.SpotifyFile,"vi_radio.toml");
         QolNeedCleanStore(fx.Store);
 
-        // Toggling off writes enabled=false without deleting files.
+        // OFF parks the row's files outside qol\live; ON restores verified binaries and user config.
+        string fairIni = Path.Combine(Qol.LiveFolder,"FairRaces.ini");
+        File.WriteAllText(fairIni,"my own fairraces ini");
         QolStore.SetEnabled(Qol.FairRacesId,false,home);
-        QolNeed(!QolFlag(QolStateItem("fairraces"),"enabled") && File.Exists(Path.Combine(Qol.LiveFolder,Qol.FairRacesFile)),"off is state enabled=false and the file stays");
+        QolNeed(!QolFlag(QolStateItem("fairraces"),"enabled"),"off writes enabled=false");
+        QolLiveLacks(fx.Store,"FairRaces off",Qol.FairRacesFile,"FairRaces.ini");
+        QolLiveNeed(fx.Store,"FairRaces off keeps other enabled rows",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+        QolParkedHas(fx.Store,"fairraces",Qol.FairRacesFile,"FairRaces off parks the plugin");
+        QolParkedHas(fx.Store,"fairraces","FairRaces.ini","FairRaces off parks user config");
+        QolNeed(File.ReadAllText(Path.Combine(fx.Store,"parked","fairraces","FairRaces.ini")) == "my own fairraces ini","FairRaces off parks the latest user config");
+
         QolStore.SetEnabled(Qol.SpotifyId,true,home);
+        QolLiveNeed(fx.Store,"Spotify on",Qol.SpotifyFile,"vi_radio.toml",Qol.LoaderFile,Qol.AdapterFile);
+        QolLiveLacks(fx.Store,"Spotify on",Qol.FairRacesFile,"FairRaces.ini");
         var env = new StringDictionary();
         env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
         var selected = Qol.Apply(env,prefs,true,home);
-        QolNeed(selected.LivePlugins.SequenceEqual(new[]{ "kerosene","spotify_radio" }),"core sees the state toggles (off Fair Races, on Spotify)");
+        QolNeed(selected.LivePlugins.SequenceEqual(new[]{ "kerosene","spotify_radio" }) && selected.AdapterHook == Path.Combine(Qol.LiveFolder,Qol.AdapterFile)
+            && env["COROQ_LOAD_DLLS"] == @"C:\Tools\hook\scripthook.dll;" + selected.AdapterHook,
+            "core sees the state toggles (off Fair Races, on Spotify) through the adapter");
+        QolLiveLacks(fx.Store,"after core apply with FairRaces off",Qol.FairRacesFile,"FairRaces.ini");
+
         QolStore.SetEnabled(Qol.SpotifyId,false,home);
+        QolLiveNeed(fx.Store,"Spotify off keeps Kerosene",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+        QolLiveLacks(fx.Store,"Spotify off",Qol.SpotifyFile,"vi_radio.toml",Qol.FairRacesFile,"FairRaces.ini");
+        QolParkedHas(fx.Store,"spotify_radio",Qol.SpotifyFile,"Spotify off parks vi_radio.asi");
+        QolParkedHas(fx.Store,"spotify_radio","vi_radio.toml","Spotify off parks vi_radio.toml");
         QolStore.SetEnabled(Qol.FairRacesId,true,home);
+        QolLiveNeed(fx.Store,"FairRaces on restores",Qol.FairRacesFile,"FairRaces.ini",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+        QolLiveLacks(fx.Store,"FairRaces on",Qol.SpotifyFile,"vi_radio.toml");
+        QolNeed(File.ReadAllText(fairIni) == "my own fairraces ini" && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.FairRacesFile)).SequenceEqual(fx.Live[Qol.FairRacesFile]),
+            "FairRaces on restores the verified binary and parked user config");
 
         // Pinned live binaries repair from bundled pinned originals; user config files stay.
-        string fairIni = Path.Combine(Qol.LiveFolder,"FairRaces.ini");
+        fairIni = Path.Combine(Qol.LiveFolder,"FairRaces.ini");
         File.WriteAllText(fairIni,"my own ini");
         string kerUser = Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"user.cfg");
         File.WriteAllText(kerUser,"keep user config");
@@ -199,17 +257,24 @@ internal sealed partial class Shell {
         QolNeed(snap.Get(Qol.KeroseneId).Healthy && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile)).SequenceEqual(fx.Live[Qol.KeroseneFile]),
             "changed pinned live binary restored from the bundled copy");
         QolNeed(File.ReadAllText(fairIni) == "my own ini" && File.ReadAllText(kerUser) == "keep user config","live repair preserves user config files");
+        QolLiveLacks(fx.Store,"binary repair",Qol.SpotifyFile,"vi_radio.toml");
+        QolParkedHas(fx.Store,"kerosene",Qol.KeroseneFile,"tampered live binary is parked before repair");
+        string staledParked = Path.Combine(fx.Store,"parked","kerosene");
+        if (Directory.Exists(staledParked)) Directory.Delete(staledParked,true);
         File.Delete(Path.Combine(Qol.LiveFolder,Qol.AdapterFile));
         snap = QolStore.Refresh(true,home);
-        QolNeed(File.Exists(Path.Combine(Qol.LiveFolder,Qol.AdapterFile)) && snap.Get(Qol.FairRacesId).Healthy && snap.Get(Qol.SpotifyId).Healthy,
+        QolNeed(File.Exists(Path.Combine(Qol.LiveFolder,Qol.AdapterFile)) && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.AdapterFile)).SequenceEqual(fx.Live[Qol.AdapterFile])
+            && snap.Get(Qol.FairRacesId).Healthy && snap.Get(Qol.SpotifyId).Healthy,
             "missing shared pinned live binary restored for every live row");
         File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile),QolBytes("tampered spotify"));
         QolStore.SetEnabled(Qol.SpotifyId,true,home);
-        QolNeed(File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile)).SequenceEqual(fx.Live[Qol.SpotifyFile]) && QolFlag(QolStateItem("spotify_radio"),"healthy"),
-            "enabling a live row also repairs its pinned binary");
+        QolNeed(File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile)).SequenceEqual(fx.Live[Qol.SpotifyFile])
+            && File.ReadAllText(Path.Combine(Qol.LiveFolder,"vi_radio.toml")) == "auto_update = false\n" && QolFlag(QolStateItem("spotify_radio"),"healthy"),
+            "enabling a live row restores its verified pinned binary over stale live bytes");
         QolStore.SetEnabled(Qol.SpotifyId,false,home);
+        QolLiveLacks(fx.Store,"Spotify off again",Qol.SpotifyFile,"vi_radio.toml");
 
-        // Bundled copy bad too: repair cannot proceed; live row gets live-specific wording.
+        // Bundled copy bad too: repair cannot proceed; the row is parked out of live and gets live-specific wording.
         string seedKerosene = Path.Combine(Qol.SeedFolder,Qol.KeroseneFile);
         byte[] goodSeedKerosene = File.ReadAllBytes(seedKerosene);
         try {
@@ -218,10 +283,14 @@ internal sealed partial class Shell {
             snap = QolStore.Refresh(true,home);
             QolNeed(!snap.Get(Qol.KeroseneId).Healthy && snap.Get(Qol.KeroseneId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem("kerosene"),"healthy"),
                 "changed live binary with no valid bundled original stays unhealthy");
-            QolNeed(File.ReadAllText(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile)) == "tampered too","failed repair leaves the file untouched");
+            QolLiveLacks(fx.Store,"failed Kerosene repair",Qol.KeroseneFile,"Kerosene/settings.ini");
+            QolParkedHas(fx.Store,"kerosene",Qol.KeroseneFile,"failed repair parks the tampered binary");
+            QolNeed(File.ReadAllText(Path.Combine(fx.Store,"parked","kerosene",Qol.KeroseneFile)) == "tampered too","failed repair parks the tampered bytes instead of leaving them in live");
             env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
             selected = Qol.Apply(env,prefs,true,home);
-            QolNeed(!selected.LivePlugins.Contains("kerosene"),"core refuses the unrepaired changed live binary");
+            QolNeed(selected.LivePlugins.SequenceEqual(new[]{ "fairraces" }) && !env["COROQ_LOAD_DLLS"].Contains("kerosene"),"core refuses the unrepaired changed live binary");
+            QolLiveLacks(fx.Store,"core apply with bad Kerosene",Qol.KeroseneFile,"Kerosene/settings.ini");
+            QolLiveNeed(fx.Store,"core apply with bad Kerosene still loads FairRaces",Qol.FairRacesFile,"FairRaces.ini",Qol.LoaderFile,Qol.AdapterFile);
             var ui = SettingsWindow(home,"en");
             try {
                 ui.RowsShown("system");
@@ -233,9 +302,12 @@ internal sealed partial class Shell {
             } finally { ui.Close(); }
         } finally {
             File.WriteAllBytes(seedKerosene,goodSeedKerosene);
-            File.WriteAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile),goodSeedKerosene);
             snap = QolStore.Refresh(true,home);
-            QolNeed(snap.Get(Qol.KeroseneId).Healthy,"restoring the bundled original heals the live row");
+            QolNeed(snap.Get(Qol.KeroseneId).Healthy && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.KeroseneFile)).SequenceEqual(goodSeedKerosene)
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"user.cfg")) == "keep user config",
+                "restoring the bundled original heals the parked row and keeps user config");
+            string badParked = Path.Combine(fx.Store,"parked","kerosene");
+            if (Directory.Exists(badParked)) Directory.Delete(badParked,true);
         }
 
         // Optional/extras in state are preserved; corrupt state recovers to a valid schema-1 file.
@@ -257,6 +329,191 @@ internal sealed partial class Shell {
         QolNeed(QolStore.Conflict(Qol.SpotifyId,vicePrefs) == "ViceHook.dll","a ViceHook.dll user mod conflicts with the live layer");
         var inStorePrefs = new Preferences { scriptHooks = new List<string> { Path.Combine(Qol.NativeFolder,Qol.HomesteadDll) } };
         QolNeed(QolStore.Conflict(Qol.HomesteadId,inStorePrefs) != null,"a user hook pointing into the QoL store conflicts");
+    }
+
+    static void QolTestLiveUiToggles(string root,string home,QolTestFixture fx) {
+        string store = Path.Combine(root,"qol-live-ui-store");
+        if (Directory.Exists(store)) Directory.Delete(store,true);
+        string oldStore = Qol.StoreOverride;
+        Qol.StoreOverride = store; QolCatalog.ResetCache(); QolJobs.Reset(); QolDownload.Fetcher = null;
+        var shell = SettingsWindow(home,"en");
+        try {
+            shell.RowsShown("system");
+            QolNeed(shell.RowNow("qol.fair_races").At == 1 && shell.RowNow("qol.kerosene").At == 1 && shell.RowNow("qol.spotify_radio").At == 0,
+                "live rows start from defaults (Fair Races/Kerosene ON, Spotify OFF)");
+            QolLiveNeed(store,"ui defaults",Qol.LoaderFile,Qol.AdapterFile,Qol.FairRacesFile,"FairRaces.ini",Qol.KeroseneFile,"Kerosene/settings.ini");
+            QolLiveLacks(store,"ui defaults",Qol.SpotifyFile,"vi_radio.toml");
+
+            shell.ChooseDrawn(shell.pane.Rows["qol.spotify_radio"],1);
+            Settle();
+            QolNeed(shell.TopLayer == null && QolFlag(QolStateItem("spotify_radio"),"enabled") && shell.RowNow("qol.spotify_radio").At == 1,
+                "UI Spotify switch turns on without a dialog or download");
+            QolLiveNeed(store,"ui Spotify on",Qol.SpotifyFile,"vi_radio.toml",Qol.LoaderFile,Qol.AdapterFile,Qol.FairRacesFile,Qol.KeroseneFile);
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"vi_radio.toml"),"auto_update = true\n");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"vi_radio_state.json"),"{\"user\":1}");
+            shell.RowsShown("system");
+            shell.ChooseDrawn(shell.pane.Rows["qol.spotify_radio"],0);
+            Settle();
+            QolNeed(!QolFlag(QolStateItem("spotify_radio"),"enabled") && shell.RowNow("qol.spotify_radio").At == 0,"UI Spotify switch turns off");
+            QolLiveLacks(store,"ui Spotify off",Qol.SpotifyFile,"vi_radio.toml","vi_radio_state.json");
+            QolLiveNeed(store,"ui Spotify off keeps other enabled rows",Qol.FairRacesFile,"FairRaces.ini",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+            QolParkedHas(store,"spotify_radio",Qol.SpotifyFile,"ui Spotify off");
+            QolParkedHas(store,"spotify_radio","vi_radio.toml","ui Spotify off");
+            QolParkedHas(store,"spotify_radio","vi_radio_state.json","ui Spotify off");
+            QolNeed(File.ReadAllText(Path.Combine(store,"parked","spotify_radio","vi_radio.toml")) == "auto_update = true\n"
+                && File.ReadAllText(Path.Combine(store,"parked","spotify_radio","vi_radio_state.json")) == "{\"user\":1}",
+                "UI Spotify off parks the latest config and runtime state");
+
+            shell.RowsShown("system");
+            shell.ChooseDrawn(shell.pane.Rows["qol.fair_races"],0);
+            Settle();
+            QolNeed(!QolFlag(QolStateItem("fairraces"),"enabled") && shell.RowNow("qol.fair_races").At == 0,"UI Fair Races switch turns off");
+            QolLiveLacks(store,"ui FairRaces off",Qol.FairRacesFile,"FairRaces.ini");
+            QolLiveNeed(store,"ui FairRaces off keeps Kerosene + shared",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+            QolParkedHas(store,"fairraces",Qol.FairRacesFile,"ui FairRaces off");
+            QolParkedHas(store,"fairraces","FairRaces.ini","ui FairRaces off");
+
+            shell.RowsShown("system");
+            shell.ChooseDrawn(shell.pane.Rows["qol.kerosene"],0);
+            Settle();
+            QolNeed(!QolFlag(QolStateItem("kerosene"),"enabled") && shell.RowNow("qol.kerosene").At == 0,"UI Kerosene switch turns off");
+            QolLiveEmpty(store,"ui all live rows off");
+            QolLiveNoBinaries(store,"ui all live rows off");
+            QolParkedHas(store,"shared",Qol.LoaderFile,"ui all live rows off");
+            QolParkedHas(store,"shared",Qol.AdapterFile,"ui all live rows off");
+            QolParkedHas(store,"kerosene",Qol.KeroseneFile,"ui all live rows off");
+            QolParkedHas(store,"kerosene","Kerosene/settings.ini","ui all live rows off");
+            var prefs = new Preferences { onboarded = true, language = "en" };
+            var env = new StringDictionary(); env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var sel = Qol.Apply(env,prefs,true,home);
+            QolNeed(sel.LivePlugins.Count == 0 && sel.AdapterHook == null && env["COROQ_LOAD_DLLS"] == @"C:\Tools\hook\scripthook.dll" && QolLiveFiles(store).Count == 0,
+                "all live rows OFF through the UI: no adapter hook is added and qol\\live stays empty");
+
+            shell.RowsShown("system");
+            shell.ChooseDrawn(shell.pane.Rows["qol.spotify_radio"],1);
+            Settle();
+            QolNeed(QolFlag(QolStateItem("spotify_radio"),"enabled") && shell.RowNow("qol.spotify_radio").At == 1,"UI Spotify row turns on again");
+            QolLiveNeed(store,"ui Spotify only",Qol.SpotifyFile,"vi_radio.toml","vi_radio_state.json",Qol.LoaderFile,Qol.AdapterFile);
+            QolLiveLacks(store,"ui Spotify only",Qol.FairRacesFile,"FairRaces.ini",Qol.KeroseneFile,"Kerosene/settings.ini");
+            QolNeed(QolLiveFiles(store).All(f => f.StartsWith("vi_radio",StringComparison.OrdinalIgnoreCase) || f.StartsWith("ViceHook",StringComparison.OrdinalIgnoreCase)),
+                "ui Spotify only: qol\\live has only Spotify and shared files (" + QolLiveNames(store) + ")");
+            QolNeed(File.ReadAllText(Path.Combine(Qol.LiveFolder,"vi_radio.toml")) == "auto_update = true\n"
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,"vi_radio_state.json")) == "{\"user\":1}"
+                && File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile)).SequenceEqual(fx.Live[Qol.SpotifyFile]),
+                "ui Spotify on restores the verified binary with parked user config/state");
+            env = new StringDictionary(); env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            sel = Qol.Apply(env,prefs,true,home);
+            QolNeed(sel.LivePlugins.SequenceEqual(new[]{ "spotify_radio" }) && sel.AdapterHook == Path.Combine(Qol.LiveFolder,Qol.AdapterFile)
+                && env["COROQ_LOAD_DLLS"] == @"C:\Tools\hook\scripthook.dll;" + sel.AdapterHook,
+                "ui Spotify only: core loads just Spotify through the adapter");
+
+            shell.RowsShown("system");
+            shell.ChooseDrawn(shell.pane.Rows["qol.spotify_radio"],0);
+            Settle();
+            QolLiveEmpty(store,"ui Spotify off after only-on");
+            env = new StringDictionary(); env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            sel = Qol.Apply(env,prefs,true,home);
+            QolNeed(sel.LivePlugins.Count == 0 && sel.AdapterHook == null && env["COROQ_LOAD_DLLS"] == @"C:\Tools\hook\scripthook.dll" && QolLiveFiles(store).Count == 0,
+                "toggled OFF through the UI: next launch parks everything and exposes no adapter");
+            QolNeedCleanStore(store);
+        } finally {
+            shell.Close(); QolJobs.Reset(); QolDownload.Fetcher = null;
+            Qol.StoreOverride = oldStore; QolCatalog.ResetCache();
+        }
+    }
+
+    static void QolTestStoreMigration(string root,string home,QolTestFixture fx) {
+        string store = Path.Combine(root,"qol-migration-store");
+        if (Directory.Exists(store)) Directory.Delete(store,true);
+        string oldStore = Qol.StoreOverride;
+        Qol.StoreOverride = store; QolCatalog.ResetCache(); QolJobs.Reset();
+        try {
+            // Legacy 0.3.2 store: every live file already seeded in live\, including disabled Spotify and
+            // its runtime files, plus stray material and a schema-1 state record.
+            foreach (var pair in fx.Live) {
+                string file = Path.Combine(Qol.LiveFolder,pair.Key.Replace('/',Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllBytes(file,pair.Value);
+            }
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"FairRaces.ini"),"user fairraces ini");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"settings.ini"),"menu_key=F5\n");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"FairRaces.log"),"fair log");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"vi_radio.toml"),"auto_update = true\n");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"vi_radio_state.json"),"{\"user\":1}");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"vi_radio.log"),"spotify log");
+            File.WriteAllText(Path.Combine(Qol.LiveFolder,"unknown.asi"),"stray");
+            Directory.CreateDirectory(store);
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(new Dictionary<string,object> { { "schema",1 }, { "items",new ArrayList {
+                new Dictionary<string,object> { { "id","fairraces" }, { "enabled",true }, { "installed",true }, { "healthy",true } },
+                new Dictionary<string,object> { { "id","kerosene" }, { "enabled",true }, { "installed",true }, { "healthy",true } },
+                new Dictionary<string,object> { { "id","spotify_radio" }, { "enabled",false }, { "installed",true }, { "healthy",true } },
+                new Dictionary<string,object> { { "id","leonida_motels" }, { "enabled",false }, { "installed",false }, { "healthy",false } },
+                new Dictionary<string,object> { { "id","homestead" }, { "enabled",false }, { "installed",false }, { "healthy",false } }
+            } } }));
+
+            var snap = QolStore.Refresh(true,home);
+            QolNeed(snap.Get(Qol.FairRacesId).Enabled && snap.Get(Qol.FairRacesId).Healthy && snap.Get(Qol.KeroseneId).Healthy
+                && !snap.Get(Qol.SpotifyId).Enabled && snap.Get(Qol.SpotifyId).Healthy,
+                "migration: enabled rows stay healthy and disabled Spotify is restorable/healthy");
+            QolLiveNeed(store,"migration refresh",Qol.FairRacesFile,"FairRaces.ini","FairRaces.log",Qol.KeroseneFile,"Kerosene/settings.ini",Qol.LoaderFile,Qol.AdapterFile);
+            QolLiveLacks(store,"migration refresh",Qol.SpotifyFile,"vi_radio.toml","vi_radio_state.json","vi_radio.log","unknown.asi");
+            QolNeed(File.ReadAllText(Path.Combine(Qol.LiveFolder,"FairRaces.ini")) == "user fairraces ini"
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,"FairRaces.log")) == "fair log"
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,Qol.KeroseneFolder,"settings.ini")) == "menu_key=F5\n",
+                "migration: enabled rows and their user data stay in live");
+            QolParkedHas(store,"spotify_radio",Qol.SpotifyFile,"migration refresh");
+            QolParkedHas(store,"spotify_radio","vi_radio.toml","migration refresh");
+            QolParkedHas(store,"spotify_radio","vi_radio_state.json","migration refresh");
+            QolParkedHas(store,"spotify_radio","vi_radio.log","migration refresh");
+            QolParkedHas(store,"other","unknown.asi","migration refresh");
+            QolNeed(File.ReadAllText(Path.Combine(store,"parked","spotify_radio","vi_radio.toml")) == "auto_update = true\n"
+                && File.ReadAllText(Path.Combine(store,"parked","spotify_radio","vi_radio_state.json")) == "{\"user\":1}",
+                "migration: disabled Spotify config/state parked intact");
+            QolNeed(!QolFlag(QolStateItem("spotify_radio"),"enabled") && QolFlag(QolStateItem("spotify_radio"),"healthy"),
+                "migration: state keeps disabled Spotify OFF with verified parked/seed availability");
+
+            snap = QolStore.SetEnabled(Qol.SpotifyId,true,home);
+            QolNeed(snap.Get(Qol.SpotifyId).Enabled && snap.Get(Qol.SpotifyId).Healthy,"migration: enabling Spotify reports healthy");
+            QolLiveNeed(store,"migration Spotify on",Qol.SpotifyFile,"vi_radio.toml","vi_radio_state.json","vi_radio.log",Qol.LoaderFile,Qol.AdapterFile);
+            QolNeed(File.ReadAllBytes(Path.Combine(Qol.LiveFolder,Qol.SpotifyFile)).SequenceEqual(fx.Live[Qol.SpotifyFile])
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,"vi_radio.toml")) == "auto_update = true\n"
+                && File.ReadAllText(Path.Combine(Qol.LiveFolder,"vi_radio_state.json")) == "{\"user\":1}",
+                "migration: Spotify ON restores the verified binary and parked user config/state");
+
+            QolStore.SetEnabled(Qol.SpotifyId,false,home);
+            QolStore.SetEnabled(Qol.FairRacesId,false,home);
+            QolStore.SetEnabled(Qol.KeroseneId,false,home);
+            QolLiveEmpty(store,"migration all live rows off");
+            QolLiveNoBinaries(store,"migration all live rows off");
+            QolParkedHas(store,"shared",Qol.AdapterFile,"migration all live rows off");
+
+            // Damaged parked copy for a disabled row fails closed in store health and enable, then heals from seed.
+            string seedSpotify = Path.Combine(fx.Seed,Qol.SpotifyFile);
+            byte[] goodSeedSpotify = File.ReadAllBytes(seedSpotify);
+            string parkedSpotify = Path.Combine(store,"parked","spotify_radio",Qol.SpotifyFile);
+            try {
+                File.WriteAllBytes(parkedSpotify,QolBytes("damaged parked"));
+                File.WriteAllBytes(seedSpotify,QolBytes("damaged seed"));
+                snap = QolStore.Refresh(true,home);
+                QolNeed(!snap.Get(Qol.SpotifyId).Healthy && snap.Get(Qol.SpotifyId).ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem("spotify_radio"),"healthy"),
+                    "migration: damaged parked disabled row is unhealthy/damaged");
+                QolLiveEmpty(store,"migration damaged parked disabled row");
+                snap = QolStore.SetEnabled(Qol.SpotifyId,true,home);
+                QolNeed(!snap.Get(Qol.SpotifyId).Healthy && !QolFlag(QolStateItem("spotify_radio"),"healthy") && QolLiveFiles(store).Count == 0,
+                    "migration: enabling with damaged parked/seed copies fails closed and exposes nothing in live");
+            } finally {
+                File.WriteAllBytes(seedSpotify,goodSeedSpotify);
+            }
+            snap = QolStore.Refresh(true,home);
+            QolNeed(snap.Get(Qol.SpotifyId).Healthy && snap.Get(Qol.SpotifyId).Enabled,"migration: restored seed heals the damaged parked row");
+            QolLiveNeed(store,"migration healed Spotify",Qol.SpotifyFile,Qol.LoaderFile,Qol.AdapterFile);
+            QolNeed(QolLiveFiles(store).All(f => f.StartsWith("vi_radio",StringComparison.OrdinalIgnoreCase) || f.StartsWith("ViceHook",StringComparison.OrdinalIgnoreCase)),
+                "migration: healed Spotify live contains only Spotify + shared files (" + QolLiveNames(store) + ")");
+            QolStore.SetEnabled(Qol.SpotifyId,false,home);
+            QolLiveEmpty(store,"migration final off");
+            QolNeedCleanStore(store);
+        } finally {
+            Qol.StoreOverride = oldStore; QolCatalog.ResetCache(); QolJobs.Reset();
+        }
     }
 
     static void QolTestKeroseneSeed(string root,string home,QolTestFixture fx) {
@@ -946,6 +1203,8 @@ internal sealed partial class Shell {
                 Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
             }
             QolTestStoreAndUi(root,testHome,fx);
+            QolTestLiveUiToggles(root,testHome,fx);
+            QolTestStoreMigration(root,testHome,fx);
             QolTestKeroseneSeed(root,testHome,fx);
             QolTestUiDefaults(root,testHome,fx);
             QolTestUiFlow(root,testHome,fx);
@@ -960,7 +1219,7 @@ internal sealed partial class Shell {
             QolDownload.MaxExtractFileBytes = oldFile; QolDownload.MaxExtractTotalBytes = oldTotal;
             QolJobs.Reset();
         }
-        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, copy-if-absent seed and bundled live-binary repair; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, trusted built-in manifest pin equality, progress, offline/error, zip-slip/reparse/caps/staging cleanup, publish rollback/partial marker/health completeness; prefs and Mods tab untouched");
+        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, OFF parks plugin/config/runtime files and ON restores verified copies, UI live toggles clear/repopulate qol\\live, 0.3.2 migration, damaged parked copies fail closed, copy-if-absent Kerosene seed; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, trusted built-in manifest pin equality, progress, offline/error, zip-slip/reparse/caps/staging cleanup, publish rollback/partial marker/health completeness; prefs and Mods tab untouched");
     }
 }
 }
