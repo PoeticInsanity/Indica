@@ -104,7 +104,7 @@ internal sealed partial class Shell : Window {
         };
         FieldMenu.Speak(name => T(name),WithCtrl);
         LoadStyles();
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("indica.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         if (!demo) ShareLanguage();
         Title = ProductNames.Product;

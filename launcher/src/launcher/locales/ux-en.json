@@ -338,5 +338,5 @@
   "stockRepairFailed": "Graphics settings could not be repaired",
   "stockBackupReady": "{0} backup(s) ready",
   "kbPresetSlider": "Control preset",
-  "kbPresetSliderHint": "Selecting Indica Classic applies the stock Action game bindings (D-pad Down also on Z for the map/character wheel) with Walk on Left Alt at 40% walk speed immediately; any other bindings show Custom"
+  "kbPresetSliderHint": "Selecting Indica Classic applies the stock Action game bindings with CapsLock on LS+RS (L3+R3 chord), Z on D-pad Down, Mouse1+Q on RB in vehicles and boats, Walk on Left Alt at 40% walk speed and mouse enabled immediately; any other bindings show Custom"
 }

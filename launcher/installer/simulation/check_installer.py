@@ -388,7 +388,9 @@ def main(argv=None):
         "ExpandConstant('{app}\\IndicaSetup.exe')",
         "ExpandConstant('{app}\\.indica-version')",
         "Name: \"{autoprograms}\\Indica\"; Filename: \"{app}\\Indica.exe\"",
+        "Name: \"{autoprograms}\\Indica\"; Filename: \"{app}\\Indica.exe\"; WorkingDir: \"{app}\"; AppUserModelID: \"PoeticInsanity.Indica.Launcher\"",
         "Name: \"{autodesktop}\\Indica\"; Filename: \"{app}\\Indica.exe\"",
+        "Name: \"{autodesktop}\\Indica\"; Filename: \"{app}\\Indica.exe\"; WorkingDir: \"{app}\"; AppUserModelID: \"PoeticInsanity.Indica.Launcher\"; Tasks: desktopicon",
         "Type: filesandordirs; Name: \"{app}\\.indica-*\"",
         "SetupMutex=IndicaSetup,Global\\IndicaSetup",
         "WizardBackColor=#F4F0FA",
@@ -396,6 +398,7 @@ def main(argv=None):
         'Source: "{#SourceDir}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs',
     ]:
         need(token in iss, f"indica.iss is missing: {token}")
+    need("game.ico" not in iss, "indica.iss must not use the game icon for launcher shortcuts or setup")
     # Visible Coroq names must not appear outside legal/internal names.
     legal = ("Copyright (C) 2026 the Coroq contributors", "SignTool=coroq", "coroq-cli.exe", "coroq-desktop.exe",
              "coroq-engine.exe", "coroq-engine-znver5.exe", "coroq-engine-znver4.exe", "coroq-watch.exe", "coroq-nvprofile.exe")

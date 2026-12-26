@@ -12,29 +12,47 @@ internal sealed class ControlPreset {
 }
 
 /// <summary>Indica Classic is the stock Coroq "Action game" keyboard and mouse
-/// layout (GameMenu.DefaultKeys) applied verbatim, except D-pad Down is Down
-/// plus Z (Z as an alternative for the map/character wheel), plus only Walk on
-/// Left Alt and on_foot.walk_scale = 0.4. The stock action keys are written
-/// for every context; legacy Indica-only actions such as Dive stay reference
-/// metadata. Old preset-written extras ([keys] Sprint and the aircraft
-/// Yaw/Roll/Fire extras) are removed. Unrelated sections and extra bindings
-/// stay untouched; on_foot.sprint_mode, mouse and prompts are never written or
-/// changed. Values stay off disk until the player picks Indica Classic in the
-/// controls page.</summary>
+/// layout (GameMenu.DefaultKeys) applied verbatim, with only the approved
+/// additions/overrides: [keys] Walk = "LAlt", DpadDown = "Down, Z",
+/// LS = "LShift, CapsLock" and RS = "C, CapsLock"; [on_foot] walk_scale = 0.4;
+/// [keys.vehicle] and [keys.boat] RB = "Mouse1, Q"; and [mouse] enabled = true.
+/// Every other context stays at its stock Coroq context defaults. Legacy
+/// Indica-only actions such as Dive stay reference metadata. Old preset-written
+/// extras ([keys] Sprint and the aircraft Yaw/Roll/Fire extras and old custom
+/// context maps) are removed when Indica Classic is applied. Unrelated sections,
+/// other mouse/prompts fields and extra user bindings stay untouched;
+/// on_foot.sprint_mode is never written or changed. Values stay off disk until
+/// the player picks Indica Classic in the controls page.</summary>
 internal static class ControlPresets {
     internal const string ClassicId = "classic";
-    internal const string WalkKey = "LAlt", DpadDownKey = "Z", WalkScale = "0.4";
+    internal const string WalkKey = "LAlt", DpadDownKey = "Z", CapsLockKey = "CapsLock", WalkScale = "0.4";
     internal static readonly ControlPreset Classic = new ControlPreset {
         Id = ClassicId, Walk = WalkKey, IsDefault = true };
     internal static readonly ControlPreset[] All = { Classic };
     internal static ControlPreset Default { get { return Classic; } }
 
-    /// <summary>The Classic key map for every context: stock DefaultKeys with
-    /// DpadDown = Down, Z (the only approved change to the stock bindings).</summary>
-    static int[][] ClassicKeys() {
+    /// <summary>The on-foot Classic map: stock DefaultKeys with DpadDown = Down, Z,
+    /// LS = LShift, CapsLock and RS = C, CapsLock; all other actions are stock.</summary>
+    static int[][] BaseKeys() {
         int[][] keys = GameMenu.DefaultKeys();
         int down = Array.IndexOf(GameMenu.Actions,"DpadDown");
+        int ls = Array.IndexOf(GameMenu.Actions,"LS");
+        int rs = Array.IndexOf(GameMenu.Actions,"RS");
+        int caps = GameMenu.ParseKey(CapsLockKey);
         keys[down] = new[]{ keys[down][0], GameMenu.ParseKey(DpadDownKey) };
+        keys[ls] = new[]{ keys[ls][0], caps };
+        keys[rs] = new[]{ keys[rs][0], caps };
+        return keys;
+    }
+
+    /// <summary>The expected Classic key map for a context: the on-foot map for
+    /// context 0, stock context defaults otherwise, with only the vehicle and
+    /// boat RB = Mouse1, Q override.</summary>
+    static int[][] ExpectedKeys(int context) {
+        if (context == 0) return BaseKeys();
+        int[][] keys = GameMenu.ContextDefaults(context);
+        if (context == 1 || context == 2)
+            keys[Array.IndexOf(GameMenu.Actions,"RB")] = new[]{ GameMenu.ParseKey("Mouse1"), GameMenu.ParseKey("Q") };
         return keys;
     }
 
@@ -79,41 +97,35 @@ internal static class ControlPresets {
     }
 
     /// <summary>Returns the overlay text with Indica Classic applied; it never
-    /// touches the disk. The stock Action game key maps (GameMenu.DefaultKeys,
-    /// plus the approved DpadDown = Down, Z) are written for every context, the
-    /// legacy preset extras are removed, and only [keys] Walk = LAlt and
-    /// on_foot.walk_scale = 0.4 are added. Other sections, user extras and
+    /// touches the disk. [keys] becomes the stock Action game map plus the three
+    /// approved key changes and Walk = LAlt; [on_foot] walk_scale = 0.4;
+    /// [keys.vehicle]/[keys.boat] become stock context defaults with RB = Mouse1, Q;
+    /// other contexts return to stock context defaults; [mouse] enabled = true.
+    /// Legacy preset extras are removed and unrelated fields, user extras and
     /// on_foot.sprint_mode stay as they were.</summary>
     internal static string Apply(string before,int which) {
         var preset = Find(which);
         if (preset == null) throw new ArgumentOutOfRangeException("which");
         string text = StripLegacyPresetExtras(before ?? "");
-        int[][] stock = ClassicKeys();
         for (int context = 0; context < GameMenu.Contexts.Length; context++) {
-            if (Same(GameMenu.ReadContextKeys(text,context),stock)) continue;
-            if (context == GameMenu.Aircraft) {
-                int[][] noYaw = { new[]{0,0}, new[]{0,0} };
-                text = GameMenu.WithContextKeys(text,stock,context,noYaw);
-            } else {
-                text = GameMenu.WithContextKeys(text,stock,context);
-            }
+            int[][] want = ExpectedKeys(context);
+            if (Same(GameMenu.ReadContextKeys(text,context),want)) continue;
+            if (context == GameMenu.Aircraft) text = GameMenu.WithContextKeys(text,want,context,GameMenu.YawDefaults());
+            else text = GameMenu.WithContextKeys(text,want,context);
         }
         text = StripLegacyPresetExtras(text);
-        // Aircraft context: make the stock X binding explicit so the engine's
-        // implicit yaw default (when X is absent) never adds YawLeft.
-        text = GameMenu.WithSectionField(text,"keys.aircraft","X",GameMenu.ExtraKeysValue(stock[Array.IndexOf(GameMenu.Actions,"X")]));
         text = GameMenu.WithSectionField(text,"keys","Walk","\"" + preset.Walk + "\"");
         text = GameMenu.WithSectionField(text,"on_foot","walk_scale",WalkScale,
             "# Walk speed: how far the left stick is pushed while the Walk key is held (0.1 to 0.95).");
+        text = GameMenu.WithSectionField(text,"mouse","enabled","true");
         return text;
     }
 
     internal static bool Matches(string overlay,ControlPreset preset) {
         if (preset == null) return false;
         string text = overlay ?? "";
-        int[][] stock = ClassicKeys();
         for (int context = 0; context < GameMenu.Contexts.Length; context++)
-            if (!Same(GameMenu.ReadContextKeys(text,context),stock)) return false;
+            if (!Same(GameMenu.ReadContextKeys(text,context),ExpectedKeys(context))) return false;
         if (HasLegacyPresetExtras(text)) return false;
         int[] walk = GameMenu.ReadExtraKeys(text,0,"Walk");
         if (walk[0] != GameMenu.ParseKey(preset.Walk) || walk[1] != 0) return false;
@@ -124,6 +136,8 @@ internal static class ControlPresets {
                 || Double.IsNaN(value) || Double.IsInfinity(value)
                 || Math.Abs(value - Double.Parse(WalkScale,CultureInfo.InvariantCulture)) > 0.005) return false;
         }
+        string mouse = GameMenu.SectionField(text,"mouse","enabled");
+        if (mouse == null || !GameMenu.Truthy(mouse,false)) return false;
         return true;
     }
 
@@ -136,7 +150,7 @@ internal static class ControlPresets {
 
     /// <summary>0 Classic, -1 custom. A missing overlay (a new install) selects
     /// the default Classic layout without writing any file. Overlays without the
-    /// preset's Walk binding show Custom until Indica Classic is picked again.</summary>
+    /// preset's fields show Custom until Indica Classic is picked again.</summary>
     internal static int Selected(string overlay) {
         if (Matches(overlay,Classic)) return 0;
         if (String.IsNullOrWhiteSpace(overlay)) return 0;

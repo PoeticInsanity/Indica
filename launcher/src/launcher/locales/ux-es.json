@@ -338,5 +338,5 @@
   "stockRepairFailed": "No se pudieron reparar los ajustes gráficos",
   "stockBackupReady": "Copias listas: {0}",
   "kbPresetSlider": "Ajuste de control",
-  "kbPresetSliderHint": "Elegir Indica Classic aplica al instante las teclas predeterminadas de Juego de acción (cruceta Abajo también en Z para la rueda de mapa/personaje) con Caminar en Alt izquierdo al 40 % de velocidad al caminar; cualquier otra asignación muestra Personalizado"
+  "kbPresetSliderHint": "Elegir Indica Classic aplica al instante las teclas predeterminadas de Juego de acción con CapsLock en LS+RS (combinación L3+R3), Z en la cruceta Abajo, Mouse1+Q en RB en vehículos y barcos, Caminar en Alt izquierdo al 40 % de velocidad al caminar y el ratón activado; cualquier otra asignación muestra Personalizado"
 }
