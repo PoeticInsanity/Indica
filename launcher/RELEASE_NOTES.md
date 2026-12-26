@@ -1,3 +1,53 @@
+# Indica 0.3.3
+
+Upcoming release - Unreleased - based on Coroq 1.5.1
+
+Indica 0.3.3 is the upcoming, unreleased release on the complete Coroq 1.5.1 base, following 0.3.2. It is not built,
+published or offered on a feed yet; no release date, binary hashes or PGO values are claimed in this kickoff. Final
+build, PGO and release metadata are added after the verified release gate and user approval. Release title is
+**Indica 0.3.3** only. The complete 0.3.2 notes remain below unchanged for history.
+
+## In this upcoming release
+
+- **Indica Classic control preset update:** the stock **Action game** layout with only these shared and per-context
+  changes: `[keys] Walk = "LAlt"`, `DpadDown = "Down, Z"`, `LS = "LShift, CapsLock"`, `RS = "C, CapsLock"`,
+  `[on_foot] walk_scale = 0.4`, `[keys.vehicle] RB = "Mouse1, Q"`, `[keys.boat] RB = "Mouse1, Q"` and
+  `[mouse] enabled = true`. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
+  selects the next station on RB in vehicles and boats while Mouse1 remains; Z stays the second D-pad Down key while
+  the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no A, X or B overrides and no other changes.
+  Existing users' overlays are not silently rewritten; applying Indica Classic or the first-run flow writes this
+  layout. Indica Classic remains the single segmented Control preset stop, with Custom when the overlay does not
+  match.
+- **QoL OFF means not loaded:** disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and
+  data) are parked outside `qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON, so
+  `qol\live` contains only enabled plugin files. ViceHook and its adapter are exposed and loaded only when an enabled
+  live plugin needs them. Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle only enabled rows and never re-seed or restore
+  disabled plugin files into `qol\live`. Native mods (Leonida Motels, Homestead) and Discord presence run only when
+  enabled, healthy and installed; download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS`
+  include only enabled entries. The 0.3.2 QoL store migrates on the next normal launch or refresh; safe or no-mods launches leave the store
+  untouched. Damaged or missing parked files fail closed, and backups and health state are preserved.
+- **First-run graphics preset picker:** offers Indica's curated six presets: Series S, Series X, PS5 Pro, Ultra,
+  Ultrawide and Ultrawide Max, matching Game settings and F10; skipping keeps Ultra for this PC.
+- **Launcher taskbar identity fix:** on 0.3.2 the running launcher's taskbar button took the Grand Theft Auto VI game
+  shortcut identity and icon because Windows associated `coroq-desktop.exe` with the game shortcut (the only shortcut
+  targeting `coroq-desktop.exe` was the game shortcut with the VI icon). In 0.3.3 `coroq-desktop.exe` sets an explicit
+  taskbar AppUserModelID (`PoeticInsanity.Indica.Launcher`) so its taskbar button and window show the Indica title and
+  leaf icon, not the game shortcut identity. The GTA VI icon remains on the actual game window (`coroq-engine.exe`
+  executable and window resource) and on GTA VI game shortcuts: desktop, Start menu and Steam shortcuts, embedded
+  `game.ico` and the shortcut icon cache (`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the
+  cache keep the GTA VI game icon on update or launch. Only the Indica launcher's own identity stays the Indica leaf:
+  `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`,
+  `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is embedded in launcher executables or resources.
+  Current 0.3.2 installs keep the old taskbar behavior until the 0.3.3 update.
+- **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
+  documented 0.3.2 Option A PGO record.
+
+## Release status
+
+- **Upcoming and unreleased:** 0.3.3 has no final build, release date, binary hashes or PGO values yet; final values
+  follow the verified release gate and user approval. Live in-game validation and the 0.3.2 known limits remain
+  disclosed; the 0.3.2 notes below are kept unchanged as history.
+
 # Indica 0.3.2
 
 Stable hotfix - 25 December 2026 - based on Coroq 1.5.1

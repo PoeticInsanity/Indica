@@ -80,6 +80,24 @@ python tools/indica-qol/qol_payload.py summary
 `qol_payload.py` also offers `verify-archive --archive <portable-or-payload.zip>`
 for targeted checks.
 
+## Runtime behavior in Indica 0.3.3 (upcoming)
+
+The 0.3.1 payload set, pins and manifest identity are unchanged. For the upcoming Indica 0.3.3 release, every QoL row
+enforces OFF = NOT LOADED:
+
+- Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside
+  `%LOCALAPPDATA%\Indica\qol\live` in `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON;
+  `%LOCALAPPDATA%\Indica\qol\live` contains only enabled plugin files.
+- ViceHook and its adapter are exposed and loaded only when an enabled live plugin needs them.
+- Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh
+  (Qol.ReconcileRowLive, Qol.SyncLive, QolStore.BuildSnapshot) handle only enabled rows and never re-seed or restore
+  disabled plugin files into
+  `qol\live`.
+- Native mods (Leonida Motels, Homestead) and Discord presence run only when enabled, healthy and installed;
+  download-on-toggle never downloads while OFF; `COROQ_QOL_MODS` and `COROQ_LOAD_DLLS` include only enabled entries.
+- The 0.3.2 QoL store migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched.
+  Damaged or missing parked files fail closed, and backups and health state are preserved.
+
 ## Manifest contract for the launcher / A2
 
 `qol/manifest.json` is byte-identical to `tools/indica-qol/qol-manifest.json`.
@@ -87,8 +105,10 @@ Fields A2 should read:
 
 - `tree_root` / `install_root`: `"qol"` (app-relative root; installed to
   `{app}\qol`, i.e. `install_path` `"{app}\qol"`).
-- `live_root`: `"qol/live"`; launcher seeds the flat folder from
-  `{app}\qol\live` to `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`).
+- `live_root`: `"qol/live"`; the bundled seed source is `{app}\qol\live` and the launcher target is
+  `%LOCALAPPDATA%\Indica\qol\live` (`launcher_seed.target`). In 0.3.3 Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle
+  only enabled rows; the runtime live folder contains only enabled plugin files, while disabled files are parked in
+  `%LOCALAPPDATA%\Indica\qol\parked` and restored only when toggled ON.
 - `launcher_seed.policy`: `"seed_if_absent_never_overwrite_user_files"`.
 - `seed_files`: `live/ViceHook.ini`, `live/Kerosene/settings.ini`,
   `live/vi_radio.toml`; copy these only when the target does not exist and
