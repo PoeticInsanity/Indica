@@ -1,13 +1,13 @@
 # Releases and updates
 
 How an Indica 0.3.x release is numbered, built and published, and what the launcher verifies before it installs an
-update. Current stable is Indica 0.3.2 (hotfix on Coroq 1.5.1 base); Indica 0.3.3 is the upcoming, unreleased next
-release on the same base; Indica 0.3.1 was live briefly and is superseded by 0.3.2; Indica 0.3.0 (Coroq 1.5.0 base)
-remains the previous stable release. Players need none of this: updates are in the launcher under **Settings > Updates**.
+update. Current stable is Indica 0.3.3 (stable release, 25 December 2026, on the Coroq 1.5.1 base); Indica 0.3.2
+remains available and is superseded by 0.3.3; Indica 0.3.1 is superseded; Indica 0.3.0 (Coroq 1.5.0 base) remains the
+previous stable release. Players need none of this: updates are in the launcher under **Settings > Updates**.
 
 Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
 
-**On this page:** [Versions and channels](#versions-and-channels) · [Indica 0.3.3 (upcoming)](#indica-033-upcoming-unreleased) · [Making a release](#making-a-release) ·
+**On this page:** [Versions and channels](#versions-and-channels) · [Indica 0.3.3](#indica-033) · [Making a release](#making-a-release) ·
 [PGO evaluation (0.3.3)](#pgo-evaluation-033) · [PGO evaluation (0.3.2)](#pgo-evaluation-032) · [PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
 [Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
@@ -15,25 +15,26 @@ Release downloads and notes are published on [GitHub Releases](https://github.co
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (stable currently `0.3.2`; `0.3.3` is
-upcoming and unreleased). The launcher version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces
-show the display form `0.3.2`, the semantic version is `0.3.2` and the Windows numeric/file version is `0.3.2.0`.
-Under the 0.3.2 Option A rebuild, the engine workspace and crate package metadata stay `0.3.1` solely for PGO profile
-symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the
-engine's user-visible display and version resource are `0.3.2` (PE resource `0.3.2`); the launcher, CLI, installer and
-setup are `0.3.2`. The 0.3.0 stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is always by
-semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.3` > `0.3.2` > `0.3.1` >
-`0.3.0`), never by numeric assembly version. Indica 0.3.2 is the current stable hotfix on the Coroq 1.5.1 base; Indica
-0.3.3 is the upcoming, unreleased next release on the same base (its version bump, build and PGO values follow the
-verified release gate and user approval); Indica 0.3.1 was live briefly and is superseded by 0.3.2; 0.3.0 remains the
-previous stable release on the Coroq 1.5.0 base.
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.3`). The launcher
+version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.3` and the
+semantic version is `0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine,
+watch, installer and setup; `coroq-cli.exe` reports `0.3.3` via `--version` and has no PE VERSIONINFO resource
+(inherited 0.3.2 convention). Under the 0.3.3 Option A rebuild, the engine workspace and crate package metadata stay
+`0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to
+the 0.3.1 baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
+launcher, CLI, installer and setup are `0.3.3`. The 0.3.2 record below remains history: its Option A rebuild kept engine metadata `0.3.1` with engine display/resource and launcher/CLI/
+installer/setup at `0.3.2`. The 0.3.0 stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is
+always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.3` > `0.3.2` >
+`0.3.1` > `0.3.0`), never by numeric assembly version. Indica 0.3.3 is the current stable release (25 December 2026) on
+the Coroq 1.5.1 base; Indica 0.3.2 remains available and is superseded by 0.3.3; Indica 0.3.1 is superseded; Indica
+0.3.0 remains the previous stable release on the Coroq 1.5.0 base.
 
 The updater has two channels, each on its own signed feed branch:
 
 | Channel | Versions accepted | Feed branch | Default build |
 | --- | --- | --- | --- |
 | `stable` | `0.Y.Z` with no prerelease | `indica-update-stable` | stable builds |
-| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.2-rc.1`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
+| `rc` | `-rc.N` prereleases only (N >= 1, e.g. `0.3.3-rc.1`; beta/test/exp are refused) | `indica-update-rc` | prerelease builds |
 
 A prerelease build defaults to `rc`; a stable build defaults to `stable`. An explicit choice in **Settings > Updates** is
 preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq launcher normalize to the build default and
@@ -41,12 +42,17 @@ never select another product or feed. Channels are strict: a stable feed may not
 only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from the upstream Coroq 1.x line (including
 1.5.0 and 1.5.1) is refused even if signed.
 
-## Indica 0.3.3 (upcoming, unreleased)
+## Indica 0.3.3
 
-Indica 0.3.3 is the planned next release on the complete Coroq 1.5.1 base, following 0.3.2. It is upcoming and
-unreleased: no 0.3.3 package, tag, feed, release date, binary hash or PGO value is published or recorded yet. Final
-build/PGO values and release metadata are added after the verified release gate and user approval, and the unsigned
-package and live-validation limits recorded for 0.3.2 remain disclosed.
+**Current stable release - 25 December 2026 - based on Coroq 1.5.1.** Indica 0.3.3 is the current stable release on the
+complete Coroq 1.5.1 base; Indica 0.3.2 remains available and is superseded by 0.3.3. Release title is `Indica 0.3.3`
+only. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
+compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1 baseline), while the engine's
+user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and setup are
+`0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine, watch, installer
+and setup; `coroq-cli.exe` reports `0.3.3` via `--version` with no PE VERSIONINFO resource (inherited 0.3.2 convention).
+The PGO gate passed; the unsigned-package and live-validation limits recorded for
+0.3.2 remain disclosed, and the signed feed/public upload remains a separate user-approved publication gate.
 
 ### Indica Classic control preset (0.3.3)
 
@@ -97,23 +103,24 @@ game shortcuts: desktop, Start menu and Steam shortcuts, embedded `game.ico` and
 (`%APPDATA%\Indica\shortcuts`); existing installed game shortcuts and the cache keep the GTA VI game icon on update or
 launch. Only the Indica launcher's own identity stays the Indica leaf: `Indica.exe`, `coroq-desktop.exe` executable,
 window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`, `coroq-nvprofile.exe`, setup and uninstaller; no
-GTA VI icon is embedded in launcher executables or resources. Current 0.3.2 installs keep the old taskbar behavior;
-the fix lands in 0.3.3.
+GTA VI icon is used for the launcher executable, executable icon, window, tray, taskbar button or launcher shortcuts,
+while the embedded `game.ico` remains only as the source for GTA VI game shortcut icons. Current 0.3.2 installs keep
+the old taskbar behavior; the fix lands in 0.3.3.
 
 ## Making a release
 
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
-   and update the notes. For the 0.3.2 Option A PGO exception, engine workspace and crate package metadata stay `0.3.1`
+   and update the notes. For the 0.3.3 Option A PGO exception, engine workspace and crate package metadata stay `0.3.1`
    solely for profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1
    baseline), while the engine's user-visible display and version resource, launcher, CLI, installer and setup are
-   `0.3.2`.
+   `0.3.3`.
 2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
-   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). The 0.3.2
-   portable package carries the same pinned `qol/` folder from the 0.3.1 payload set cache (see
+   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). The 0.3.3
+   portable package carries the same pinned `qol/` folder from the 0.3.1 payload set cache as 0.3.2 (see the historical
    [Bundled QoL payloads (0.3.1 payload set, carried by 0.3.2)](#bundled-qol-payloads-031-payload-set-carried-by-032)); packaging fails closed when the cache is absent or any
    pinned byte differs.
 3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 used the Coroq 1.5.0 base;
-   0.3.1 and its 0.3.2 hotfix use the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
+   0.3.1, its 0.3.2 hotfix and 0.3.3 use the Coroq 1.5.1 base) and write its `indica-files.json` manifest: every release file with its
    SHA-256, and the manifest listing every file including itself. The tree must contain every pinned
    NVIDIA Streamline runtime file from `launcher/scripts/package_windows.py`, including the external
    `native/streamline/nvngx_dlssnr.dll` (266,424,944 bytes, SHA-256
@@ -126,7 +133,7 @@ the fix lands in 0.3.3.
 
    ```powershell
    python tools/indica-update/build-payload.py --tree <release-tree> `
-     --version 0.3.2 --out indica-payload.zip --parity-out parity-0.3.2.json
+     --version 0.3.3 --out indica-payload.zip --parity-out parity-0.3.3.json
    ```
 
    The payload zip contains **every** file of the release tree, including `indica-files.json`, and nothing from a
@@ -160,14 +167,14 @@ the fix lands in 0.3.3.
    signing seed and the signer whose public key matches the launcher's embedded key:
 
    ```powershell
-   python tools/indica-update/build-feed.py --channel stable --version 0.3.2 `
+   python tools/indica-update/build-feed.py --channel stable --version 0.3.3 `
      --build-id <build-id> --payload indica-payload.zip --notes-file <notes.md> `
      --key <seed-hex-file> --signer <indica-feed-signer.exe> --out latest.json
    ```
 
    Commit only `latest.json` on the matching branch (`indica-update-stable` for stable releases; `indica-update-rc` for prerelease builds). Publish the feed only
    after explicit user approval; preparing it locally does not publish anything.
-7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.2 shows the right
+7. **Verify from a clean client.** On a loopback signed-feed fixture and then the live feed, confirm 0.3.3 shows the right
    version/display text, stages the payload and refuses tampered feeds, wrong channels, upstream 1.x versions, missing
    assets and wrong SHA-256/size.
 
@@ -211,7 +218,7 @@ A1 owns the parity audit/PGO evaluation and should consume the `--parity-out` JS
 paths, sizes, SHA-256 values, manifest/payload hashes, file count and group counts) in the release handoff. Do not
 publish the payload or feed until the user approves; publication is a separate gate.
 
-The same complete-tree and parity rule applies to Indica 0.3.2 (and the 0.3.1 feature base it carries) on the Coroq
+The same complete-tree and parity rule applies to Indica 0.3.3 (and the 0.3.2/0.3.1 base it carries) on the Coroq
 1.5.1 base: the release tree, manifest, update payload and parity audit preserve every Coroq 1.5.1 file/component
 alongside additive Indica changes (including TrueKeys support, 16:10 output, extra frame-rate limit steps 75/90/144, the
 Expand all sections switch and all engine, launcher, runtime, locale, docs, licence, script-hook/mod/CLI/MCP and save
@@ -219,8 +226,9 @@ behaviour). Indica's curated six-preset lineup (Series S, Series X, PS5 Pro, Ult
 the upstream preset list; PS5 Pro is the upstream Coroq 1.5.1-style native 1440p preset (DLAA, fixed 2x frame
 generation, 30 FPS cap, Series X console profile, no display override and native 16:9), distinct from Ultrawide; the
 upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
-0.3.0 release record; the 0.3.1 PGO evaluation remains historical in [PGO evaluation (0.3.1)](#pgo-evaluation-031), and
-the 0.3.2 existing-profile rebuild is recorded in [PGO evaluation (0.3.2)](#pgo-evaluation-032).
+0.3.0 release record; the 0.3.2 and 0.3.1 PGO evaluations remain historical in
+[PGO evaluation (0.3.2)](#pgo-evaluation-032) and [PGO evaluation (0.3.1)](#pgo-evaluation-031), and the 0.3.3 gate is
+recorded in [PGO evaluation (0.3.3)](#pgo-evaluation-033).
 
 ### Approved QoL items (0.3.2; Keybind editor corrected since 0.3.1)
 
@@ -318,9 +326,32 @@ is one flat runtime folder (ViceHook, adapter, plugins and Kerosene data side by
 
 ## PGO evaluation (0.3.3)
 
-**Upcoming Indica 0.3.3 release: build and PGO verification not yet recorded.** Final engine, watch and
-`PGO-REPORT.txt` sizes and SHA-256 values, gate results and `.text` comparison are added here after the verified
-release build and user approval. No 0.3.3 PGO values are claimed in this kickoff.
+**PGO gate: passed for Indica 0.3.3 (existing-profile rebuild under Option A).** Indica 0.3.3 reuses the unchanged
+0.3.1 profile `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
+`64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`; recorded on frozen engine code
+`13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base) with no recapture. Under Option A, the engine workspace
+and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and
+`engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the engine's user-visible display and version
+resource are `0.3.3` (PE resource `0.3.3`, crate metadata `0.3.1`); the launcher, CLI, installer and setup are `0.3.3`.
+
+The 0.3.3 rebuild ran the upstream `engine/pgo/build.sh` existing-profile gate with `COROQ_PGO_MAX_MISSING=0`,
+`COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override; the original default-1024 KiB
+refusal at 1066.2 KiB remains carried evidence for the same profile. The build exited 0 and the gate passed:
+**0 functions without profile data** (limit 0), **0 mismatched** (limit 0), freshness gate passed, `.text` 31.06 MiB
+to 31.06 MiB (+0.0%) against the previous 0.3.2 engine
+(`7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`), largest function 1066.2 KiB and size guard passed
+(no function over 1280 KiB). Shipped 0.3.3 binaries (new hashes; display/version `0.3.3`, PE resource `0.3.3`, crate
+metadata `0.3.1`):
+
+- `native/coroq-engine.exe` - 48,416,256 bytes, SHA-256 `0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50`
+- `native/coroq-watch.exe` - 233,984 bytes, SHA-256 `5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef`
+- `PGO-REPORT.txt` - 1,148 bytes, SHA-256 `280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1`
+
+No live hardware in-game benchmark was run for 0.3.3; the reused profile was recorded for 0.3.1 and all engine gates
+passed under the documented override. The complete 0.3.2 PGO record follows below unchanged as history (0.3.2 engine
+`7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`, watch
+`33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58`, `PGO-REPORT.txt` 1,143 bytes
+`9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e`).
 
 ## PGO evaluation (0.3.2)
 

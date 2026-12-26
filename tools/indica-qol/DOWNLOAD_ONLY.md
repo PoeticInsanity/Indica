@@ -8,9 +8,9 @@ readable catalog is in [`qol-manifest.json`](qol-manifest.json) under
 manifest is shipped as `{app}\qol\manifest.json` so the launcher can read the
 catalog without bundling any download-only bytes.
 
-## Indica 0.3.3 enforcement (upcoming)
+## Indica 0.3.3 enforcement
 
-For the upcoming Indica 0.3.3 release, QoL OFF = NOT LOADED is enforced for every QoL row: disabled live plugins
+For Indica 0.3.3, QoL OFF = NOT LOADED is enforced for every QoL row: disabled live plugins
 (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside `qol\live` in
 `%LOCALAPPDATA%\Indica\qol\parked`, while Seed copy-if-absent and the enabled-row repair and reconciliation pass at startup and refresh handle only enabled rows and never
 re-seed or restore disabled plugin files into `qol\live`. Native mods (Leonida Motels, Homestead) and Discord presence
