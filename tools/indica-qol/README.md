@@ -82,7 +82,9 @@ for targeted checks.
 
 ## Runtime behavior in Indica 0.3.3
 
-The 0.3.1 payload set, pins and manifest identity are unchanged. For Indica 0.3.3, every QoL row
+The bundled 0.3.1 payload files are unchanged. The manifest and download-only catalog now pin
+Homestead 0.4.1 (still download-only, default OFF; not in `qol/` or the cache; optional
+`Christmas-1.hsp` pack excluded; no Homestead preference seeding). For Indica 0.3.3, every QoL row
 enforces OFF = NOT LOADED:
 
 - Disabled live plugins (Fair Races, Kerosene, Spotify Radio including `.asi`, config and data) are parked outside
@@ -140,9 +142,11 @@ Fields A2 should read:
   the in-game F10 overlay), and engine `mods.rs` loads native QoL mods from that
   hidden store through `COROQ_QOL_MODS`.
 - `download_only`: text-only catalog for **Leonida Motels 0.8.0** and
-  **Homestead 0.4.0** (default OFF, official asset URL + size + SHA-256,
-  licensing/credit, native store layout, UI/offline/error notes). Never
-  bundled, cached or mirrored. See [`DOWNLOAD_ONLY.md`](DOWNLOAD_ONLY.md).
+  **Homestead 0.4.1** (default OFF, official asset URL + size + SHA-256,
+  licensing/credit/notices, native store layout, UI/offline/error notes;
+  `LICENSE.md` link not inside the ZIP; optional `Christmas-1.hsp` pack excluded;
+  no Homestead preference seeding). Never bundled, cached or mirrored. See
+  [`DOWNLOAD_ONLY.md`](DOWNLOAD_ONLY.md).
 - `parked_addons`: **Garage Homestead Add-on 0.6** parked/not offered/not
   approved; never bundle/catalog as an approved download entry.
 

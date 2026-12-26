@@ -17,7 +17,8 @@ re-seed or restore disabled plugin files into `qol\live`. Native mods (Leonida M
 run only when enabled, healthy and installed; download-on-toggle never downloads while OFF; the 0.3.2 QoL store
 migrates on the next normal launch or refresh; safe or no-mods launches leave the store untouched; damaged or missing
 parked files fail closed, and backups and health state are preserved.
-The native store layout and catalog below are unchanged.
+The native store layout is unchanged; the Homestead pin below is updated to 0.4.1 and remains
+download-only and download-on-toggle.
 
 ## Separation from the bundled installer payload
 
@@ -26,7 +27,7 @@ The native store layout and catalog below are unchanged.
   Fair Races 0.4.1, Kerosene 0.14.1-alpha, Spotify Radio 0.3.3 (opt-in OFF).
   These remain the only entries in `components`/`bundled_components`.
 - **Download-on-toggle (default OFF, not in installer/cache/payload):**
-  Leonida Motels 0.8.0 and Homestead 0.4.0.
+  Leonida Motels 0.8.0 and Homestead 0.4.1.
 - **Parked / not offered:** Garage Homestead Add-on 0.6 (`parked_addons` only;
   never in `components` or `download_only.entries`).
 
@@ -45,7 +46,7 @@ are A1/Lead scope, not in this branch).
 | Entry | Files under `%LOCALAPPDATA%\Indica\qol\native` |
 | --- | --- |
 | Leonida Motels 0.8.0 | `Motels.dll` with `Motels.ini` sidecar beside it (created at runtime; preserve user settings) |
-| Homestead 0.4.0 | `homestead.dll` with the `Homestead\` data folder directly beside it (3,428 files) |
+| Homestead 0.4.1 | `homestead.dll` with the `Homestead\` data folder directly beside it (3,429 files) |
 
 Toggling off must park/stop loading the native files without deleting user
 saves or Homestead/Motels settings. Neither entry may appear in the Mods tab,
@@ -78,55 +79,74 @@ saves or Homestead/Motels settings. Neither entry may appear in the Mods tab,
   `.dll` mod loading; does not require ViceHook or VISE. Feature: 13 rentable
   rooms at four motels, game sleep scene/wardrobe/phone, map icons.
 
-## Homestead 0.4.0 (`homestead`)
+## Homestead 0.4.1 (`homestead`)
 
 - Author/credit: **Homestead by svnvs** - https://git.gtahub.st/seven/homestead
-- Official release: https://git.gtahub.st/seven/homestead/releases/tag/v0.4.0
+- Official release: https://git.gtahub.st/seven/homestead/releases/tag/v0.4.1
   (releases page: https://git.gtahub.st/seven/homestead/releases; release id
-  18386, published 2026-12-24T23:27:51Z)
+  19364, tag v0.4.1, commit f652930dad94b04bf7d1c72e346db45efa787e11, published
+  2026-12-25T14:16:06Z)
 - Download asset (exact official URL, Windows):
-  https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip
-  - 92,889,524 bytes, SHA-256 `0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a`
+  https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip
+  - 95,700,570 bytes, SHA-256 `42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d`
   - Verified against the official
-    https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/SHA256SUMS.txt
-    (180 bytes, SHA-256 `b5cc3572f7a0b60886395f7a594991f09098466c08c61fddb7017a7494a840f4`).
-  - **Select the Windows asset** `Homestead-0.4.0.zip`; do not select
-    `Homestead-0.4.0-pengvin.zip` (Linux/PengVIn, 91,701,043 bytes, different
-    hash) or `vehicles.jpg`.
-- Archive layout: stored (uncompressed) ZIP with root `homestead.dll` and the
-  `Homestead\` folder (3,428 files); extracted total 3,429 files, 92,358,448
-  bytes (~88.1 MiB).
-  - `homestead.dll` 36,557,824 bytes, SHA-256 `95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b`
-    (works with or without ViceHook).
-  - `Homestead\` folder: 3,428 files, 55,800,624 bytes, including `CREDITS.md`
-    (23,947 B, SHA-256 `2c38b60a...`), `MANIFEST.txt` (402,646 B,
-    `33b2f0be...`), `README.md` (71,393 B, `d910969a...`), `THIRD-PARTY.txt`
-    (140,287 B, `47d11b7f...`). Keep the entire folder beside the DLL.
-  - Plan note: the plan's "88 MB" is the full extracted package (92,358,448
-    bytes = 88.1 MiB), not the `Homestead\` folder alone (53.2 MiB).
-  - The user's manual-test copy in `D:\Games\Mods\Indica-Homestead` (read-only
-    observed, **not copied**) matches 3,429 files/92,358,448 bytes and the
-    `homestead.dll` hash.
+    https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/SHA256SUMS.txt
+    (180 bytes, SHA-256 `e08a3262379ea56fbbf12ed0740a41823a63462e982fff63ea88b725cb481cff`).
+  - **Select the Windows asset** `Homestead-0.4.1.zip`; do not select
+    `Homestead-0.4.1-pengvin.zip` (Linux/PengVIn, 94,483,885 bytes, SHA-256
+    `d0f6fda4ddbee9842b21b3d6ee8a2affee7fea0dca1cef06cb6b0e17882b6ed0`, different
+    hash), the release JPEGs, or the optional `Christmas-1.hsp` Add-on pack (not
+    a release asset; not pinned, bundled or downloaded here).
+- Archive layout: stored (uncompressed, compression method 0) ZIP with root
+  `homestead.dll` and the `Homestead\` folder (3,429 files); extracted total
+  3,430 files, 95,169,372 bytes (~90.8 MiB); archive 95,700,570 bytes (~91.3 MiB;
+  UI shows ~91 MB / ~90.8 MiB).
+  - `homestead.dll` 39,335,424 bytes, SHA-256 `b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be`
+    (works with or without ViceHook; do not modify the DLL).
+  - `Homestead\` folder: 3,429 files, 55,833,948 bytes, including `CREDITS.md`
+    (24,452 B, SHA-256 `8ad9b36c...`), `MANIFEST.txt` (402,747 B, `4f56930f...`),
+    `README.md` (73,906 B, `b6b86cc9...`), `THIRD-PARTY.txt` (170,047 B,
+    `1f75511f...`), `natives.tsv` (16,148 B, `4cf6526a...`) and added
+    `christmas.txt` (22 B, `b336cb57...`). Keep the entire folder beside the DLL;
+    `LICENSE.md` is not inside the ZIP.
+  - Changes from 0.4.0: added `Homestead/christmas.txt`; changed `homestead.dll`,
+    `CREDITS.md`, `MANIFEST.txt`, `README.md`, `THIRD-PARTY.txt` and `natives.tsv`;
+    3,423 files unchanged. The previously pinned 0.4.0 archive is retained locally
+    but is not the catalog pin.
 - License: **Homestead licence**, Copyright (c) 2026 svnvs; all rights reserved
   except personal play, backup copies and sharing links/screenshots/videos.
   Uploading, mirroring or passing on Homestead or any of its files (changed or
   unchanged), selling/paywalling/bundling, or removing/changing the licence or
-  credits requires written permission. License text: official repo tag
-  `LICENSE.md` (1,925 bytes, SHA-256
-  `ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd`).
-  **Never bundle, mirror, rehost or redistribute.** Download only from the
-  exact official release asset; show credit/licence link and preserve
-  `CREDITS.md`, `THIRD-PARTY.txt` and `README.md` from the download.
+  credits requires written permission. License text: official repo tag v0.4.1
+  https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md (1,925 bytes,
+  SHA-256 `ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd`,
+  unchanged from 0.4.0; not inside the ZIP). **Never bundle, mirror, rehost or
+  redistribute; Homestead is not MIT.** Download only from the exact official
+  release asset; show credit/licence link and preserve `CREDITS.md`,
+  `THIRD-PARTY.txt` and `README.md` from the download.
 - Needs: Windows x64, GTA VI Xbox Series 1.0.2.1, native mod loader; ViceHook
   not required. Feature: buy/furnish/sell 14 homes and 20 garages; H opens the
-  UI in free roam on foot. Back up saves before install/update; never touch
-  saves or Homestead's generated logs/layout/owned records on update or park.
+  UI in free roam on foot. 0.4.1 adds home life, Talk, Professions and a
+  configurable controller shortcut (Settings > General > Controller shortcut;
+  choose two buttons or turn it off). Back up saves before install/update; never
+  touch saves, preferences, logs, layouts or owned records on update or park; do
+  not use the Homestead.exe installer/updater path; the optional `Christmas-1.hsp`
+  pack is excluded and not downloaded, pinned, bundled or mirrored.
+- Configuration/seed decision (0.4.1): Indica does not seed or edit
+  `homestead-settings.tsv` or any Homestead preferences. The exact supported
+  0.4.1 config token/format for seeding new preferences (including Controller
+  shortcut Off) is not verified from an official specification or source; seeding
+  is stopped rather than guessed. Users can turn **Controller shortcut** off in
+  Homestead's Settings > General to avoid the L3+R3 (LS+RS) conflict with
+  Indica's CapsLock LS+RS chord; existing preferences, records and layouts are
+  preserved and never overwritten.
 
 ## UI/UX notes for A2 (from the catalog `ui` blocks)
 
 - Both rows default **OFF / opt-in** and show official URL, author credit and
-  exact license link before downloading. Homestead shows ~89 MB with an
-  explicit size warning; Motels shows ~0.2 MB.
+  exact license link before downloading. Homestead 0.4.1 shows ~91 MB archive
+  (~90.8 MiB extracted; 95,700,570 B archive) with an explicit size warning;
+  Motels shows ~0.2 MB. The optional Homestead `Christmas-1.hsp` pack is excluded.
 - Download with progress from the exact pinned asset URL only (never
   GitHub/GTAHub "latest", mirrors or alternate assets). While downloading,
   show bytes/total; allow cancel; partial files stay out of the loadable native
@@ -156,5 +176,9 @@ live-verified. A local user test copy exists at
 `test_qol_payload.py` asserts the catalog pins/URLs/credits/native layouts and
 that neither download-only nor parked artifact names or hashes appear in the
 bundled manifest, cache (`raw/`, `qol/`), portable package entries, staged
-release tree, installer script or update payload. No download-only file was
-copied into the cache/repo/release and nothing was executed.
+release tree, installer script or update payload. For Homestead 0.4.1 it checks
+the official release/checksum pins, archive/runtime folder counts, licence URL
+and absence of `LICENSE.md` inside the ZIP, the excluded optional
+`Christmas-1.hsp` pack, default OFF and no preference seeding. No download-only
+file was copied into the cache/repo/release and nothing was executed; live
+Homestead 0.4.1 compatibility remains unvalidated.

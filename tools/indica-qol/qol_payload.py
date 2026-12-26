@@ -136,15 +136,15 @@ DOWNLOAD_ONLY_PINS = {
     "homestead": {
         "name": "Homestead",
         "author": "svnvs",
-        "version": "0.4.0",
-        "asset_name": "Homestead-0.4.0.zip",
-        "asset_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip",
-        "asset_size": 92889524,
-        "asset_sha256": "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a",
+        "version": "0.4.1",
+        "asset_name": "Homestead-0.4.1.zip",
+        "asset_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip",
+        "asset_size": 95700570,
+        "asset_sha256": "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d",
         "releases_url": "https://git.gtahub.st/seven/homestead/releases",
         "runtime_path": "homestead.dll",
-        "runtime_size": 36557824,
-        "runtime_sha256": "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b",
+        "runtime_size": 39335424,
+        "runtime_sha256": "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be",
     },
 }
 PARKED_ADDON_IDS = ("garage_homestead_addon",)
@@ -410,7 +410,8 @@ def _validate_download_catalog(manifest: dict) -> None:
     bundled_paths = [row["path"].lower() for row in manifest["files"]]
     bundled_hashes = {row["sha256"] for row in manifest["files"]}
     for path in bundled_paths:
-        if any(word in path for word in ("motels", "homestead", "garagehomestead")):
+        if any(word in path for word in ("motels", "homestead", "garagehomestead")) \
+                or path.endswith(".hsp") or "christmas-1" in path:
             raise QolError(f"download-only/parked add-on leaked into bundled qol files: {path}")
 
     native_store = manifest.get("native_store")
@@ -457,8 +458,12 @@ def _validate_download_catalog(manifest: dict) -> None:
             raise QolError(f"download-only entry {eid} runtime file pin mismatch")
         if eid == "homestead":
             folder = next((r for r in runtime if r.get("path") == "Homestead/"), None)
-            if not isinstance(folder, dict) or folder.get("file_count") != 3428 or folder.get("total_bytes") != 55800624:
-                raise QolError("download-only homestead folder pin mismatch (3428 files, 55800624 bytes)")
+            if not isinstance(folder, dict) or folder.get("file_count") != 3429 or folder.get("total_bytes") != 55833948:
+                raise QolError("download-only homestead folder pin mismatch (3429 files, 55833948 bytes)")
+            for row in runtime:
+                rel = str(row.get("path", "")).lower()
+                if rel.endswith(".hsp") or "christmas-1" in rel:
+                    raise QolError("download-only homestead optional Christmas-1.hsp pack must not be pinned")
         if eid == "leonida_motels":
             generated = download.get("generated_files")
             if not isinstance(generated, list) or not any("Motels.ini" in str(row.get("path", "")) for row in generated if isinstance(row, dict)):
@@ -469,6 +474,12 @@ def _validate_download_catalog(manifest: dict) -> None:
         for key in ("name", "terms", "credit", "credit_url"):
             if not isinstance(license_info.get(key), str) or not license_info[key]:
                 raise QolError(f"download-only entry {eid} license/credit {key} is missing")
+        if eid == "homestead" and (
+                license_info.get("license_in_archive") is not False
+                or license_info.get("license_url") != "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md"
+                or license_info.get("license_url_size") != 1925
+                or license_info.get("license_url_sha256") != "ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd"):
+            raise QolError("download-only homestead licence link/locator pin mismatch")
         if not isinstance(entry.get("ui"), dict) or not isinstance(entry.get("install"), dict):
             raise QolError(f"download-only entry {eid} must describe UI and install handling")
         install = entry["install"]

@@ -20,7 +20,7 @@ internal sealed partial class Shell {
     sealed class QolTestFixture {
         internal string Root, Store, Seed, Manifest;
         internal byte[] MotelsZip, HomesteadZip, MotelsDll, HomesteadDll;
-        internal byte[] HomesteadCredits, HomesteadReadme, HomesteadData;
+        internal byte[] HomesteadCredits, HomesteadReadme, HomesteadThirdParty, HomesteadChristmas, HomesteadData;
         internal Dictionary<string,byte[]> Live;
     }
 
@@ -53,6 +53,7 @@ internal sealed partial class Shell {
             { "credit_url",id == Qol.MotelsId ? QolCatalog.MotelsProjectUrl : QolCatalog.HomesteadProjectUrl },
             { "terms","official release only; never bundled or redistributed" }
         };
+        if (id == Qol.HomesteadId) license["license_url"] = "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md";
         var official = new Dictionary<string,object> {
             { "asset_url",officialUrl }, { "asset_name",Path.GetFileName(new Uri(officialUrl).AbsolutePath) },
             { "asset_size",(long)archive.Length }, { "asset_sha256",QolSha(archive) },
@@ -89,13 +90,16 @@ internal sealed partial class Shell {
         };
         fx.MotelsZip = QolZip(motels);
         fx.HomesteadDll = QolBytes("ui-homestead-dll");
-        fx.HomesteadCredits = QolBytes("Homestead credits"); fx.HomesteadReadme = QolBytes("Homestead readme"); fx.HomesteadData = QolBytes("Homestead data bytes");
+        fx.HomesteadCredits = QolBytes("Homestead credits"); fx.HomesteadReadme = QolBytes("Homestead readme");
+        fx.HomesteadThirdParty = QolBytes("Homestead third-party notices"); fx.HomesteadChristmas = QolBytes("Homestead Christmas 1\n");
+        fx.HomesteadData = QolBytes("Homestead data bytes");
         var homestead = new Dictionary<string,byte[]> {
             { Qol.HomesteadDll,fx.HomesteadDll }, { "Homestead/CREDITS.md",fx.HomesteadCredits },
-            { "Homestead/README.md",fx.HomesteadReadme }, { "Homestead/data/pack.bin",fx.HomesteadData }
+            { "Homestead/README.md",fx.HomesteadReadme }, { "Homestead/THIRD-PARTY.txt",fx.HomesteadThirdParty },
+            { "Homestead/christmas.txt",fx.HomesteadChristmas }, { "Homestead/data/pack.bin",fx.HomesteadData }
         };
         fx.HomesteadZip = QolZip(homestead);
-        long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadData.Length;
+        long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadThirdParty.Length + fx.HomesteadChristmas.Length + fx.HomesteadData.Length;
         var files = new ArrayList();
         foreach (var pair in fx.Live) files.Add(QolPin("live/" + pair.Key.Replace('\\','/'),pair.Value));
         var components = new ArrayList {
@@ -108,11 +112,11 @@ internal sealed partial class Shell {
         var motelsRuntime = new List<Dictionary<string,object>> { QolPin(Qol.MotelsDll,fx.MotelsDll) };
         var homesteadRuntime = new List<Dictionary<string,object>> {
             QolPin(Qol.HomesteadDll,fx.HomesteadDll),
-            new Dictionary<string,object> { { "path","Homestead/" }, { "file_count",3 }, { "total_bytes",dataBytes } }
+            new Dictionary<string,object> { { "path","Homestead/" }, { "file_count",5 }, { "total_bytes",dataBytes } }
         };
         var entries = new ArrayList {
             QolDownloadEntry(Qol.MotelsId,"Leonida Motels","sjackp","0.8.0",fx.MotelsZip,QolCatalog.MotelsOfficialUrl,motelsRuntime,new List<string> { "README.md","LICENSE","licenses/MinHook-LICENSE.txt" }),
-            QolDownloadEntry(Qol.HomesteadId,"Homestead","svnvs","0.4.0",fx.HomesteadZip,QolCatalog.HomesteadOfficialUrl,homesteadRuntime,new List<string> { "Homestead/CREDITS.md","Homestead/README.md" })
+            QolDownloadEntry(Qol.HomesteadId,"Homestead","svnvs","0.4.1",fx.HomesteadZip,QolCatalog.HomesteadOfficialUrl,homesteadRuntime,new List<string> { "Homestead/CREDITS.md","Homestead/THIRD-PARTY.txt","Homestead/README.md" })
         };
         var manifest = new Dictionary<string,object> {
             { "schema",1 }, { "components",components }, { "files",files },
@@ -188,12 +192,12 @@ internal sealed partial class Shell {
         QolNeed(File.Exists(path),what + ": parked copy parked\\" + owner + "\\" + rel + " must exist");
     }
     static Dictionary<string,QolBuiltInPin> QolTestPins(QolTestFixture fx) {
-        long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadData.Length;
+        long dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadThirdParty.Length + fx.HomesteadChristmas.Length + fx.HomesteadData.Length;
         return new Dictionary<string,QolBuiltInPin> {
             { Qol.MotelsId,new QolBuiltInPin { Id = Qol.MotelsId, AssetSize = fx.MotelsZip.Length, AssetSha256 = QolSha(fx.MotelsZip), RuntimeDll = Qol.MotelsDll,
                 RuntimeDllSize = fx.MotelsDll.Length, RuntimeDllSha256 = QolSha(fx.MotelsDll) } },
             { Qol.HomesteadId,new QolBuiltInPin { Id = Qol.HomesteadId, AssetSize = fx.HomesteadZip.Length, AssetSha256 = QolSha(fx.HomesteadZip), RuntimeDll = Qol.HomesteadDll,
-                RuntimeDllSize = fx.HomesteadDll.Length, RuntimeDllSha256 = QolSha(fx.HomesteadDll), RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = 3, RuntimeDataBytes = dataBytes } }
+                RuntimeDllSize = fx.HomesteadDll.Length, RuntimeDllSha256 = QolSha(fx.HomesteadDll), RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = 5, RuntimeDataBytes = dataBytes } }
         };
     }
 
@@ -603,15 +607,18 @@ internal sealed partial class Shell {
                 QolNeed(motelsNotes.Contains("Leonida Motels by sjackp") && motelsNotes.Contains("github.com/sjackp/leonida-motels")
                     && motelsNotes.Contains(loc.T("qolLicenseLine",loc.T("qolLicenseMotels"))),code + ": Motels row shows credit, link and license");
                 QolNeed(homeNotes.Contains("Homestead by svnvs") && homeNotes.Contains("git.gtahub.st/seven/homestead")
-                    && homeNotes.Contains(loc.T("qolLicenseLine",loc.T("qolLicenseHomestead"))),code + ": Homestead row shows credit, link and license");
+                    && homeNotes.Contains("raw/tag/v0.4.1/LICENSE.md")
+                    && homeNotes.Contains(loc.T("qolLicenseLine",loc.T("qolLicenseHomestead"))),code + ": Homestead row shows credit, 0.4.1 license link and license");
                 QolNeed(motelsNotes.Contains(shell.Size(184562)) || motelsNotes.Contains(shell.Size(fx.MotelsZip.Length)),code + ": Motels row shows download size");
+                QolNeed(homeNotes.Contains(shell.Size(fx.HomesteadZip.Length)),code + ": Homestead row shows download size");
             } finally { shell.Close(); }
         }
         var open = SettingsWindow(home,"en");
         try {
             QolNeed(open.QolSizeText(184562) == open.Size(184562) && open.QolSizeText(369664) == open.Size(369664)
-                && open.QolSizeText(92889524).Contains("89") && open.QolSizeText(92358448).Contains("88"),
-                "download sizes show ~0.2/0.4 MB for Motels and ~89 MB for Homestead (" + open.QolSizeText(184562) + ", " + open.QolSizeText(369664) + ", " + open.QolSizeText(92889524) + ", " + open.QolSizeText(92358448) + ")");
+                && open.QolSizeText(95700570).Contains("91") && open.QolSizeText(95169372).Contains("91")
+                && open.QolSizeText(95700570) == open.QolSizeText(95169372),
+                "download sizes show ~0.2/0.4 MB for Motels and ~91 MB (90.8 MiB) for Homestead (" + open.QolSizeText(184562) + ", " + open.QolSizeText(369664) + ", " + open.QolSizeText(95700570) + ", " + open.QolSizeText(95169372) + ")");
             open.RowsShown("system");
             var privacy = new StackPanel(); open.BuildSection("privacy",privacy);
             QolNeed(!LogicalAll<CheckBox>(privacy).Any(c => NameOf(c) == open.T("discordPresence")),"Privacy page carries no duplicate Discord switch");
@@ -760,8 +767,10 @@ internal sealed partial class Shell {
             gate = null;
             QolNeed(fetches == homBefore + 1,"Homestead downloaded once after conflict cleared");
             var hs = QolStateItem(Qol.HomesteadId);
-            QolNeed(QolFlag(hs,"enabled") && QolFlag(hs,"installed") && QolFlag(hs,"healthy"),"Homestead state enabled+installed+healthy after UI download");
-            QolNeed(File.Exists(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","CREDITS.md")),"Homestead files installed by UI download");
+            QolNeed(QolFlag(hs,"enabled") && QolFlag(hs,"installed") && QolFlag(hs,"healthy") && QolStateString(hs,"version") == "0.4.1","Homestead state enabled+installed+healthy+0.4.1 after UI download");
+            QolNeed(File.Exists(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","CREDITS.md"))
+                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","THIRD-PARTY.txt")) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","README.md"))
+                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","christmas.txt")),"Homestead 0.4.1 files installed by UI download");
             QolNeedCleanStore(store);
             shell.RowsShown("system");
             QolNeed(shell.pane.Rows["qol.homestead"].Now.At == 1,"Homestead row shows on after UI install");
@@ -855,8 +864,10 @@ internal sealed partial class Shell {
             QolNeed(result.Ok,"Homestead fixture install succeeds: " + result.Detail);
             QolNeed(downloaded == QolCatalog.HomesteadOfficialUrl,"Homestead downloaded from its official release URL");
             QolNeed(File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(fx.HomesteadDll)
-                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","CREDITS.md")) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","data","pack.bin")),
-                "homestead.dll and the Homestead folder extracted beside it");
+                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","CREDITS.md")) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","README.md"))
+                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","THIRD-PARTY.txt")) && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","christmas.txt"))
+                && File.Exists(Path.Combine(Qol.NativeFolder,"Homestead","data","pack.bin")),
+                "homestead.dll and the 0.4.1 Homestead folder (notices + christmas.txt + data) extracted beside it");
             QolNeedCleanStore(store);
             string userFile = Path.Combine(Qol.NativeFolder,"Homestead","user-save.dat");
             File.WriteAllText(userFile,"keep my saves");
@@ -864,7 +875,7 @@ internal sealed partial class Shell {
             QolNeed(result.Ok && File.ReadAllText(userFile) == "keep my saves","reinstall/update preserves user files inside Homestead");
             QolStore.ApplyInstallOutcome(Qol.HomesteadId,true,home);
             var hState = QolStateItem(Qol.HomesteadId);
-            QolNeed(QolFlag(hState,"enabled") && QolFlag(hState,"installed") && QolFlag(hState,"healthy"),"Homestead state enabled+installed+healthy after outcome");
+            QolNeed(QolFlag(hState,"enabled") && QolFlag(hState,"installed") && QolFlag(hState,"healthy") && QolStateString(hState,"version") == "0.4.1","Homestead 0.4.1 state enabled+installed+healthy after outcome");
             env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
             selected = Qol.Apply(env,prefs,true,home);
             QolNeed(selected.NativeMods.SequenceEqual(new[]{ Qol.MotelsDll,Qol.HomesteadDll }) && env[Qol.NativeVariable] == Qol.MotelsDll + ";" + Qol.HomesteadDll,
@@ -929,8 +940,13 @@ internal sealed partial class Shell {
             var wrongUrl = QolTestItem(Qol.MotelsId,"https://github.com/sjackp/leonida-motels/releases/latest/download/Leonida-Motels-v0.8.0.zip",fx.MotelsZip,goodRuntime.ToArray());
             outcome = QolDownload.Install(wrongUrl,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorManifest" && calls == beforeCalls,"'latest' / non-pinned URL refused before any network access");
-            var wrongHost = QolTestItem(Qol.HomesteadId,"https://example.com/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip",fx.HomesteadZip,
-                QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,2,fx.HomesteadCredits.Length + fx.HomesteadReadme.Length));
+            var dataBytes = fx.HomesteadCredits.Length + fx.HomesteadReadme.Length + fx.HomesteadThirdParty.Length + fx.HomesteadChristmas.Length + fx.HomesteadData.Length;
+            var staleOfficial = QolTestItem(Qol.HomesteadId,"https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip",fx.HomesteadZip,
+                QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,5,dataBytes));
+            outcome = QolDownload.Install(staleOfficial,null);
+            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorManifest" && calls == beforeCalls,"old 0.4.0 official asset URL refused before any network access");
+            var wrongHost = QolTestItem(Qol.HomesteadId,"https://example.com/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip",fx.HomesteadZip,
+                QolRuntimeFilePin(Qol.HomesteadDll,fx.HomesteadDll),QolRuntimeDirPin(Qol.HomesteadData,5,dataBytes));
             outcome = QolDownload.Install(wrongHost,null);
             QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorManifest" && calls == beforeCalls,"non-official host refused before any network access");
 
@@ -1151,6 +1167,268 @@ internal sealed partial class Shell {
             QolDownload.MaxExtractFileBytes = 128L * 1024 * 1024; QolDownload.MaxExtractTotalBytes = 256L * 1024 * 1024;
         }
     }
+    static void QolTestHomestead041Upgrade(string root,string home,QolTestFixture fx) {
+        string store = Path.Combine(root,"qol-homestead-041-upgrade-store");
+        if (Directory.Exists(store)) Directory.Delete(store,true);
+        string oldStore = Qol.StoreOverride, oldSeed = Qol.SeedOverride, oldManifest = Qol.ManifestOverride;
+        var oldFetcher = QolDownload.Fetcher;
+        var oldPins = QolCatalog.TestPins;
+        var oldPublish = QolDownload.PublishProbe; var oldRollback = QolDownload.RollbackProbe;
+        string oldManifestPath = Path.Combine(root,"qol-homestead-040-manifest.json");
+        try {
+            byte[] oldDll = QolBytes("homestead-0.4.0-dll");
+            byte[] oldCredits = QolBytes("Homestead 0.4.0 credits");
+            byte[] oldReadme = QolBytes("Homestead 0.4.0 readme");
+            byte[] oldData = QolBytes("Homestead 0.4.0 data");
+            byte[] oldZip = QolZip(new Dictionary<string,byte[]> {
+                { Qol.HomesteadDll,oldDll }, { "Homestead/CREDITS.md",oldCredits },
+                { "Homestead/README.md",oldReadme }, { "Homestead/data/base.bin",oldData }
+            });
+            long oldDataBytes = oldCredits.Length + oldReadme.Length + oldData.Length;
+            string oldUrl = "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip";
+            var oldDoc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(fx.Manifest));
+            var oldEntries = (ArrayList)((Dictionary<string,object>)oldDoc["download_only"])["entries"];
+            Dictionary<string,object> oldEntry = null;
+            foreach (Dictionary<string,object> e in oldEntries) if (Convert.ToString(e["id"]) == Qol.HomesteadId) oldEntry = e;
+            QolNeed(oldEntry != null,"fixture Homestead entry exists");
+            oldEntry["version"] = "0.4.0";
+            var oldOfficial = (Dictionary<string,object>)oldEntry["official"];
+            oldOfficial["asset_url"] = oldUrl; oldOfficial["asset_name"] = "Homestead-0.4.0.zip";
+            oldOfficial["asset_size"] = (long)oldZip.Length; oldOfficial["asset_sha256"] = QolSha(oldZip);
+            var oldDownload = (Dictionary<string,object>)oldEntry["download"];
+            oldDownload["filename"] = "Homestead-0.4.0.zip";
+            oldDownload["expected_size"] = (long)oldZip.Length; oldDownload["expected_sha256"] = QolSha(oldZip);
+            var oldRuntime = (ArrayList)oldDownload["runtime_files"];
+            var oldDllPin = (Dictionary<string,object>)oldRuntime[0]; oldDllPin["size"] = (long)oldDll.Length; oldDllPin["sha256"] = QolSha(oldDll);
+            var oldDirPin = (Dictionary<string,object>)oldRuntime[1]; oldDirPin["file_count"] = 3; oldDirPin["total_bytes"] = oldDataBytes;
+            oldDownload["notice_files"] = new ArrayList { "Homestead/CREDITS.md","Homestead/README.md" };
+            var oldLicense = (Dictionary<string,object>)oldEntry["license"];
+            oldLicense["license_url"] = "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.0/LICENSE.md";
+            File.WriteAllText(oldManifestPath,Files.Json.Serialize(oldDoc));
+
+            var newPins = QolTestPins(fx);
+            var oldPin = new QolBuiltInPin { Id = Qol.HomesteadId, AssetSize = oldZip.Length, AssetSha256 = QolSha(oldZip), RuntimeDll = Qol.HomesteadDll,
+                RuntimeDllSize = oldDll.Length, RuntimeDllSha256 = QolSha(oldDll), RuntimeDataDir = Qol.HomesteadData, RuntimeDataCount = 3, RuntimeDataBytes = oldDataBytes };
+            var hybridOldPins = new Dictionary<string,QolBuiltInPin>(newPins); hybridOldPins[Qol.HomesteadId] = oldPin;
+            byte[] deliver = oldZip; int fetches = 0; string lastUrl = null;
+            QolDownload.Fetcher = delegate(string url,string dest,long expectedSize,string expectedSha,Action<long> progress) {
+                fetches++; lastUrl = url;
+                File.WriteAllBytes(dest,deliver);
+                if (progress != null) progress(deliver.Length);
+            };
+            var prefs = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"qol-h40-data"), cache = Path.Combine(root,"qol-h40-cache") };
+            prefs.mods.Add("loose.dll"); prefs.scriptHooks.Add(@"C:\Tools\hook\scripthook.dll");
+            string[] prefsMods = prefs.mods.ToArray(), prefsHooks = prefs.scriptHooks.ToArray();
+            Qol.StoreOverride = store; Qol.SeedOverride = fx.Seed; Qol.ManifestOverride = oldManifestPath;
+            QolCatalog.TestPins = hybridOldPins; QolCatalog.ResetCache(); QolJobs.Reset();
+
+            QolInstallOutcome outcome = null;
+            deliver = oldZip;
+            var oldItem = QolCatalog.Load().ById[Qol.HomesteadId];
+            QolNeed(oldItem != null && oldItem.Version == "0.4.0","old fixture manifest is Homestead 0.4.0");
+            Directory.CreateDirectory(Qol.NativeFolder);
+            File.WriteAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll),oldDll);
+            string oldHomDir = Path.Combine(Qol.NativeFolder,Qol.HomesteadData);
+            Directory.CreateDirectory(Path.Combine(oldHomDir,"data"));
+            File.WriteAllBytes(Path.Combine(oldHomDir,"CREDITS.md"),oldCredits);
+            File.WriteAllBytes(Path.Combine(oldHomDir,"README.md"),oldReadme);
+            File.WriteAllBytes(Path.Combine(oldHomDir,"data","base.bin"),oldData);
+            QolStore.ApplyInstallOutcome(Qol.HomesteadId,true,home);
+            var oldSnap = QolStore.Refresh(true,home);
+            QolNeed(oldSnap.Get(Qol.HomesteadId).Enabled && oldSnap.Get(Qol.HomesteadId).Installed && oldSnap.Get(Qol.HomesteadId).Healthy
+                && QolStateString(QolStateItem(Qol.HomesteadId),"version") == "0.4.0","0.4.0 baseline fixture is healthy under 0.4.0 pins");
+            var env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var oldSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(oldSel.NativeMods.SequenceEqual(new[]{ Qol.HomesteadDll }) && env[Qol.NativeVariable] == Qol.HomesteadDll,"0.4.0 baseline loads through COROQ_QOL_MODS");
+
+            // Existing user files, records, optional pack and preferences must survive upgrade/disable/rollback.
+            string homDir = Path.Combine(Qol.NativeFolder,Qol.HomesteadData);
+            var extraFiles = new Dictionary<string,byte[]> {
+                { "homestead-settings.tsv",QolBytes("# homestead settings 2\ncontroller_shortcut=Custom\nhomestead_key=H\n") },
+                { "homestead-owned.bak",QolBytes("owned records") },
+                { "layouts/home-1.tsv",QolBytes("layout") },
+                { "logs/homestead.log",QolBytes("log") },
+                { "Christmas-1.hsp",QolBytes("optional Christmas pack fixture - never bundled, downloaded or required") }
+            };
+            foreach (var pair in extraFiles) {
+                string file = Path.Combine(homDir,pair.Key.Replace('/',Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllBytes(file,pair.Value);
+            }
+            string saveDir = Path.Combine(root,"qol-homestead-save-records"); Directory.CreateDirectory(saveDir);
+            var saveRecords = new Dictionary<string,byte[]> {
+                { "homestead-settings.tsv",QolBytes("# homestead settings 2\ncontroller_shortcut=Off\n") },
+                { "homestead-owned.tsv",QolBytes("owned 0.4.0 records") },
+                { "homestead-layout-1.tsv",QolBytes("layouts 0.4.0") },
+                { "homestead-pets.tsv",QolBytes("pets 0.4.0") }
+            };
+            foreach (var pair in saveRecords) File.WriteAllBytes(Path.Combine(saveDir,pair.Key),pair.Value);
+            Action<string> recordsIntact = delegate(string what) {
+                foreach (var pair in extraFiles) {
+                    string file = Path.Combine(homDir,pair.Key.Replace('/',Path.DirectorySeparatorChar));
+                    QolNeed(File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(pair.Value),what + ": user file preserved " + pair.Key);
+                }
+                foreach (var pair in saveRecords)
+                    QolNeed(File.Exists(Path.Combine(saveDir,pair.Key)) && File.ReadAllBytes(Path.Combine(saveDir,pair.Key)).SequenceEqual(pair.Value),what + ": save record preserved " + pair.Key);
+                QolNeed(prefs.mods.SequenceEqual(prefsMods) && prefs.scriptHooks.SequenceEqual(prefsHooks),what + ": launcher prefs mods/hooks untouched");
+            };
+            var extraState = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Qol.StateFile));
+            ((ArrayList)extraState["items"]).Add(new Dictionary<string,object> { { "id","vicehook" }, { "enabled",true }, { "installed",true }, { "healthy",true }, { "version","0.33.0" } });
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(extraState));
+            QolStore.Refresh(true,home);
+            recordsIntact("after adding user files and records");
+
+            // Pin bump: old 0.4.0 files become Damaged under 0.4.1 pins and are refused, with no silent download.
+            QolCatalog.TestPins = newPins; Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
+            int fetchesBefore = fetches;
+            var newSnap = QolStore.Refresh(true,home);
+            var hs = newSnap.Get(Qol.HomesteadId);
+            QolNeed(hs.Enabled && hs.Installed && !hs.Healthy && hs.ErrorKey == "qolStatusDamaged","0.4.0 files under 0.4.1 pins are Damaged");
+            QolNeed(QolFlag(QolStateItem(Qol.HomesteadId),"enabled") && QolFlag(QolStateItem(Qol.HomesteadId),"installed") && !QolFlag(QolStateItem(Qol.HomesteadId),"healthy")
+                && QolStateString(QolStateItem(Qol.HomesteadId),"version") == "0.4.1","old files remain installed but unhealthy against the 0.4.1 catalog");
+            QolNeed(fetches == fetchesBefore,"pin bump never downloads silently");
+            QolNeed(File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(oldDll),"old 0.4.0 DLL stays on disk until explicit re-download");
+            recordsIntact("after 0.4.1 pin bump");
+            QolNeed(QolStateItem("vicehook") != null && QolFlag(QolStateItem("vicehook"),"enabled"),"existing extra state record preserved across pin bump");
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var refusedSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(refusedSel.NativeMods.Count == 0 && (!env.ContainsKey(Qol.NativeVariable) || !env[Qol.NativeVariable].Contains(Qol.HomesteadDll))
+                && refusedSel.Log.Any(l => l.Contains("homestead") && (l.Contains("not installed or reported unhealthy") || l.Contains("does not match"))),
+                "0.4.0 files under 0.4.1 pins are refused at launch");
+            var staleDoc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Qol.StateFile));
+            foreach (Dictionary<string,object> staleItem in (ArrayList)staleDoc["items"])
+                if (Convert.ToString(staleItem["id"]) == Qol.HomesteadId) { staleItem["enabled"] = true; staleItem["installed"] = true; staleItem["healthy"] = true; }
+            File.WriteAllText(Qol.StateFile,Files.Json.Serialize(staleDoc));
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var staleSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(staleSel.NativeMods.Count == 0 && staleSel.Log.Any(l => l.Contains("homestead") && l.Contains("does not match")),
+                "stale healthy state still refuses the 0.4.0 DLL against the 0.4.1 manifest pin");
+            QolStore.Refresh(true,home);
+
+            string lastProbe = null;
+            var ui = SettingsWindow(home,"en");
+            try {
+                ui.RowsShown("system");
+                var row = ui.RowNow("qol.homestead");
+                QolNeed(row != null && row.At == 1 && row.Warn != null && row.Warn.Contains(ui.T("qolStatusDamaged")),"UI shows ON + Damaged for 0.4.0 files under 0.4.1 pins");
+                string notes = String.Join("\n",row.Notes);
+                QolNeed(notes.Contains("raw/tag/v0.4.1/LICENSE.md") && notes.Contains(ui.T("qolStatusDamaged")) && notes.Contains(ui.Size(fx.HomesteadZip.Length)),
+                    "Homestead row shows 0.4.1 license link, size and damaged note");
+                QolNeed(fetches == fetchesBefore,"UI refresh with old files downloads nothing");
+                ui.ChooseDrawn(ui.pane.Rows["qol.homestead"],0);
+                Settle();
+                QolNeed(!QolFlag(QolStateItem(Qol.HomesteadId),"enabled") && File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(oldDll),
+                    "turning old damaged Homestead off keeps its files and downloads nothing");
+                recordsIntact("after disabling old damaged Homestead");
+                ui.RowsShown("system");
+                var offRow = ui.RowNow("qol.homestead");
+                QolNeed(offRow != null && offRow.At == 0 && offRow.Warn != null && offRow.Warn.Contains(ui.T("qolStatusDamaged")),"disabled damaged row remains warned; no download while OFF");
+                QolNeed(fetches == fetchesBefore,"disabled damaged row downloads nothing");
+                ui.prefs.mods.Add(Qol.HomesteadDll);
+                ui.ChooseDrawn(ui.pane.Rows["qol.homestead"],1);
+                Settle();
+                QolNeed(ui.TopLayer == null && fetches == fetchesBefore && QolJobs.Get(Qol.HomesteadId) != null && QolJobs.Get(Qol.HomesteadId).ErrorKey == "qolErrorConflict",
+                    "conflicting user homestead.dll refuses enabling without fetch");
+                ui.prefs.mods.Remove(Qol.HomesteadDll);
+                ui.RowsShown("system");
+                ui.ChooseDrawn(ui.pane.Rows["qol.homestead"],1);
+                Settle();
+                QolNeed(ui.TopLayer != null && fetches == fetchesBefore,"enabling after conflict asks confirmation and still does not download yet");
+                string dialog = String.Join("\n",LogicalTexts(ui.TopLayer.Face).Where(t => t != null).ToArray());
+                var newItem = QolCatalog.Load().ById[Qol.HomesteadId];
+                QolNeed(dialog.Contains(newItem.Credit) && dialog.Contains(QolCatalog.HomesteadOfficialUrl) && dialog.Contains(newItem.LicenseUrl)
+                    && dialog.Contains(ui.T("qolLicenseHomestead")) && dialog.Contains(ui.QolSizeText(newItem.AssetSize)),
+                    "confirmation shows credit, 0.4.1 official URL, 0.4.1 license link and size: " + dialog);
+                var download = LogicalAll<Button>(ui.TopLayer.Face).FirstOrDefault(b => NameOf(b) == ui.T("qolDownload"));
+                QolNeed(download != null,"Homestead upgrade confirmation offers Download");
+                deliver = fx.HomesteadZip;
+                int beforeDownload = fetches;
+                string probeTarget = null; int probeIndex = -1;
+                QolDownload.PublishProbe = delegate(string target,int index) { probeTarget = target; probeIndex = index; };
+                download.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Pump(delegate { return !QolJobs.Busy(Qol.HomesteadId) && QolFlag(QolStateItem(Qol.HomesteadId),"enabled"); },10000);
+                Settle();
+                QolDownload.PublishProbe = null;
+                QolNeed(fetches == beforeDownload + 1 && lastUrl == QolCatalog.HomesteadOfficialUrl,"explicit Download fetched the pinned 0.4.1 URL once (" + lastUrl + ")");
+                lastProbe = probeTarget + "#" + probeIndex;
+            } finally { ui.Close(); }
+
+            var jobFinal = QolJobs.Get(Qol.HomesteadId);
+            QolNeed(fetches >= 1 && lastUrl == QolCatalog.HomesteadOfficialUrl,"0.4.1 upgrade fetched the pinned URL (fetches " + fetches + ", " + (lastUrl ?? "none") + ")");
+            QolNeed(jobFinal == null || jobFinal.ErrorKey == null,"0.4.1 upgrade job ended cleanly (" + (jobFinal == null ? "no job record" : jobFinal.ErrorKey + ": " + jobFinal.Detail) + ", state enabled " + QolFlag(QolStateItem(Qol.HomesteadId),"enabled") + ", last probe " + (lastProbe ?? "none") + ")");
+            QolNeed(File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(fx.HomesteadDll),"0.4.1 DLL installed after confirmed download");
+            QolNeed(File.ReadAllBytes(Path.Combine(homDir,"CREDITS.md")).SequenceEqual(fx.HomesteadCredits)
+                && File.ReadAllBytes(Path.Combine(homDir,"README.md")).SequenceEqual(fx.HomesteadReadme)
+                && File.ReadAllBytes(Path.Combine(homDir,"THIRD-PARTY.txt")).SequenceEqual(fx.HomesteadThirdParty)
+                && File.ReadAllBytes(Path.Combine(homDir,"christmas.txt")).SequenceEqual(fx.HomesteadChristmas)
+                && File.Exists(Path.Combine(homDir,"data","pack.bin")),"0.4.1 archive files (DLL, notices, christmas.txt, data) installed over 0.4.0");
+            recordsIntact("after 0.4.1 upgrade");
+            var up = QolStore.Refresh(true,home).Get(Qol.HomesteadId);
+            QolNeed(up.Enabled && up.Installed && up.Healthy && QolStateString(QolStateItem(Qol.HomesteadId),"version") == "0.4.1","0.4.1 is healthy after explicit upgrade");
+            QolNeedCleanStore(store);
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var upSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(upSel.NativeMods.SequenceEqual(new[]{ Qol.HomesteadDll }) && env[Qol.NativeVariable] == Qol.HomesteadDll,"0.4.1 loads through COROQ_QOL_MODS after upgrade");
+            string optionalPack = Path.Combine(homDir,"Christmas-1.hsp");
+            File.Delete(optionalPack);
+            QolNeed(QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,"optional Christmas pack is not required for 0.4.1 health");
+            File.WriteAllBytes(optionalPack,extraFiles["Christmas-1.hsp"]);
+            QolNeed(QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,"pre-existing optional pack is tolerated as an extra file");
+
+            // Manual rollback: old 0.4.0 files with leftover 0.4.1 files under 0.4.0 pins stay healthy; 0.4.1 pins refuse them again.
+            File.WriteAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll),oldDll);
+            File.WriteAllBytes(Path.Combine(homDir,"CREDITS.md"),oldCredits);
+            File.WriteAllBytes(Path.Combine(homDir,"README.md"),oldReadme);
+            File.WriteAllBytes(Path.Combine(homDir,"data","base.bin"),oldData);
+            QolCatalog.TestPins = hybridOldPins; Qol.ManifestOverride = oldManifestPath; QolCatalog.ResetCache();
+            var rollSnap = QolStore.Refresh(true,home);
+            QolNeed(rollSnap.Get(Qol.HomesteadId).Healthy && QolStateString(QolStateItem(Qol.HomesteadId),"version") == "0.4.0",
+                "rollback to 0.4.0 files under 0.4.0 pins is healthy with leftover 0.4.1 files tolerated");
+            QolNeed(File.Exists(Path.Combine(homDir,"THIRD-PARTY.txt")) && File.Exists(Path.Combine(homDir,"christmas.txt")),"rollback leaves residual 0.4.1 files rather than deleting user data");
+            recordsIntact("after rollback with leftover files");
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var rollSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(rollSel.NativeMods.SequenceEqual(new[]{ Qol.HomesteadDll }) && File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(oldDll),
+                "0.4.0 rollback loads the old DLL while preserving extras");
+            QolCatalog.TestPins = newPins; Qol.ManifestOverride = fx.Manifest; QolCatalog.ResetCache();
+            var back = QolStore.Refresh(true,home).Get(Qol.HomesteadId);
+            QolNeed(!back.Healthy && back.ErrorKey == "qolStatusDamaged" && !QolFlag(QolStateItem(Qol.HomesteadId),"healthy"),"rolled-back 0.4.0 files are Damaged again under 0.4.1 pins");
+            recordsIntact("after returning to 0.4.1 pins");
+
+            // Failed publish during the 0.4.1 upgrade rolls back old files and clears the marker; extras stay.
+            deliver = fx.HomesteadZip;
+            QolDownload.PublishProbe = delegate(string target,int index) { if (index == 1) throw new IOException("AV lock fixture"); };
+            outcome = QolDownload.Install(QolCatalog.Load().ById[Qol.HomesteadId],null);
+            QolDownload.PublishProbe = null;
+            QolNeed(!outcome.Ok && outcome.ErrorKey == "qolErrorWrite" && outcome.Detail != null && outcome.Detail.Contains("rolled back"),
+                "failed 0.4.1 publish rolls back and clears the marker (" + outcome.ErrorKey + ", " + (outcome.Detail ?? "") + ")");
+            QolNeed(File.ReadAllBytes(Path.Combine(Qol.NativeFolder,Qol.HomesteadDll)).SequenceEqual(oldDll) && !File.Exists(QolStore.PartialMarker(Qol.HomesteadId)) && QolCleanStore(store),
+                "failed 0.4.1 upgrade restores old DLL and cleans staging/marker");
+            recordsIntact("after failed 0.4.1 publish");
+            outcome = QolDownload.Install(QolCatalog.Load().ById[Qol.HomesteadId],null);
+            QolNeed(outcome.Ok && QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy && QolStateString(QolStateItem(Qol.HomesteadId),"version") == "0.4.1",
+                "0.4.1 upgrade succeeds after a failed attempt: " + (outcome.Detail ?? ""));
+            recordsIntact("after retried 0.4.1 upgrade");
+
+            // Partial marker on 0.4.1 files: Damaged and refused even with healthy files, retry clears and heals.
+            File.WriteAllText(QolStore.PartialMarker(Qol.HomesteadId),"homestead 0.4.1 partial");
+            var part = QolStore.Refresh(true,home).Get(Qol.HomesteadId);
+            QolNeed(!part.Healthy && part.ErrorKey == "qolStatusDamaged","partial marker makes 0.4.1 files Damaged");
+            env = new StringDictionary(); env[Mods.Variable] = "loose.dll"; env["COROQ_LOAD_DLLS"] = @"C:\Tools\hook\scripthook.dll";
+            var partSel = Qol.Apply(env,prefs,true,home);
+            QolNeed(partSel.NativeMods.Count == 0 && partSel.Log.Any(l => l.Contains("homestead") && l.Contains("partial")),"core refuses 0.4.1 Homestead while partial marker exists");
+            outcome = QolDownload.Install(QolCatalog.Load().ById[Qol.HomesteadId],null);
+            QolNeed(outcome.Ok && !File.Exists(QolStore.PartialMarker(Qol.HomesteadId)) && QolStore.Refresh(true,home).Get(Qol.HomesteadId).Healthy,
+                "0.4.1 reinstall clears the partial marker and heals");
+            recordsIntact("after partial marker reinstall");
+            QolNeedCleanStore(store);
+        } finally {
+            QolDownload.PublishProbe = oldPublish; QolDownload.RollbackProbe = oldRollback; QolDownload.Fetcher = oldFetcher;
+            QolCatalog.TestPins = oldPins;
+            Qol.StoreOverride = oldStore; Qol.SeedOverride = oldSeed; Qol.ManifestOverride = oldManifest;
+            QolCatalog.ResetCache(); QolJobs.Reset();
+        }
+    }
+
     static bool QolCleanStore(string store) {
         return !Directory.Exists(Path.Combine(store,".staging")) && Directory.GetFiles(store,"*.zip",SearchOption.AllDirectories).Length == 0
             && Directory.GetFiles(store,"*.tmp",SearchOption.AllDirectories).Length == 0
@@ -1182,10 +1460,26 @@ internal sealed partial class Shell {
                 QolNeed(rm.AssetUrl == QolCatalog.MotelsOfficialUrl && rm.AssetSize == 184562 && rm.AssetSha256 == "981a59f82daa270d7e3c24122f5b961b7ec1e59f2d59ddb1c07078afe57a8990"
                     && rm.RuntimeDll == Qol.MotelsDll && rm.RuntimeDllSize == 369664 && rm.RuntimeDllSha256 == "44c54683eeb0594d08f971ec6a44d2458cb07ef1e2aa6badd1f46171e75e66a0" && rm.RuntimePinValid,
                     "real manifest Motels pins");
-                QolNeed(rh.AssetUrl == QolCatalog.HomesteadOfficialUrl && rh.AssetSize == 92889524 && rh.AssetSha256 == "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a"
-                    && rh.RuntimeDll == Qol.HomesteadDll && rh.RuntimeDllSize == 36557824 && rh.RuntimeDllSha256 == "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b"
-                    && rh.RuntimeDataDir == Qol.HomesteadData && rh.RuntimeDataCount == 3428 && rh.RuntimeDataBytes == 55800624 && rh.RuntimePinValid,
-                    "real manifest Homestead pins");
+                QolNeed(QolCatalog.HomesteadOfficialUrl == "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip","built-in official URL pins Homestead 0.4.1");
+                var hp = QolCatalog.BuiltInPin(Qol.HomesteadId);
+                QolNeed(hp != null && hp.AssetSize == 95700570 && hp.AssetSha256 == "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d"
+                    && hp.RuntimeDll == Qol.HomesteadDll && hp.RuntimeDllSize == 39335424 && hp.RuntimeDllSha256 == "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be"
+                    && hp.RuntimeDataDir == Qol.HomesteadData && hp.RuntimeDataCount == 3429 && hp.RuntimeDataBytes == 55833948,
+                    "built-in Homestead 0.4.1 pins (archive 95,700,570 B, DLL 39,335,424 B, Homestead/ 3,429 files/55,833,948 B)");
+                QolNeed(rh.Version == "0.4.1" && rh.AssetName == "Homestead-0.4.1.zip"
+                    && rh.ReleaseUrl == "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.1"
+                    && rh.LicenseUrl == "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md"
+                    && rh.AssetUrl == QolCatalog.HomesteadOfficialUrl && rh.AssetSize == 95700570 && rh.AssetSha256 == "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d"
+                    && rh.RuntimeDll == Qol.HomesteadDll && rh.RuntimeDllSize == 39335424 && rh.RuntimeDllSha256 == "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be"
+                    && rh.RuntimeDataDir == Qol.HomesteadData && rh.RuntimeDataCount == 3429 && rh.RuntimeDataBytes == 55833948 && rh.RuntimePinValid,
+                    "real manifest Homestead 0.4.1 pins");
+                QolNeed(rh.RuntimeFiles.Count == 2 && rh.ExtractedBytes == 95169372
+                    && rh.RuntimeFiles.Any(f => !f.IsDir && f.Path == Qol.HomesteadDll && f.Size == 39335424)
+                    && rh.RuntimeFiles.Any(f => f.IsDir && f.Path == "Homestead" && f.FileCount == 3429 && f.TotalBytes == 55833948)
+                    && !rh.RuntimeFiles.Any(f => f.Path.IndexOf("Christmas",StringComparison.OrdinalIgnoreCase) >= 0 || f.Path.EndsWith(".hsp",StringComparison.OrdinalIgnoreCase)),
+                    "Homestead 0.4.1 pins cover the core DLL + Homestead/ folder only and exclude the optional Christmas pack");
+                QolNeed(rh.NoticeFiles.Count == 3 && rh.NoticeFiles.Contains("Homestead/CREDITS.md") && rh.NoticeFiles.Contains("Homestead/THIRD-PARTY.txt") && rh.NoticeFiles.Contains("Homestead/README.md"),
+                    "Homestead notices keep CREDITS, THIRD-PARTY and README (" + String.Join(",",rh.NoticeFiles.ToArray()) + ")");
                 QolNeed(QolCatalog.PinMismatch(rm) == null && QolCatalog.PinMismatch(rh) == null,"real manifest pins match QolCatalog built-in constants");
                 long assetSize = rm.AssetSize, dllSize = rm.RuntimeDllSize; string assetSha = rm.AssetSha256, dllSha = rm.RuntimeDllSha256;
                 rm.AssetSize = assetSize + 1; QolNeed(QolCatalog.PinMismatch(rm) != null,"built-in check rejects tampered AssetSize"); rm.AssetSize = assetSize;
@@ -1195,6 +1489,11 @@ internal sealed partial class Shell {
                 QolNeed(QolCatalog.PinMismatch(rm) == null,"restored real pins match again");
                 int dataCount = rh.RuntimeDataCount; rh.RuntimeDataCount = dataCount - 1;
                 QolNeed(QolCatalog.PinMismatch(rh) != null,"built-in check rejects tampered data file count"); rh.RuntimeDataCount = dataCount;
+                long dataBytes = rh.RuntimeDataBytes; rh.RuntimeDataBytes = dataBytes - 1;
+                QolNeed(QolCatalog.PinMismatch(rh) != null,"built-in check rejects tampered data size"); rh.RuntimeDataBytes = dataBytes;
+                string dataDir = rh.RuntimeDataDir; rh.RuntimeDataDir = "OtherData";
+                QolNeed(QolCatalog.PinMismatch(rh) != null,"built-in check rejects tampered data folder"); rh.RuntimeDataDir = dataDir;
+                QolNeed(QolCatalog.PinMismatch(rh) == null,"restored Homestead data pins match again");
                 QolNeed(real.ById[Qol.FairRacesId].DefaultEnabled && real.ById[Qol.KeroseneId].DefaultEnabled && !real.ById[Qol.SpotifyId].DefaultEnabled && !rm.DefaultEnabled && !rh.DefaultEnabled,
                     "real manifest defaults");
                 QolNeed(real.LivePins.ContainsKey("live/" + Qol.LoaderFile) && real.LivePins.ContainsKey("live/" + Qol.AdapterFile) && real.LivePins.ContainsKey("live/" + Qol.KeroseneFile),
@@ -1209,6 +1508,7 @@ internal sealed partial class Shell {
             QolTestUiDefaults(root,testHome,fx);
             QolTestUiFlow(root,testHome,fx);
             QolTestDownloads(root,testHome,fx);
+            QolTestHomestead041Upgrade(root,testHome,fx);
             QolTestDownloadSafety(root,testHome,fx);
         } finally {
             QolCatalog.TestPins = oldPins;
@@ -1219,7 +1519,7 @@ internal sealed partial class Shell {
             QolDownload.MaxExtractFileBytes = oldFile; QolDownload.MaxExtractTotalBytes = oldTotal;
             QolJobs.Reset();
         }
-        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, OFF parks plugin/config/runtime files and ON restores verified copies, UI live toggles clear/repopulate qol\\live, 0.3.2 migration, damaged parked copies fail closed, copy-if-absent Kerosene seed; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, trusted built-in manifest pin equality, progress, offline/error, zip-slip/reparse/caps/staging cleanup, publish rollback/partial marker/health completeness; prefs and Mods tab untouched");
+        Console.WriteLine("qolStore: hidden qol store state schema 1 (fairraces, kerosene, spotify_radio, leonida_motels, homestead), atomic health writes, OFF parks plugin/config/runtime files and ON restores verified copies, UI live toggles clear/repopulate qol\\live, 0.3.2 migration, damaged parked copies fail closed, copy-if-absent Kerosene seed; F10 System qol fold above DLC with six rows in 9 languages; Discord single switch; download-on-toggle official releases only with pinned size/SHA-256, trusted built-in manifest pin equality (Homestead 0.4.1: 95,700,570 B archive / 39,335,424 B DLL / 3,429-file Homestead folder; optional Christmas pack excluded), Homestead 0.4.0->0.4.1 Damaged/refused, explicit re-download, extra files/records/optional pack preserved, manual rollback with residual files, failed-publish rollback, partial-marker fail-closed/heal, progress, offline/error, zip-slip/reparse/caps/staging cleanup, publish rollback/partial marker/health completeness; prefs and Mods tab untouched");
     }
 }
 }

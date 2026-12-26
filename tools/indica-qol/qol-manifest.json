@@ -4,7 +4,7 @@
   "product": "indica",
   "payload_set": "indica-0.3.1-qol",
   "min_release": "0.3.1",
-  "generated_utc": "2026-12-25T14:33:14Z",
+  "generated_utc": "2026-12-26T05:37:45Z",
   "tree_root": "qol",
   "install_root": "qol",
   "install_path": "{app}\\qol",
@@ -122,7 +122,7 @@
         "id": "homestead",
         "name": "Homestead",
         "author": "svnvs",
-        "version": "0.4.0",
+        "version": "0.4.1",
         "default_enabled": false,
         "delivery": "download_on_toggle",
         "bundled": false,
@@ -135,53 +135,54 @@
           "terms": "May download from this project for own play, keep backups, share links/screenshots/videos. Written permission required to upload, mirror or pass on Homestead or any of its files (changed or unchanged, alone or as part of a pack), sell/paywall/bundle, or remove/change this licence or credits. NEVER bundle, mirror, rehost or redistribute.",
           "credit": "Homestead by svnvs",
           "credit_url": "https://git.gtahub.st/seven/homestead",
-          "license_url": "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.0/LICENSE.md",
+          "license_url": "https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md",
           "license_url_size": 1925,
           "license_url_sha256": "ffeb610186ee016b9ba82b255e193d295c5584ee3433f9e00f562b22c3fc4fdd",
-          "notice_source": "Homestead/CREDITS.md, Homestead/THIRD-PARTY.txt and Homestead/README.md inside the official archive"
+          "notice_source": "Homestead/CREDITS.md, Homestead/THIRD-PARTY.txt and Homestead/README.md inside the official archive; LICENSE.md is not inside the ZIP (official tag URL 1,925 B, SHA-256 ffeb6101...); optional Christmas-1.hsp pack is not included or pinned",
+          "license_in_archive": false
         },
         "official": {
           "project_url": "https://git.gtahub.st/seven/homestead",
           "releases_url": "https://git.gtahub.st/seven/homestead/releases",
-          "release_url": "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.0",
-          "release_tag": "v0.4.0",
-          "release_id": 18386,
-          "published_utc": "2026-12-24T23:27:51Z",
-          "asset_name": "Homestead-0.4.0.zip",
-          "asset_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/Homestead-0.4.0.zip",
-          "asset_size": 92889524,
-          "asset_sha256": "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a",
+          "release_url": "https://git.gtahub.st/seven/homestead/releases/tag/v0.4.1",
+          "release_tag": "v0.4.1",
+          "release_id": 19364,
+          "published_utc": "2026-12-25T14:16:06Z",
+          "asset_name": "Homestead-0.4.1.zip",
+          "asset_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/Homestead-0.4.1.zip",
+          "asset_size": 95700570,
+          "asset_sha256": "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d",
           "checksum_name": "SHA256SUMS.txt",
-          "checksum_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.0/SHA256SUMS.txt",
+          "checksum_url": "https://git.gtahub.st/seven/homestead/releases/download/v0.4.1/SHA256SUMS.txt",
           "checksum_size": 180,
-          "checksum_sha256": "b5cc3572f7a0b60886395f7a594991f09098466c08c61fddb7017a7494a840f4",
-          "warning": "Select the Windows asset Homestead-0.4.0.zip (92,889,524 B); do not download Homestead-0.4.0-pengvin.zip (Linux/PengVIn, 91,701,043 B, different hash)."
+          "checksum_sha256": "e08a3262379ea56fbbf12ed0740a41823a63462e982fff63ea88b725cb481cff",
+          "warning": "Select the Windows asset Homestead-0.4.1.zip (95,700,570 B); do not download Homestead-0.4.1-pengvin.zip (Linux/PengVIn, 94,483,885 B, different hash) or the optional Christmas-1.hsp Add-on pack."
         },
         "download": {
-          "filename": "Homestead-0.4.0.zip",
-          "expected_size": 92889524,
-          "expected_sha256": "0e594e0d3994f602b3f96b449f3374a27eb8366aa0c17a531710585a7f5b9f3a",
+          "filename": "Homestead-0.4.1.zip",
+          "expected_size": 95700570,
+          "expected_sha256": "42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d",
           "asset_resolution": "Exact official GTAHub release asset URL only; pin this version/tag; do not auto-follow latest, other assets or third-party mirrors. Optional official SHA256SUMS.txt confirms the zip hash.",
-          "archive_layout": "ZIP is stored (no compression): root homestead.dll + Homestead/ folder (3,428 files). Extracted total 3,429 files, 92,358,448 bytes (~88.1 MiB).",
+          "archive_layout": "ZIP is stored (no compression): root homestead.dll + Homestead/ folder (3,429 files). Extracted total 3,430 files, 95,169,372 bytes (~90.8 MiB).",
           "runtime_files": [
             {
               "path": "homestead.dll",
               "role": "native DLL mod at the mods folder root; works with or without ViceHook",
-              "size": 36557824,
-              "sha256": "95d7ec3026a0ed2f8269cd111a2d1e612c7ec4a96bc8966e47a333ed2ff1da0b"
+              "size": 39335424,
+              "sha256": "b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be"
             },
             {
               "path": "Homestead/",
               "role": "data folder beside homestead.dll",
-              "file_count": 3428,
-              "total_bytes": 55800624,
-              "notes": "Contains CREDITS.md 23,947 B (sha256 2c38b60a...), MANIFEST.txt 402,646 B (sha256 33b2f0be...), README.md 71,393 B (sha256 d910969a...), THIRD-PARTY.txt 140,287 B (sha256 47d11b7f...) plus houses/pets/pictures/data; keep all 3,428 files together."
+              "file_count": 3429,
+              "total_bytes": 55833948,
+              "notes": "Contains CREDITS.md 24,452 B (sha256 8ad9b36c...), MANIFEST.txt 402,747 B (sha256 4f56930f...), README.md 73,906 B (sha256 b6b86cc9...), THIRD-PARTY.txt 170,047 B (sha256 1f75511f...), christmas.txt 22 B (sha256 b336cb57...), natives.tsv 16,148 B (sha256 4cf6526a...) plus houses/pets/pictures/data; keep all 3,429 files together; LICENSE.md is not inside the ZIP."
             }
           ],
           "generated_files": [
             {
               "path": "Homestead/ logs, layouts, owned records and packs created at runtime",
-              "role": "user data; never delete saves or overwrite Homestead settings/layout/owned files on update or park"
+              "role": "user data; never delete saves or overwrite Homestead settings, preferences, layouts or owned records on update or park; optional Christmas-1.hsp pack is not included, pinned or downloaded"
             }
           ],
           "notice_files": [
@@ -189,7 +190,7 @@
             "Homestead/THIRD-PARTY.txt",
             "Homestead/README.md"
           ],
-          "verification": "Archive 92,889,524 bytes SHA-256 0e594e0d... matches official SHA256SUMS.txt; stored ZIP with 3,429 files, 92,358,448 bytes extracted (~88.1 MiB): root homestead.dll (36,557,824 bytes) plus Homestead/ folder (3,428 files, 55,800,624 bytes)."
+          "verification": "Archive 95,700,570 bytes SHA-256 42a37d1b... matches official SHA256SUMS.txt; stored ZIP with 3,430 files, 95,169,372 bytes extracted (~90.8 MiB): root homestead.dll (39,335,424 bytes) plus Homestead/ folder (3,429 files, 55,833,948 bytes)."
         },
         "install": {
           "store_root": "%LOCALAPPDATA%\\Indica\\qol\\native",
@@ -201,22 +202,22 @@
             {
               "path": "Homestead/",
               "role": "data folder directly beside homestead.dll",
-              "file_count": 3428,
-              "total_bytes": 55800624
+              "file_count": 3429,
+              "total_bytes": 55833948
             }
           ],
           "target_layout": "homestead.dll directly in %LOCALAPPDATA%\\Indica\\qol\\native with the Homestead\\ folder directly beside it; never in qol\\live or the release tree.",
-          "requires": "GTA VI Xbox Series 1.0.2.1 on Windows x64 and a launcher that loads native mods; ViceHook is not required. Back up saves before install/update.",
-          "features": "Buy, furnish and sell 14 homes and 20 garages in free roam; H opens the Homestead UI when on foot.",
+          "requires": "GTA VI Xbox Series 1.0.2.1 on Windows x64 and a launcher that loads native mods; ViceHook is not required. Back up saves before install/update; do not use the Homestead.exe installer/updater path; optional Christmas-1.hsp Add-on pack is excluded (not bundled, pinned or downloaded).",
+          "features": "Buy, furnish and sell 14 homes and 20 garages in free roam; H opens the Homestead UI when on foot; 0.4.1 adds home life, Talk, Professions, optional Christmas pack support in its own installer only (pack excluded here), and a configurable controller shortcut whose Off setting in Settings > General > Controller shortcut avoids conflict with Indica CapsLock LS+RS chord.",
           "native_load": "Native QoL mods are loaded separately from the Indica-managed store at %LOCALAPPDATA%\\Indica\\qol\\native; hidden from the Mods tab and Removed mods, never counted in 'N mods on'."
         },
         "ui": {
           "default": "OFF / opt-in; download only when the user enables the row",
-          "size_label": "~89 MB archive (92,889,524 bytes; ~88.1 MiB extracted) - warn before download",
-          "credit_link": "Show 'Homestead by svnvs' and https://git.gtahub.st/seven/homestead (licence link https://git.gtahub.st/seven/homestead/raw/tag/v0.4.0/LICENSE.md)",
-          "toggle_flow": "Show official URL/credit and ~89 MB size; explicit confirmation; download with progress from the exact official asset URL; verify archive size 92,889,524 and SHA-256 0e594e0d...; extract/verify homestead.dll SHA-256 95d7ec30... and the 3,428-file Homestead folder; stage into managed store; park on off without touching saves/settings.",
-          "offline_or_error": "Fail closed with a clear Indica error; leave current state unchanged; never fall back to a mirror, bundled copy, unverified asset or the PengVIn zip.",
-          "notices": "Show credit/licence link and preserve downloaded CREDITS.md/THIRD-PARTY.txt/README.md locally; never claim Homestead is MIT or bundled."
+          "size_label": "~91 MB archive (95,700,570 bytes; ~90.8 MiB extracted) - warn before download",
+          "credit_link": "Show 'Homestead by svnvs' and https://git.gtahub.st/seven/homestead (licence link https://git.gtahub.st/seven/homestead/raw/tag/v0.4.1/LICENSE.md; LICENSE.md is not inside the ZIP)",
+          "toggle_flow": "Show official URL/credit and ~91 MB size; explicit confirmation; download with progress from the exact official asset URL; verify archive size 95,700,570 and SHA-256 42a37d1b...; extract/verify homestead.dll SHA-256 b5181b7a... and the 3,429-file Homestead folder (55,833,948 bytes); stage into managed store; park on off without touching saves, preferences, layouts or owned records; optional Christmas-1.hsp Add-on pack excluded.",
+          "offline_or_error": "Fail closed with a clear Indica error; leave current state unchanged; never fall back to a mirror, bundled copy, unverified asset, the PengVIn zip or the optional Christmas-1.hsp pack.",
+          "notices": "Show credit/licence link and preserve downloaded CREDITS.md/THIRD-PARTY.txt/README.md locally; LICENSE.md is not inside the ZIP; never claim Homestead is MIT or bundled; optional Christmas-1.hsp Add-on pack excluded; do not use the Homestead.exe installer/updater path."
         }
       }
     ]
@@ -617,6 +618,10 @@
       "component": "kerosene",
       "entry": "install.bat, install.sh, update.bat, update.sh, CHANGELOG.md, INSTALL.txt",
       "reason": "Vendor installer/updater scripts and top-level documentation are not runtime payload files; notices and licenses are kept."
+    },
+    {
+      "entry": "Christmas-1.hsp (optional Homestead holiday Add-on pack)",
+      "reason": "Optional pack outside the pinned Homestead-0.4.1.zip; not pinned, downloaded, bundled or mirrored by Indica"
     }
   ],
   "files": [
