@@ -1,33 +1,36 @@
 # Releases and updates
 
 How an Indica 0.3.x release is numbered, built and published, and what the launcher verifies before it installs an
-update. Current stable is Indica 0.3.3 (stable release, 25 December 2026, on the Coroq 1.5.1 base); Indica 0.3.2
-remains available and is superseded by 0.3.3; Indica 0.3.1 is superseded; Indica 0.3.0 (Coroq 1.5.0 base) remains the
-previous stable release. Players need none of this: updates are in the launcher under **Settings > Updates**.
+update. Current public stable is Indica 0.3.2 (25 December 2026, on the Coroq 1.5.1 base); Indica 0.3.1 is superseded,
+and Indica 0.3.0 (Coroq 1.5.0 base) remains the previous stable release. This worktree contains an isolated Indica 0.3.3
+follow-up **preview build**, not published, with a **non-PGO engine (PGO-NA)**; the existing-profile PGO compatibility
+gate is deferred until user preview feedback and final frozen engine inputs. Players need none of this for the public
+stable release: its updates are in the launcher under **Settings > Updates**.
 
 Release downloads and notes are published on [GitHub Releases](https://github.com/PoeticInsanity/Indica/releases) and mirrored on [GTAHub](https://git.gtahub.st/PoeticInsanity/Indica/releases). The updater itself always verifies the signed Indica feed.
 
-**On this page:** [Versions and channels](#versions-and-channels) · [Indica 0.3.3](#indica-033) · [Making a release](#making-a-release) ·
-[PGO evaluation (0.3.3)](#pgo-evaluation-033) · [PGO evaluation (0.3.2)](#pgo-evaluation-032) · [PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
+**On this page:** [Versions and channels](#versions-and-channels) · [Indica 0.3.3](#indica-033) · [Preview / PGO-NA](#preview-build-and-pgo-na-not-published) · [Making a release](#making-a-release) ·
+[Frozen T1905 0.3.3 PGO record (historical)](#pgo-evaluation-033) · [PGO evaluation (0.3.2)](#pgo-evaluation-032) · [PGO evaluation (0.3.1)](#pgo-evaluation-031) · [PGO evaluation (stable)](#pgo-evaluation-stable) · [Update assets and roles](#update-assets-and-roles) ·
 [The signed update feed](#the-signed-update-feed) · [How the launcher updates](#how-the-launcher-updates) ·
 [Stable updater gate](#stable-updater-gate-030) · [Repair](#repair) ·
 [Published RC1 audit and RC2 migration](#published-rc1-audit-and-rc2-migration)
 
 ## Versions and channels
 
-Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line (currently `0.3.3`). The launcher
-version lives in `launcher/Cargo.toml` and its lock file; user-visible surfaces show the display form `0.3.3` and the
-semantic version is `0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine,
-watch, installer and setup; `coroq-cli.exe` reports `0.3.3` via `--version` and has no PE VERSIONINFO resource
-(inherited 0.3.2 convention). Under the 0.3.3 Option A rebuild, the engine workspace and crate package metadata stay
-`0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to
-the 0.3.1 baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
-launcher, CLI, installer and setup are `0.3.3`. The 0.3.2 record below remains history: its Option A rebuild kept engine metadata `0.3.1` with engine display/resource and launcher/CLI/
-installer/setup at `0.3.2`. The 0.3.0 stable release shared numeric version `0.3.0.0` with RC1 and RC2; ordering is
-always by semantic version or prerelease (`0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`, and `0.3.3` > `0.3.2` >
-`0.3.1` > `0.3.0`), never by numeric assembly version. Indica 0.3.3 is the current stable release (25 December 2026) on
-the Coroq 1.5.1 base; Indica 0.3.2 remains available and is superseded by 0.3.3; Indica 0.3.1 is superseded; Indica
-0.3.0 remains the previous stable release on the Coroq 1.5.0 base.
+Indica follows [Semantic Versioning](https://semver.org/) on its own 0.x line. Current public stable is Indica 0.3.2
+(25 December 2026) on the Coroq 1.5.1 base, superseding 0.3.1; Indica 0.3.0 remains the previous stable release on the
+Coroq 1.5.0 base. This worktree carries an isolated Indica 0.3.3 follow-up **preview build** (version/title `Indica
+0.3.3` preview) that is **not published**; 0.3.2 remains the current public stable. The preview engine is a **non-PGO
+(PGO-NA)** build, and the existing-profile PGO compatibility gate is deferred until user preview feedback and final
+frozen engine inputs. Earlier 0.3.3 frozen T1905 upload-ready candidate PGO/version metadata and hashes recorded in this
+page are history/evidence for that frozen candidate only, not this preview engine; no PGO pass or release is claimed for
+the preview.
+
+The 0.3.2 and older versioning records remain historical: 0.3.2 and 0.3.1 used Option A engine workspace/crate metadata
+`0.3.1` for PGO profile symbol compatibility while their user-visible display/resource and launcher/CLI/installer/setup
+were `0.3.2`/`0.3.1`; 0.3.0 shared numeric version `0.3.0.0` with RC1/RC2. Ordering is always by semantic version or
+prerelease (`0.3.3` > `0.3.2` > `0.3.1` > `0.3.0`, and `0.3.0-rc.2` > `0.3.0-rc.1`, `0.3.0` > `0.3.0-rc.N`), never by
+numeric assembly version.
 
 The updater has two channels, each on its own signed feed branch:
 
@@ -40,19 +43,30 @@ A prerelease build defaults to `rc`; a stable build defaults to `stable`. An exp
 preserved. Legacy `beta`/`testers` update-channel settings from the old Coroq launcher normalize to the build default and
 never select another product or feed. Channels are strict: a stable feed may not offer a prerelease, an rc feed accepts
 only `-rc.N` with N >= 1 (beta/test/exp/rc.0 are refused), and a version from the upstream Coroq 1.x line (including
-1.5.0 and 1.5.1) is refused even if signed.
+1.5.0 and 1.5.1) is refused even if signed. The isolated 0.3.3 follow-up preview is not published on either channel; the
+public feeds remain at Indica 0.3.2.
 
 ## Indica 0.3.3
 
-**Current stable release - 25 December 2026 - based on Coroq 1.5.1.** Indica 0.3.3 is the current stable release on the
-complete Coroq 1.5.1 base; Indica 0.3.2 remains available and is superseded by 0.3.3. Release title is `Indica 0.3.3`
-only. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
-compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1 baseline), while the engine's
-user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the launcher, CLI, installer and setup are
-`0.3.3`. Windows numeric/file version `0.3.3.0` applies to the launcher, desktop, nvprofile, engine, watch, installer
-and setup; `coroq-cli.exe` reports `0.3.3` via `--version` with no PE VERSIONINFO resource (inherited 0.3.2 convention).
-The PGO gate passed; the unsigned-package and live-validation limits recorded for
-0.3.2 remain disclosed, and the signed feed/public upload remains a separate user-approved publication gate.
+**Isolated follow-up preview build — 25 December 2026 — based on Coroq 1.5.1 — NOT published; PGO-NA.** This worktree
+contains the final Indica 0.3.3 follow-up preview build for user preview feedback only. Indica 0.3.2 remains the current
+public stable release on the complete Coroq 1.5.1 base. The preview is not published to GitHub/GTAHub releases or the
+stable/RC update feeds and has no release or update artifact. Preview title is `Indica 0.3.3` only.
+
+### Preview build and PGO-NA (not published)
+
+- **Not published:** this isolated preview is not a released build; Indica 0.3.2 remains the current public stable
+  release. It is not shipped through releases or either update feed.
+- **PGO-NA (non-PGO preview engine):** the preview engine is a non-PGO build. The existing-profile PGO compatibility gate
+  (reusing `engine/pgo/coroq.profdata`, 17,768,608 bytes, SHA-256
+  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, with strict `COROQ_PGO_MAX_MISSING=0`,
+  `COROQ_PGO_MAX_MISMATCH=0`, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards) is
+  **deferred** until user preview feedback and final frozen engine inputs. No PGO pass is claimed for the preview.
+- **Frozen T1905 candidate record is history only:** the earlier frozen T1905 upload-ready 0.3.3 candidate's PGO record
+  and hashes in [PGO evaluation (0.3.3)](#pgo-evaluation-033) are qualified frozen-candidate history/evidence, not this
+  preview engine, and must not be presented as preview results.
+- **Unsigned/live limits:** the unsigned-package and live-validation limits disclosed for 0.3.2 remain disclosed; no
+  live validation is claimed for this preview.
 
 ### Key layout and controls (0.3.3)
 
@@ -71,9 +85,9 @@ row shows **Custom** when keys match neither layout. There is no Sprint helper, 
 override and no other change. Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q
 selects the next station on RB in vehicles and boats while Mouse1 remains; Z remains the second D-pad Down key while
 the stock Down arrow stays. A new installation uses the Indica layout as its effective default without writing an
-overlay; existing users' overlays are not silently rewritten. Saved keybind profiles and customizations, stock
+overlay; existing users' overlays are not silently rewritten. Saved keybind profile data, backups/customizations, stock
 per-game controls and F10 editing, context, controller, TrueKeys, reset, import/export, conflict handling and
-backups are preserved.
+backups are preserved in storage; the per-device profile UI is not shown in this follow-up.
 
 ### Sidebar and shader leaf (0.3.3)
 
@@ -123,14 +137,20 @@ the old taskbar behavior; the fix lands in 0.3.3.
 
 ## Making a release
 
+> [!NOTE]
+> The isolated 0.3.3 follow-up preview in this worktree is not a release and is not published. The steps below apply
+> only to a final release after user preview feedback and final frozen engine inputs; before publishing a final 0.3.3
+> release, the non-PGO preview is replaced by final frozen engine inputs and the existing-profile PGO compatibility gate
+> must pass (the preview itself is PGO-NA and makes no PGO-passed claim).
+
 1. **Freeze and version.** Take in what the release holds; set the Indica display/semantic/numeric versions consistently
-   and update the notes. For the 0.3.3 Option A PGO exception, engine workspace and crate package metadata stay `0.3.1`
+   and update the notes. For a final 0.3.3 Option A PGO release (not the PGO-NA preview; frozen T1905 candidate convention), engine workspace and crate package metadata stay `0.3.1`
    solely for profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1
    baseline), while the engine's user-visible display and version resource, launcher, CLI, installer and setup are
    `0.3.3`.
 2. **Build and check.** Build the engine and launcher, run the project checks and self-tests, and build the portable
-   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). The 0.3.3
-   portable package carries the same pinned `qol/` folder from the 0.3.1 payload set cache as 0.3.2 (see the historical
+   package, `IndicaSetup.exe` (and `Indica-Setup-<version>.exe` when the release naming uses it). A final 0.3.3
+   release package carries the same pinned `qol/` folder from the 0.3.1 payload set cache as 0.3.2 (see the historical
    [Bundled QoL payloads (0.3.1 payload set, carried by 0.3.2)](#bundled-qol-payloads-031-payload-set-carried-by-032)); packaging fails closed when the cache is absent or any
    pinned byte differs.
 3. **Release tree.** Assemble the complete Indica release tree for the version (0.3.0 used the Coroq 1.5.0 base;
@@ -241,8 +261,9 @@ the upstream preset list; PS5 Pro is the upstream Coroq 1.5.1-style native 1440p
 generation, 30 FPS cap, Series X console profile, no display override and native 16:9), distinct from Ultrawide; the
 upstream "FPS first" and RTX 5090 presets are not offered. The 0.3.0 details and PGO records in this page remain the
 0.3.0 release record; the 0.3.2 and 0.3.1 PGO evaluations remain historical in
-[PGO evaluation (0.3.2)](#pgo-evaluation-032) and [PGO evaluation (0.3.1)](#pgo-evaluation-031), and the 0.3.3 gate is
-recorded in [PGO evaluation (0.3.3)](#pgo-evaluation-033).
+[PGO evaluation (0.3.2)](#pgo-evaluation-032) and [PGO evaluation (0.3.1)](#pgo-evaluation-031). The frozen T1905
+upload-ready 0.3.3 candidate PGO record is qualified in [PGO evaluation (0.3.3)](#pgo-evaluation-033) as that frozen
+candidate's history/evidence; the isolated follow-up preview engine is non-PGO (PGO-NA) and its gate is deferred.
 
 ### Approved QoL items (0.3.2; Keybind editor corrected since 0.3.1)
 
@@ -340,30 +361,36 @@ is one flat runtime folder (ViceHook, adapter, plugins and Kerosene data side by
 
 ## PGO evaluation (0.3.3)
 
-**PGO gate: passed for Indica 0.3.3 (existing-profile rebuild under Option A).** Indica 0.3.3 reuses the unchanged
-0.3.1 profile `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
-`64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`; recorded on frozen engine code
-`13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base) with no recapture. Under Option A, the engine workspace
-and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility (`engine/Cargo.toml` and
-`engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while the engine's user-visible display and version
-resource are `0.3.3` (PE resource `0.3.3`, crate metadata `0.3.1`); the launcher, CLI, installer and setup are `0.3.3`.
+> [!IMPORTANT]
+> **Frozen T1905 upload-ready 0.3.3 candidate record (historical) — NOT the isolated follow-up preview engine.**
+> The isolated 0.3.3 follow-up preview in this worktree is a **non-PGO build (PGO-NA)**. Its existing-profile PGO
+> compatibility gate is deferred until user preview feedback and final frozen engine inputs; no PGO pass is claimed for
+> the preview. The record below is the earlier frozen T1905 candidate's PGO evidence only and must not be presented as
+> the preview engine's results or as a preview release.
 
-The 0.3.3 rebuild ran the upstream `engine/pgo/build.sh` existing-profile gate with `COROQ_PGO_MAX_MISSING=0`,
-`COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override; the original default-1024 KiB
-refusal at 1066.2 KiB remains carried evidence for the same profile. The build exited 0 and the gate passed:
-**0 functions without profile data** (limit 0), **0 mismatched** (limit 0), freshness gate passed, `.text` 31.06 MiB
-to 31.06 MiB (+0.0%) against the previous 0.3.2 engine
+**PGO gate for the frozen T1905 candidate: passed (existing-profile rebuild under Option A).** The frozen T1905
+upload-ready 0.3.3 candidate reuses the unchanged 0.3.1 profile `engine/pgo/coroq.profdata` (17,768,608 bytes, SHA-256
+`64D1E3EFF139D6FA2DEA35E678E95555CD50B4D91C2464F99B6A43E2D3C38BA8`; recorded on frozen engine code
+`13e128421dd368aca04855be526038d713f7977e`, Coroq 1.5.1 base) with no recapture. Under Option A, that frozen
+candidate's engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol compatibility
+(`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), while its engine user-visible
+display and version resource are `0.3.3` (PE resource `0.3.3`, crate metadata `0.3.1`); its launcher, CLI, installer and
+setup are `0.3.3`. These version/PGO details do not describe the non-PGO preview engine.
+
+The frozen candidate's rebuild ran the upstream `engine/pgo/build.sh` existing-profile gate with
+`COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override; the
+original default-1024 KiB refusal at 1066.2 KiB remains carried evidence for the same profile. That build exited 0 and
+the gate passed: **0 functions without profile data** (limit 0), **0 mismatched** (limit 0), freshness gate passed,
+`.text` 31.06 MiB to 31.06 MiB (+0.0%) against the previous 0.3.2 engine
 (`7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`), largest function 1066.2 KiB and size guard passed
-(no function over 1280 KiB). Shipped 0.3.3 binaries (new hashes; display/version `0.3.3`, PE resource `0.3.3`, crate
-metadata `0.3.1`):
+(no function over 1280 KiB). Frozen T1905 candidate binaries (historical; **not this preview engine**):
 
 - `native/coroq-engine.exe` - 48,416,256 bytes, SHA-256 `0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50`
 - `native/coroq-watch.exe` - 233,984 bytes, SHA-256 `5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef`
 - `PGO-REPORT.txt` - 1,148 bytes, SHA-256 `280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1`
 
-No live hardware in-game benchmark was run for 0.3.3; the reused profile was recorded for 0.3.1 and all engine gates
-passed under the documented override. The complete 0.3.2 PGO record follows below unchanged as history (0.3.2 engine
-`7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`, watch
+No live hardware in-game benchmark was run for that frozen candidate either. The complete 0.3.2 PGO record follows below
+unchanged as history (0.3.2 engine `7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c`, watch
 `33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58`, `PGO-REPORT.txt` 1,143 bytes
 `9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e`).
 

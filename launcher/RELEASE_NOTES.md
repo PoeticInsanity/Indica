@@ -1,17 +1,21 @@
 # Indica 0.3.3
 
-Stable release - 25 December 2026 - based on Coroq 1.5.1
+Isolated follow-up preview build - 25 December 2026 - based on Coroq 1.5.1 - NOT published - PGO-NA (non-PGO preview engine)
 
-Indica 0.3.3 is the current stable release (25 December 2026) on the complete Coroq 1.5.1 base. It follows 0.3.2, which
-remains available and is superseded by 0.3.3. Release title is **Indica 0.3.3** only. The installer, uninstall entry,
-About page, launcher rail and MCP server report `0.3.3`; the CLI reports `0.3.3` via `--version` and has no PE
-VERSIONINFO resource (inherited 0.3.2 convention), while Windows file version `0.3.3.0` applies to the launcher,
-desktop, nvprofile, engine, watch, installer and setup. The engine's user-visible display and version resource are
-`0.3.3`; under Option A, engine workspace and crate package metadata stay `0.3.1` solely for PGO profile symbol
-compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` are byte-identical to the 0.3.1 baseline), with the
-launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain below unchanged for history.
+This worktree carries the final Indica 0.3.3 follow-up **preview build** for user preview feedback only. It is **not
+published**; Indica 0.3.2 remains the current public stable release on the complete Coroq 1.5.1 base. Preview title is
+**Indica 0.3.3** only. The preview engine is a **non-PGO build (PGO-NA)**. The existing-profile PGO compatibility gate
+(reusing `engine/pgo/coroq.profdata`, 17,768,608 bytes, SHA-256
+`64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, with strict `COROQ_PGO_MAX_MISSING=0`,
+`COROQ_PGO_MAX_MISMATCH=0`, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards) is
+**deferred** until user preview feedback and final frozen engine inputs. No PGO pass or release is claimed for this
+preview engine. Earlier PGO records/claims for the frozen T1905 upload-ready 0.3.3 candidate are that frozen candidate's
+history/evidence only, not this preview engine. The complete 0.3.2 release notes below remain unchanged for history.
 
 ## In this release
+
+- **Isolated preview build (not published; PGO-NA):** final Indica 0.3.3 follow-up preview for user preview feedback;
+  Indica 0.3.2 remains the current public stable release and this preview is not published to releases or update feeds.
 
 - **Key layout slider (Indica / Modern):** the separate launcher **Settings > Controls** page and the redundant
   **Control preset** row are removed. The stock top **Game settings > Controls > Key layout** row is now a
@@ -24,8 +28,8 @@ launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain b
   (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicles and boats while Mouse1 remains;
   Z stays the second D-pad Down key while the stock Down arrow remains. No Sprint helper, no `sprint_mode` write, no
   A, X or B overrides and no other changes. A new installation uses Indica as its default without writing an overlay;
-  existing users' overlays are not silently rewritten. Saved keybind profiles and customizations and stock
-  per-game/F10 editing remain.
+  existing users' overlays are not silently rewritten. Saved keybind profile data, backups/customizations and stock
+  per-game/F10 editing remain; the per-device profile UI is not shown in this follow-up.
 - **Sidebar cleanup:** removes only the bottom **Ultrawide** and **Ultrawide Max** shortcuts; presets, display
   controls, **Guide** and **Reset** remain.
 - **Animated shader leaf:** the rail's missing flame glyph is replaced by the Indica leaf, cold (needs preparation),
@@ -54,30 +58,24 @@ launcher, CLI, installer and setup at `0.3.3`. The complete 0.3.2 notes remain b
   `Indica.exe`, `coroq-desktop.exe` executable, window, tray and taskbar button, launcher shortcuts, `coroq-cli.exe`,
   `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher executable, executable icon,
   window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico` remains only as the source for
-  GTA VI game shortcut icons. Current 0.3.2 installs keep the old taskbar behavior until the 0.3.3 update.
+  GTA VI game shortcut icons. Current public 0.3.2 installs keep the old taskbar behavior until a 0.3.3 release update.
 - **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
   documented 0.3.2 Option A PGO record as history.
 
 ## Release status
 
-- **Stable release:** Indica 0.3.3 (25 December 2026) on Coroq 1.5.1 is the current stable release; Indica 0.3.2
-  remains available and is superseded by 0.3.3. Live in-game validation of ViceHook and its adapter, Fair Races,
-  Kerosene, Spotify Radio, Leonida Motels and Homestead, TrueKeys and ultrawide hardware remains a user-approved test
-  window; the unsigned package limits remain disclosed.
-- **PGO:** 0.3.3 reuses the unchanged 0.3.1 profile (17,768,608 bytes, SHA-256
-  `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; recorded on frozen engine code `13e12842`,
-  Coroq 1.5.1 base) with no recapture. Under Option A, engine workspace and crate package metadata stay `0.3.1` solely
-  for PGO profile symbol compatibility (`engine/Cargo.toml` and `engine/Cargo.lock` byte-identical to the 0.3.1
-  baseline), while the engine's user-visible display and version resource are `0.3.3` (PE resource `0.3.3`); the
-  launcher, CLI, installer and setup are `0.3.3`. The rebuild ran upstream `engine/pgo/build.sh` with
-  `COROQ_PGO_MAX_MISSING=0`, `COROQ_PGO_MAX_MISMATCH=0` and the documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override
-  (after the original default-1024 KiB refusal at 1066.2 KiB): 0 functions without profile data (limit 0), 0 mismatched
-  (limit 0), freshness gate passed, `.text` 31.06 MiB -> 31.06 MiB (+0.0%) against the previous 0.3.2 engine, largest
-  function 1066.2 KiB and size guard passed; build exit 0. Shipped 0.3.3 binaries are new hashes: `coroq-engine.exe`
-  48,416,256 bytes, SHA-256 `0b502b9c54154c0fe230a7dd29542c6e1eebd03ecbb365ea7847dd4ddbb4ee50`; `coroq-watch.exe`
-  233,984 bytes, SHA-256 `5ae44f44db935d147d8bb6d7d247b95bfa494494db01c73345d5d7f0ad697cef`; `PGO-REPORT.txt` 1,148
-  bytes, SHA-256 `280a5dc7ec3a1ac240ce70ec61b9b6587c12e7ad71a3004f0e87e2680be9d9c1`. No live hardware in-game
-  benchmark was run for 0.3.3; the complete 0.3.2 PGO record remains below unchanged.
+- **Preview build (not published):** this isolated 0.3.3 follow-up preview is for user preview feedback only. Indica
+  0.3.2 remains the current public stable release; this preview is not published to GitHub/GTAHub releases or the
+  stable/RC update feeds and has no release or update artifact.
+- **PGO-NA:** the preview engine is a **non-PGO build (PGO-NA)**. The existing-profile PGO compatibility gate (reusing
+  profile `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; strict 0 missing / 0 mismatches, 1280 KiB
+  function limit, freshness and size guards) is **deferred** until user preview feedback and final frozen engine inputs.
+  No PGO pass is claimed for this preview engine. The frozen T1905 upload-ready 0.3.3 candidate PGO record in
+  `docs/releases.md#pgo-evaluation-033` is that frozen candidate's history/evidence only, not this preview engine.
+- **Unsigned and live-validation limits:** Indica programs and the installer remain unsigned, with SmartScreen and
+  Windows 11 Smart App Control limits disclosed. Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races,
+  Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and ultrawide hardware remains a user-approved test
+  window; no live validation is claimed for this preview.
 
 # Indica 0.3.2
 
