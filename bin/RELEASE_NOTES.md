@@ -1,21 +1,27 @@
 # Indica 0.3.3
 
-Isolated follow-up preview build - 25 December 2026 - based on Coroq 1.5.1 - NOT published - PGO-NA (non-PGO preview engine)
+Local release-quality test candidate - 25 December 2026 - based on Coroq 1.5.1 - NOT published - PGO-valid on a fresh profile
 
-This worktree carries the final Indica 0.3.3 follow-up **preview build** for user preview feedback only. It is **not
-published**; Indica 0.3.2 remains the current public stable release on the complete Coroq 1.5.1 base. Preview title is
-**Indica 0.3.3** only. The preview engine is a **non-PGO build (PGO-NA)**. The existing-profile PGO compatibility gate
-(reusing `engine/pgo/coroq.profdata`, 17,768,608 bytes, SHA-256
-`64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`, with strict `COROQ_PGO_MAX_MISSING=0`,
-`COROQ_PGO_MAX_MISMATCH=0`, documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards) is
-**deferred** until user preview feedback and final frozen engine inputs. No PGO pass or release is claimed for this
-preview engine. Earlier PGO records/claims for the frozen T1905 upload-ready 0.3.3 candidate are that frozen candidate's
-history/evidence only, not this preview engine. The complete 0.3.2 release notes below remain unchanged for history.
+This worktree carries the local Indica 0.3.3 **release-quality test candidate** for user testing only. It is **not
+published, released, uploaded or signed**; Indica 0.3.2 remains the current public stable release on the complete Coroq
+1.5.1 base, and publication requires user testing and explicit approval. Candidate title is **Indica 0.3.3** only. The
+candidate engine is a **fresh-profile PGO build**: profile `engine/pgo/coroq.profdata`, 17,813,536 bytes, SHA-256
+`1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`, captured on two fresh routes (six-zone reference route:
+9,417 functions; five-zone varied-weather route: 8,513 functions; 47,042 functions in coverage, 9,512 ran,
+`error_count=0`), passed the strict gate with 0 functions without profile data, 0 mismatches, the documented
+`COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness and size guards, exit 0. Optimized `coroq-engine.exe` is 50,155,008
+bytes (47.8 MiB, `.text` 32.58 MiB, largest function 634.4 KiB), SHA-256
+`f63b7b58799b17ce38cde4688fd1d39dd228b5aa791d5504106f39ace5900eba`; `coroq-watch.exe` 233,984 bytes, SHA-256
+`87032dc557eb9830bfce287cfebace7abb1db2cf54a0f296cac48a1f449553f5`; `PGO-REPORT.txt` 1,056 bytes, SHA-256
+`4ffbe3ceb87f1fc7b5ccca0782d9de0de6f00572b07ec624789bb3eea851832b`. Earlier PGO records for the frozen T1905
+upload-ready 0.3.3 candidate are that frozen candidate's history/evidence only, not this candidate. The complete 0.3.2
+release notes below remain unchanged for history.
 
 ## In this release
 
-- **Isolated preview build (not published; PGO-NA):** final Indica 0.3.3 follow-up preview for user preview feedback;
-  Indica 0.3.2 remains the current public stable release and this preview is not published to releases or update feeds.
+- **Local release-quality test candidate (not published; PGO-valid):** Indica 0.3.3 test candidate for user testing;
+  Indica 0.3.2 remains the current public stable release and this candidate is not published, released, uploaded or
+  signed; publication requires user testing and explicit approval.
 
 - **Key layout slider (Indica / Modern):** the separate launcher **Settings > Controls** page and the redundant
   **Control preset** row are removed. The stock top **Game settings > Controls > Key layout** row is now a
@@ -59,23 +65,41 @@ history/evidence only, not this preview engine. The complete 0.3.2 release notes
   `coroq-nvprofile.exe`, setup and uninstaller; no GTA VI icon is used for the launcher executable, executable icon,
   window, tray, taskbar button or launcher shortcuts, while the embedded `game.ico` remains only as the source for
   GTA VI game shortcut icons. Current public 0.3.2 installs keep the old taskbar behavior until a 0.3.3 release update.
+- **Homestead 0.4.1 download-only catalog:** pinned default OFF, never bundled. Official GTAHub v0.4.1 asset
+  `Homestead-0.4.1.zip` 95,700,570 bytes, SHA-256 `42a37d1b0aec6cae58681b01769cc501409c94f744cea33852c53e9142cac23d`;
+  `homestead.dll` 39,335,424 bytes, SHA-256 `b5181b7a6acae0cbd8afed1ababd906c3ca4740442bf0e24900da1f988a0d1be`;
+  `Homestead\` data 3,429 files / 55,833,948 bytes (~90.8 MiB extracted total). Non-MIT Homestead licence (personal play
+  and sharing links only; `LICENSE.md` not inside the ZIP) with download-only notice; optional `Christmas-1.hsp` pack
+  excluded. Generated user files, saves and preferences are preserved. Indica does not seed or edit Homestead
+  preferences; set **Settings > General > Controller shortcut > Off** manually to avoid the L3 + R3 conflict with
+  Indica's Caps Lock LS + RS chord. Existing preferences, records and disabled states stay untouched.
 - **Retained:** the complete 0.3.2 base on Coroq 1.5.1, curated six graphics presets, QoL payload set and the
   documented 0.3.2 Option A PGO record as history.
 
 ## Release status
 
-- **Preview build (not published):** this isolated 0.3.3 follow-up preview is for user preview feedback only. Indica
-  0.3.2 remains the current public stable release; this preview is not published to GitHub/GTAHub releases or the
-  stable/RC update feeds and has no release or update artifact.
-- **PGO-NA:** the preview engine is a **non-PGO build (PGO-NA)**. The existing-profile PGO compatibility gate (reusing
-  profile `64d1e3eff139d6fa2dea35e678e95555cd50b4d91c2464f99b6a43e2d3c38ba8`; strict 0 missing / 0 mismatches, 1280 KiB
-  function limit, freshness and size guards) is **deferred** until user preview feedback and final frozen engine inputs.
-  No PGO pass is claimed for this preview engine. The frozen T1905 upload-ready 0.3.3 candidate PGO record in
-  `docs/releases.md#pgo-evaluation-033` is that frozen candidate's history/evidence only, not this preview engine.
-- **Unsigned and live-validation limits:** Indica programs and the installer remain unsigned, with SmartScreen and
-  Windows 11 Smart App Control limits disclosed. Live in-game validation of ViceHook 0.33.0 and its adapter, Fair Races,
-  Kerosene, Spotify Radio, Leonida Motels, Homestead, TrueKeys and ultrawide hardware remains a user-approved test
-  window; no live validation is claimed for this preview.
+- **Local release-quality test candidate (not published):** this 0.3.3 test candidate is for user testing only. Indica
+  0.3.2 remains the current public stable release; this candidate is not published, released, uploaded or signed, is not
+  published to GitHub/GTAHub releases or the stable/RC update feeds, has no public release or update artifact, and
+  publication requires user testing and explicit approval. No live gameplay, installer or update-feed validation is
+  claimed.
+- **Fresh-profile PGO (valid):** the candidate engine is a fresh-profile PGO build from `engine/pgo/coroq.profdata`
+  (17,813,536 bytes, SHA-256 `1ec5af7148154a369948b2273bdd39bc6eb96987ce54aee656f25573dd863f04`, 47,042 functions,
+  9,512 ran, `error_count=0`). The strict gate passed: 0 functions without profile data (limit 0), 0 mismatches (limit
+  0), documented `COROQ_PGO_MAX_FUNCTION_KB=1280` override, freshness passed, size guard passed, exit 0. Optimized
+  `coroq-engine.exe` 50,155,008 bytes, SHA-256
+  `f63b7b58799b17ce38cde4688fd1d39dd228b5aa791d5504106f39ace5900eba`; `coroq-watch.exe` 233,984 bytes, SHA-256
+  `87032dc557eb9830bfce287cfebace7abb1db2cf54a0f296cac48a1f449553f5`; `PGO-REPORT.txt` 1,056 bytes, SHA-256
+  `4ffbe3ceb87f1fc7b5ccca0782d9de0de6f00572b07ec624789bb3eea851832b`. The frozen T1905 upload-ready 0.3.3 candidate PGO
+  record in `docs/releases.md#pgo-evaluation-033` is that frozen candidate's history/evidence only, not this candidate.
+- **Checks and unsigned/live-validation limits:** Homestead suites passed 10/10 (133.15s) and QoL payload tests passed
+  14/14; new launcher binaries are `coroq-desktop.exe` 12,813,824 bytes, SHA-256
+  `0f0db08e0c991bf45b953096fe070d7b6a9226b6ac9b20b6a1bd14cde7ef6fae` and `coroq-nvprofile.exe` 131,584 bytes, SHA-256
+  `ded9fbe741950c2fa123c402dd7741f784231c9c90caceaf72c51fe019b577bf`. Indica programs and the installer remain
+  unsigned, with SmartScreen and Windows 11 Smart App Control limits disclosed. Live in-game validation of ViceHook
+  0.33.0 and its adapter, Fair Races, Kerosene, Spotify Radio, Leonida Motels, Homestead 0.4.1, TrueKeys and ultrawide
+  hardware remains a user-approved test window; no live gameplay, installer or update-feed validation is claimed for
+  this candidate.
 
 # Indica 0.3.2
 

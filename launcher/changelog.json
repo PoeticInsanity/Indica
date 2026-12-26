@@ -3,7 +3,7 @@
   "version": 1,
   "product": "indica",
   "channel": "stable",
-  "generated": "2026-12-26T04:48:48Z",
+  "generated": "2026-12-26T07:32:32Z",
   "releases": [
     {
       "version": "0.3.3",
@@ -13,7 +13,7 @@
         "en": {
           "title": "Indica 0.3.3",
           "items": [
-            "This worktree is an isolated Indica 0.3.3 follow-up preview on Coroq 1.5.1: not published, and Indica 0.3.2 remains the current public stable release. The preview engine is non-PGO (PGO-NA); the existing-profile PGO compatibility gate is deferred until user preview feedback and final frozen engine inputs.",
+            "This worktree carries the local release-quality test candidate for Indica 0.3.3 on Coroq 1.5.1: fresh-profile PGO-valid, not published, with Indica 0.3.2 still the current public stable release; publication requires user testing and explicit approval.",
             "The separate Settings > Controls page and redundant Control preset row are removed; the stock Game settings > Controls > Key layout row is a two-segment slider with Indica (default) and Modern in all nine languages in the launcher and F10.",
             "Caps Lock on LS and RS forms the L3 + R3 chord (slow-motion aim and on-foot scan); Q selects the next station on RB in vehicle and boat while Mouse1 remains; Z is the second D-pad Down key while the stock Down arrow stays.",
             "QoL OFF means not loaded: disabled plugins are parked outside the QoL live folder, helpers load only when needed, seeds and repair respect toggles, native mods and Discord presence run only when enabled and healthy, and nothing downloads while OFF.",
@@ -25,7 +25,7 @@
         "fr": {
           "title": "Indica 0.3.3",
           "items": [
-            "Cet espace de travail est un aperçu isolé du suivi Indica 0.3.3 sur Coroq 1.5.1 : non publié, et Indica 0.3.2 reste la version stable publique actuelle. Le moteur d’aperçu est non-PGO (PGO-NA) ; la porte de compatibilité PGO avec profil existant est différée jusqu’aux retours d’aperçu et au gel des entrées moteur finales.",
+            "Cet espace de travail contient le candidat de test local de qualité finale d’Indica 0.3.3 sur Coroq 1.5.1 : valide PGO sur profil frais, non publié, et Indica 0.3.2 reste la version stable publique actuelle ; la publication exige les tests utilisateur et une approbation explicite.",
             "La page séparée Paramètres > Commandes et la ligne redondante Préréglage de commandes sont supprimées ; le curseur d’origine Paramètres du jeu > Commandes > Disposition des touches comporte deux segments, Indica (par défaut) et Moderne, dans les neuf langues du lanceur et de F10.",
             "Verr. Maj sur LS et RS forme le raccourci L3 + R3 (visée au ralenti et scan à pied) ; Q sélectionne la station suivante sur RB en véhicule et bateau tandis que Mouse1 reste ; Z est la seconde touche de croix directionnelle bas tandis que la flèche Bas d’origine reste.",
             "QoL désactivé signifie non chargé : les plugins désactivés sont garés hors du dossier live QoL, les assistants ne se chargent qu’au besoin, les seeds et la réparation respectent les interrupteurs, les mods natifs et Discord ne tournent que si activés et sains, et rien ne se télécharge lorsque désactivé.",
@@ -37,7 +37,7 @@
         "es": {
           "title": "Indica 0.3.3",
           "items": [
-            "Este árbol de trabajo es un avance aislado del seguimiento de Indica 0.3.3 sobre Coroq 1.5.1: no publicado, e Indica 0.3.2 sigue siendo la versión estable pública actual. El motor de avance es no-PGO (PGO-NA); la compuerta de compatibilidad PGO con perfil existente se aplaza hasta los comentarios del avance y la congelación de las entradas finales del motor.",
+            "Este árbol de trabajo contiene el candidato de prueba local con calidad de versión de Indica 0.3.3 sobre Coroq 1.5.1: válido en PGO con perfil nuevo, no publicado, e Indica 0.3.2 sigue siendo la versión estable pública actual; la publicación requiere pruebas del usuario y aprobación explícita.",
             "Se eliminan la página separada Configuración > Controles y la fila redundante Preajuste de controles; el deslizador original Configuración del juego > Controles > Diseño de teclas tiene dos segmentos, Indica (predeterminado) y Moderno, en los nueve idiomas del lanzador y F10.",
             "Bloq Mayús en LS y RS forma la combinación L3 + R3 (apuntado a cámara lenta y escaneo a pie); Q elige la siguiente emisora en RB en vehículo y barco mientras Mouse1 permanece; Z es la segunda tecla de cruz direccional abajo mientras la flecha Abajo nativa permanece.",
             "QoL desactivado significa no cargado: los plugins desactivados se aparcan fuera de la carpeta live de QoL, los ayudantes solo se cargan cuando hacen falta, las semillas y la reparación respetan los interruptores, los mods nativos y Discord solo se ejecutan si están activados y sanos, y nada se descarga estando desactivado.",
@@ -49,7 +49,7 @@
         "de": {
           "title": "Indica 0.3.3",
           "items": [
-            "Dieser Arbeitsbaum ist eine isolierte Vorschau des Indica-0.3.3-Follow-ups auf Coroq 1.5.1: nicht veröffentlicht, und Indica 0.3.2 bleibt die aktuelle öffentliche stabile Version. Die Vorschau-Engine ist Non-PGO (PGO-NA); das bestehende PGO-Profil-Kompatibilitätstor ist bis zu Benutzer-Vorschau-Feedback und eingefrorenen endgültigen Engine-Eingaben verschoben.",
+            "Dieser Arbeitsbaum enthält den lokalen Testkandidaten in Release-Qualität für Indica 0.3.3 auf Coroq 1.5.1: PGO-gültig mit frischem Profil, nicht veröffentlicht, und Indica 0.3.2 bleibt die aktuelle öffentliche stabile Version; eine Veröffentlichung erfordert Benutzertests und ausdrückliche Zustimmung.",
             "Die separate Seite Einstellungen > Steuerung und die redundante Zeile Steuerungsvoreinstellung entfallen; der ursprüngliche Regler Spieleinstellungen > Steuerung > Tastenbelegung hat zwei Segmente, Indica (Standard) und Modern, in allen neun Sprachen im Launcher und F10.",
             "Caps Lock auf LS und RS bildet den L3 + R3 Akkord (Zeitlupen-Zielen und Scan zu Fuß); Q wählt in Fahrzeug und Boot auf RB den nächsten Sender, während Mouse1 bleibt; Z bleibt die zweite Steuerkreuz-unten-Taste, während der native Pfeil unten bleibt.",
             "QoL aus bedeutet nicht geladen: deaktivierte Plugins werden außerhalb des QoL-Live-Ordners geparkt, Helfer nur bei Bedarf geladen, Seeds und Reparatur beachten Schalter, native Mods und Discord laufen nur aktiviert und gesund, und bei aus wird nichts heruntergeladen.",
@@ -61,7 +61,7 @@
         "it": {
           "title": "Indica 0.3.3",
           "items": [
-            "Questo albero di lavoro è un’anteprima isolata del seguito di Indica 0.3.3 su Coroq 1.5.1: non pubblicata, e Indica 0.3.2 resta la versione stabile pubblica attuale. Il motore dell’anteprima è non-PGO (PGO-NA); il gate di compatibilità PGO con profilo esistente è rinviato fino al feedback dell’anteprima e al congelamento degli input finali del motore.",
+            "Questo albero di lavoro contiene il candidato di test locale di qualità release di Indica 0.3.3 su Coroq 1.5.1: valido PGO con profilo fresco, non pubblicato, e Indica 0.3.2 resta la versione stabile pubblica attuale; la pubblicazione richiede test dell’utente e approvazione esplicita.",
             "La pagina separata Impostazioni > Comandi e la riga ridondante Preset comandi vengono rimosse; il cursore originale Impostazioni di gioco > Comandi > Disposizione tasti ha due segmenti, Indica (predefinito) e Moderno, nelle nove lingue di launcher e F10.",
             "Bloc Maiusc su LS e RS forma la combinazione L3 + R3 (mira al rallentatore e scansione a piedi); Q sceglie la stazione successiva su RB in veicolo e barca mentre Mouse1 resta; Z è il secondo tasto croce direzionale giù mentre la freccia Giù nativa resta.",
             "QoL spento significa non caricato: i plugin disattivati sono parcheggiati fuori dalla cartella live QoL, gli helper si caricano solo al bisogno, seed e riparazione rispettano gli interruttori, mod nativi e Discord girano solo se attivi e sani, e nulla viene scaricato da spento.",
@@ -73,7 +73,7 @@
         "pt-BR": {
           "title": "Indica 0.3.3",
           "items": [
-            "Esta árvore de trabalho é uma prévia isolada do acompanhamento do Indica 0.3.3 no Coroq 1.5.1: não publicada, e o Indica 0.3.2 continua sendo a versão estável pública atual. O motor da prévia é não-PGO (PGO-NA); o portão de compatibilidade PGO com perfil existente fica adiado até o feedback da prévia e o congelamento das entradas finais do motor.",
+            "Esta árvore de trabalho contém o candidato de teste local com qualidade de versão do Indica 0.3.3 no Coroq 1.5.1: válido em PGO com perfil novo, não publicado, e o Indica 0.3.2 continua sendo a versão estável pública atual; a publicação exige testes do usuário e aprovação explícita.",
             "A página separada Configurações > Controles e a linha redundante Predefinição de controles são removidas; o controle original Configurações do jogo > Controles > Layout das teclas tem dois segmentos, Indica (padrão) e Moderno, nos nove idiomas do launcher e F10.",
             "Caps Lock em LS e RS forma a combinação L3 + R3 (mira em câmera lenta e varredura a pé); Q seleciona a próxima estação em RB em veículo e barco enquanto Mouse1 permanece; Z é a segunda tecla direcional para baixo enquanto a seta Baixo nativa permanece.",
             "QoL desligado significa não carregado: plugins desativados ficam estacionados fora da pasta live de QoL, auxiliares só carregam quando necessário, seeds e reparo respeitam as chaves, mods nativos e Discord só rodam se ativados e saudáveis, e nada baixa enquanto desligado.",
@@ -85,7 +85,7 @@
         "ru": {
           "title": "Indica 0.3.3",
           "items": [
-            "Этот рабочий каталог — изолированный предварительный просмотр обновления Indica 0.3.3 на Coroq 1.5.1: не опубликован, а Indica 0.3.2 остаётся текущим публичным стабильным релизом. Движок предпросмотра — без PGO (PGO-NA); проверка совместимости существующего PGO-профиля отложена до отзывов о предпросмотре и фиксации финальных входных данных движка.",
+            "Этот рабочий каталог содержит локальный тестовый кандидат качества релиза Indica 0.3.3 на Coroq 1.5.1: действителен PGO на свежем профиле, не опубликован, а Indica 0.3.2 остаётся текущим публичным стабильным релизом; публикация требует тестирования пользователем и явного одобрения.",
             "Отдельная страница «Настройки > Управление» и лишняя строка «Пресет управления» удалены; исходный ползунок «Настройки игры > Управление > Раскладка клавиш» имеет два сегмента, Indica (по умолчанию) и Modern (Современная), на всех девяти языках в лаунчере и F10.",
             "Caps Lock на LS и RS образует сочетание L3 + R3 (замедленное прицеливание и сканирование пешком); Q выбирает следующую станцию на RB в транспорте и лодке, пока Mouse1 остаётся; Z — вторая клавиша крестовины вниз, а штатная стрелка вниз остаётся.",
             "QoL выкл. означает не загружено: отключённые плагины паркуются вне live-папки QoL, помощники загружаются только при необходимости, seed и восстановление учитывают переключатели, нативные моды и Discord работают только включёнными и исправными, а при выключенном ничего не скачивается.",
@@ -97,7 +97,7 @@
         "pl": {
           "title": "Indica 0.3.3",
           "items": [
-            "To drzewo robocze jest odizolowanym podglądem uzupełnienia Indica 0.3.3 na Coroq 1.5.1: niepublikowanym, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Silnik podglądu jest nie-PGO (PGO-NA); bramka zgodności istniejącego profilu PGO jest odroczona do opinii o podglądzie i zamrożenia końcowych danych wejściowych silnika.",
+            "To drzewo robocze zawiera lokalnego kandydata testowego w jakości wydania Indica 0.3.3 na Coroq 1.5.1: poprawny PGO na świeżym profilu, niepublikowany, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem; publikacja wymaga testów użytkownika i wyraźnej zgody.",
             "Osobna strona Ustawienia > Sterowanie i zbędny wiersz Preset sterowania są usunięte; oryginalny suwak Ustawienia gry > Sterowanie > Układ klawiszy ma dwa segmenty, Indica (domyślny) i Nowoczesny, we wszystkich dziewięciu językach w launcherze i F10.",
             "Caps Lock na LS i RS tworzy kombinację L3 + R3 (celowanie w zwolnionym tempie i skanowanie pieszo); Q wybiera następną stację na RB w pojeździe i łodzi, gdy Mouse1 zostaje; Z jest drugim klawiszem krzyżaka w dół, a natywna strzałka w dół zostaje.",
             "QoL wyłączone oznacza niezaładowane: wyłączone wtyczki są parkowane poza folderem live QoL, pomocnicy ładują się tylko w razie potrzeby, seed i naprawa respektują przełączniki, natywne mody i Discord działają tylko włączone i zdrowe, a przy wyłączeniu nic się nie pobiera.",
@@ -109,7 +109,7 @@
         "zh-CN": {
           "title": "Indica 0.3.3",
           "items": [
-            "此工作树是 Coroq 1.5.1 上 Indica 0.3.3 后续更新的隔离预览：未发布，Indica 0.3.2 仍是当前公开稳定版。预览引擎为非 PGO（PGO-NA）；现有配置的 PGO 兼容门槛推迟到用户预览反馈并冻结最终引擎输入之后。",
+            "此工作树包含 Coroq 1.5.1 上 Indica 0.3.3 的本地发布质量测试候选：使用全新配置通过 PGO，未发布，Indica 0.3.2 仍是当前公开稳定版；发布需要用户测试和明确批准。",
             "独立的 设置 > 控制 页面和多余的 控制预设 行已移除；原有的 游戏设置 > 控制 > 键位布局 滑块包含 Indica（默认）和 现代 两个选项，在启动器和 F10 的九种语言中一致。",
             "LS 和 RS 上的 Caps Lock 组成 L3 + R3 组合键（慢动作瞄准和步行扫描）；在载具和船只中 Q 通过 RB 选择下一电台，Mouse1 保留；Z 仍是方向键下的第二按键，原生下方向键保留。",
             "QoL 关闭即不加载：禁用的插件停放在 QoL live 文件夹之外，辅助组件仅在需要时加载，初始配置和修复遵守开关，原生模组与 Discord 仅在启用且健康时运行，关闭时绝不下载。",
@@ -122,10 +122,10 @@
       "notes": {
         "en": {
           "new": [
-            "This worktree is an isolated Indica 0.3.3 follow-up preview on Coroq 1.5.1: not published, and Indica 0.3.2 remains the current public stable release. The preview engine is non-PGO (PGO-NA); the existing-profile PGO compatibility gate is deferred until user preview feedback and final frozen engine inputs.",
-            "Preview title is Indica 0.3.3 only; the preview is not published and Indica 0.3.2 remains current public stable. The preview engine is a non-PGO build (PGO-NA).",
-            "Preview engine is non-PGO (PGO-NA). The existing-profile PGO compatibility gate (profile 64d1e3ef…, 0 missing, 0 mismatches, 1280 KiB override, freshness and size checks) is deferred until preview feedback and frozen final engine inputs; no PGO pass or release is claimed for this preview.",
-            "Frozen T1905 upload-ready 0.3.3 candidate PGO record is frozen-candidate history only, separate from this preview engine: engine 0b502b9c… 48,416,256 bytes, watch 5ae44f44… 233,984 bytes, PGO-REPORT 280a5dc7… 1,148 bytes. The preview uses non-PGO coroq-engine.exe ff168fc0… 51,691,520 bytes.",
+            "This worktree carries the local release-quality test candidate for Indica 0.3.3 on Coroq 1.5.1: fresh-profile PGO-valid, not published or released, and Indica 0.3.2 remains the current public stable release. Publication requires user testing and explicit approval; no live gameplay, installer or update-feed validation is claimed.",
+            "Candidate title is Indica 0.3.3 only; this local release-quality test candidate is not published or uploaded, and Indica 0.3.2 remains current public stable. No live gameplay, installer or update-feed validation is claimed.",
+            "Fresh-profile PGO candidate: profile 17,813,536 bytes SHA-256 1ec5af71… (47,042 functions, 9,512 ran, error_count=0) and strict gate passed: 0 functions without profile data, 0 mismatches, 1280 KiB override, freshness passed, size guard passed, exit 0; engine 50,155,008 bytes 47.8 MiB, .text 32.58 MiB, largest function 634.4 KiB.",
+            "Frozen T1905 upload-ready candidate PGO record is history only, separate from this candidate: engine 0b502b9c… 48,416,256 bytes, watch 5ae44f44… 233,984 bytes, PGO-REPORT 280a5dc7… 1,148 bytes. This candidate uses optimized coroq-engine.exe f63b7b58… 50,155,008 bytes, coroq-watch.exe 87032dc5… 233,984 bytes and PGO-REPORT.txt 4ffbe3ce… 1,056 bytes.",
             "Previous 0.3.2 record remains history: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -145,15 +145,16 @@
             "Only the Indica launcher identity stays the Indica leaf: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, setup, uninstaller, window, tray, taskbar button and launcher shortcuts; no GTA VI icon is used for the launcher executable, icon, window, tray, taskbar button or launcher shortcuts."
           ],
           "known": [
-            "Isolated preview only: not published; Indica 0.3.2 remains current public stable. No live hardware in-game benchmark or live validation is claimed. The preview engine is non-PGO (PGO-NA) and the existing-profile PGO gate is deferred. Programs and installer carry no code certificate; SmartScreen, Smart App Control and live-test limits remain disclosed."
+            "Local release-quality test candidate only: not published, uploaded or signed; Indica 0.3.2 remains current public stable and publication needs user testing plus explicit approval. No live gameplay, installer or update-feed validation is claimed. Programs and installer carry no code certificate; SmartScreen, Smart App Control and live-test limits remain disclosed.",
+            "Homestead 0.4.1 is a download-on-toggle catalog entry, default OFF, never bundled; the optional Christmas pack is excluded. Non-MIT licence (personal play and sharing links only) with download-only notice. Indica does not seed Homestead preferences; set Settings > General > Controller shortcut > Off manually. Existing preferences, records and disabled states stay untouched."
           ]
         },
         "fr": {
           "new": [
-            "Cet espace de travail est un aperçu isolé du suivi Indica 0.3.3 sur Coroq 1.5.1 : non publié, et Indica 0.3.2 reste la version stable publique actuelle. Le moteur d’aperçu est non-PGO (PGO-NA) ; la porte de compatibilité PGO avec profil existant est différée jusqu’aux retours d’aperçu et au gel des entrées moteur finales.",
-            "Le titre de l’aperçu est Indica 0.3.3 uniquement ; l’aperçu n’est pas publié et Indica 0.3.2 reste la version stable publique actuelle. Le moteur d’aperçu est une compilation non-PGO (PGO-NA).",
-            "Le moteur d’aperçu est non-PGO (PGO-NA). La porte de compatibilité PGO avec profil existant (profil 64d1e3ef…, 0 manquant, 0 incohérent, dérogation 1280 KiB, contrôles fraîcheur et taille) est différée jusqu’aux retours d’aperçu et aux entrées moteur finales gelées ; aucun succès PGO ni publication n’est revendiqué pour cet aperçu.",
-            "L’enregistrement PGO du candidat gelé T1905 0.3.3 prêt au téléversement est uniquement l’historique du candidat gelé, séparé de ce moteur d’aperçu : moteur 0b502b9c… 48 416 256 octets, watch 5ae44f44… 233 984 octets, PGO-REPORT 280a5dc7… 1 148 octets. L’aperçu utilise coroq-engine.exe non-PGO ff168fc0… 51 691 520 octets.",
+            "Cet espace de travail contient le candidat de test local de qualité finale d’Indica 0.3.3 sur Coroq 1.5.1 : valide PGO sur profil frais, non publié ni diffusé, et Indica 0.3.2 reste la version stable publique actuelle. La publication exige les tests utilisateur et une approbation explicite ; aucune validation en jeu, de l’installateur ou du flux de mise à jour n’est revendiquée.",
+            "Le titre du candidat est Indica 0.3.3 uniquement ; ce candidat de test local de qualité finale n’est ni publié ni téléversé, et Indica 0.3.2 reste la stable publique actuelle. Aucune validation en jeu, de l’installateur ou du flux de mise à jour n’est revendiquée.",
+            "Candidat PGO sur profil frais : profil 17 813 536 octets SHA-256 1ec5af71… (47 042 fonctions, 9 512 exécutées, error_count=0) et contrôle strict réussi : 0 fonction sans données de profil, 0 incohérence, dérogation 1280 KiB, fraîcheur et taille validées, code de sortie 0 ; moteur 50 155 008 octets 47,8 MiB, .text 32,58 MiB, plus grande fonction 634,4 KiB.",
+            "L’enregistrement PGO du candidat gelé T1905 prêt au téléversement est uniquement l’historique, séparé de ce candidat : moteur 0b502b9c… 48 416 256 octets, watch 5ae44f44… 233 984 octets, PGO-REPORT 280a5dc7… 1 148 octets. Ce candidat utilise coroq-engine.exe optimisé f63b7b58… 50 155 008 octets, coroq-watch.exe 87032dc5… 233 984 octets et PGO-REPORT.txt 4ffbe3ce… 1 056 octets.",
             "Historique 0.3.2 : coroq-engine.exe 48,416,256 octets, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c ; coroq-watch.exe 233,984 octets, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58 ; PGO-REPORT.txt 1,143 octets, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -173,15 +174,16 @@
             "Seule l’identité du lanceur Indica reste la feuille : Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, installateur, désinstallateur, fenêtre, zone de notification, bouton de barre des tâches et raccourcis du lanceur ; aucune icône GTA VI n’est utilisée pour l’exécutable, l’icône, la fenêtre, la zone de notification, le bouton de barre des tâches ou les raccourcis du lanceur."
           ],
           "known": [
-            "Aperçu isolé uniquement : non publié ; Indica 0.3.2 reste la version stable publique actuelle. Aucune mesure matérielle en jeu ni validation en direct n’est revendiquée. Le moteur d’aperçu est non-PGO (PGO-NA) et la porte PGO avec profil existant est différée. Programmes et installateur sans certificat de code ; limites SmartScreen, Smart App Control et tests en direct divulguées."
+            "Candidat de test local de qualité finale uniquement : non publié, diffusé, téléversé ni signé ; Indica 0.3.2 reste la stable publique actuelle et la publication exige tests utilisateur et approbation explicite. Aucune validation en jeu, de l’installateur ou du flux n’est revendiquée. Programmes et installateur sans certificat ; limites SmartScreen, Smart App Control et tests en direct divulguées.",
+            "Homestead 0.4.1 : entrée de catalogue téléchargée à l’activation, désactivée par défaut, jamais fournie ; pack de Noël optionnel exclu. Licence non-MIT (jeu personnel et partage par liens seulement), avis de téléchargement seulement. Indica ne sème pas les préférences Homestead ; choisir Settings > General > Controller shortcut > Off. Préférences, enregistrements et états désactivés intacts."
           ]
         },
         "es": {
           "new": [
-            "Este árbol de trabajo es un avance aislado del seguimiento de Indica 0.3.3 sobre Coroq 1.5.1: no publicado, e Indica 0.3.2 sigue siendo la versión estable pública actual. El motor de avance es no-PGO (PGO-NA); la compuerta de compatibilidad PGO con perfil existente se aplaza hasta los comentarios del avance y la congelación de las entradas finales del motor.",
-            "El título del avance es solo Indica 0.3.3; el avance no está publicado e Indica 0.3.2 sigue siendo la estable pública actual. El motor de avance es una compilación no-PGO (PGO-NA).",
-            "El motor de avance es no-PGO (PGO-NA). La compuerta de compatibilidad PGO con perfil existente (perfil 64d1e3ef…, 0 faltantes, 0 no coincidentes, excepción de 1280 KiB, controles de frescura y tamaño) se aplaza hasta los comentarios del avance y las entradas finales congeladas del motor; no se afirma aprobación PGO ni publicación para este avance.",
-            "El registro PGO del candidato congelado T1905 0.3.3 listo para subir es solo historial del candidato congelado, separado de este motor de avance: motor 0b502b9c… 48,416,256 bytes, watch 5ae44f44… 233,984 bytes, PGO-REPORT 280a5dc7… 1,148 bytes. El avance usa coroq-engine.exe no-PGO ff168fc0… 51,691,520 bytes.",
+            "Este árbol de trabajo contiene el candidato de prueba local con calidad de versión de Indica 0.3.3 sobre Coroq 1.5.1: válido en PGO con perfil nuevo, no publicado ni subido, e Indica 0.3.2 sigue siendo la estable pública actual. La publicación requiere pruebas del usuario y aprobación explícita; no se afirma validación en juego, del instalador ni del canal de actualizaciones.",
+            "El título del candidato es solo Indica 0.3.3; este candidato de prueba local con calidad de versión no está publicado ni subido, e Indica 0.3.2 sigue siendo la estable pública actual. No se afirma validación en juego, del instalador ni del canal de actualizaciones.",
+            "Candidato PGO con perfil nuevo: perfil 17.813.536 bytes SHA-256 1ec5af71… (47.042 funciones, 9.512 ejecutadas, error_count=0) y compuerta estricta superada: 0 funciones sin datos de perfil, 0 no coincidentes, excepción de 1280 KiB, frescura y tamaño superados, salida 0; motor 50.155.008 bytes 47,8 MiB, .text 32,58 MiB, función mayor 634,4 KiB.",
+            "El registro PGO del candidato congelado T1905 0.3.3 listo para subir es solo historial, separado de este candidato: motor 0b502b9c… 48.416.256 bytes, watch 5ae44f44… 233.984 bytes, PGO-REPORT 280a5dc7… 1.148 bytes. Este candidato usa coroq-engine.exe optimizado f63b7b58… 50.155.008 bytes, coroq-watch.exe 87032dc5… 233.984 bytes y PGO-REPORT.txt 4ffbe3ce… 1.056 bytes.",
             "Historial 0.3.2: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -201,15 +203,16 @@
             "Solo la identidad del lanzador Indica permanece como hoja Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalador, desinstalador, ventana, bandeja, botón de barra de tareas y atajos del lanzador; no se usa ningún icono GTA VI para el ejecutable, icono, ventana, bandeja, botón de barra de tareas o atajos del lanzador."
           ],
           "known": [
-            "Solo avance aislado: no publicado; Indica 0.3.2 sigue siendo la estable pública actual. No se afirma benchmark de hardware en juego ni validación en vivo. El motor de avance es no-PGO (PGO-NA) y la compuerta PGO con perfil existente está aplazada. Programas e instalador sin certificado de código; límites de SmartScreen, Smart App Control y pruebas en vivo divulgados."
+            "Solo candidato de prueba local con calidad de versión: no publicado, subido ni firmado; Indica 0.3.2 sigue siendo la estable pública actual y la publicación necesita pruebas del usuario y aprobación explícita. No se afirma validación en juego, del instalador ni del canal. Programas e instalador sin certificado de código; límites de SmartScreen, Smart App Control y pruebas en vivo divulgados.",
+            "Homestead 0.4.1 es una entrada de catálogo de descarga al activar, desactivada por defecto, nunca incluida; paquete navideño opcional excluido. Licencia no MIT (solo juego personal y enlaces de compartir), aviso de solo descarga. Indica no siembra preferencias de Homestead; pon Settings > General > Controller shortcut > Off. Preferencias, registros y estados desactivados intactos."
           ]
         },
         "de": {
           "new": [
-            "Dieser Arbeitsbaum ist eine isolierte Vorschau des Indica-0.3.3-Follow-ups auf Coroq 1.5.1: nicht veröffentlicht, und Indica 0.3.2 bleibt die aktuelle öffentliche stabile Version. Die Vorschau-Engine ist Non-PGO (PGO-NA); das bestehende PGO-Profil-Kompatibilitätstor ist bis zu Benutzer-Vorschau-Feedback und eingefrorenen endgültigen Engine-Eingaben verschoben.",
-            "Der Vorschautitel ist nur Indica 0.3.3; die Vorschau ist nicht veröffentlicht und Indica 0.3.2 bleibt aktuelle öffentliche stabile Version. Die Vorschau-Engine ist ein Non-PGO-Build (PGO-NA).",
-            "Die Vorschau-Engine ist Non-PGO (PGO-NA). Das bestehende PGO-Profil-Kompatibilitätstor (Profil 64d1e3ef…, 0 fehlend, 0 abweichend, 1280-KiB-Ausnahme, Frische- und Größenschutz) ist bis zu Vorschau-Feedback und eingefrorenen endgültigen Engine-Eingaben verschoben; für diese Vorschau wird kein PGO-Erfolg oder Release beansprucht.",
-            "Der PGO-Datensatz des eingefrorenen T1905-0.3.3-Upload-Kandidaten ist nur Kandidaten-Historie, getrennt von dieser Vorschau-Engine: Engine 0b502b9c… 48.416.256 Bytes, Watch 5ae44f44… 233.984 Bytes, PGO-REPORT 280a5dc7… 1.148 Bytes. Die Vorschau nutzt die Non-PGO coroq-engine.exe ff168fc0… 51.691.520 Bytes.",
+            "Dieser Arbeitsbaum enthält den lokalen Testkandidaten in Release-Qualität für Indica 0.3.3 auf Coroq 1.5.1: PGO-gültig mit frischem Profil, nicht veröffentlicht oder hochgeladen, und Indica 0.3.2 bleibt die aktuelle öffentliche stabile Version. Eine Veröffentlichung erfordert Benutzertests und ausdrückliche Zustimmung; keine Live-Validierung von Spiel, Installer oder Update-Feed wird beansprucht.",
+            "Der Kandidatentitel ist nur Indica 0.3.3; dieser lokale Testkandidat in Release-Qualität ist weder veröffentlicht noch hochgeladen, und Indica 0.3.2 bleibt aktuelle öffentliche stabile Version. Keine Live-Validierung von Spiel, Installer oder Update-Feed wird beansprucht.",
+            "PGO-Kandidat mit frischem Profil: Profil 17.813.536 Bytes SHA-256 1ec5af71… (47.042 Funktionen, 9.512 ausgeführt, error_count=0) und strenges Tor bestanden: 0 Funktionen ohne Profildaten, 0 abweichend, 1280-KiB-Ausnahme, Frische und Größe bestanden, Exit 0; Engine 50.155.008 Bytes 47,8 MiB, .text 32,58 MiB, größte Funktion 634,4 KiB.",
+            "Der PGO-Datensatz des eingefrorenen T1905-0.3.3-Upload-Kandidaten ist nur Historie, getrennt von diesem Kandidaten: Engine 0b502b9c… 48.416.256 Bytes, Watch 5ae44f44… 233.984 Bytes, PGO-REPORT 280a5dc7… 1.148 Bytes. Dieser Kandidat nutzt optimierte coroq-engine.exe f63b7b58… 50.155.008 Bytes, coroq-watch.exe 87032dc5… 233.984 Bytes und PGO-REPORT.txt 4ffbe3ce… 1.056 Bytes.",
             "0.3.2-Historie: coroq-engine.exe 48,416,256 Bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 Bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 Bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -229,15 +232,16 @@
             "Nur die Launcher-Identität von Indica bleibt das Indica-Blatt: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, Setup, Deinstaller, Fenster, Infobereich, Taskleistenschaltfläche und Launcher-Verknüpfungen; kein GTA-VI-Symbol wird für Launcher-Exe, Symbol, Fenster, Infobereich, Taskleistenschaltfläche oder Launcher-Verknüpfungen verwendet."
           ],
           "known": [
-            "Nur isolierte Vorschau: nicht veröffentlicht; Indica 0.3.2 bleibt aktuelle öffentliche stabile Version. Kein Hardware-Benchmark im Spiel oder Live-Test wird beansprucht. Die Vorschau-Engine ist Non-PGO (PGO-NA) und das bestehende PGO-Profil-Tor ist verschoben. Programme und Installer tragen kein Codezertifikat; SmartScreen-, Smart-App-Control- und Live-Test-Grenzen bleiben offengelegt."
+            "Nur lokaler Release-Qualität-Testkandidat: nicht veröffentlicht, hochgeladen oder signiert; Indica 0.3.2 bleibt aktuelle öffentliche stabile Version; Veröffentlichung braucht Benutzertests und ausdrückliche Zustimmung. Keine Live-Validierung von Spiel, Installer oder Feed beansprucht. Programme und Installer ohne Codezertifikat; SmartScreen-, Smart-App-Control- und Live-Test-Grenzen offengelegt.",
+            "Homestead 0.4.1 ist ein Download-bei-Aktivierung-Katalogeintrag, Standard aus, nie gebündelt; optionales Weihnachtspaket ausgeschlossen. Non-MIT-Lizenz (nur privates Spielen und Freigabelinks), Nur-Download-Hinweis. Indica setzt keine Homestead-Einstellungen vor; Settings > General > Controller shortcut > Off wählen. Bestehende Einstellungen, Daten und deaktivierte Zustände bleiben erhalten."
           ]
         },
         "it": {
           "new": [
-            "Questo albero di lavoro è un’anteprima isolata del seguito di Indica 0.3.3 su Coroq 1.5.1: non pubblicata, e Indica 0.3.2 resta la versione stabile pubblica attuale. Il motore dell’anteprima è non-PGO (PGO-NA); il gate di compatibilità PGO con profilo esistente è rinviato fino al feedback dell’anteprima e al congelamento degli input finali del motore.",
-            "Il titolo dell’anteprima è solo Indica 0.3.3; l’anteprima non è pubblicata e Indica 0.3.2 resta la stabile pubblica attuale. Il motore dell’anteprima è una build non-PGO (PGO-NA).",
-            "Il motore dell’anteprima è non-PGO (PGO-NA). Il gate di compatibilità PGO con profilo esistente (profilo 64d1e3ef…, 0 mancanti, 0 non corrispondenti, deroga 1280 KiB, controlli freschezza e dimensione) è rinviato fino al feedback dell’anteprima e agli input finali congelati del motore; nessun superamento PGO o rilascio è rivendicato per l’anteprima.",
-            "Il record PGO del candidato congelato T1905 0.3.3 pronto al caricamento è solo storico del candidato, separato da questo motore di anteprima: motore 0b502b9c… 48.416.256 byte, watch 5ae44f44… 233.984 byte, PGO-REPORT 280a5dc7… 1.148 byte. L’anteprima usa coroq-engine.exe non-PGO ff168fc0… 51.691.520 byte.",
+            "Questo albero di lavoro contiene il candidato di test locale di qualità release di Indica 0.3.3 su Coroq 1.5.1: valido PGO con profilo fresco, non pubblicato né caricato, e Indica 0.3.2 resta la stabile pubblica attuale. La pubblicazione richiede test dell’utente e approvazione esplicita; nessuna validazione dal vivo di gioco, installatore o feed aggiornamenti è rivendicata.",
+            "Il titolo del candidato è solo Indica 0.3.3; questo candidato di test locale di qualità release non è pubblicato né caricato, e Indica 0.3.2 resta la stabile pubblica attuale. Nessuna validazione dal vivo di gioco, installatore o feed aggiornamenti è rivendicata.",
+            "Candidato PGO con profilo fresco: profilo 17.813.536 byte SHA-256 1ec5af71… (47.042 funzioni, 9.512 eseguite, error_count=0) e gate rigoroso superato: 0 funzioni senza dati di profilo, 0 non corrispondenti, deroga 1280 KiB, freschezza e dimensione superate, uscita 0; motore 50.155.008 byte 47,8 MiB, .text 32,58 MiB, funzione più grande 634,4 KiB.",
+            "Il record PGO del candidato congelato T1905 0.3.3 pronto al caricamento è solo storico, separato da questo candidato: motore 0b502b9c… 48.416.256 byte, watch 5ae44f44… 233.984 byte, PGO-REPORT 280a5dc7… 1.148 byte. Questo candidato usa coroq-engine.exe ottimizzato f63b7b58… 50.155.008 byte, coroq-watch.exe 87032dc5… 233.984 byte e PGO-REPORT.txt 4ffbe3ce… 1.056 byte.",
             "Storico 0.3.2: coroq-engine.exe 48,416,256 byte, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 byte, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 byte, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -257,15 +261,16 @@
             "Solo l’identità del launcher Indica resta la foglia Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, installer, disinstallatore, finestra, tray, pulsante in barra delle applicazioni e collegamenti del launcher; nessuna icona GTA VI è usata per eseguibile, icona, finestra, tray, pulsante in barra delle applicazioni o collegamenti del launcher."
           ],
           "known": [
-            "Solo anteprima isolata: non pubblicata; Indica 0.3.2 resta la stabile pubblica attuale. Non si rivendica alcun benchmark hardware in gioco o validazione live. Il motore dell’anteprima è non-PGO (PGO-NA) e il gate PGO con profilo esistente è rinviato. Programmi e installer senza certificato di codice; limiti SmartScreen, Smart App Control e test live divulgati."
+            "Solo candidato di test locale di qualità release: non pubblicato, caricato o firmato; Indica 0.3.2 resta la stabile pubblica attuale e la pubblicazione richiede test dell’utente e approvazione esplicita. Nessuna validazione dal vivo di gioco, installatore o feed è rivendicata. Programmi e installer senza certificato di codice; limiti SmartScreen, Smart App Control e test dal vivo divulgati.",
+            "Homestead 0.4.1 è una voce di catalogo download all’attivazione, spenta di default, mai inclusa; pacchetto natalizio opzionale escluso. Licenza non MIT (solo gioco personale e link di condivisione), avviso di solo download. Indica non presemina le preferenze Homestead; impostare Settings > General > Controller shortcut > Off a mano. Preferenze, record e stati disattivati esistenti intatti."
           ]
         },
         "pt-BR": {
           "new": [
-            "Esta árvore de trabalho é uma prévia isolada do acompanhamento do Indica 0.3.3 no Coroq 1.5.1: não publicada, e o Indica 0.3.2 continua sendo a versão estável pública atual. O motor da prévia é não-PGO (PGO-NA); o portão de compatibilidade PGO com perfil existente fica adiado até o feedback da prévia e o congelamento das entradas finais do motor.",
-            "O título da prévia é apenas Indica 0.3.3; a prévia não é publicada e o Indica 0.3.2 continua sendo a estável pública atual. O motor da prévia é uma compilação não-PGO (PGO-NA).",
-            "O motor da prévia é não-PGO (PGO-NA). O portão de compatibilidade PGO com perfil existente (perfil 64d1e3ef…, 0 ausentes, 0 incompatíveis, exceção de 1280 KiB, verificações de atualidade e tamanho) fica adiado até o feedback da prévia e as entradas finais congeladas do motor; nenhuma aprovação PGO ou publicação é alegada para esta prévia.",
-            "O registro PGO do candidato congelado T1905 0.3.3 pronto para envio é apenas histórico do candidato, separado deste motor de prévia: motor 0b502b9c… 48.416.256 bytes, watch 5ae44f44… 233.984 bytes, PGO-REPORT 280a5dc7… 1.148 bytes. A prévia usa coroq-engine.exe não-PGO ff168fc0… 51.691.520 bytes.",
+            "Esta árvore de trabalho contém o candidato de teste local com qualidade de versão do Indica 0.3.3 no Coroq 1.5.1: válido em PGO com perfil novo, não publicado nem enviado, e o Indica 0.3.2 continua sendo a estável pública atual. A publicação exige testes do usuário e aprovação explícita; nenhuma validação ao vivo de jogo, instalador ou feed de atualização é alegada.",
+            "O título do candidato é apenas Indica 0.3.3; este candidato de teste local com qualidade de versão não está publicado nem enviado, e o Indica 0.3.2 continua sendo a estável pública atual. Nenhuma validação ao vivo de jogo, instalador ou feed de atualização é alegada.",
+            "Candidato PGO com perfil novo: perfil 17.813.536 bytes SHA-256 1ec5af71… (47.042 funções, 9.512 executadas, error_count=0) e portão rigoroso aprovado: 0 funções sem dados de perfil, 0 incompatíveis, exceção de 1280 KiB, atualidade e tamanho aprovados, saída 0; motor 50.155.008 bytes 47,8 MiB, .text 32,58 MiB, maior função 634,4 KiB.",
+            "O registro PGO do candidato congelado T1905 0.3.3 pronto para envio é apenas histórico, separado deste candidato: motor 0b502b9c… 48.416.256 bytes, watch 5ae44f44… 233.984 bytes, PGO-REPORT 280a5dc7… 1.148 bytes. Este candidato usa coroq-engine.exe otimizado f63b7b58… 50.155.008 bytes, coroq-watch.exe 87032dc5… 233.984 bytes e PGO-REPORT.txt 4ffbe3ce… 1.056 bytes.",
             "Histórico 0.3.2: coroq-engine.exe 48,416,256 bytes, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 bytes, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 bytes, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -285,15 +290,16 @@
             "Só a identidade do launcher Indica permanece a folha Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalador, desinstalador, janela, bandeja, botão da barra de tarefas e atalhos do launcher; nenhum ícone GTA VI é usado para executável, ícone, janela, bandeja, botão da barra de tarefas ou atalhos do launcher."
           ],
           "known": [
-            "Somente prévia isolada: não publicada; o Indica 0.3.2 continua sendo a estável pública atual. Nenhum benchmark de hardware em jogo ou validação ao vivo é alegado. O motor da prévia é não-PGO (PGO-NA) e o portão PGO com perfil existente está adiado. Programas e instalador sem certificado de código; limites do SmartScreen, Smart App Control e testes ao vivo continuam divulgados."
+            "Somente candidato de teste local com qualidade de versão: não publicado, enviado ou assinado; o Indica 0.3.2 continua sendo a estável pública atual e a publicação exige testes do usuário e aprovação explícita. Nenhuma validação ao vivo de jogo, instalador ou feed é alegada. Programas e instalador sem certificado de código; limites do SmartScreen, Smart App Control e testes ao vivo divulgados.",
+            "Homestead 0.4.1 é uma entrada de catálogo de download ao ativar, desligada por padrão, nunca incluída; pacote natalino opcional excluído. Licença não MIT (apenas jogo pessoal e links de compartilhamento), aviso de somente download. Indica não semeia preferências do Homestead; defina Settings > General > Controller shortcut > Off. Preferências, registros e estados desativados intactos."
           ]
         },
         "ru": {
           "new": [
-            "Этот рабочий каталог — изолированный предварительный просмотр обновления Indica 0.3.3 на Coroq 1.5.1: не опубликован, а Indica 0.3.2 остаётся текущим публичным стабильным релизом. Движок предпросмотра — без PGO (PGO-NA); проверка совместимости существующего PGO-профиля отложена до отзывов о предпросмотре и фиксации финальных входных данных движка.",
-            "Название предпросмотра — только Indica 0.3.3; предпросмотр не опубликован, а Indica 0.3.2 остаётся текущим публичным стабильным релизом. Движок предпросмотра собран без PGO (PGO-NA).",
-            "Движок предпросмотра — без PGO (PGO-NA). Проверка совместимости существующего PGO-профиля (профиль 64d1e3ef…, 0 отсутствующих, 0 несовпадающих, допуск 1280 КиБ, проверки свежести и размера) отложена до отзывов о предпросмотре и финальных замороженных входных данных движка; для предпросмотра не заявляется пройденный PGO-контроль или релиз.",
-            "Запись PGO замороженного кандидата T1905 0.3.3, готового к загрузке, — только история кандидата, отдельная от этого движка предпросмотра: движок 0b502b9c… 48 416 256 байт, watch 5ae44f44… 233 984 байт, PGO-REPORT 280a5dc7… 1 148 байт. Предпросмотр использует непрофилированный coroq-engine.exe ff168fc0… 51 691 520 байт.",
+            "Этот рабочий каталог содержит локальный тестовый кандидат качества релиза Indica 0.3.3 на Coroq 1.5.1: действителен PGO на свежем профиле, не опубликован и не загружен, а Indica 0.3.2 остаётся текущим публичным стабильным релизом. Публикация требует тестирования пользователем и явного одобрения; живая проверка игры, установщика или канала обновлений не заявляется.",
+            "Название кандидата — только Indica 0.3.3; этот локальный тестовый кандидат качества релиза не опубликован и не загружен, а Indica 0.3.2 остаётся текущим публичным стабильным релизом. Живая проверка игры, установщика или канала обновлений не заявляется.",
+            "Кандидат PGO на свежем профиле: профиль 17 813 536 байт SHA-256 1ec5af71… (47 042 функции, 9 512 запущено, error_count=0) и строгий контроль пройден: 0 функций без данных профиля, 0 несовпадающих, допуск 1280 КиБ, свежесть и размер пройдены, код выхода 0; движок 50 155 008 байт 47,8 MiB, .text 32,58 MiB, крупнейшая функция 634,4 KiB.",
+            "Запись PGO замороженного кандидата T1905 0.3.3, готового к загрузке, — только история, отдельная от этого кандидата: движок 0b502b9c… 48 416 256 байт, watch 5ae44f44… 233 984 байт, PGO-REPORT 280a5dc7… 1 148 байт. Этот кандидат использует оптимизированный coroq-engine.exe f63b7b58… 50 155 008 байт, coroq-watch.exe 87032dc5… 233 984 байт и PGO-REPORT.txt 4ffbe3ce… 1 056 байт.",
             "История 0.3.2: coroq-engine.exe 48,416,256 байт, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 байт, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 байт, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -313,15 +319,16 @@
             "Только идентичность лаунчера Indica остаётся листом Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, установщик, деинсталлятор, окно, трей, кнопка панели задач и ярлыки лаунчера; значок GTA VI не используется для исполняемого файла, значка, окна, трея, кнопки панели задач или ярлыков лаунчера."
           ],
           "known": [
-            "Только изолированный предпросмотр: не опубликован; Indica 0.3.2 остаётся текущим публичным стабильным релизом. Игровой аппаратный бенчмарк или живая проверка не заявляются. Движок предпросмотра без PGO (PGO-NA), проверка существующего PGO-профиля отложена. Установщик и программы без сертификата кода; ограничения SmartScreen, Smart App Control и живых тестов раскрыты."
+            "Только локальный тестовый кандидат качества релиза: не опубликован, не загружен и не подписан; Indica 0.3.2 остаётся текущим публичным стабильным релизом, а публикация требует тестирования пользователем и явного одобрения. Живая проверка игры, установщика или канала не заявляется. Установщик и программы без сертификата кода; ограничения SmartScreen, Smart App Control и живых тестов раскрыты.",
+            "Homestead 0.4.1 — запись каталога загрузки при включении, по умолчанию выкл., не входит в комплект; опциональный рождественский пакет исключён. Лицензия не MIT (только личная игра и ссылки для обмена), уведомление «только загрузка». Indica не задаёт настройки Homestead; выберите Settings > General > Controller shortcut > Off вручную. Настройки, записи и отключённые состояния сохраняются."
           ]
         },
         "pl": {
           "new": [
-            "To drzewo robocze jest odizolowanym podglądem uzupełnienia Indica 0.3.3 na Coroq 1.5.1: niepublikowanym, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Silnik podglądu jest nie-PGO (PGO-NA); bramka zgodności istniejącego profilu PGO jest odroczona do opinii o podglądzie i zamrożenia końcowych danych wejściowych silnika.",
-            "Tytuł podglądu to tylko Indica 0.3.3; podgląd nie jest publikowany, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Silnik podglądu jest kompilacją nie-PGO (PGO-NA).",
-            "Silnik podglądu jest nie-PGO (PGO-NA). Bramka zgodności istniejącego profilu PGO (profil 64d1e3ef…, 0 brakujących, 0 niezgodnych, wyjątek 1280 KiB, kontrole świeżości i rozmiaru) jest odroczona do opinii o podglądzie i zamrożonych końcowych danych silnika; dla podglądu nie twierdzi się zaliczenia PGO ani wydania.",
-            "Zapis PGO zamrożonego kandydata T1905 0.3.3 gotowego do przesłania to tylko historia kandydata, oddzielna od tego silnika podglądu: silnik 0b502b9c… 48 416 256 B, watch 5ae44f44… 233 984 B, PGO-REPORT 280a5dc7… 1 148 B. Podgląd używa nie-PGO coroq-engine.exe ff168fc0… 51 691 520 B.",
+            "To drzewo robocze zawiera lokalnego kandydata testowego w jakości wydania Indica 0.3.3 na Coroq 1.5.1: poprawny PGO na świeżym profilu, niepublikowany ani niewysłany, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Publikacja wymaga testów użytkownika i wyraźnej zgody; nie twierdzi się walidacji na żywo gry, instalatora ani kanału aktualizacji.",
+            "Tytuł kandydata to tylko Indica 0.3.3; ten lokalny kandydat testowy w jakości wydania nie jest opublikowany ani wysłany, a Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Nie twierdzi się walidacji na żywo gry, instalatora ani kanału aktualizacji.",
+            "Kandydat PGO na świeżym profilu: profil 17 813 536 B SHA-256 1ec5af71… (47 042 funkcje, 9 512 uruchomionych, error_count=0) i ścisła bramka zaliczona: 0 funkcji bez danych profilu, 0 niezgodnych, wyjątek 1280 KiB, świeżość i rozmiar zaliczone, kod wyjścia 0; silnik 50 155 008 B 47,8 MiB, .text 32,58 MiB, największa funkcja 634,4 KiB.",
+            "Zapis PGO zamrożonego kandydata T1905 0.3.3 gotowego do przesłania to tylko historia, oddzielna od tego kandydata: silnik 0b502b9c… 48 416 256 B, watch 5ae44f44… 233 984 B, PGO-REPORT 280a5dc7… 1 148 B. Ten kandydat używa zoptymalizowanego coroq-engine.exe f63b7b58… 50 155 008 B, coroq-watch.exe 87032dc5… 233 984 B i PGO-REPORT.txt 4ffbe3ce… 1 056 B.",
             "Historia 0.3.2: coroq-engine.exe 48,416,256 B, SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c; coroq-watch.exe 233,984 B, SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58; PGO-REPORT.txt 1,143 B, SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e."
           ],
           "improved": [
@@ -341,15 +348,16 @@
             "Tylko tożsamość launchera Indica pozostaje liściem Indica: Indica.exe, coroq-desktop.exe, coroq-cli.exe, coroq-nvprofile.exe, instalator, deinstalator, okno, zasobnik, przycisk paska zadań i skróty launchera; żadna ikona GTA VI nie jest używana dla pliku wykonywalnego, ikony, okna, zasobnika, przycisku paska zadań ani skrótów launchera."
           ],
           "known": [
-            "Tylko odizolowany podgląd: niepublikowany; Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem. Nie twierdzi się testu sprzętowego w grze ani walidacji na żywo. Silnik podglądu jest nie-PGO (PGO-NA), a bramka istniejącego profilu PGO odroczona. Programy i instalator bez certyfikatu kodu; ujawniono ograniczenia SmartScreen, Smart App Control i testów na żywo."
+            "Tylko lokalny kandydat testowy w jakości wydania: niepublikowany, niewysłany ani niepodpisany; Indica 0.3.2 pozostaje bieżącym publicznym stabilnym wydaniem, a publikacja wymaga testów użytkownika i wyraźnej zgody. Nie twierdzi się walidacji na żywo gry, instalatora ani kanału. Programy i instalator bez certyfikatu kodu; ujawniono ograniczenia SmartScreen, Smart App Control i testów na żywo.",
+            "Homestead 0.4.1 to wpis katalogu pobierania przy włączeniu, domyślnie wyłączony, nie dołączany; opcjonalny pakiet świąteczny wykluczony. Licencja nie-MIT (tylko gra osobista i linki do udostępniania), informacja o tylko pobieraniu. Indica nie zasiewa preferencji Homestead; ustaw Settings > General > Controller shortcut > Off ręcznie. Istniejące preferencje, zapisy i stany wyłączone są nietknięte."
           ]
         },
         "zh-CN": {
           "new": [
-            "此工作树是 Coroq 1.5.1 上 Indica 0.3.3 后续更新的隔离预览：未发布，Indica 0.3.2 仍是当前公开稳定版。预览引擎为非 PGO（PGO-NA）；现有配置的 PGO 兼容门槛推迟到用户预览反馈并冻结最终引擎输入之后。",
-            "预览标题仅为 Indica 0.3.3；预览未发布，Indica 0.3.2 仍是当前公开稳定版。预览引擎为非 PGO 构建（PGO-NA）。",
-            "预览引擎为非 PGO（PGO-NA）。现有配置的 PGO 兼容门槛（配置 64d1e3ef…，0 缺失、0 不匹配、1280 KiB 覆盖、新鲜度和大小检查）推迟到预览反馈并冻结最终引擎输入之后；此预览不宣称通过 PGO 或已发布。",
-            "已冻结的 T1905 0.3.3 可上传候选的 PGO 记录仅属于该冻结候选的历史，与本预览引擎分离：引擎 0b502b9c… 48,416,256 字节，watch 5ae44f44… 233,984 字节，PGO-REPORT 280a5dc7… 1,148 字节。预览使用非 PGO 的 coroq-engine.exe ff168fc0… 51,691,520 字节。",
+            "此工作树包含 Coroq 1.5.1 上 Indica 0.3.3 的本地发布质量测试候选：使用全新配置通过 PGO，未发布或上传，Indica 0.3.2 仍是当前公开稳定版。发布需要用户测试和明确批准；不宣称完成游戏、安装程序或更新源的实时验证。",
+            "候选标题仅为 Indica 0.3.3；此本地发布质量测试候选未发布或上传，Indica 0.3.2 仍是当前公开稳定版。不宣称完成游戏、安装程序或更新源的实时验证。",
+            "使用全新配置的 PGO 候选：配置 17,813,536 字节 SHA-256 1ec5af71…（47,042 个函数，运行 9,512 个，error_count=0），严格门槛通过：0 个无配置数据函数、0 个不匹配、1280 KiB 覆盖、新鲜度和大小检查通过，退出码 0；引擎 50,155,008 字节 47.8 MiB，.text 32.58 MiB，最大函数 634.4 KiB。",
+            "已冻结的 T1905 0.3.3 可上传候选的 PGO 记录仅为历史，与本候选分离：引擎 0b502b9c… 48,416,256 字节，watch 5ae44f44… 233,984 字节，PGO-REPORT 280a5dc7… 1,148 字节。本候选使用优化版 coroq-engine.exe f63b7b58… 50,155,008 字节、coroq-watch.exe 87032dc5… 233,984 字节和 PGO-REPORT.txt 4ffbe3ce… 1,056 字节。",
             "0.3.2 历史记录：coroq-engine.exe 48,416,256 字节，SHA-256 7c6429ce0bcda856b497e7e8a8509b6fc4995c06486cbe449d4d91fbcf5af01c；coroq-watch.exe 233,984 字节，SHA-256 33c34d8049e19024b0784c352a9d0fea7d48b21dc39bbbc777c9f52445994e58；PGO-REPORT.txt 1,143 字节，SHA-256 9d002815411fae2e69025bf2a7fae4e690aad7e23259ceebd87230c52ca08f0e。"
           ],
           "improved": [
@@ -369,7 +377,8 @@
             "仅 Indica 启动器自身身份保持 Indica 叶子：Indica.exe、coroq-desktop.exe、coroq-cli.exe、coroq-nvprofile.exe、安装程序、卸载程序、窗口、托盘、任务栏按钮和启动器快捷方式；启动器可执行文件、图标、窗口、托盘、任务栏按钮或启动器快捷方式均不使用 GTA VI 图标。"
           ],
           "known": [
-            "仅为隔离预览：未发布；Indica 0.3.2 仍是当前公开稳定版。不宣称完成游戏内硬件实测或实时验证。预览引擎为非 PGO（PGO-NA），现有配置的 PGO 门槛推迟。程序和安装程序无代码证书；SmartScreen、Smart App Control 和实时测试限制照常披露。"
+            "仅为本地发布质量测试候选：未发布、未上传、未签名；Indica 0.3.2 仍是当前公开稳定版，发布需要用户测试和明确批准。不宣称完成游戏、安装程序或更新源的实时验证。程序和安装程序无代码证书；SmartScreen、Smart App Control 和实时测试限制照常披露。",
+            "Homestead 0.4.1 为切换时下载的目录条目，默认关闭，从不捆绑；可选圣诞包已排除。非 MIT 许可证（仅限个人游玩和分享链接），附仅下载声明。Indica 不预置 Homestead 偏好；请手动设置 Settings > General > Controller shortcut > Off。现有偏好、记录和禁用状态保持不变。"
           ]
         }
       }
