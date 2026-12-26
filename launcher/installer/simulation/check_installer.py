@@ -81,7 +81,7 @@ def alias_model_checks(iss):
     folder = r"C:\Apps\Indica"
     old_folder = r"C:\Apps\Indica Old"
 
-    def entry(where, shown="Indica 0.3.2"):
+    def entry(where, shown="Indica 0.3.3"):
         return {"DisplayName": shown, "InstallLocation": where, "UninstallString": f'"{where}\\unins000.exe"'}
 
     def seed():
@@ -261,14 +261,14 @@ def live_arp_check():
         env = dict(os.environ)
         env["COROQ_ISCC"] = str(iscc)
         build = subprocess.run(
-            [sys.executable, str(INSTALLER / "build_installer.py"), "--tree", str(tree), "--version", "0.3.2", "--out", str(out)],
+            [sys.executable, str(INSTALLER / "build_installer.py"), "--tree", str(tree), "--version", "0.3.3", "--out", str(out)],
             env=env, capture_output=True, text=True, errors="replace", timeout=180)
         need(build.returncode == 0, f"ISCC compile of indica.iss failed: {build.stdout}\n{build.stderr}")
-        setup = out / "Indica-Setup-0.3.2.exe"
+        setup = out / "Indica-Setup-0.3.3.exe"
         need(setup.is_file(), "ISCC produced no setup exe")
 
-        def entry(where, shown="Indica 0.3.2"):
-            return {"DisplayName": shown, "DisplayVersion": "0.3.2", "InstallLocation": str(where),
+        def entry(where, shown="Indica 0.3.3"):
+            return {"DisplayName": shown, "DisplayVersion": "0.3.3", "InstallLocation": str(where),
                     "UninstallString": f'"{where}\\IndicaSetup.exe" /uninstall /scope=user /target="{where}"'}
 
         write_entry(user, winreg.KEY_WOW64_64KEY, DUPLICATE_KEY, entry(install_dir))
@@ -290,7 +290,7 @@ def live_arp_check():
         need(f"Uninstall entry points to {install_dir}\\IndicaSetup.exe" in log, "PointUninstallToFrontEnd did not rewrite the own entry")
         need(f"Removed a duplicate uninstall entry of this folder: {OWN_KEY}" not in log,
              "installer deleted its own ARP entry as a duplicate through the HKCU32/HKCU64 alias")
-        need((install_dir / ".indica-version").read_text(encoding="utf-8").strip() == "0.3.2", "install marker missing")
+        need((install_dir / ".indica-version").read_text(encoding="utf-8").strip() == "0.3.3", "install marker missing")
         need((install_dir / "Indica.exe").is_file(), "dummy launcher not installed")
 
         expected = f'"{install_dir}\\IndicaSetup.exe" /uninstall /scope=user /target="{install_dir}"'
@@ -299,7 +299,7 @@ def live_arp_check():
             need(values is not None, f"per-user install lost its HKCU ARP own entry (view {view})")
             need(values.get("UninstallString") == expected, f"UninstallString is not the front-end command: {values.get('UninstallString')}")
             need(values.get("QuietUninstallString") == expected + " /S", f"QuietUninstallString wrong: {values.get('QuietUninstallString')}")
-            need(values.get("DisplayName") == "Indica 0.3.2" and values.get("DisplayVersion") == "0.3.2", f"display values wrong: {values}")
+            need(values.get("DisplayName") == "Indica 0.3.3" and values.get("DisplayVersion") == "0.3.3", f"display values wrong: {values}")
             need(os.path.normcase(str(values.get("InstallLocation", "")).rstrip("\\")) == os.path.normcase(str(install_dir)),
                  f"InstallLocation wrong: {values.get('InstallLocation')}")
             need(os.path.normcase(str(values.get("DisplayIcon", "")).rstrip("\\")) == os.path.normcase(str(install_dir / "Indica.exe")),

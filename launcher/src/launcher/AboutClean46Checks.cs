@@ -50,9 +50,9 @@ internal sealed partial class Shell {
 
     internal static void AboutClean46Checks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("aboutClean46: " + what); };
-        need(Product.Version == "0.3.2","the semantic app version is 0.3.2 (" + Product.Version + ")");
-        need(Product.DisplayVersion == "0.3.2","the visible app version is 0.3.2 (" + Product.DisplayVersion + ")");
-        need(Product.ForDisplay("0.3.0-rc.2") == "0.3.0 RC.2" && Product.ForDisplay("0.3.2") == "0.3.2" && Product.ForDisplay("1.4.2") == "1.4.2","the version display helper");
+        need(Product.Version == "0.3.3","the semantic app version is 0.3.3 (" + Product.Version + ")");
+        need(Product.DisplayVersion == "0.3.3","the visible app version is 0.3.3 (" + Product.DisplayVersion + ")");
+        need(Product.ForDisplay("0.3.0-rc.2") == "0.3.0 RC.2" && Product.ForDisplay("0.3.3") == "0.3.3" && Product.ForDisplay("1.4.2") == "1.4.2","the version display helper");
         string en = new Locale("en","en").T("trademarkNotice");
         need(en == TrademarkNoticeEn,"en: the notice word for word (" + en + ")");
         foreach (string code in Locale.Codes) {
@@ -136,7 +136,7 @@ internal sealed partial class Shell {
                     need(!WebAddress.IsMatch(said),code + ": About shows an external address or community name: " + said);
                 }
                 need(!words.Any(w => w.IndexOf("Fluxer",StringComparison.OrdinalIgnoreCase) >= 0),code + ": About still names Fluxer");
-                need(words.Any(w => w.Contains("0.3.2")) && !words.Any(w => w.Contains("0.3.1")) && !words.Any(w => w.Contains("0.3.0")) && !words.Any(w => w.Contains("0.3.0-rc.2")) && !words.Any(w => w.Contains("1.4.2")),code + ": About shows the 0.3.2 app version and no old or prerelease product version");
+                need(words.Any(w => w.Contains("0.3.3")) && !words.Any(w => w.Contains("0.3.1")) && !words.Any(w => w.Contains("0.3.0")) && !words.Any(w => w.Contains("0.3.0-rc.2")) && !words.Any(w => w.Contains("1.4.2")),code + ": About shows the 0.3.3 app version and no old or prerelease product version");
                 var buttons = LogicalAll<Button>(about).ToList();
                 foreach (var b in buttons) {
                     string name = NameOf(b);

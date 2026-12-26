@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build and test the portable x64 Windows distribution. Run with Python 3.11+.
 
-Every Indica 0.3.2 package also bundles the pinned qol/ folder from the external
+Every Indica 0.3.3 package also bundles the pinned qol/ folder from the external
 payload cache (--qol-cache, $INDICA_QOL_CACHE or ../payload-cache/indica-0.3.1-qol).
 The cache is verified by size/SHA-256 before packaging; nothing is downloaded here.
 """
@@ -736,7 +736,7 @@ def qol_payload_tool():
 
 
 def qol_package_files(cache=None):
-    """Verified qol/ release-tree files that every 0.3.2 portable package carries."""
+    """Verified qol/ release-tree files that every 0.3.3 portable package carries."""
     module = qol_payload_tool()
     root = Path(cache) if cache is not None else module.default_cache_root()
     try:
@@ -857,7 +857,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
                     )
     rust_notices(archive, metadata)
     if qol is None:
-        raise ValueError("QoL payload entries were not supplied: every 0.3.2 package bundles qol/")
+        raise ValueError("QoL payload entries were not supplied: every 0.3.3 package bundles qol/")
     for name, data in sorted(qol.items()):
         put(archive, name, data)
 

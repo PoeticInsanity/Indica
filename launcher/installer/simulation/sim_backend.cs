@@ -109,7 +109,7 @@ internal static class Program {
     static int Install(string[] args) {
         string folder = Value(args,"/DIR=");
         string progress = Value(args,"/PROGRESS="), log = Value(args,"/LOG=");
-        string version = Environment.GetEnvironmentVariable("COROQ_SETUP_SIM_VERSION") ?? "0.3.2";
+        string version = Environment.GetEnvironmentVariable("COROQ_SETUP_SIM_VERSION") ?? "0.3.3";
         string mode = Environment.GetEnvironmentVariable("COROQ_SETUP_SIM_MODE") ?? "install";
         if (String.IsNullOrEmpty(folder)) { Log(log,"no /DIR"); return 1; }
         Log(log,"sim backend " + mode + " " + version + " -> " + folder);
